@@ -75,9 +75,9 @@ func _ready() -> void:
 	add_child(level_modal)
 
 func _build_street_background() -> void:
-	# Gritty dusk survival atmosphere (flashlight & explosions pop!)
+	# Gritty dusk survival atmosphere (bright enough for crisp sprite readability)
 	var mod := CanvasModulate.new()
-	mod.color = Color(0.46, 0.49, 0.57)
+	mod.color = Color(0.75, 0.78, 0.84)
 	add_child(mod)
 
 	# Asphalt road base (AI-generated seamless wet asphalt tile)

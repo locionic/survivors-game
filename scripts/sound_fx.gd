@@ -35,9 +35,16 @@ func _ready() -> void:
 		_pool.append(p)
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.volume_db = -14.0
+	_bgm_player.finished.connect(func():
+		if not is_muted and not DisplayServer.get_name() == "headless":
+			_bgm_player.play()
+	)
 	add_child(_bgm_player)
 	if ResourceLoader.exists("res://assets/audio/bgm_new.wav"):
-		_bgm_player.stream = load("res://assets/audio/bgm_new.wav")
+		var wav_stream := load("res://assets/audio/bgm_new.wav")
+		if wav_stream is AudioStreamWAV:
+			wav_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		_bgm_player.stream = wav_stream
 		if not DisplayServer.get_name() == "headless":
 			_bgm_player.play()
 	elif ResourceLoader.exists("res://assets/audio/bgm.ogg"):

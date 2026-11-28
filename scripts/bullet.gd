@@ -1,0 +1,144 @@
+class_name Bullet
+extends Area2D
+
+## High-velocity visible projectile: glowing tracer round, buckshot, flame, or explosive RPG rocket.
+
+var direction: Vector2 = Vector2.RIGHT
+var speed: float = 640.0
+var damage: float = 20.0
+var pierce: int = 1
+var is_crit: bool = false
+var explosion_radius: float = 0.0
+var lifesteal: float = 0.0
+var bullet_color: Color = Color("#FACC15")
+var is_flame: bool = false
+var _hit_ids: Dictionary = {}
+var _age: float = 0.0
+var _trail: Line2D = null
+
+@onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
+
+func _ready() -> void:
+	add_to_group("bullets")
+	z_index = 6
+	body_entered.connect(_on_body_entered)
+
+	# Build visible glowing tracer trail so every shot is unmistakable
+	_trail = Line2D.new()
+	_trail.top_level = true
+	_trail.z_index = 5
+	_trail.width = 7.0 if explosion_radius > 0.0 else (10.0 if is_flame else 4.0)
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.0), bullet_color])
+	grad.offsets = PackedFloat32Array([0.0, 1.0])
+	_trail.gradient = grad
+	_trail.add_point(global_position)
+	_trail.add_point(global_position)
+	add_child(_trail)
+
+	if sprite:
+		sprite.visible = false
+	queue_redraw()
+	get_tree().create_timer(1.8).timeout.connect(queue_free)
+
+func _draw() -> void:
+	if explosion_radius > 0.0:
+		# RPG Rocket warhead + exhaust glow
+		draw_circle(Vector2(-8, 0), 6.0, Color(1.0, 0.45, 0.1, 0.85))
+		draw_rect(Rect2(-6, -3.5, 14, 7), Color("#94A3B8"))
+		draw_polygon(PackedVector2Array([Vector2(8, -4), Vector2(15, 0), Vector2(8, 4)]), PackedColorArray([Color("#EF4444"), Color("#EF4444"), Color("#EF4444")]))
+	elif is_flame:
+		# Expanding napalm fireball
+		var r := lerpf(6.0, 15.0, clampf(_age * 2.2, 0.0, 1.0))
+		var alpha := clampf(1.0 - _age * 1.6, 0.15, 0.9)
+		draw_circle(Vector2.ZERO, r, Color(bullet_color.r, bullet_color.g, bullet_color.b, alpha * 0.45))
+		draw_circle(Vector2.ZERO, r * 0.55, Color(1.0, 0.92, 0.55, alpha))
+	else:
+		# High-visibility ballistic tracer bolt (outer glow + bright hot core)
+		var len_px := 16.0 if is_crit else 12.0
+		var wid_px := 5.0 if is_crit else 3.6
+		draw_line(Vector2(-len_px, 0), Vector2(4, 0), Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.55), wid_px * 1.9, true)
+		draw_line(Vector2(-len_px * 0.75, 0), Vector2(5, 0), Color("#FFFBEB"), wid_px * 0.85, true)
+		draw_circle(Vector2(5, 0), wid_px * 0.65, Color.WHITE)
+
+func _physics_process(delta: float) -> void:
+	_age += delta
+	position += direction * speed * delta
+	if is_instance_valid(_trail):
+		_trail.add_point(global_position)
+		if _trail.get_point_count() > 6:
+			_trail.remove_point(0)
+	if is_flame:
+		queue_redraw()
+		if _age > 0.65:
+			queue_free()
+
+func _on_body_entered(body: Node2D) -> void:
+	if not is_instance_valid(body):
+		return
+	var bid := body.get_instance_id()
+	if _hit_ids.has(bid):
+		return
+	_hit_ids[bid] = true
+
+	if body.is_in_group("crates") and body.has_method("take_damage"):
+		body.take_damage(damage)
+		_consume_pierce()
+		return
+
+	if body is StaticBody2D:
+		if explosion_radius > 0.0:
+			_explode()
+		queue_free()
+		return
+
+	if body.is_in_group("zombies") and body.has_method("take_damage"):
+		if explosion_radius > 0.0:
+			_explode()
+			queue_free()
+			return
+		body.take_damage(damage, global_position, is_crit)
+		if lifesteal > 0.0:
+			var p := get_tree().get_first_node_in_group("player")
+			if is_instance_valid(p) and p.has_method("heal"):
+				p.heal(damage * lifesteal)
+		_consume_pierce()
+		return
+
+	if body is StaticBody2D:
+		if explosion_radius > 0.0:
+			_explode()
+		queue_free()
+
+func _consume_pierce() -> void:
+	pierce -= 1
+	if pierce <= 0:
+		queue_free()
+
+func _explode() -> void:
+	SoundFX.play("explosion", 0.1, -2.0)
+	var zombies := get_tree().get_nodes_in_group("zombies")
+	for z in zombies:
+		if is_instance_valid(z) and z.global_position.distance_to(global_position) <= explosion_radius:
+			if z.has_method("take_damage"):
+				z.take_damage(damage, global_position, is_crit)
+	var crates := get_tree().get_nodes_in_group("crates")
+	for c in crates:
+		if is_instance_valid(c) and c.global_position.distance_to(global_position) <= explosion_radius:
+			if c.has_method("take_damage"):
+				c.take_damage(damage)
+
+	# Visual explosion ring
+	var ring := Node2D.new()
+	ring.global_position = global_position
+	ring.z_index = 10
+	var spr := Sprite2D.new()
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	img.fill(Color(1.0, 0.5, 0.15, 0.85))
+	spr.texture = ImageTexture.create_from_image(img)
+	spr.scale = Vector2(explosion_radius / 16.0, explosion_radius / 16.0)
+	ring.add_child(spr)
+	get_tree().current_scene.add_child(ring)
+	var tw := ring.create_tween()
+	tw.tween_property(spr, "modulate:a", 0.0, 0.25)
+	tw.tween_callback(ring.queue_free)

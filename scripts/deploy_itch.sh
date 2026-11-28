@@ -28,6 +28,9 @@ fi
 echo "Packaging latest game assets and scripts into $BUILD_DIR/index.pck..."
 godot --headless --path "$(dirname "${BASH_SOURCE[0]}")/.." --export-pack "Web" "$BUILD_DIR/index.pck"
 
+PCK_SIZE="$(stat -c%s "$BUILD_DIR/index.pck" 2>/dev/null || wc -c < "$BUILD_DIR/index.pck")"
+sed -i -E "s/\"index\.pck\":[0-9]+/\"index.pck\":${PCK_SIZE}/" "$BUILD_DIR/index.html"
+
 GIT_REV="$(git rev-parse --short HEAD 2>/dev/null || echo 'live')"
 VERSION="1.6.0-zombie-ui-${GIT_REV}"
 

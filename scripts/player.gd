@@ -45,6 +45,8 @@ func _ready() -> void:
 	_attach_flashlight()
 	apply_operator()
 
+const HIT_FLASH_CODE: String = "shader_type canvas_item;\nuniform float flash : hint_range(0.0, 1.0) = 0.0;\nvoid fragment() { vec4 c = texture(TEXTURE, UV); COLOR = vec4(mix(c.rgb, vec3(1.0), flash), c.a); }"
+
 func _attach_flashlight() -> void:
 	var light := PointLight2D.new()
 	light.energy = 1.25
@@ -100,9 +102,9 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 		var wdata: Dictionary = GameData.WEAPONS.get(w["id"], GameData.WEAPONS["pistol"])
 		var sp := Sprite2D.new()
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		sp.scale = Vector2(1.2, 1.2)
 		if ResourceLoader.exists(wdata["texture"]):
 			sp.texture = load(wdata["texture"])
+		sp.scale = Vector2(0.46, 0.46) if (sp.texture and sp.texture.get_width() >= 60) else Vector2(1.2, 1.2)
 		weapon_rig.add_child(sp)
 		_gun_slots.append({
 			"id": w["id"],
@@ -228,13 +230,16 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 	if not sprite:
 		return
 	var moving := move_vec.length() > 0.05 or dash_timer > 0.0
+	var base := 0.72 if (sprite.texture and sprite.texture.get_width() >= 60) else 1.0
 	if moving:
-		var bob := absf(sin(_anim_time * 15.0)) * 4.5
-		sprite.position.y = -bob
-		sprite.rotation = sin(_anim_time * 15.0) * 0.08
+		var s := sin(_anim_time * 15.0)
+		sprite.position.y = -absf(s) * 4.5
+		sprite.rotation = s * 0.09
+		sprite.scale = Vector2(base * (1.0 + absf(s) * 0.08), base * (1.0 - absf(s) * 0.08))
 	else:
 		sprite.position.y = sin(_anim_time * 3.5) * 1.5
 		sprite.rotation = lerpf(sprite.rotation, 0.0, 12.0 * delta)
+		sprite.scale = sprite.scale.lerp(Vector2(base, base), 12.0 * delta)
 
 func _process_weapons(delta: float) -> void:
 	var n := _gun_slots.size()
@@ -367,9 +372,15 @@ func take_damage(amount: float) -> void:
 	SoundFX.play("hurt", 0.1, -3.0)
 	emit_signal("hp_changed", hp, max_hp)
 	if sprite:
-		sprite.modulate = Color(2.0, 0.3, 0.3)
+		if not (sprite.material is ShaderMaterial):
+			var sh := Shader.new()
+			sh.code = HIT_FLASH_CODE
+			var sm := ShaderMaterial.new()
+			sm.shader = sh
+			sprite.material = sm
+		(sprite.material as ShaderMaterial).set_shader_parameter("flash", 1.0)
 		var tw := create_tween()
-		tw.tween_property(sprite, "modulate", Color.WHITE, 0.15)
+		tw.tween_method(func(v: float): (sprite.material as ShaderMaterial).set_shader_parameter("flash", v), 1.0, 0.0, 0.14)
 	if hp <= 0.0:
 		emit_signal("died")
 

@@ -84,8 +84,11 @@ func _physics_process(delta: float) -> void:
 	if sprite:
 		_anim_t += delta
 		var freq := 13.0 if kind == "runner" else (5.5 if is_boss else 8.5)
-		sprite.position.y = -absf(sin(_anim_t * freq)) * (4.0 if kind == "runner" else 2.5)
-		sprite.rotation = sin(_anim_t * freq) * 0.09
+		var s := sin(_anim_t * freq)
+		var base := 0.72 if (sprite.texture and sprite.texture.get_width() >= 60 and not is_boss) else 1.0
+		sprite.position.y = -absf(s) * (4.0 if kind == "runner" else 2.5)
+		sprite.rotation = s * 0.09
+		sprite.scale = Vector2(base * (1.0 + absf(s) * 0.08), base * (1.0 - absf(s) * 0.08))
 
 	if dist < (38.0 if is_boss else 24.0) and _dmg_cd <= 0.0:
 		_dmg_cd = 0.5
@@ -100,9 +103,15 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 		var push := (global_position - from_pos).normalized() * (35.0 if is_boss else 140.0)
 		knockback += push
 	if sprite:
-		sprite.modulate = Color(2.5, 0.7, 0.7) if is_crit else Color(2.2, 2.2, 2.2)
+		if not (sprite.material is ShaderMaterial):
+			var sh := Shader.new()
+			sh.code = "shader_type canvas_item;\nuniform float flash : hint_range(0.0, 1.0) = 0.0;\nvoid fragment() { vec4 c = texture(TEXTURE, UV); COLOR = vec4(mix(c.rgb, vec3(1.0), flash), c.a); }"
+			var sm := ShaderMaterial.new()
+			sm.shader = sh
+			sprite.material = sm
+		(sprite.material as ShaderMaterial).set_shader_parameter("flash", 1.0)
 		var tw := create_tween()
-		tw.tween_property(sprite, "modulate", Color.WHITE, 0.09)
+		tw.tween_method(func(v: float): if is_instance_valid(sprite): (sprite.material as ShaderMaterial).set_shader_parameter("flash", v), 1.0, 0.0, 0.10)
 	FloatingText.spawn(global_position + Vector2(0, -14), str(int(round(amount))) + ("!" if is_crit else ""), UITheme.AMBER if is_crit else Color.WHITE, 16 if is_crit else 13)
 	_spawn_hit_sparks(from_pos, is_crit)
 	if hp <= 0.0:

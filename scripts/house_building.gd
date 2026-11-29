@@ -5,6 +5,7 @@ extends Node2D
 
 @export var house_size: Vector2 = Vector2(280, 220)
 @export var house_label: String = "SAFEHOUSE"
+@export var loot_hint: String = "WORKBENCH & SCRAP"
 @export var roof_color: Color = Color("#2B2623")
 @export var floor_color: Color = Color("#2C241E")
 
@@ -115,12 +116,12 @@ func _build_house() -> void:
 	_roof_node.add_child(ridge)
 
 	var lbl := Label.new()
-	lbl.text = house_label
-	lbl.position = Vector2(-70, -14)
-	lbl.custom_minimum_size = Vector2(140, 28)
+	lbl.text = "%s\n• %s •" % [house_label, loot_hint]
+	lbl.position = Vector2(-110, -22)
+	lbl.custom_minimum_size = Vector2(220, 44)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 12)
-	lbl.add_theme_color_override("font_color", Color(0.85, 0.82, 0.75, 0.7))
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", Color(0.92, 0.88, 0.78, 0.82))
 	_roof_node.add_child(lbl)
 
 func _add_wall(center: Vector2, sz: Vector2) -> void:

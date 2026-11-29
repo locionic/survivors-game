@@ -405,7 +405,12 @@ func gain_xp(amount: float) -> void:
 		xp -= xp_req
 		level += 1
 		xp_req = floorf(xp_req * 1.28 + 15.0)
+		GameData.run_bonuses["damage_mult"] += 0.05
+		GameData.run_bonuses["max_hp_bonus"] += 5.0
+		refresh_stats()
+		heal(10.0)
 		SoundFX.play("level_up", 0.05, -2.0)
+		FloatingText.spawn(global_position + Vector2(0, -34), GameData.t("RANK UP! LV %d", "THĂNG CẤP! LV %d") % level, UITheme.AMBER, 18)
 		emit_signal("leveled_up", level)
 	emit_signal("xp_changed", xp, xp_req, level)
 

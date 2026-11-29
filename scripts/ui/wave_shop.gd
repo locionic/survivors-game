@@ -97,8 +97,8 @@ func _build_ui() -> void:
 
 func open_shop(is_mid_wave: bool = false) -> void:
 	mid_wave = is_mid_wave
-	reroll_cost = 6 + GameData.current_wave * 2
 	if not is_mid_wave:
+		reroll_cost = 6 + GameData.current_wave * 2
 		_roll_offers(true)
 	elif offers.is_empty():
 		_roll_offers(false)
@@ -108,33 +108,33 @@ func open_shop(is_mid_wave: bool = false) -> void:
 
 func _roll_offers(respect_locks: bool = true) -> void:
 	if offers.is_empty():
-		offers.resize(4)
+		offers.resize(2)
+	else:
+		offers.resize(2)
 	var weapon_keys := GameData.WEAPONS.keys()
 	var bim_keys := GameData.BIMS.keys()
-	for i in range(4):
+	for i in range(2):
 		if respect_locks and locked[i] and not offers[i].is_empty():
 			continue
-		if i == 3:
+		if i == 1:
 			var bid: String = bim_keys[randi() % bim_keys.size()]
 			var b: Dictionary = GameData.BIMS[bid]
 			offers[i] = {"type": "bim", "id": bid, "price": int(b["price"])}
-		elif i < 2 or randf() < 0.55:
+		else:
 			var wid: String = weapon_keys[randi() % weapon_keys.size()]
 			var w: Dictionary = GameData.WEAPONS[wid]
 			offers[i] = {"type": "weapon", "id": wid, "price": int(w["price"])}
-		else:
-			var item: Dictionary = GameData.SHOP_ITEMS[randi() % GameData.SHOP_ITEMS.size()]
-			offers[i] = {"type": "item", "data": item, "price": int(item["price"])}
 
 func _on_reroll() -> void:
-	if GameData.run_gold < reroll_cost:
-		SoundFX.play("hit")
+	if GameData.run_gold < 25:
+		SoundFX.play("deny")
 		return
-	GameData.run_gold -= reroll_cost
-	reroll_cost += 3
+	GameData.run_gold -= 25
 	GameData.emit_signal("gold_updated", GameData.total_gold, GameData.run_gold)
-	SoundFX.play("click")
-	_roll_offers(true)
+	var pl := get_tree().get_first_node_in_group("player")
+	if is_instance_valid(pl) and pl.has_method("heal"):
+		pl.heal(35.0)
+	SoundFX.play("shop_buy")
 	_refresh()
 
 func _on_next_wave() -> void:
@@ -145,11 +145,11 @@ func _on_next_wave() -> void:
 		emit_signal("wave_continue")
 
 func _refresh() -> void:
-	title_lbl.text = GameData.t("ARMORY SHOP — WAVE %d", "CỬA HÀNG VŨ KHÍ — ĐỢT %d") % GameData.current_wave
-	gold_lbl.text = GameData.t("GOLD: %d", "VÀNG: %d") % GameData.run_gold
-	reroll_btn.text = GameData.t("REROLL (%d G)", "ĐỔI MỚI (%d G)") % reroll_cost
-	reroll_btn.disabled = GameData.run_gold < reroll_cost
-	next_btn.text = GameData.t("RESUME WAVE", "TIẾP TỤC ĐỢT") if mid_wave else GameData.t("START NEXT WAVE", "BẮT ĐẦU ĐỢT TIẾP")
+	title_lbl.text = GameData.t("SAFEHOUSE WORKBENCH — WAVE %d", "BÀN CHẾ TẠO — ĐỢT %d") % GameData.current_wave
+	gold_lbl.text = GameData.t("SCRAP: %d", "PHẾ LIỆU: %d") % GameData.run_gold
+	reroll_btn.text = GameData.t("REPAIR +35 HP (25)", "SỬA CHỮA +35 HP (25)")
+	reroll_btn.disabled = GameData.run_gold < 25
+	next_btn.text = GameData.t("DEPLOY NEXT WAVE", "XUẤT KÍCH ĐỢT TIẾP")
 
 	# Refresh Arsenal Slots
 	for c in arsenal_box.get_children():
@@ -216,10 +216,10 @@ func _refresh() -> void:
 			empty.add_theme_color_override("font_color", UITheme.MUTED)
 			svb.add_child(empty)
 
-	# Refresh 4 Shop Cards
+	# Refresh 2 Radio Smuggler Offers
 	for c in offers_grid.get_children():
 		c.queue_free()
-	for i in range(4):
+	for i in range(offers.size()):
 		var offer := offers[i]
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL

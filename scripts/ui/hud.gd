@@ -168,12 +168,6 @@ func _build_ui() -> void:
 		combo_lbl.add_theme_font_override("font", UITheme.bold_font())
 	right_hb.add_child(combo_lbl)
 
-	shop_btn = Button.new()
-	shop_btn.custom_minimum_size = Vector2(90, 36)
-	UITheme.style_button(shop_btn, UITheme.CARD_BG, UITheme.AMBER, UITheme.AMBER)
-	shop_btn.pressed.connect(func(): emit_signal("shop_pressed"))
-	right_hb.add_child(shop_btn)
-
 	mute_btn = Button.new()
 	mute_btn.custom_minimum_size = Vector2(68, 36)
 	UITheme.style_button(mute_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
@@ -360,7 +354,8 @@ func _build_ui() -> void:
 	_refresh_static_labels()
 
 func _refresh_static_labels() -> void:
-	shop_btn.text = GameData.t("SHOP [B]", "CỬA HÀNG [B]")
+	if shop_btn:
+		shop_btn.visible = false
 	mute_btn.text = GameData.t("MUTED", "TẮT ÂM") if SoundFX.is_muted else GameData.t("SFX ON", "ÂM BẬT")
 	pause_btn.text = GameData.t("RESUME", "TIẾP TỤC") if get_tree().paused else GameData.t("PAUSE", "TẠM DỪNG")
 	retry_btn.text = GameData.t("PLAY AGAIN", "CHƠI LẠI")
@@ -452,7 +447,16 @@ func update_combo(combo: int) -> void:
 		combo_lbl.visible = false
 
 func update_gold(rg: int) -> void:
-	gold_lbl.text = GameData.t("GOLD: %d", "VÀNG: %d") % rg
+	gold_lbl.text = GameData.t("SCRAP: %d", "PHẾ LIỆU: %d") % rg
+
+func update_extraction(time_left: float, inside: bool) -> void:
+	wave_lbl.text = GameData.t("EXTRACTION LZ ACTIVE", "ĐIỂM GIẢI CỨU ĐANG MỞ")
+	if inside:
+		timer_lbl.text = GameData.t("HOLD LZ: %.1fs", "GIỮ VỊ TRÍ: %.1fs") % maxf(0.0, time_left)
+		timer_lbl.add_theme_color_override("font_color", UITheme.GREEN)
+	else:
+		timer_lbl.text = GameData.t("REACH LZ! (%.1fs)", "CHẠY TỚI LZ! (%.1fs)") % maxf(0.0, time_left)
+		timer_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 
 func update_bim(bim_id: String, charges: int, max_charges: int) -> void:
 	if not bim_btn:

@@ -3,6 +3,7 @@ extends Node
 ## Pooled audio & BGM manager for Z-Survivor.
 
 var is_muted: bool = false
+var _is_boss_bgm: bool = false
 var _sfx: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _bgm_player: AudioStreamPlayer = null
@@ -71,10 +72,14 @@ func play_boss_bgm() -> void:
 	if is_muted or DisplayServer.get_name() == "headless":
 		return
 	if ResourceLoader.exists("res://assets/audio/boss_bgm.ogg"):
+		_is_boss_bgm = true
 		_bgm_player.stream = load("res://assets/audio/boss_bgm.ogg")
 		_bgm_player.play()
 
 func stop_boss_bgm() -> void:
+	if not _is_boss_bgm:
+		return
+	_is_boss_bgm = false
 	if is_muted or DisplayServer.get_name() == "headless":
 		return
 	if ResourceLoader.exists("res://assets/audio/bgm_new.wav"):

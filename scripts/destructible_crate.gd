@@ -1,27 +1,62 @@
 class_name DestructibleCrate
 extends StaticBody2D
 
-## Destructible military crate or explosive hazard barrel.
-## Crates drop Food (Burgers/Medkits), Gold, XP Bio-Vials, or Magnets when shot.
+## Destructible supply crate, explosive hazard barrel, or proximity-cracked Military Airdrop.
+## Supports themed building loot: "police", "clinic", "diner", "hardware", "safehouse", "airdrop", "street".
 
 @export var is_barrel: bool = false
+@export var is_airdrop: bool = false
+@export var loot_theme: String = "street"
 var hp: float = 16.0
 var is_broken: bool = false
+var _crack_progress: float = 0.0
+const CRACK_TIME: float = 1.2
 
 const PICKUP_SCENE: PackedScene = preload("res://scenes/pickup.tscn")
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
 
 func _ready() -> void:
 	add_to_group("crates")
+	if is_airdrop:
+		add_to_group("airdrops")
+		loot_theme = "airdrop"
 	if sprite:
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		if is_barrel and ResourceLoader.exists("res://assets/textures/explosive_barrel.png"):
+		if is_airdrop and ResourceLoader.exists("res://assets/textures/airdrop_crate.png"):
+			sprite.texture = load("res://assets/textures/airdrop_crate.png")
+			sprite.scale = Vector2(0.75, 0.75)
+		elif is_barrel and ResourceLoader.exists("res://assets/textures/explosive_barrel.png"):
 			sprite.texture = load("res://assets/textures/explosive_barrel.png")
+			sprite.scale = Vector2(0.65, 0.65)
 		elif ResourceLoader.exists("res://assets/textures/loot_crate.png"):
 			sprite.texture = load("res://assets/textures/loot_crate.png")
+			sprite.scale = Vector2(0.65, 0.65)
+
+func _process(delta: float) -> void:
+	if not is_airdrop or is_broken:
+		return
+	var pl := get_tree().get_first_node_in_group("player")
+	if is_instance_valid(pl) and pl.global_position.distance_to(global_position) <= 78.0:
+		_crack_progress = minf(CRACK_TIME, _crack_progress + delta)
+		if _crack_progress >= CRACK_TIME:
+			SoundFX.play("powerup", 0.08, 0.0)
+			_shatter()
+			return
+	else:
+		_crack_progress = maxf(0.0, _crack_progress - delta * 0.5)
+	queue_redraw()
+
+func _draw() -> void:
+	if not is_airdrop or is_broken:
+		return
+	draw_circle(Vector2.ZERO, 76.0, Color(0.13, 0.77, 0.37, 0.10))
+	draw_arc(Vector2.ZERO, 76.0, 0.0, TAU, 28, Color(0.13, 0.77, 0.37, 0.55), 2.0)
+	if _crack_progress > 0.01:
+		var pct := _crack_progress / CRACK_TIME
+		draw_arc(Vector2.ZERO, 44.0, -PI * 0.5, -PI * 0.5 + TAU * pct, 28, Color("#FACC15"), 5.0)
 
 func take_damage(amount: float) -> void:
-	if is_broken:
+	if is_broken or is_airdrop:
 		return
 	hp -= amount
 	if sprite:
@@ -55,8 +90,8 @@ func _explode_barrel() -> void:
 	fx.amount = 24
 	fx.lifetime = 0.45
 	fx.spread = 180.0
-	fx.initial_velocity_min = 100.0
-	fx.initial_velocity_max = 260.0
+	fx.initial_velocity_min = 70.0
+	fx.initial_velocity_max = 180.0
 	fx.scale_amount_min = 4.0
 	fx.scale_amount_max = 9.0
 	fx.color = Color("#EF4444")
@@ -74,30 +109,55 @@ func _explode_barrel() -> void:
 			if c.has_method("take_damage"):
 				c.take_damage(30.0)
 
-func _drop_loot() -> void:
+func _spawn_pickup(p_kind: String, p_val: float, extra: Dictionary = {}, offset: Vector2 = Vector2.ZERO) -> void:
 	var scene := get_tree().current_scene
 	if not scene:
 		return
-	var roll := randf()
-	if roll < 0.50:
-		var p := PICKUP_SCENE.instantiate()
-		p.setup("food", 30.0)
-		p.global_position = global_position
-		scene.call_deferred("add_child", p)
-	elif roll < 0.85:
-		for i in range(3):
-			var c := PICKUP_SCENE.instantiate()
-			c.setup("gold", 6.0)
-			c.global_position = global_position + Vector2(randf_range(-16, 16), randf_range(-16, 16))
-			scene.call_deferred("add_child", c)
-	elif roll < 0.94:
-		for i in range(3):
-			var x := PICKUP_SCENE.instantiate()
-			x.setup("xp", 12.0)
-			x.global_position = global_position + Vector2(randf_range(-16, 16), randf_range(-16, 16))
-			scene.call_deferred("add_child", x)
-	else:
-		var m := PICKUP_SCENE.instantiate()
-		m.setup("magnet", 1.0)
-		m.global_position = global_position
-		scene.call_deferred("add_child", m)
+	var p: Pickup = PICKUP_SCENE.instantiate() as Pickup
+	p.setup(p_kind, p_val, extra)
+	p.global_position = global_position + offset
+	scene.call_deferred("add_child", p)
+
+func _drop_loot() -> void:
+	match loot_theme:
+		"police":
+			var guns := ["shotgun", "rifle", "smg"]
+			_spawn_pickup("weapon", 1.0, {"weapon_id": guns[randi() % guns.size()], "tier": 1}, Vector2(-12, 0))
+			if randf() < 0.65:
+				_spawn_pickup("gear", 1.0, {"gear": GameData.SHOP_ITEMS[1 if randf() < 0.5 else 3]}, Vector2(14, 6))
+		"clinic":
+			_spawn_pickup("food", 35.0, {}, Vector2(-10, 0))
+			if randf() < 0.6:
+				_spawn_pickup("gear", 1.0, {"gear": GameData.SHOP_ITEMS[6 if randf() < 0.5 else 0]}, Vector2(12, 4))
+		"hardware":
+			var heavy := ["flamer", "rpg"]
+			_spawn_pickup("bim", 1.0, {"bim_id": ["cracker", "timer", "homing", "blaze"][randi() % 4], "bim_upgrade": randf() < 0.35}, Vector2(-12, 0))
+			if randf() < 0.55:
+				_spawn_pickup("weapon", 1.0, {"weapon_id": heavy[randi() % heavy.size()], "tier": 1}, Vector2(14, 0))
+		"diner":
+			_spawn_pickup("food", 35.0, {}, Vector2(-10, 0))
+			if randf() < 0.6:
+				_spawn_pickup("gear", 1.0, {"gear": GameData.SHOP_ITEMS[4]}, Vector2(12, 6))
+		"safehouse":
+			_spawn_pickup("food", 30.0, {}, Vector2(-12, 0))
+			for _i in range(3):
+				_spawn_pickup("gold", 8.0, {}, Vector2(randf_range(-16, 16), randf_range(-16, 16)))
+		"airdrop":
+			var all_guns := GameData.WEAPONS.keys()
+			_spawn_pickup("weapon", 1.0, {"weapon_id": all_guns[randi() % all_guns.size()], "tier": 2}, Vector2(-14, 0))
+			_spawn_pickup("gear", 1.0, {"gear": GameData.SHOP_ITEMS[randi() % GameData.SHOP_ITEMS.size()]}, Vector2(16, 4))
+			_spawn_pickup("bim", 1.0, {"bim_id": ["homing", "timer", "blaze"][randi() % 3], "bim_upgrade": true}, Vector2(0, 16))
+		_:
+			var roll := randf()
+			if roll < 0.42:
+				_spawn_pickup("food", 30.0)
+			elif roll < 0.72:
+				for _i in range(3):
+					_spawn_pickup("gold", 6.0, {}, Vector2(randf_range(-16, 16), randf_range(-16, 16)))
+			elif roll < 0.84:
+				var wkeys := GameData.WEAPONS.keys()
+				_spawn_pickup("weapon", 1.0, {"weapon_id": wkeys[randi() % wkeys.size()], "tier": 1})
+			elif roll < 0.93:
+				_spawn_pickup("bim", 1.0, {"bim_id": GameData.equipped_bim, "bim_upgrade": false})
+			else:
+				_spawn_pickup("magnet", 1.0)

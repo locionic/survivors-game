@@ -424,6 +424,68 @@ func sell_weapon(index: int) -> int:
 	emit_signal("gold_updated", total_gold, run_gold)
 	return refund
 
+func loot_weapon_would_full(weapon_id: String, tier: int = 1) -> bool:
+	if equipped_weapons.size() < MAX_WEAPON_SLOTS:
+		return false
+	if tier < MAX_WEAPON_TIER:
+		for w in equipped_weapons:
+			if w["id"] == weapon_id and int(w["tier"]) == tier:
+				return false
+	return true
+
+func loot_weapon(weapon_id: String, tier: int = 1) -> int:
+	# Returns 1 = equipped, 2 = auto-merged, 0 = full with no match
+	if equipped_weapons.size() < MAX_WEAPON_SLOTS:
+		equipped_weapons.append({"id": weapon_id, "tier": tier})
+		emit_signal("arsenal_updated", equipped_weapons)
+		return 1
+	if tier < MAX_WEAPON_TIER:
+		for i in range(equipped_weapons.size()):
+			if equipped_weapons[i]["id"] == weapon_id and int(equipped_weapons[i]["tier"]) == tier:
+				equipped_weapons[i]["tier"] = tier + 1
+				emit_signal("arsenal_updated", equipped_weapons)
+				return 2
+	return 0
+
+func swap_lowest_weapon(weapon_id: String, tier: int = 1) -> String:
+	if equipped_weapons.is_empty():
+		return ""
+	var min_idx := 0
+	var min_tier := int(equipped_weapons[0]["tier"])
+	for i in range(1, equipped_weapons.size()):
+		if int(equipped_weapons[i]["tier"]) < min_tier:
+			min_tier = int(equipped_weapons[i]["tier"])
+			min_idx = i
+	var old_id: String = equipped_weapons[min_idx]["id"]
+	equipped_weapons[min_idx] = {"id": weapon_id, "tier": tier}
+	emit_signal("arsenal_updated", equipped_weapons)
+	return old_id
+
+func apply_gear_item(item: Dictionary) -> void:
+	var val := float(item.get("val", 0.0))
+	match item.get("stat", ""):
+		"hp":
+			run_bonuses["max_hp_bonus"] += val
+			var p := get_tree().get_first_node_in_group("player")
+			if p and p.has_method("heal"):
+				p.heal(999.0)
+		"damage":
+			run_bonuses["damage_mult"] += val
+		"fire_rate":
+			run_bonuses["fire_rate_mult"] += val
+		"armor":
+			run_bonuses["armor_bonus"] += int(val)
+			run_bonuses["speed_mult"] = maxf(0.65, run_bonuses["speed_mult"] - 0.05)
+		"speed":
+			run_bonuses["speed_mult"] += val
+		"crit":
+			run_bonuses["crit_chance"] = minf(0.85, run_bonuses["crit_chance"] + val)
+		"lifesteal":
+			run_bonuses["lifesteal"] += val
+		"magnet":
+			run_bonuses["magnet_mult"] += val
+	emit_signal("stats_updated")
+
 func apply_shop_item(item: Dictionary) -> bool:
 	var price := int(item.get("price", 0))
 	if run_gold < price:
@@ -494,10 +556,10 @@ func claim_npc_quest(npc_id: String) -> bool:
 					total_gold += 50
 				"cole":
 					total_gold += 60
-					meta_upgrades["damage"] = mini(10, int(meta_upgrades["damage"]) + 1)
+					meta_upgrades["damage"] = mini(5, int(meta_upgrades["damage"]) + 1)
 				"lin":
 					total_gold += 80
-					meta_upgrades["hp"] = mini(10, int(meta_upgrades["hp"]) + 1)
+					meta_upgrades["hp"] = mini(5, int(meta_upgrades["hp"]) + 1)
 			save_game()
 			emit_signal("gold_updated", total_gold, run_gold)
 			return true

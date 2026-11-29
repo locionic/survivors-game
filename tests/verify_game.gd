@@ -73,5 +73,21 @@ func _ready() -> void:
 	assert(GameData.bim_charges == prev_charges - 1, "Throwing BIM should consume 1 charge")
 	await get_tree().process_frame
 
+	# 7. Physical Weapon, Gear, BIM Pickups + Extraction LZ
+	var wp: Pickup = (load("res://scenes/pickup.tscn") as PackedScene).instantiate() as Pickup
+	arena.world_layer.add_child(wp)
+	wp.setup("weapon", 1.0, {"weapon_id": "shotgun", "tier": 1})
+	wp._collect(arena.player)
+	assert(GameData.equipped_weapons.size() >= 2, "Physical weapon drop should auto-equip")
+
+	var gp: Pickup = (load("res://scenes/pickup.tscn") as PackedScene).instantiate() as Pickup
+	arena.world_layer.add_child(gp)
+	gp.setup("gear", 1.0, {"gear": GameData.SHOP_ITEMS[3]})
+	gp._collect(arena.player)
+	assert(int(GameData.run_bonuses["armor_bonus"]) >= 3, "Physical gear drop should apply armor")
+
+	arena._start_extraction_lz()
+	assert(arena._extraction_active and is_instance_valid(arena._lz_node), "Extraction LZ should activate cleanly")
+
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")
 	get_tree().quit(0)

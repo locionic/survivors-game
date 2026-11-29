@@ -31,6 +31,8 @@ const BULLET_SCENE: PackedScene = preload("res://scenes/bullet.tscn")
 const BIM_SCENE: PackedScene = preload("res://scenes/bim_bomb.tscn")
 var _bim_regen_t: float = 0.0
 var _radar_t: float = 1.0
+var _dash_ghost_t: float = 0.0
+static var _hit_shader: Shader = null
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
 @onready var magnet_area: Area2D = get_node_or_null("MagnetArea")
 @onready var weapon_rig: Node2D = get_node_or_null("WeaponRig")
@@ -104,7 +106,11 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		if ResourceLoader.exists(wdata["texture"]):
 			sp.texture = load(wdata["texture"])
-		sp.scale = Vector2(0.46, 0.46) if (sp.texture and sp.texture.get_width() >= 60) else Vector2(1.2, 1.2)
+		var tier := int(w.get("tier", 1))
+		var base_sc := 0.46 if (sp.texture and sp.texture.get_width() >= 60) else 1.2
+		var tier_sc := base_sc * (1.0 + 0.08 * float(tier - 1))
+		sp.scale = Vector2(tier_sc, tier_sc)
+		sp.modulate = UITheme.TIER_COLORS[clampi(tier - 1, 0, 3)].lerp(Color.WHITE, 0.48)
 		weapon_rig.add_child(sp)
 		_gun_slots.append({
 			"id": w["id"],
@@ -130,7 +136,7 @@ func _physics_process(delta: float) -> void:
 		if sprite:
 			sprite.flip_h = _facing.x < 0.0
 
-	if Input.is_action_just_pressed("ui_accept") and dash_cd <= 0.0:
+	if (Input.is_action_just_pressed("dash") or Input.is_action_just_pressed("ui_accept")) and dash_cd <= 0.0:
 		dash_timer = 0.20
 		dash_cd = 1.8
 		invuln_timer = 0.30
@@ -138,16 +144,20 @@ func _physics_process(delta: float) -> void:
 		SoundFX.play("powerup", 0.2, -6.0)
 		_spawn_dash_shockwave()
 	if dash_timer > 0.0 and sprite and sprite.texture:
-		var ghost := Sprite2D.new()
-		ghost.texture = sprite.texture
-		ghost.flip_h = sprite.flip_h
-		ghost.global_position = global_position
-		ghost.modulate = Color(0.22, 0.74, 0.97, 0.45)
-		ghost.z_index = 1
-		get_tree().current_scene.add_child(ghost)
-		var gtw := ghost.create_tween()
-		gtw.tween_property(ghost, "modulate:a", 0.0, 0.16)
-		gtw.tween_callback(ghost.queue_free)
+		_dash_ghost_t -= delta
+		if _dash_ghost_t <= 0.0:
+			_dash_ghost_t = 0.04
+			var ghost := Sprite2D.new()
+			ghost.texture = sprite.texture
+			ghost.flip_h = sprite.flip_h
+			ghost.scale = sprite.scale
+			ghost.global_position = global_position
+			ghost.modulate = Color(0.22, 0.74, 0.97, 0.45)
+			ghost.z_index = 1
+			get_tree().current_scene.add_child(ghost)
+			var gtw := ghost.create_tween()
+			gtw.tween_property(ghost, "modulate:a", 0.0, 0.16)
+			gtw.tween_callback(ghost.queue_free)
 
 	var spd := base_speed * float(GameData.run_bonuses.get("speed_mult", 1.0))
 	if dash_timer > 0.0:
@@ -372,15 +382,16 @@ func take_damage(amount: float) -> void:
 	SoundFX.play("hurt", 0.1, -3.0)
 	emit_signal("hp_changed", hp, max_hp)
 	if sprite:
+		if _hit_shader == null:
+			_hit_shader = Shader.new()
+			_hit_shader.code = HIT_FLASH_CODE
 		if not (sprite.material is ShaderMaterial):
-			var sh := Shader.new()
-			sh.code = HIT_FLASH_CODE
 			var sm := ShaderMaterial.new()
-			sm.shader = sh
+			sm.shader = _hit_shader
 			sprite.material = sm
 		(sprite.material as ShaderMaterial).set_shader_parameter("flash", 1.0)
 		var tw := create_tween()
-		tw.tween_method(func(v: float): (sprite.material as ShaderMaterial).set_shader_parameter("flash", v), 1.0, 0.0, 0.14)
+		tw.tween_method(func(v: float): if is_instance_valid(sprite): (sprite.material as ShaderMaterial).set_shader_parameter("flash", v), 1.0, 0.0, 0.14)
 	if hp <= 0.0:
 		emit_signal("died")
 

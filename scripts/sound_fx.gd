@@ -19,7 +19,11 @@ const SFX_PATHS: Dictionary = {
 	"powerup": "res://assets/audio/powerup.wav",
 	"fanfare": "res://assets/audio/fanfare.wav",
 	"boss_alarm": "res://assets/audio/boss_alarm.wav",
-	"zombie_groan": "res://assets/audio/zombie_groan.wav"
+	"zombie_groan": "res://assets/audio/zombie_groan.wav",
+	"click": "res://assets/audio/ui_click.wav",
+	"shop_buy": "res://assets/audio/ui_buy.wav",
+	"deny": "res://assets/audio/ui_deny.wav",
+	"gold": "res://assets/audio/coin.wav"
 }
 
 func _ready() -> void:
@@ -62,6 +66,26 @@ func play(cue: String, pitch_jitter: float = 0.08, vol_db: float = -4.0) -> void
 			p.volume_db = vol_db
 			p.play()
 			return
+
+func play_boss_bgm() -> void:
+	if is_muted or DisplayServer.get_name() == "headless":
+		return
+	if ResourceLoader.exists("res://assets/audio/boss_bgm.ogg"):
+		_bgm_player.stream = load("res://assets/audio/boss_bgm.ogg")
+		_bgm_player.play()
+
+func stop_boss_bgm() -> void:
+	if is_muted or DisplayServer.get_name() == "headless":
+		return
+	if ResourceLoader.exists("res://assets/audio/bgm_new.wav"):
+		var wav_stream := load("res://assets/audio/bgm_new.wav")
+		if wav_stream is AudioStreamWAV:
+			wav_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		_bgm_player.stream = wav_stream
+		_bgm_player.play()
+	elif ResourceLoader.exists("res://assets/audio/bgm.ogg"):
+		_bgm_player.stream = load("res://assets/audio/bgm.ogg")
+		_bgm_player.play()
 
 func toggle_mute() -> bool:
 	is_muted = not is_muted

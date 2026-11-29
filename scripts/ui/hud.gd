@@ -21,6 +21,13 @@ var mute_btn: Button
 var shop_btn: Button
 var pause_btn: Button
 var bim_btn: Button
+var dash_bar: ProgressBar
+var dash_lbl: Label
+var boss_panel: PanelContainer
+var boss_bar: ProgressBar
+var boss_lbl: Label
+var _nav_overlay: Control
+var _nav_markers: Array[Dictionary] = []
 
 var end_overlay: PanelContainer
 var end_title_lbl: Label
@@ -207,6 +214,82 @@ func _build_ui() -> void:
 	bim_btn.pressed.connect(func(): emit_signal("bim_pressed"))
 	bot_hb.add_child(bim_btn)
 
+	# Compact Dash Cooldown Badge next to BIM button
+	var dash_box := PanelContainer.new()
+	dash_box.custom_minimum_size = Vector2(124, 54)
+	dash_box.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.CARD_BG, UITheme.CYAN, 8, 2))
+	dash_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bot_hb.add_child(dash_box)
+
+	var dash_vb := VBoxContainer.new()
+	dash_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	dash_vb.add_theme_constant_override("separation", 4)
+	dash_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dash_box.add_child(dash_vb)
+
+	dash_lbl = Label.new()
+	dash_lbl.text = "DASH: READY"
+	dash_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dash_lbl.add_theme_font_size_override("font_size", 11)
+	dash_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+	if UITheme.bold_font():
+		dash_lbl.add_theme_font_override("font", UITheme.bold_font())
+	dash_vb.add_child(dash_lbl)
+
+	dash_bar = ProgressBar.new()
+	dash_bar.custom_minimum_size = Vector2(96, 10)
+	dash_bar.show_percentage = false
+	dash_bar.max_value = 1.0
+	dash_bar.value = 1.0
+	var df := StyleBoxFlat.new()
+	df.bg_color = UITheme.CYAN
+	df.set_corner_radius_all(3)
+	dash_bar.add_theme_stylebox_override("fill", df)
+	dash_bar.add_theme_stylebox_override("background", bar_bg)
+	dash_vb.add_child(dash_bar)
+
+	# Top-Center Boss HP Bar
+	boss_panel = PanelContainer.new()
+	boss_panel.visible = false
+	boss_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	boss_panel.offset_left = -220
+	boss_panel.offset_right = 220
+	boss_panel.offset_top = 74
+	boss_panel.offset_bottom = 122
+	boss_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.CRIMSON, 8, 2))
+	boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(boss_panel)
+
+	var boss_vb := VBoxContainer.new()
+	boss_vb.add_theme_constant_override("separation", 4)
+	boss_panel.add_child(boss_vb)
+
+	boss_lbl = Label.new()
+	boss_lbl.text = "BIO-TITAN"
+	boss_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_lbl.add_theme_font_size_override("font_size", 12)
+	boss_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
+	if UITheme.bold_font():
+		boss_lbl.add_theme_font_override("font", UITheme.bold_font())
+	boss_vb.add_child(boss_lbl)
+
+	boss_bar = ProgressBar.new()
+	boss_bar.custom_minimum_size = Vector2(400, 14)
+	boss_bar.show_percentage = false
+	var bf := StyleBoxFlat.new()
+	bf.bg_color = UITheme.CRIMSON
+	bf.set_corner_radius_all(4)
+	boss_bar.add_theme_stylebox_override("fill", bf)
+	boss_bar.add_theme_stylebox_override("background", bar_bg)
+	boss_vb.add_child(boss_bar)
+
+	# Edge-of-screen Directional Arrows Overlay (Supply Drops & Safehouse)
+	_nav_overlay = Control.new()
+	_nav_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_nav_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_nav_overlay.draw.connect(_draw_nav_arrows)
+	root.add_child(_nav_overlay)
+
 	# End Run Overlay (Victory / Game Over)
 	end_overlay = PanelContainer.new()
 	end_overlay.visible = false
@@ -296,6 +379,58 @@ func update_xp(cur: float, req: float, lv: int) -> void:
 func update_wave(wave_num: int, time_left: float) -> void:
 	wave_lbl.text = GameData.t("WAVE %d / %d", "ĐỢT %d / %d") % [wave_num, GameData.MAX_WAVES]
 	timer_lbl.text = "%ds" % int(ceil(maxf(0.0, time_left)))
+	timer_lbl.add_theme_color_override("font_color", UITheme.TEXT)
+
+func update_wave_overtime(wave_num: int) -> void:
+	wave_lbl.text = GameData.t("WAVE %d — OVERTIME", "ĐỢT %d — BÙ GIỜ") % wave_num
+	timer_lbl.text = GameData.t("DEFEAT THE BOSS!", "HẠ GỤC TRÙM!")
+	timer_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
+
+func update_boss_bar(active: bool, cur: float, max_hp: float) -> void:
+	if not boss_panel:
+		return
+	boss_panel.visible = active
+	if active:
+		boss_bar.max_value = max_hp
+		boss_bar.value = cur
+		boss_lbl.text = "BIO-TITAN  —  %d / %d" % [int(ceil(cur)), int(ceil(max_hp))]
+
+func update_dash(cd: float, max_cd: float) -> void:
+	if not dash_bar or not dash_lbl:
+		return
+	var ratio := clampf(1.0 - cd / maxf(0.01, max_cd), 0.0, 1.0)
+	dash_bar.value = ratio
+	if cd <= 0.01:
+		dash_lbl.text = GameData.t("DASH: READY", "LƯỚT: SẴN")
+		dash_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+	else:
+		dash_lbl.text = GameData.t("DASH: %.1fs", "LƯỚT: %.1fs") % cd
+		dash_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+
+func update_nav_markers(markers: Array[Dictionary]) -> void:
+	_nav_markers = markers
+	if _nav_overlay:
+		_nav_overlay.queue_redraw()
+
+func _draw_nav_arrows() -> void:
+	if not _nav_overlay or _nav_markers.is_empty():
+		return
+	var vp := _nav_overlay.get_viewport_rect().size
+	var center := vp * 0.5
+	for m in _nav_markers:
+		var dir: Vector2 = m["dir"]
+		var col: Color = m["color"]
+		var lbl_txt: String = m["label"]
+		var edge_pos := center + dir * Vector2(vp.x * 0.43, vp.y * 0.39)
+		var perp := Vector2(-dir.y, dir.x)
+		var pts := PackedVector2Array([
+			edge_pos + dir * 13.0,
+			edge_pos - dir * 7.0 + perp * 8.0,
+			edge_pos - dir * 7.0 - perp * 8.0
+		])
+		_nav_overlay.draw_colored_polygon(pts, col)
+		if UITheme.bold_font():
+			_nav_overlay.draw_string(UITheme.bold_font(), edge_pos + Vector2(-24, 20), lbl_txt, HORIZONTAL_ALIGNMENT_CENTER, 48, 10, col)
 
 func update_kills(k: int) -> void:
 	kills_lbl.text = GameData.t("KILLS: %d", "HẠ: %d") % k

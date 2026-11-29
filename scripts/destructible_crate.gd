@@ -45,9 +45,9 @@ func _shatter() -> void:
 
 func _explode_barrel() -> void:
 	SoundFX.play("explosion", 0.10, -1.0)
-	var cam := get_tree().get_first_node_in_group("camera")
-	if cam and cam.has_method("shake"):
-		cam.shake(14.0)
+	var arena := get_tree().current_scene
+	if arena and arena.has_method("add_screen_shake"):
+		arena.add_screen_shake(14.0)
 	var fx := CPUParticles2D.new()
 	fx.emitting = true
 	fx.one_shot = true

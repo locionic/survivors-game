@@ -2,6 +2,7 @@ class_name Zombie
 extends CharacterBody2D
 
 ## Zombie enemy with 5 archetypes: walker, runner, bloater, spitter, boss.
+## Includes doorway steering, Spitter acid projectiles, Bloater death burst, Bio-Titan slam/charge, and shared hit-flash shader.
 
 @export var kind: String = "walker"
 var max_hp: float = 32.0
@@ -15,8 +16,14 @@ var is_dead: bool = false
 
 var knockback: Vector2 = Vector2.ZERO
 var _dmg_cd: float = 0.0
-var _spit_cd: float = 2.5
+var _spit_cd: float = 2.0
+var _boss_cd: float = 3.2
+var _boss_charge_t: float = 0.0
+var _boss_charge_dir: Vector2 = Vector2.ZERO
+var _boss_slamming: bool = false
 var _anim_t: float = randf() * TAU
+
+static var _hit_shader: Shader = null
 
 const PICKUP_SCENE: PackedScene = preload("res://scenes/pickup.tscn")
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
@@ -54,7 +61,7 @@ func _configure_kind() -> void:
 			is_boss = true
 			max_hp = 950.0; speed = 92.0; contact_dmg = 24.0; xp_drop = 120.0; gold_drop = 45
 			tex_path = "res://assets/textures/bio_titan.png"
-			scale = Vector2(1.8, 1.8)
+			scale = Vector2(1.35, 1.35)
 	hp = max_hp
 	if sprite and ResourceLoader.exists(tex_path):
 		sprite.texture = load(tex_path)
@@ -68,14 +75,32 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 
+	var move_target: Vector2 = _get_steered_target(player)
+	var to_target: Vector2 = move_target - global_position
 	var to_p: Vector2 = player.global_position - global_position
 	var dist: float = to_p.length()
-	var dir: Vector2 = to_p.normalized() if dist > 1.0 else Vector2.ZERO
+	var dir: Vector2 = to_target.normalized() if to_target.length() > 1.0 else Vector2.ZERO
 
-	if kind == "spitter" and dist < 240.0:
+	if is_boss:
+		_process_boss_attacks(delta, player, to_p, dist)
+		if _boss_slamming:
+			velocity = knockback * 0.25
+		elif _boss_charge_t > 0.0:
+			_boss_charge_t -= delta
+			velocity = _boss_charge_dir * (speed * 2.7)
+		else:
+			velocity = dir * speed + knockback
+	elif kind == "spitter" and dist < 240.0:
 		velocity = knockback
+		_spit_cd -= delta
+		if _spit_cd <= 0.0:
+			_spit_cd = 2.4
+			_fire_spit_projectile(player.global_position)
 	else:
+		if kind == "spitter":
+			_spit_cd = maxf(0.0, _spit_cd - delta)
 		velocity = dir * speed + knockback
+
 	knockback = knockback.move_toward(Vector2.ZERO, 600.0 * delta)
 	move_and_slide()
 
@@ -90,10 +115,131 @@ func _physics_process(delta: float) -> void:
 		sprite.rotation = s * 0.09
 		sprite.scale = Vector2(base * (1.0 + absf(s) * 0.08), base * (1.0 - absf(s) * 0.08))
 
-	if dist < (38.0 if is_boss else 24.0) and _dmg_cd <= 0.0:
+	if dist < (42.0 if is_boss else 24.0) and _dmg_cd <= 0.0:
 		_dmg_cd = 0.5
 		if player.has_method("take_damage"):
 			player.take_damage(contact_dmg)
+
+func _get_steered_target(player: Node2D) -> Vector2:
+	for h in get_tree().get_nodes_in_group("houses"):
+		if h.has_method("is_player_inside") and h.is_player_inside():
+			var hs: Vector2 = h.get("house_size") if "house_size" in h else Vector2(280, 220)
+			var half: Vector2 = hs * 0.5
+			var rel: Vector2 = global_position - h.global_position
+			var zombie_inside := absf(rel.x) < half.x - 8.0 and absf(rel.y) < half.y - 8.0
+			if not zombie_inside:
+				return h.global_position + Vector2(0, half.y + 24.0)
+	return player.global_position
+
+func _fire_spit_projectile(target_pos: Vector2) -> void:
+	var scene := get_tree().current_scene
+	if not scene:
+		return
+	var glob := Area2D.new()
+	glob.collision_layer = 0
+	glob.collision_mask = 1
+	glob.global_position = global_position
+	glob.z_index = 6
+
+	var cs := CollisionShape2D.new()
+	var sh := CircleShape2D.new()
+	sh.radius = 10.0
+	cs.shape = sh
+	glob.add_child(cs)
+
+	var sp := Sprite2D.new()
+	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if ResourceLoader.exists("res://assets/textures/toxic_glob.png"):
+		sp.texture = load("res://assets/textures/toxic_glob.png")
+		sp.scale = Vector2(1.4, 1.4)
+	glob.add_child(sp)
+	scene.add_child(glob)
+
+	var dir := (target_pos - global_position).normalized()
+	var dmg := contact_dmg
+	glob.body_entered.connect(func(b: Node2D):
+		if b.is_in_group("player") and b.has_method("take_damage"):
+			b.take_damage(dmg)
+			_spawn_toxic_puddle(glob.global_position)
+			glob.queue_free()
+	)
+	var tw := glob.create_tween()
+	tw.tween_property(glob, "global_position", global_position + dir * 240.0, 0.82)
+	tw.tween_callback(func():
+		if is_instance_valid(glob):
+			_spawn_toxic_puddle(glob.global_position)
+			glob.queue_free()
+	)
+
+func _spawn_toxic_puddle(pos: Vector2) -> void:
+	var scene := get_tree().current_scene
+	if not scene:
+		return
+	var puddle := Node2D.new()
+	puddle.global_position = pos
+	puddle.z_index = -3
+	var sp := Sprite2D.new()
+	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if ResourceLoader.exists("res://assets/textures/toxic_bile_puddle.png"):
+		sp.texture = load("res://assets/textures/toxic_bile_puddle.png")
+		sp.scale = Vector2(1.3, 1.3)
+	sp.modulate = Color(1.0, 1.0, 1.0, 0.85)
+	puddle.add_child(sp)
+	scene.add_child(puddle)
+
+	for i in range(5):
+		scene.get_tree().create_timer(0.65 * float(i + 1)).timeout.connect(func():
+			if not is_instance_valid(puddle):
+				return
+			var p := get_tree().get_first_node_in_group("player")
+			if is_instance_valid(p) and p.global_position.distance_to(puddle.global_position) < 34.0:
+				if p.has_method("take_damage"):
+					p.take_damage(6.0)
+		)
+	var tw := puddle.create_tween()
+	tw.tween_interval(3.0)
+	tw.tween_property(puddle, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(puddle.queue_free)
+
+func _process_boss_attacks(delta: float, player: Node2D, to_p: Vector2, dist: float) -> void:
+	if _boss_slamming or _boss_charge_t > 0.0:
+		return
+	_boss_cd -= delta
+	if _boss_cd > 0.0:
+		return
+	_boss_cd = 3.6
+	if dist < 145.0:
+		_boss_slamming = true
+		var slam_pos := global_position
+		var ring := Polygon2D.new()
+		var pts := PackedVector2Array()
+		for i in range(24):
+			pts.append(Vector2.from_angle((TAU / 24.0) * float(i)) * 120.0)
+		ring.polygon = pts
+		ring.color = Color(0.94, 0.27, 0.27, 0.38)
+		ring.global_position = slam_pos
+		ring.z_index = -2
+		get_tree().current_scene.add_child(ring)
+		var tw := ring.create_tween()
+		tw.tween_property(ring, "color:a", 0.72, 0.75)
+		tw.tween_callback(func():
+			if is_instance_valid(ring):
+				ring.queue_free()
+			_boss_slamming = false
+			if is_dead:
+				return
+			SoundFX.play("explosion", 0.08, 0.0)
+			var arena := get_tree().current_scene
+			if arena and arena.has_method("add_screen_shake"):
+				arena.add_screen_shake(12.0)
+			if is_instance_valid(player) and player.global_position.distance_to(slam_pos) <= 125.0:
+				if player.has_method("take_damage"):
+					player.take_damage(30.0)
+		)
+	else:
+		_boss_charge_dir = to_p.normalized() if dist > 1.0 else Vector2.RIGHT
+		_boss_charge_t = 0.55
+		SoundFX.play("zombie_groan", 0.1, 0.0)
 
 func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool = false) -> void:
 	if is_dead:
@@ -103,11 +249,12 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 		var push := (global_position - from_pos).normalized() * (35.0 if is_boss else 140.0)
 		knockback += push
 	if sprite:
+		if _hit_shader == null:
+			_hit_shader = Shader.new()
+			_hit_shader.code = "shader_type canvas_item;\nuniform float flash : hint_range(0.0, 1.0) = 0.0;\nvoid fragment() { vec4 c = texture(TEXTURE, UV); COLOR = vec4(mix(c.rgb, vec3(1.0), flash), c.a); }"
 		if not (sprite.material is ShaderMaterial):
-			var sh := Shader.new()
-			sh.code = "shader_type canvas_item;\nuniform float flash : hint_range(0.0, 1.0) = 0.0;\nvoid fragment() { vec4 c = texture(TEXTURE, UV); COLOR = vec4(mix(c.rgb, vec3(1.0), flash), c.a); }"
 			var sm := ShaderMaterial.new()
-			sm.shader = sh
+			sm.shader = _hit_shader
 			sprite.material = sm
 		(sprite.material as ShaderMaterial).set_shader_parameter("flash", 1.0)
 		var tw := create_tween()
@@ -119,12 +266,13 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 
 func _spawn_hit_sparks(from_pos: Vector2, is_crit: bool) -> void:
 	var scene := get_tree().current_scene
-	if not scene:
+	if not scene or get_tree().get_nodes_in_group("hit_sparks").size() >= 40:
 		return
 	var away := (global_position - from_pos).normalized() if from_pos != Vector2.ZERO else Vector2.UP
-	var count := 5 if is_crit else 3
+	var count := 4 if is_crit else 2
 	for _i in range(count):
 		var p := ColorRect.new()
+		p.add_to_group("hit_sparks")
 		p.size = Vector2(4, 4) if is_crit else Vector2(3, 3)
 		p.color = Color("#EF4444") if randf() < 0.7 else Color("#84CC16")
 		p.global_position = global_position
@@ -147,22 +295,44 @@ func _die() -> void:
 
 	var scene := get_tree().current_scene
 	if scene:
-		# Persistent fading blood splat on asphalt
-		var splat := Polygon2D.new()
-		splat.polygon = PackedVector2Array([
-			Vector2(-10, -4), Vector2(-3, -11), Vector2(8, -7),
-			Vector2(12, 3), Vector2(3, 10), Vector2(-9, 7)
-		])
-		splat.color = Color(0.28, 0.55, 0.18, 0.55) if kind == "bloater" else Color(0.55, 0.07, 0.09, 0.52)
-		splat.global_position = global_position
-		splat.rotation = randf() * TAU
-		splat.scale = Vector2(1.8, 1.8) if is_boss else Vector2(randf_range(0.75, 1.25), randf_range(0.75, 1.25))
-		splat.z_index = -3
-		scene.add_child(splat)
-		var stw := splat.create_tween()
-		stw.tween_interval(4.5)
-		stw.tween_property(splat, "modulate:a", 0.0, 1.5)
-		stw.tween_callback(splat.queue_free)
+		if get_tree().get_nodes_in_group("blood_splats").size() < 35:
+			var splat := Polygon2D.new()
+			splat.add_to_group("blood_splats")
+			splat.polygon = PackedVector2Array([
+				Vector2(-10, -4), Vector2(-3, -11), Vector2(8, -7),
+				Vector2(12, 3), Vector2(3, 10), Vector2(-9, 7)
+			])
+			splat.color = Color(0.28, 0.55, 0.18, 0.55) if kind == "bloater" else Color(0.55, 0.07, 0.09, 0.52)
+			splat.global_position = global_position
+			splat.rotation = randf() * TAU
+			splat.scale = Vector2(1.8, 1.8) if is_boss else Vector2(randf_range(0.75, 1.25), randf_range(0.75, 1.25))
+			splat.z_index = -3
+			scene.add_child(splat)
+			var stw := splat.create_tween()
+			stw.tween_interval(4.5)
+			stw.tween_property(splat, "modulate:a", 0.0, 1.5)
+			stw.tween_callback(splat.queue_free)
+
+		if kind == "bloater":
+			_spawn_toxic_puddle(global_position)
+			var pl := get_tree().get_first_node_in_group("player")
+			if is_instance_valid(pl) and pl.global_position.distance_to(global_position) <= 115.0:
+				if pl.has_method("take_damage"):
+					pl.take_damage(20.0)
+			var ring := Polygon2D.new()
+			var rpts := PackedVector2Array()
+			for i in range(18):
+				rpts.append(Vector2.from_angle((TAU / 18.0) * float(i)) * 110.0)
+			ring.polygon = rpts
+			ring.color = Color(0.52, 0.80, 0.09, 0.48)
+			ring.global_position = global_position
+			ring.scale = Vector2(0.2, 0.2)
+			ring.z_index = 5
+			scene.add_child(ring)
+			var rtw := ring.create_tween()
+			rtw.tween_property(ring, "scale", Vector2(1.0, 1.0), 0.16)
+			rtw.parallel().tween_property(ring, "modulate:a", 0.0, 0.22)
+			rtw.tween_callback(ring.queue_free)
 
 		# Always drop XP Bio-Vial
 		var xp := PICKUP_SCENE.instantiate()
@@ -177,7 +347,7 @@ func _die() -> void:
 			g.global_position = global_position + Vector2(10, 6)
 			scene.call_deferred("add_child", g)
 
-		# Food / Medkit drop! (8% normal, 100% boss)
+		# Food / Medkit drop!
 		if is_boss or randf() < 0.08:
 			var f := PICKUP_SCENE.instantiate()
 			f.setup("food", 30.0)
@@ -186,8 +356,7 @@ func _die() -> void:
 
 	if kind == "bloater" or is_boss:
 		SoundFX.play("explosion", 0.1, -3.0)
-		var arena := get_tree().current_scene
-		if arena and arena.has_method("add_screen_shake"):
-			arena.add_screen_shake(12.0 if is_boss else 5.0)
+		if scene and scene.has_method("add_screen_shake"):
+			scene.add_screen_shake(12.0 if is_boss else 5.0)
 
 	queue_free()

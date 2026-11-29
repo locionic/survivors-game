@@ -14,6 +14,7 @@ var next_btn: Button
 var offers: Array[Dictionary] = []
 var locked: Array[bool] = [false, false, false, false]
 var reroll_cost: int = 8
+var mid_wave: bool = false
 
 func _ready() -> void:
 	layer = 15
@@ -94,9 +95,13 @@ func _build_ui() -> void:
 	next_btn.pressed.connect(_on_next_wave)
 	bot.add_child(next_btn)
 
-func open_shop() -> void:
+func open_shop(is_mid_wave: bool = false) -> void:
+	mid_wave = is_mid_wave
 	reroll_cost = 6 + GameData.current_wave * 2
-	_roll_offers(true)
+	if not is_mid_wave:
+		_roll_offers(true)
+	elif offers.is_empty():
+		_roll_offers(false)
 	visible = true
 	get_tree().paused = true
 	_refresh()
@@ -136,14 +141,15 @@ func _on_next_wave() -> void:
 	SoundFX.play("click")
 	visible = false
 	get_tree().paused = false
-	emit_signal("wave_continue")
+	if not mid_wave:
+		emit_signal("wave_continue")
 
 func _refresh() -> void:
 	title_lbl.text = GameData.t("ARMORY SHOP — WAVE %d", "CỬA HÀNG VŨ KHÍ — ĐỢT %d") % GameData.current_wave
 	gold_lbl.text = GameData.t("GOLD: %d", "VÀNG: %d") % GameData.run_gold
 	reroll_btn.text = GameData.t("REROLL (%d G)", "ĐỔI MỚI (%d G)") % reroll_cost
 	reroll_btn.disabled = GameData.run_gold < reroll_cost
-	next_btn.text = GameData.t("START NEXT WAVE", "BẮT ĐẦU ĐỢT TIẾP")
+	next_btn.text = GameData.t("RESUME WAVE", "TIẾP TỤC ĐỢT") if mid_wave else GameData.t("START NEXT WAVE", "BẮT ĐẦU ĐỢT TIẾP")
 
 	# Refresh Arsenal Slots
 	for c in arsenal_box.get_children():
@@ -250,7 +256,15 @@ func _refresh() -> void:
 			var w: Dictionary = GameData.WEAPONS[offer["id"]]
 			name_lbl.text = "%s (T1)" % GameData.t(w["name_en"], w["name_vi"])
 			name_lbl.add_theme_color_override("font_color", UITheme.AMBER)
-			desc_lbl.text = GameData.t(w["desc_en"], w["desc_vi"])
+			var rof := 1.0 / maxf(0.05, float(w["cooldown"]))
+			var dps := float(w["damage"]) * float(w["pellets"]) * rof
+			desc_lbl.text = "%s\nDMG %d  |  ROF %.1f/s  |  DPS %d  |  PIERCE %d" % [
+				GameData.t(w["desc_en"], w["desc_vi"]),
+				int(w["damage"]) * int(w["pellets"]),
+				rof,
+				int(round(dps)),
+				int(w["pierce"])
+			]
 		elif offer["type"] == "bim":
 			var b: Dictionary = GameData.BIMS[offer["id"]]
 			name_lbl.text = "%s (+1 MAX)" % GameData.t(b["name_en"], b["name_vi"])

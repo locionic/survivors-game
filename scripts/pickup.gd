@@ -73,9 +73,10 @@ func _collect(player: Node2D) -> void:
 			FloatingText.spawn(global_position, "+%dG" % int(value), UITheme.AMBER, 13)
 		"food":
 			SoundFX.play("powerup", 0.05, -2.0)
+			var heal_val := value + (10.0 if GameData.quest_claimed.get("maya", false) else 0.0)
 			if player.has_method("heal"):
-				player.heal(value)
-			FloatingText.spawn(global_position, "+%d HP" % int(value), UITheme.GREEN, 16)
+				player.heal(heal_val)
+			FloatingText.spawn(global_position, "+%d HP" % int(heal_val), UITheme.GREEN, 16)
 		"magnet":
 			SoundFX.play("powerup", 0.05, -2.0)
 			FloatingText.spawn(global_position, GameData.t("MAGNET!", "NAM CHÂM!"), UITheme.CYAN, 17)

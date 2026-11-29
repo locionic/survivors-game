@@ -115,10 +115,16 @@ func _apply_perk(p: Dictionary) -> void:
 			GameData.run_bonuses["fire_rate_mult"] += float(p["val"])
 		"hp":
 			GameData.run_bonuses["max_hp_bonus"] += float(p["val"])
+			var pl := get_tree().get_first_node_in_group("player")
+			if is_instance_valid(pl):
+				if pl.has_method("refresh_stats"):
+					pl.refresh_stats()
+				if pl.has_method("heal"):
+					pl.heal(9999.0)
 		"speed":
 			GameData.run_bonuses["speed_mult"] += float(p["val"])
 		"crit":
-			GameData.run_bonuses["crit_chance"] += float(p["val"])
+			GameData.run_bonuses["crit_chance"] = minf(0.85, float(GameData.run_bonuses["crit_chance"]) + float(p["val"]))
 		"extra_proj":
 			GameData.run_bonuses["extra_projectiles"] += int(p["val"])
 		"armor":

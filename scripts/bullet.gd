@@ -128,17 +128,18 @@ func _explode() -> void:
 			if c.has_method("take_damage"):
 				c.take_damage(damage)
 
-	# Visual explosion ring
-	var ring := Node2D.new()
+	# Lightweight Polygon2D shockwave ring (zero runtime Image/Texture allocation)
+	var ring := Polygon2D.new()
+	var pts := PackedVector2Array()
+	for i in range(20):
+		pts.append(Vector2.from_angle((TAU / 20.0) * float(i)) * explosion_radius)
+	ring.polygon = pts
+	ring.color = Color(1.0, 0.45, 0.15, 0.65)
 	ring.global_position = global_position
+	ring.scale = Vector2(0.2, 0.2)
 	ring.z_index = 10
-	var spr := Sprite2D.new()
-	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
-	img.fill(Color(1.0, 0.5, 0.15, 0.85))
-	spr.texture = ImageTexture.create_from_image(img)
-	spr.scale = Vector2(explosion_radius / 16.0, explosion_radius / 16.0)
-	ring.add_child(spr)
 	get_tree().current_scene.add_child(ring)
 	var tw := ring.create_tween()
-	tw.tween_property(spr, "modulate:a", 0.0, 0.25)
+	tw.tween_property(ring, "scale", Vector2(1.0, 1.0), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.25)
 	tw.tween_callback(ring.queue_free)

@@ -460,7 +460,7 @@ func get_meta_cost(stat_key: String) -> int:
 
 func buy_meta_upgrade(stat_key: String) -> bool:
 	var lvl := int(meta_upgrades.get(stat_key, 0))
-	if lvl >= 10:
+	if lvl >= 5:
 		return false
 	var cost := get_meta_cost(stat_key)
 	if total_gold < cost:

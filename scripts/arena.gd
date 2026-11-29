@@ -26,6 +26,14 @@ var boss_spawned_for_wave: int = 0
 var _combo_count: int = 0
 var _combo_timer: float = 0.0
 var _last_kills: int = 0
+var _pending_levels: Array[int] = []
+var _house_defs: Array[Dictionary] = [
+	{"pos": Vector2(-340, -260), "size": Vector2(280, 220), "label": "SAFEHOUSE", "roof": Color("#2B2523")},
+	{"pos": Vector2(380, -240), "size": Vector2(260, 200), "label": "CLINIC", "roof": Color("#242B30")},
+	{"pos": Vector2(-360, 310), "size": Vector2(270, 210), "label": "DINER", "roof": Color("#302522")},
+	{"pos": Vector2(390, 320), "size": Vector2(290, 220), "label": "HARDWARE", "roof": Color("#25282C")},
+	{"pos": Vector2(0, -560), "size": Vector2(310, 220), "label": "POLICE POST", "roof": Color("#1E2430")}
+]
 
 func _ready() -> void:
 	world_layer = Node2D.new()
@@ -50,7 +58,7 @@ func _ready() -> void:
 	hud.visible = false
 	hud.shop_pressed.connect(func():
 		if GameData.is_run_active and not wave_shop.visible and not level_modal.visible:
-			wave_shop.open_shop()
+			wave_shop.open_shop(true)
 	)
 	hud.pause_pressed.connect(_toggle_pause)
 	hud.bim_pressed.connect(func():
@@ -69,8 +77,9 @@ func _ready() -> void:
 	level_modal.upgrade_chosen.connect(func():
 		if is_instance_valid(player):
 			player.refresh_stats()
-			if GameData.run_bonuses["max_hp_bonus"] > 0:
-				player.heal(25.0)
+		if not _pending_levels.is_empty():
+			var next_lv: int = _pending_levels.pop_front()
+			level_modal.open_modal(next_lv)
 	)
 	add_child(level_modal)
 
@@ -115,14 +124,7 @@ func _build_street_background() -> void:
 		world_layer.add_child(cross)
 
 	# 5 Enterable Houses / Shelters with solid walls, doorways, and roof fade!
-	var house_defs := [
-		{"pos": Vector2(-340, -260), "size": Vector2(280, 220), "label": "SAFEHOUSE", "roof": Color("#2B2523")},
-		{"pos": Vector2(380, -240), "size": Vector2(260, 200), "label": "CLINIC", "roof": Color("#242B30")},
-		{"pos": Vector2(-360, 310), "size": Vector2(270, 210), "label": "DINER", "roof": Color("#302522")},
-		{"pos": Vector2(390, 320), "size": Vector2(290, 220), "label": "HARDWARE", "roof": Color("#25282C")},
-		{"pos": Vector2(0, -560), "size": Vector2(310, 220), "label": "POLICE POST", "roof": Color("#1E2430")}
-	]
-	for hd in house_defs:
+	for hd in _house_defs:
 		var h: HouseBuilding = HOUSE_SCENE.instantiate() as HouseBuilding
 		h.position = hd["pos"]
 		h.house_size = hd["size"]
@@ -130,11 +132,23 @@ func _build_street_background() -> void:
 		h.roof_color = hd["roof"]
 		world_layer.add_child(h)
 
-		# Guarantee indoor loot crate inside each house
-		var indoor_crate: DestructibleCrate = CRATE_SCENE.instantiate() as DestructibleCrate
-		indoor_crate.is_barrel = false
-		indoor_crate.position = hd["pos"] + Vector2(35, -20)
-		world_layer.add_child(indoor_crate)
+	# Invisible perimeter walls around 3600x3600 street
+	for edge in [
+		[Vector2(0, -1800), Vector2(3640, 40)],
+		[Vector2(0, 1800), Vector2(3640, 40)],
+		[Vector2(-1800, 0), Vector2(40, 3640)],
+		[Vector2(1800, 0), Vector2(40, 3640)]
+	]:
+		var bound := StaticBody2D.new()
+		bound.position = edge[0]
+		bound.collision_layer = 2
+		bound.collision_mask = 0
+		var bcs := CollisionShape2D.new()
+		var bshape := RectangleShape2D.new()
+		bshape.size = edge[1]
+		bcs.shape = bshape
+		bound.add_child(bcs)
+		world_layer.add_child(bound)
 
 	# Rain streaks for gritty survival tension
 	var rain := CPUParticles2D.new()
@@ -153,14 +167,20 @@ func _build_street_background() -> void:
 	rain.z_index = 20
 	cam.add_child(rain)
 
-	# Atmospheric street props (abandoned cars & supply vending machines)
+	# Atmospheric street props (avoiding house footprints)
 	var car_tex: Texture2D = load("res://assets/textures/abandoned_car.png") if ResourceLoader.exists("res://assets/textures/abandoned_car.png") else null
 	var vend_tex: Texture2D = load("res://assets/textures/supply_vending.png") if ResourceLoader.exists("res://assets/textures/supply_vending.png") else null
 	for i in range(18):
+		var prop_pos := Vector2.ZERO
+		for _try in range(12):
+			var candidate := Vector2.from_angle(randf() * TAU) * randf_range(260.0, 1300.0)
+			if not _inside_any_house(candidate, 55.0):
+				prop_pos = candidate
+				break
+		if prop_pos == Vector2.ZERO:
+			continue
 		var sp := Sprite2D.new()
-		var angle := randf() * TAU
-		var dist := randf_range(260.0, 1300.0)
-		sp.position = Vector2.from_angle(angle) * dist
+		sp.position = prop_pos
 		if i % 3 == 0 and vend_tex:
 			sp.texture = vend_tex
 			sp.scale = Vector2(1.4, 1.4)
@@ -171,6 +191,14 @@ func _build_street_background() -> void:
 		sp.modulate = Color(0.85, 0.85, 0.9, 0.85)
 		sp.z_index = -5
 		props_layer.add_child(sp)
+
+func _inside_any_house(pos: Vector2, pad: float = 0.0) -> bool:
+	for hd in _house_defs:
+		var half: Vector2 = hd["size"] * 0.5 + Vector2(pad, pad)
+		var d: Vector2 = pos - hd["pos"]
+		if absf(d.x) <= half.x and absf(d.y) <= half.y:
+			return true
+	return false
 
 func _clear_entities() -> void:
 	for grp in ["zombies", "bullets", "pickups", "crates"]:
@@ -193,8 +221,21 @@ func _start_run() -> void:
 
 	player.hp_changed.connect(hud.update_hp)
 	player.xp_changed.connect(hud.update_xp)
-	player.leveled_up.connect(func(lv): level_modal.open_modal(lv))
+	player.leveled_up.connect(func(lv):
+		if level_modal.visible:
+			_pending_levels.append(lv)
+		else:
+			level_modal.open_modal(lv)
+	)
 	player.died.connect(_on_player_died)
+	_pending_levels.clear()
+
+	# Spawn indoor loot crate inside each house on every run!
+	for hd in _house_defs:
+		var indoor_crate: DestructibleCrate = CRATE_SCENE.instantiate() as DestructibleCrate
+		indoor_crate.is_barrel = false
+		indoor_crate.position = hd["pos"] + Vector2(35, -20)
+		world_layer.add_child(indoor_crate)
 
 	hud.visible = true
 	hud.hide_end_screen()
@@ -258,8 +299,11 @@ func _process(delta: float) -> void:
 	# Wave timer & Combo tracker
 	GameData.run_time += delta
 	wave_time_left -= delta
-	hud.update_wave(GameData.current_wave, wave_time_left)
+	if wave_time_left > 0.0:
+		hud.update_wave(GameData.current_wave, wave_time_left)
 	hud.update_kills(GameData.run_kills)
+	hud.update_dash(player.dash_cd, 1.8)
+	_sync_boss_and_nav_hud()
 
 	if GameData.run_kills > _last_kills:
 		_combo_count += (GameData.run_kills - _last_kills)
@@ -272,14 +316,21 @@ func _process(delta: float) -> void:
 	hud.update_combo(_combo_count)
 
 	if wave_time_left <= 0.0:
-		# Clear remaining zombies cleanly when wave timer ends, then open Brotato-style Armory Shop!
+		var live_boss: Zombie = _get_live_boss()
+		if is_instance_valid(live_boss):
+			hud.update_wave_overtime(GameData.current_wave)
+			hud.update_boss_bar(true, live_boss.hp, live_boss.max_hp)
+			return
+		# Clear remaining non-boss zombies cleanly when wave timer ends, then open Brotato-style Armory Shop!
 		for z in get_tree().get_nodes_in_group("zombies"):
 			z.queue_free()
+		hud.update_boss_bar(false, 0.0, 1.0)
+		SoundFX.stop_boss_bgm()
 		if GameData.current_wave >= GameData.MAX_WAVES:
 			_on_victory()
 		else:
 			SoundFX.play("level_up")
-			wave_shop.open_shop()
+			wave_shop.open_shop(false)
 		return
 
 	# Zombie wave spawning (fast, exciting cadence)
@@ -308,8 +359,46 @@ func _process(delta: float) -> void:
 	if (GameData.current_wave == 5 or GameData.current_wave == 10) and boss_spawned_for_wave < GameData.current_wave and wave_time_left < 18.0:
 		boss_spawned_for_wave = GameData.current_wave
 		_spawn_zombie("boss")
-		FloatingText.spawn(player.global_position + Vector2(0, -60), GameData.t("BOSS INBOUND!", "TRÙM XUẤT HIỆN!"), UITheme.CRIMSON, 22)
+		SoundFX.play("boss_alarm", 0.0, 0.0)
+		SoundFX.play_boss_bgm()
+		FloatingText.spawn(player.global_position + Vector2(0, -60), GameData.t("BIO-TITAN INBOUND!", "TRÙM BIO-TITAN!"), UITheme.CRIMSON, 22)
 		add_screen_shake(8.0)
+
+func _get_live_boss() -> Zombie:
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if is_instance_valid(z) and z.get("is_boss") and not z.get("is_dead"):
+			return z as Zombie
+	return null
+
+func _sync_boss_and_nav_hud() -> void:
+	var live_boss := _get_live_boss()
+	if is_instance_valid(live_boss):
+		hud.update_boss_bar(true, live_boss.hp, live_boss.max_hp)
+	else:
+		if hud.boss_panel and hud.boss_panel.visible:
+			hud.update_boss_bar(false, 0.0, 1.0)
+			SoundFX.stop_boss_bgm()
+
+	var markers: Array[Dictionary] = []
+	var vp_half := get_viewport_rect().size * 0.5
+	for a in get_tree().get_nodes_in_group("airdrops"):
+		if is_instance_valid(a) and not a.get("is_broken"):
+			var d: Vector2 = a.global_position - cam.global_position
+			if absf(d.x) > vp_half.x * 0.9 or absf(d.y) > vp_half.y * 0.9:
+				markers.append({"dir": d.normalized(), "color": UITheme.GREEN, "label": "DROP"})
+	var nearest_house: Node2D = null
+	var best_hd := 1e9
+	for h in get_tree().get_nodes_in_group("houses"):
+		if is_instance_valid(h):
+			var dist := player.global_position.distance_to(h.global_position)
+			if dist < best_hd:
+				best_hd = dist
+				nearest_house = h
+	if is_instance_valid(nearest_house):
+		var hd: Vector2 = nearest_house.global_position - cam.global_position
+		if absf(hd.x) > vp_half.x * 0.9 or absf(hd.y) > vp_half.y * 0.9:
+			markers.append({"dir": hd.normalized(), "color": UITheme.CYAN, "label": "HOUSE"})
+	hud.update_nav_markers(markers)
 
 func _spawn_supply_airdrop() -> void:
 	if not is_instance_valid(player):
@@ -334,6 +423,7 @@ func _spawn_supply_airdrop() -> void:
 			flare.queue_free()
 		var c: DestructibleCrate = CRATE_SCENE.instantiate()
 		c.is_barrel = false
+		c.add_to_group("airdrops")
 		c.global_position = drop_pos
 		world_layer.add_child(c)
 		add_screen_shake(4.0)
@@ -395,6 +485,6 @@ func _return_to_lobby() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_B and GameData.is_run_active and not wave_shop.visible and not level_modal.visible:
-			wave_shop.open_shop()
+			wave_shop.open_shop(true)
 		elif event.keycode == KEY_ESCAPE:
 			_toggle_pause()

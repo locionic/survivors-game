@@ -429,6 +429,8 @@ func _sync_boss_and_nav_hud() -> void:
 		if hud.boss_panel and hud.boss_panel.visible:
 			hud.update_boss_bar(false, 0.0, 1.0)
 			SoundFX.stop_boss_bgm()
+			if GameData.current_wave >= GameData.MAX_WAVES and boss_spawned_for_wave == GameData.current_wave:
+				wave_time_left = 0.0
 
 	var markers: Array[Dictionary] = []
 	var vp_half := get_viewport_rect().size * 0.5

@@ -149,7 +149,7 @@ func _refresh() -> void:
 	gold_lbl.text = GameData.t("SCRAP: %d", "PHẾ LIỆU: %d") % GameData.run_gold
 	reroll_btn.text = GameData.t("REPAIR +35 HP (25)", "SỬA CHỮA +35 HP (25)")
 	reroll_btn.disabled = GameData.run_gold < 25
-	next_btn.text = GameData.t("DEPLOY NEXT WAVE", "XUẤT KÍCH ĐỢT TIẾP")
+	next_btn.text = GameData.t("BEGIN HORDE NIGHT", "BẮT ĐẦU ĐÊM BẦY ĐÀN")
 
 	# Refresh Arsenal Slots
 	for c in arsenal_box.get_children():

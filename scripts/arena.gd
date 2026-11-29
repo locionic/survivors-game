@@ -6,6 +6,7 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 const ZOMBIE_SCENE: PackedScene = preload("res://scenes/zombie.tscn")
 const CRATE_SCENE: PackedScene = preload("res://scenes/destructible_crate.tscn")
 const HOUSE_SCENE: PackedScene = preload("res://scenes/house_building.tscn")
+const SCAVENGE_DURATION: float = 15.0
 
 var world_layer: Node2D
 var props_layer: Node2D
@@ -17,6 +18,8 @@ var hud: GameHUD
 var wave_shop: WaveShop
 
 var wave_time_left: float = 25.0
+var phase: String = "scavenge"
+var phase_time_left: float = SCAVENGE_DURATION
 var spawn_timer: float = 0.0
 var airdrop_timer: float = 12.0
 var surge_triggered: bool = false
@@ -28,6 +31,12 @@ var _last_kills: int = 0
 var _extraction_active: bool = false
 var _extraction_timer: float = 8.0
 var _lz_node: Node2D = null
+var _streetlamp_lights: Array[PointLight2D] = []
+var _light_clock: float = 0.0
+var _houses: Array[HouseBuilding] = []
+var _canvas_modulate: CanvasModulate
+var _rain_particles: CPUParticles2D
+var _hitstop_active: bool = false
 var _house_defs: Array[Dictionary] = [
 	{"pos": Vector2(-340, -260), "size": Vector2(280, 220), "label": "SAFEHOUSE", "hint": "WORKBENCH & SCRAP", "theme": "safehouse", "roof": Color("#2B2523")},
 	{"pos": Vector2(380, -240), "size": Vector2(260, 200), "label": "CLINIC", "hint": "MEDKITS & STIMS", "theme": "clinic", "roof": Color("#242B30")},
@@ -62,6 +71,10 @@ func _ready() -> void:
 			wave_shop.open_shop(true)
 	)
 	hud.pause_pressed.connect(_toggle_pause)
+	hud.aim_mode_toggled.connect(func():
+		if is_instance_valid(player):
+			player.toggle_aim_mode()
+	)
 	hud.bim_pressed.connect(func():
 		if is_instance_valid(player):
 			player.throw_bim()
@@ -71,14 +84,14 @@ func _ready() -> void:
 	add_child(hud)
 
 	wave_shop = WaveShop.new()
-	wave_shop.wave_continue.connect(_start_next_wave)
+	wave_shop.wave_continue.connect(_begin_horde_phase)
 	add_child(wave_shop)
 
 func _build_street_background() -> void:
 	# Gritty dusk survival atmosphere (bright enough for crisp sprite readability)
-	var mod := CanvasModulate.new()
-	mod.color = Color(0.75, 0.78, 0.84)
-	add_child(mod)
+	_canvas_modulate = CanvasModulate.new()
+	_canvas_modulate.color = Color(0.28, 0.32, 0.42)
+	add_child(_canvas_modulate)
 
 	# Asphalt road base (AI-generated seamless wet asphalt tile)
 	if ResourceLoader.exists("res://assets/textures/street_tile.png"):
@@ -114,6 +127,8 @@ func _build_street_background() -> void:
 		cross.z_index = -9
 		world_layer.add_child(cross)
 
+	_add_streetlamps()
+
 	# 5 Enterable Houses / Shelters with solid walls, doorways, and roof fade!
 	for hd in _house_defs:
 		var h: HouseBuilding = HOUSE_SCENE.instantiate() as HouseBuilding
@@ -123,6 +138,8 @@ func _build_street_background() -> void:
 		h.loot_hint = hd["hint"]
 		h.roof_color = hd["roof"]
 		world_layer.add_child(h)
+		h.workbench_requested.connect(_open_workbench)
+		_houses.append(h)
 
 	# Invisible perimeter walls around 3600x3600 street
 	for edge in [
@@ -143,21 +160,21 @@ func _build_street_background() -> void:
 		world_layer.add_child(bound)
 
 	# Rain streaks for gritty survival tension
-	var rain := CPUParticles2D.new()
-	rain.amount = 90
-	rain.lifetime = 0.7
-	rain.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	rain.emission_rect_extents = Vector2(760, 460)
-	rain.direction = Vector2(-0.25, 1.0)
-	rain.spread = 4.0
-	rain.initial_velocity_min = 420.0
-	rain.initial_velocity_max = 520.0
-	rain.gravity = Vector2.ZERO
-	rain.scale_amount_min = 1.5
-	rain.scale_amount_max = 2.5
-	rain.color = Color(0.65, 0.75, 0.88, 0.22)
-	rain.z_index = 20
-	cam.add_child(rain)
+	_rain_particles = CPUParticles2D.new()
+	_rain_particles.amount = 90
+	_rain_particles.lifetime = 0.7
+	_rain_particles.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	_rain_particles.emission_rect_extents = Vector2(760, 460)
+	_rain_particles.direction = Vector2(-0.25, 1.0)
+	_rain_particles.spread = 4.0
+	_rain_particles.initial_velocity_min = 420.0
+	_rain_particles.initial_velocity_max = 520.0
+	_rain_particles.gravity = Vector2.ZERO
+	_rain_particles.scale_amount_min = 1.5
+	_rain_particles.scale_amount_max = 2.5
+	_rain_particles.color = Color(0.65, 0.75, 0.88, 0.22)
+	_rain_particles.z_index = 20
+	cam.add_child(_rain_particles)
 
 	# Atmospheric street props (avoiding house footprints)
 	var car_tex: Texture2D = load("res://assets/textures/abandoned_car.png") if ResourceLoader.exists("res://assets/textures/abandoned_car.png") else null
@@ -172,17 +189,54 @@ func _build_street_background() -> void:
 		if prop_pos == Vector2.ZERO:
 			continue
 		var sp := Sprite2D.new()
-		sp.position = prop_pos
 		if i % 3 == 0 and vend_tex:
+			sp.position = prop_pos
 			sp.texture = vend_tex
 			sp.scale = Vector2(1.4, 1.4)
 		elif car_tex:
+			var car := StaticBody2D.new()
+			car.position = prop_pos
+			car.collision_layer = 2
+			car.collision_mask = 0
+			car.add_to_group("cars")
+			var car_collision := CollisionShape2D.new()
+			var car_shape := RectangleShape2D.new()
+			car_shape.size = Vector2(86.0, 42.0)
+			car_collision.shape = car_shape
+			car.add_child(car_collision)
 			sp.texture = car_tex
 			sp.scale = Vector2(1.6, 1.6)
 			sp.rotation = randf_range(-0.3, 0.3)
+			car.add_child(sp)
+			props_layer.add_child(car)
+			continue
+		else:
+			continue
 		sp.modulate = Color(0.85, 0.85, 0.9, 0.85)
 		sp.z_index = -5
 		props_layer.add_child(sp)
+
+func _open_workbench() -> void:
+	if GameData.is_run_active and phase == "scavenge" and not wave_shop.visible:
+		wave_shop.open_shop(false)
+
+func _add_streetlamps() -> void:
+	var positions := [
+		Vector2(-640, -640), Vector2(0, -640), Vector2(640, -640),
+		Vector2(-640, 0), Vector2(640, 0),
+		Vector2(-640, 640), Vector2(0, 640), Vector2(640, 640)
+	]
+	for lamp_pos in positions:
+		if _inside_any_house(lamp_pos):
+			continue
+		var light := PointLight2D.new()
+		light.texture = UITheme.radial_light_texture()
+		light.color = Color("#FFD18A")
+		light.energy = 0.46
+		light.texture_scale = 1.7
+		light.position = lamp_pos
+		world_layer.add_child(light)
+		_streetlamp_lights.append(light)
 
 func _inside_any_house(pos: Vector2, pad: float = 0.0) -> bool:
 	for hd in _house_defs:
@@ -193,7 +247,7 @@ func _inside_any_house(pos: Vector2, pad: float = 0.0) -> bool:
 	return false
 
 func _clear_entities() -> void:
-	for grp in ["zombies", "bullets", "pickups", "crates", "airdrops"]:
+	for grp in ["zombies", "bullets", "pickups", "crates", "airdrops", "barricades"]:
 		for n in get_tree().get_nodes_in_group(grp):
 			n.queue_free()
 	if is_instance_valid(player):
@@ -218,6 +272,8 @@ func _start_run() -> void:
 	player.hp_changed.connect(hud.update_hp)
 	player.xp_changed.connect(hud.update_xp)
 	player.died.connect(_on_player_died)
+	player.aim_mode_changed.connect(hud.update_aim_mode)
+	hud.update_aim_mode(player.is_mouse_aim_enabled())
 
 	# Spawn themed indoor loot crate inside each house on every run!
 	for hd in _house_defs:
@@ -238,36 +294,80 @@ func _start_run() -> void:
 	boss_spawned_for_wave = 0
 	_begin_wave(1)
 
-func _begin_wave(wave_num: int) -> void:
+func _begin_wave(wave_num: int, announce_survival: bool = false, survived_wave: int = 0) -> void:
 	GameData.current_wave = wave_num
-	wave_time_left = 22.0 + float(wave_num) * 2.2
-	spawn_timer = 0.20
+	_last_kills = GameData.run_kills
+	_spawn_crates_and_barrels(10 + wave_num)
+	_begin_scavenge_phase(announce_survival, survived_wave)
+
+func _begin_scavenge_phase(announce_survival: bool, survived_wave: int = 0) -> void:
+	phase = "scavenge"
+	phase_time_left = SCAVENGE_DURATION
+	wave_time_left = phase_time_left
+	spawn_timer = 5.0
 	airdrop_timer = 11.0
 	surge_triggered = false
-	_last_kills = GameData.run_kills
-	hud.update_wave(wave_num, wave_time_left)
-	_spawn_crates_and_barrels(10 + wave_num)
-	if wave_num > 1 and wave_num % 2 == 1:
-		var picked: Dictionary = _house_defs[randi() % _house_defs.size()]
-		var c: DestructibleCrate = CRATE_SCENE.instantiate() as DestructibleCrate
-		c.is_barrel = false
-		c.loot_theme = picked["theme"]
-		c.position = picked["pos"] + Vector2(randf_range(-40, 40), randf_range(-30, 20))
-		world_layer.add_child(c)
-		if is_instance_valid(player):
-			FloatingText.spawn(player.global_position + Vector2(0, -48), GameData.t("FRESH SUPPLIES IN %s!" % picked["label"], "TIẾP TẾ MỚI TẠI %s!" % picked["label"]), UITheme.CYAN, 16)
-	# Immediate ambush pack so action starts in <1 second!
-	for _i in range(5 + wave_num):
-		_spawn_zombie("", randf_range(300.0, 440.0))
+	_set_phase_environment(false)
+	for house in _houses:
+		house.set_workbench_enabled(true)
 
-func _start_next_wave() -> void:
-	if GameData.current_wave >= GameData.MAX_WAVES:
-		_on_victory()
+	var available_houses := _house_defs.duplicate()
+	available_houses.shuffle()
+	var crate_count := randi_range(1, 2)
+	for i in range(crate_count):
+		var definition: Dictionary = available_houses[i]
+		var crate: DestructibleCrate = CRATE_SCENE.instantiate() as DestructibleCrate
+		crate.is_barrel = false
+		crate.loot_theme = definition["theme"]
+		crate.position = definition["pos"] + Vector2(randf_range(-48.0, 48.0), randf_range(-32.0, 24.0))
+		world_layer.add_child(crate)
+		if is_instance_valid(player):
+			FloatingText.spawn(player.global_position + Vector2(0, -48), GameData.t(
+				"FRESH SUPPLIES SPOTTED IN %s!" % definition["label"],
+				"TIẾP TẾ MỚI ĐƯỢC PHÁT HIỆN Ở %s!" % definition["label"]
+			), UITheme.CYAN, 15)
+
+	for _i in range(2):
+		_spawn_zombie("runner", randf_range(360.0, 440.0))
+	if announce_survival and is_instance_valid(player):
+		FloatingText.spawn(
+			player.global_position + Vector2(0, -70),
+			GameData.t(
+				"NIGHT %d SURVIVED — SCAVENGE & REGROUP (15s)" % survived_wave,
+				"ĐÃ SỐNG SÓT ĐÊM %d — LỤC SOÁT & TẬP HỢP (15s)" % survived_wave
+			),
+			UITheme.CYAN,
+			19
+		)
+	hud.update_phase("scavenge", GameData.current_wave, phase_time_left)
+
+func _begin_horde_phase() -> void:
+	if not GameData.is_run_active or phase != "scavenge":
 		return
-	if is_instance_valid(player):
-		player.refresh_stats()
-		player.heal(player.max_hp * 0.25)
-	_begin_wave(GameData.current_wave + 1)
+	phase = "horde"
+	phase_time_left = clampf(30.0 + float(GameData.current_wave) * 1.5, 30.0, 45.0)
+	wave_time_left = phase_time_left
+	spawn_timer = 0.2
+	surge_triggered = false
+	for house in _houses:
+		house.set_workbench_enabled(false)
+	_set_phase_environment(true)
+	SoundFX.play("boss_alarm", 0.0, -1.0)
+	hud.update_phase("horde", GameData.current_wave, phase_time_left)
+
+func _set_phase_environment(horde_night: bool) -> void:
+	if _canvas_modulate:
+		var target := Color(0.28, 0.32, 0.42) if horde_night else Color(0.44, 0.55, 0.72)
+		var transition := create_tween()
+		transition.tween_property(_canvas_modulate, "color", target, 1.2)
+	if _rain_particles:
+		_rain_particles.amount = 150 if horde_night else 65
+		_rain_particles.initial_velocity_min = 520.0 if horde_night else 310.0
+		_rain_particles.initial_velocity_max = 650.0 if horde_night else 390.0
+		_rain_particles.color = Color(0.72, 0.80, 0.96, 0.34 if horde_night else 0.18)
+	for i in range(_streetlamp_lights.size()):
+		if is_instance_valid(_streetlamp_lights[i]):
+			_streetlamp_lights[i].energy = 0.32 if horde_night else 0.5
 
 func _spawn_crates_and_barrels(count: int) -> void:
 	var existing := get_tree().get_nodes_in_group("crates").size()
@@ -296,6 +396,12 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 
+	_light_clock += delta
+	for i in range(_streetlamp_lights.size()):
+		if is_instance_valid(_streetlamp_lights[i]):
+			var lamp_base := 0.29 if phase == "horde" or phase == "clear" else 0.45
+			_streetlamp_lights[i].energy = lamp_base + 0.04 * sin(_light_clock * (5.0 + float(i) * 0.4) + float(i))
+
 	# Sync virtual joystick
 	player.virtual_joy = hud.joy_vector
 
@@ -304,11 +410,8 @@ func _process(delta: float) -> void:
 	var shake_off := Vector2(randf_range(-shake_strength, shake_strength), randf_range(-shake_strength, shake_strength))
 	cam.global_position = cam.global_position.lerp(player.global_position, clampf(10.0 * delta, 0.0, 1.0)) + shake_off
 
-	# Wave timer & Combo tracker
+	# Run clock and HUD
 	GameData.run_time += delta
-	wave_time_left -= delta
-	if wave_time_left > 0.0:
-		hud.update_wave(GameData.current_wave, wave_time_left)
 	hud.update_kills(GameData.run_kills)
 	hud.update_dash(player.dash_cd, 1.8)
 	_sync_boss_and_nav_hud()
@@ -337,54 +440,79 @@ func _process(delta: float) -> void:
 			_on_victory()
 		return
 
-	if wave_time_left <= 0.0:
-		var live_boss: Zombie = _get_live_boss()
-		if is_instance_valid(live_boss):
-			hud.update_wave_overtime(GameData.current_wave)
-			hud.update_boss_bar(true, live_boss.hp, live_boss.max_hp)
-			return
-		# Clear remaining non-boss zombies cleanly when wave timer ends
-		for z in get_tree().get_nodes_in_group("zombies"):
-			z.queue_free()
-		hud.update_boss_bar(false, 0.0, 1.0)
-		SoundFX.stop_boss_bgm()
-		if GameData.current_wave >= GameData.MAX_WAVES:
-			_start_extraction_lz()
-		else:
-			SoundFX.play("level_up")
-			wave_shop.open_shop(false)
+	if phase == "scavenge":
+		phase_time_left = maxf(0.0, phase_time_left - delta)
+		wave_time_left = phase_time_left
+		hud.update_phase("scavenge", GameData.current_wave, phase_time_left)
+		spawn_timer -= delta
+		if spawn_timer <= 0.0 and phase_time_left > 0.0:
+			spawn_timer = 7.0
+			_spawn_zombie("runner", randf_range(360.0, 440.0))
+		_process_airdrop_timer(delta)
+		if phase_time_left <= 0.0:
+			_begin_horde_phase()
 		return
 
-	# Zombie wave spawning (fast, exciting cadence)
-	spawn_timer -= delta
-	if spawn_timer <= 0.0:
-		var interval := maxf(0.18, 0.58 - float(GameData.current_wave) * 0.04)
-		spawn_timer = interval
-		var batch := 2 + int(GameData.current_wave / 2)
-		for _b in range(batch):
-			_spawn_zombie()
+	if phase == "horde":
+		phase_time_left = maxf(0.0, phase_time_left - delta)
+		wave_time_left = phase_time_left
+		if phase_time_left > 0.0:
+			hud.update_phase("horde", GameData.current_wave, phase_time_left)
+			spawn_timer -= delta
+			if spawn_timer <= 0.0:
+				spawn_timer = maxf(0.18, 0.58 - float(GameData.current_wave) * 0.04)
+				var batch := 2 + int(GameData.current_wave / 2)
+				for _b in range(batch):
+					_spawn_zombie()
 
-	# Mid-wave Horde Surge!
-	if not surge_triggered and wave_time_left < 12.0:
-		surge_triggered = true
-		FloatingText.spawn(player.global_position + Vector2(0, -56), GameData.t("HORDE SURGE!", "BẦY ZOMBIE TRÀN TỚI!"), UITheme.AMBER, 20)
-		for _s in range(6 + GameData.current_wave):
-			_spawn_zombie("runner" if randf() < 0.6 else "", randf_range(360.0, 480.0))
+			if not surge_triggered and phase_time_left < 12.0:
+				surge_triggered = true
+				FloatingText.spawn(player.global_position + Vector2(0, -56), GameData.t("HORDE SURGE!", "BẦY ZOMBIE TRÀN TỚI!"), UITheme.AMBER, 20)
+				for _s in range(6 + GameData.current_wave):
+					_spawn_zombie("runner" if randf() < 0.6 else "", randf_range(360.0, 480.0))
 
-	# Periodic Supply Airdrop Flare Event!
+			if (GameData.current_wave == 5 or GameData.current_wave == 10) and boss_spawned_for_wave < GameData.current_wave and phase_time_left < 18.0:
+				boss_spawned_for_wave = GameData.current_wave
+				_spawn_zombie("boss")
+				SoundFX.play("boss_alarm", 0.0, 0.0)
+				SoundFX.play_boss_bgm()
+				FloatingText.spawn(player.global_position + Vector2(0, -60), GameData.t("BIO-TITAN INBOUND!", "TRÙM BIO-TITAN!"), UITheme.CRIMSON, 22)
+				add_screen_shake(8.0)
+			_process_airdrop_timer(delta)
+			return
+
+		phase = "clear"
+		if not is_instance_valid(_get_live_boss()):
+			hud.update_boss_bar(false, 0.0, 1.0)
+			SoundFX.stop_boss_bgm()
+
+	if phase == "clear":
+		var remaining := _get_live_zombie_count()
+		hud.update_phase("clear", GameData.current_wave, float(remaining))
+		if remaining == 0:
+			_complete_night()
+
+func _process_airdrop_timer(delta: float) -> void:
 	airdrop_timer -= delta
 	if airdrop_timer <= 0.0:
 		airdrop_timer = 13.0
 		_spawn_supply_airdrop()
 
-	# Boss spawn on Waves 5 & 10
-	if (GameData.current_wave == 5 or GameData.current_wave == 10) and boss_spawned_for_wave < GameData.current_wave and wave_time_left < 18.0:
-		boss_spawned_for_wave = GameData.current_wave
-		_spawn_zombie("boss")
-		SoundFX.play("boss_alarm", 0.0, 0.0)
-		SoundFX.play_boss_bgm()
-		FloatingText.spawn(player.global_position + Vector2(0, -60), GameData.t("BIO-TITAN INBOUND!", "TRÙM BIO-TITAN!"), UITheme.CRIMSON, 22)
-		add_screen_shake(8.0)
+func _get_live_zombie_count() -> int:
+	var count := 0
+	for zombie in get_tree().get_nodes_in_group("zombies"):
+		if is_instance_valid(zombie) and not zombie.get("is_dead"):
+			count += 1
+	return count
+
+func _complete_night() -> void:
+	hud.update_boss_bar(false, 0.0, 1.0)
+	SoundFX.stop_boss_bgm()
+	if GameData.current_wave >= GameData.MAX_WAVES:
+		_start_extraction_lz()
+		return
+	var survived_wave := GameData.current_wave
+	_begin_wave(survived_wave + 1, true, survived_wave)
 
 func _start_extraction_lz() -> void:
 	_extraction_active = true
@@ -425,7 +553,8 @@ func _sync_boss_and_nav_hud() -> void:
 		if hud.boss_panel and hud.boss_panel.visible:
 			hud.update_boss_bar(false, 0.0, 1.0)
 			SoundFX.stop_boss_bgm()
-			if GameData.current_wave >= GameData.MAX_WAVES and boss_spawned_for_wave == GameData.current_wave:
+			if phase == "horde" and GameData.current_wave >= GameData.MAX_WAVES and boss_spawned_for_wave == GameData.current_wave:
+				phase_time_left = 0.0
 				wave_time_left = 0.0
 
 	var markers: Array[Dictionary] = []
@@ -483,7 +612,7 @@ func _spawn_supply_airdrop() -> void:
 	)
 
 func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0) -> void:
-	if get_tree().get_nodes_in_group("zombies").size() >= 130:
+	if get_tree().get_nodes_in_group("zombies").size() >= 130 and forced_kind != "boss":
 		return
 	var z: Zombie = ZOMBIE_SCENE.instantiate()
 	var angle := randf() * TAU
@@ -507,6 +636,14 @@ func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0) -> void:
 
 func add_screen_shake(amount: float) -> void:
 	shake_strength = maxf(shake_strength, amount)
+
+func trigger_hitstop(duration: float = 0.03) -> void:
+	if Engine.time_scale < 0.1:
+		return
+	var previous_scale := Engine.time_scale
+	Engine.time_scale = 0.08
+	var timer := get_tree().create_timer(duration, true, false, true)
+	timer.timeout.connect(func(): Engine.time_scale = previous_scale)
 
 func _toggle_pause() -> void:
 	if not GameData.is_run_active or wave_shop.visible:

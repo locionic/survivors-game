@@ -3,6 +3,10 @@ extends Node2D
 
 ## Enterable survivor house/shelter with solid walls, doorway chokepoint, interior floor, and Project Zomboid-style roof fade.
 
+signal workbench_requested
+
+const BARRICADE_SCRIPT: Script = preload("res://scripts/door_barricade.gd")
+
 @export var house_size: Vector2 = Vector2(280, 220)
 @export var house_label: String = "SAFEHOUSE"
 @export var loot_hint: String = "WORKBENCH & SCRAP"
@@ -12,6 +16,11 @@ extends Node2D
 var _roof_node: Node2D
 var _roof_alpha: float = 1.0
 var _player_inside: bool = false
+var workbench_enabled: bool = false
+var _door_prompt: Label
+var _bench_prompt: Label
+var _barricade: StaticBody2D
+var _workbench_position: Vector2 = Vector2(-55.0, 24.0)
 
 func _ready() -> void:
 	add_to_group("houses")
@@ -57,6 +66,17 @@ func _build_house() -> void:
 	table.color = Color("#4A3728")
 	table.z_index = -4
 	add_child(table)
+
+	if house_label == "SAFEHOUSE":
+		_add_workbench()
+
+	var interior_light := PointLight2D.new()
+	interior_light.texture = UITheme.radial_light_texture()
+	interior_light.color = Color("#FFB86B")
+	interior_light.energy = 0.55
+	interior_light.texture_scale = 1.9
+	interior_light.z_index = -2
+	add_child(interior_light)
 
 	# Solid Walls with South Doorway Chokepoint
 	# North Wall
@@ -124,6 +144,79 @@ func _build_house() -> void:
 	lbl.add_theme_color_override("font_color", Color(0.92, 0.88, 0.78, 0.82))
 	_roof_node.add_child(lbl)
 
+	_door_prompt = _make_prompt("[G] BARRICADE DOOR (15 SCRAP)", Vector2(-120.0, hh + 15.0))
+	_door_prompt.visible = false
+	add_child(_door_prompt)
+
+	if house_label == "SAFEHOUSE":
+		_bench_prompt = _make_prompt("[F] OPEN WORKBENCH", _workbench_position + Vector2(-95.0, -35.0))
+		_bench_prompt.visible = false
+		add_child(_bench_prompt)
+
+func _add_workbench() -> void:
+	var station := Node2D.new()
+	station.position = _workbench_position
+	station.z_index = 1
+	add_child(station)
+
+	var glow := Polygon2D.new()
+	var points := PackedVector2Array()
+	for i in range(20):
+		points.append(Vector2.from_angle(TAU * float(i) / 20.0) * 28.0)
+	glow.polygon = points
+	glow.color = Color(0.18, 0.74, 0.42, 0.16)
+	station.add_child(glow)
+
+	var bench := ColorRect.new()
+	bench.position = Vector2(-24.0, -10.0)
+	bench.size = Vector2(48.0, 20.0)
+	bench.color = Color("#5A4631")
+	station.add_child(bench)
+
+	var light := PointLight2D.new()
+	light.texture = UITheme.radial_light_texture()
+	light.color = Color("#8AFFB0")
+	light.energy = 0.7
+	light.texture_scale = 1.2
+	station.add_child(light)
+
+func _make_prompt(text: String, prompt_position: Vector2) -> Label:
+	var prompt := Label.new()
+	prompt.text = text
+	prompt.position = prompt_position
+	prompt.custom_minimum_size = Vector2(240.0, 24.0)
+	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt.add_theme_font_size_override("font_size", 12)
+	prompt.add_theme_color_override("font_color", UITheme.AMBER)
+	prompt.add_theme_color_override("font_outline_color", Color.BLACK)
+	prompt.add_theme_constant_override("outline_size", 4)
+	prompt.z_index = 24
+	return prompt
+
+func set_workbench_enabled(enabled: bool) -> void:
+	workbench_enabled = enabled
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	if not is_instance_valid(player):
+		return
+	var door_position := to_global(Vector2(0.0, house_size.y * 0.5))
+	if event.keycode == KEY_G and player.global_position.distance_to(door_position) <= 58.0 and not is_instance_valid(_barricade):
+		if GameData.run_gold < 15:
+			return
+		GameData.run_gold -= 15
+		GameData.emit_signal("gold_updated", GameData.total_gold, GameData.run_gold)
+		_barricade = BARRICADE_SCRIPT.new() as StaticBody2D
+		_barricade.position = Vector2(0.0, house_size.y * 0.5 - 8.0)
+		add_child(_barricade)
+		SoundFX.play("shop_buy", 0.06, -6.0)
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_F and house_label == "SAFEHOUSE" and workbench_enabled and player.global_position.distance_to(to_global(_workbench_position)) <= 64.0:
+		emit_signal("workbench_requested")
+		get_viewport().set_input_as_handled()
+
 func _add_wall(center: Vector2, sz: Vector2) -> void:
 	var body := StaticBody2D.new()
 	body.position = center
@@ -144,11 +237,27 @@ func _add_wall(center: Vector2, sz: Vector2) -> void:
 	add_child(body)
 
 func _process(delta: float) -> void:
-	if not _roof_node:
+	if _roof_node:
+		var target_a := 0.12 if _player_inside else 0.96
+		_roof_alpha = lerpf(_roof_alpha, target_a, clampf(10.0 * delta, 0.0, 1.0))
+		_roof_node.modulate.a = _roof_alpha
+
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	if not is_instance_valid(player):
+		if _door_prompt:
+			_door_prompt.visible = false
+		if _bench_prompt:
+			_bench_prompt.visible = false
 		return
-	var target_a := 0.12 if _player_inside else 0.96
-	_roof_alpha = lerpf(_roof_alpha, target_a, clampf(10.0 * delta, 0.0, 1.0))
-	_roof_node.modulate.a = _roof_alpha
+	if _door_prompt:
+		var door_position := to_global(Vector2(0.0, house_size.y * 0.5))
+		_door_prompt.visible = (
+			not is_instance_valid(_barricade)
+			and GameData.run_gold >= 15
+			and player.global_position.distance_to(door_position) <= 58.0
+		)
+	if _bench_prompt:
+		_bench_prompt.visible = workbench_enabled and player.global_position.distance_to(to_global(_workbench_position)) <= 64.0
 
 func is_player_inside() -> bool:
 	return _player_inside

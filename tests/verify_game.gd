@@ -63,6 +63,8 @@ func _ready() -> void:
 	bullet.speed = 500.0
 	bullet.global_position = z.global_position
 	arena.world_layer.add_child(bullet)
+	z.take_damage(1.0, Vector2.RIGHT * 50.0, false, 260.0)
+	assert(z.knockback.length() >= 259.0, "Shotgun knockback should be configurable")
 	z.take_damage(999.0, Vector2.RIGHT * 50.0)
 	await get_tree().process_frame
 	assert(GameData.run_kills >= 1, "Zombie kill should increment run_kills")
@@ -107,6 +109,56 @@ func _ready() -> void:
 	var refund := GameData.swap_lowest_weapon("shotgun", 2)
 	assert(refund == expected_refund, "Weapon swap should return half the Scrap value")
 	assert(GameData.run_gold == scrap_before_swap + expected_refund, "Weapon swap should credit Scrap")
+
+	for weapon_data in GameData.WEAPONS.values():
+		assert(int(weapon_data.get("mag_size", 0)) > 0 and float(weapon_data.get("reload_time", 0.0)) > 0.0, "Every weapon should define magazine and reload data")
+	var reload_slot: Dictionary = arena.player._gun_slots[0]
+	reload_slot["ammo"] = 0
+	arena.player._process_weapons(0.01)
+	assert(float(reload_slot["reload_timer"]) > 0.0, "An empty weapon should automatically start reloading")
+	arena.player._process_weapons(float(reload_slot["reload_time"]) + 0.01)
+	assert(int(reload_slot["ammo"]) == int(reload_slot["mag_size"]), "Reload should restore the weapon magazine")
+
+	# 9. Night phases, street cover, barricades, and Safehouse Workbench
+	assert(arena.phase == "scavenge", "A run should begin in Scavenge")
+	var safehouse: HouseBuilding = null
+	for house in get_tree().get_nodes_in_group("houses"):
+		if house.get("house_label") == "SAFEHOUSE":
+			safehouse = house
+			break
+	assert(is_instance_valid(safehouse) and safehouse.workbench_enabled, "Safehouse workbench should be enabled during Scavenge")
+	var cars := get_tree().get_nodes_in_group("cars")
+	assert(not cars.is_empty(), "Abandoned cars should be physical cover")
+	for car in cars:
+		assert(car is StaticBody2D and car.collision_layer == 2, "Car cover should block players and zombies")
+	for lamp in arena._streetlamp_lights:
+		assert(not arena._inside_any_house(lamp.position), "Streetlamps should remain outside building interiors")
+
+	var door_scrap_before := GameData.run_gold
+	arena.player.global_position = safehouse.to_global(Vector2(0.0, safehouse.house_size.y * 0.5))
+	var barricade_key := InputEventKey.new()
+	barricade_key.keycode = KEY_G
+	barricade_key.pressed = true
+	safehouse._unhandled_input(barricade_key)
+	var barricades := get_tree().get_nodes_in_group("barricades")
+	assert(GameData.run_gold == door_scrap_before - 15 and not barricades.is_empty(), "Barricading a doorway should cost 15 Scrap")
+	assert(arena.player.collision_mask & 4 == 0 and bullet.collision_mask & 4 == 0, "Players and bullets should pass through zombie barricades")
+
+	arena.player.global_position = safehouse.to_global(safehouse.get("_workbench_position"))
+	var workbench_key := InputEventKey.new()
+	workbench_key.keycode = KEY_F
+	workbench_key.pressed = true
+	safehouse._unhandled_input(workbench_key)
+	assert(arena.wave_shop.visible and get_tree().paused, "F at the Safehouse should open the Workbench")
+	arena.wave_shop._on_next_wave()
+	assert(arena.phase == "horde" and not safehouse.workbench_enabled, "Deploying from the Workbench should begin Horde Night")
+	arena._spawn_zombie("boss")
+	assert(is_instance_valid(arena._get_live_boss()), "Boss should spawn during Horde Night")
+	var live_before_clear: int = arena._get_live_zombie_count()
+	arena.phase_time_left = 0.0
+	arena._process(0.01)
+	assert(arena.phase == "clear" and arena._get_live_zombie_count() == live_before_clear, "Horde timeout should preserve remaining zombies for the clear phase")
+	assert(arena.hud.boss_panel.visible, "A living boss should keep its health bar through the clear phase")
 
 	arena._start_extraction_lz()
 	assert(arena._extraction_active and is_instance_valid(arena._lz_node), "Extraction LZ should activate cleanly")

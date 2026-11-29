@@ -23,6 +23,8 @@ const TIER_COLORS: Array[Color] = [
 
 static var _bold_font: Font = null
 static var _reg_font: Font = null
+static var _radial_light: Texture2D = null
+static var _cone_light: Texture2D = null
 
 static func bold_font() -> Font:
 	if _bold_font == null and ResourceLoader.exists("res://assets/fonts/BeVietnamPro-Bold.ttf"):
@@ -33,6 +35,52 @@ static func reg_font() -> Font:
 	if _reg_font == null and ResourceLoader.exists("res://assets/fonts/BeVietnamPro-Regular.ttf"):
 		_reg_font = load("res://assets/fonts/BeVietnamPro-Regular.ttf")
 	return _reg_font
+
+static func radial_light_texture() -> Texture2D:
+	if _radial_light:
+		return _radial_light
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
+	gradient.offsets = PackedFloat32Array([0.0, 1.0])
+	var texture := GradientTexture2D.new()
+	texture.width = 256
+	texture.height = 256
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	texture.gradient = gradient
+	_radial_light = texture
+	return _radial_light
+
+static func cone_light_texture() -> Texture2D:
+	if _cone_light:
+		return _cone_light
+	var image := Image.create(256, 256, false, Image.FORMAT_RGBA8)
+	var center := Vector2(128.0, 128.0)
+	for y in range(256):
+		for x in range(256):
+			var offset := Vector2(float(x), float(y)) - center
+			var distance := offset.length() / 128.0
+			var angle := absf(offset.angle())
+			if offset.x <= 0.0 or distance >= 1.0 or angle >= 0.62:
+				continue
+			var edge_alpha := clampf((0.62 - angle) / 0.16, 0.0, 1.0)
+			var range_alpha := pow(1.0 - distance, 1.2)
+			image.set_pixel(x, y, Color(1.0, 1.0, 1.0, edge_alpha * range_alpha))
+	_cone_light = ImageTexture.create_from_image(image)
+	return _cone_light
+
+static func make_ground_shadow(radii: Vector2, y_offset: float = 7.0, opacity: float = 0.3) -> Polygon2D:
+	var shadow := Polygon2D.new()
+	var points := PackedVector2Array()
+	for i in range(24):
+		var angle := TAU * float(i) / 24.0
+		points.append(Vector2(cos(angle) * radii.x, sin(angle) * radii.y))
+	shadow.polygon = points
+	shadow.position = Vector2(0.0, y_offset)
+	shadow.color = Color(0.0, 0.0, 0.0, opacity)
+	shadow.z_index = -1
+	return shadow
 
 static func make_panel(bg: Color = PANEL_BG, border: Color = BORDER, radius: int = 10, bw: int = 2) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()

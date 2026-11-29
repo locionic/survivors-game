@@ -6,6 +6,7 @@ extends CharacterBody2D
 signal hp_changed(cur: float, max_hp: float)
 signal xp_changed(cur: float, req: float, lvl: int)
 signal leveled_up(new_lvl: int)
+signal aim_mode_changed(mouse_aim: bool)
 signal died
 
 var base_max_hp: float = 100.0
@@ -24,6 +25,10 @@ var dash_dir: Vector2 = Vector2.RIGHT
 var _facing: Vector2 = Vector2.RIGHT
 var virtual_joy: Vector2 = Vector2.ZERO
 var _anim_time: float = 0.0
+var _personal_light: PointLight2D
+var _flashlight: PointLight2D
+var _aim_mode_mouse: bool = true
+var _reload_bar: ProgressBar
 
 var _gun_slots: Array[Dictionary] = [] # { "id": String, "tier": int, "sprite": Sprite2D, "cd": float, "recoil": float }
 
@@ -39,33 +44,70 @@ static var _hit_shader: Shader = null
 
 func _ready() -> void:
 	add_to_group("player")
+	add_child(UITheme.make_ground_shadow(Vector2(15.0, 7.0), 8.0, 0.36))
+	_aim_mode_mouse = not OS.has_feature("mobile")
 	if magnet_area:
 		magnet_area.area_entered.connect(_on_magnet_entered)
 	if GameData:
 		GameData.arsenal_updated.connect(_rebuild_weapon_rig)
 		GameData.stats_updated.connect(refresh_stats)
 	_attach_flashlight()
+	_create_reload_bar()
 	apply_operator()
 
 const HIT_FLASH_CODE: String = "shader_type canvas_item;\nuniform float flash : hint_range(0.0, 1.0) = 0.0;\nvoid fragment() { vec4 c = texture(TEXTURE, UV); COLOR = vec4(mix(c.rgb, vec3(1.0), flash), c.a); }"
 
 func _attach_flashlight() -> void:
-	var light := PointLight2D.new()
-	light.energy = 1.25
-	light.color = Color("#FDE68A")
-	light.texture_scale = 2.8
-	var grad := Gradient.new()
-	grad.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0)])
-	grad.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
-	var tex := GradientTexture2D.new()
-	tex.width = 256
-	tex.height = 256
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1.0, 0.5)
-	tex.gradient = grad
-	light.texture = tex
-	add_child(light)
+	_personal_light = PointLight2D.new()
+	_personal_light.energy = 0.7
+	_personal_light.color = Color("#FDE68A")
+	_personal_light.texture = UITheme.radial_light_texture()
+	_personal_light.texture_scale = 1.55
+	add_child(_personal_light)
+
+	_flashlight = PointLight2D.new()
+	_flashlight.energy = 1.8
+	_flashlight.color = Color("#FFF1C2")
+	_flashlight.texture = UITheme.cone_light_texture()
+	_flashlight.texture_scale = 3.2
+	add_child(_flashlight)
+
+func _update_flashlight(delta: float) -> void:
+	if not is_instance_valid(_flashlight):
+		return
+	var movement_aim := not _aim_mode_mouse or OS.has_feature("mobile") or virtual_joy.length() > 0.1 or not Input.get_connected_joypads().is_empty()
+	var aim_dir := _facing
+	if not movement_aim:
+		var mouse_dir := get_global_mouse_position() - global_position
+		if mouse_dir.length_squared() > 16.0:
+			aim_dir = mouse_dir.normalized()
+	_flashlight.rotation = lerp_angle(_flashlight.rotation, aim_dir.angle(), clampf(10.0 * delta, 0.0, 1.0))
+
+func _create_reload_bar() -> void:
+	_reload_bar = ProgressBar.new()
+	_reload_bar.position = Vector2(-20.0, -37.0)
+	_reload_bar.size = Vector2(40.0, 5.0)
+	_reload_bar.custom_minimum_size = Vector2(40.0, 5.0)
+	_reload_bar.max_value = 1.0
+	_reload_bar.show_percentage = false
+	_reload_bar.visible = false
+	_reload_bar.z_index = 12
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = UITheme.AMBER
+	fill.set_corner_radius_all(2)
+	_reload_bar.add_theme_stylebox_override("fill", fill)
+	var background := StyleBoxFlat.new()
+	background.bg_color = Color(0.02, 0.03, 0.04, 0.8)
+	background.set_corner_radius_all(2)
+	_reload_bar.add_theme_stylebox_override("background", background)
+	add_child(_reload_bar)
+
+func toggle_aim_mode() -> void:
+	_aim_mode_mouse = not _aim_mode_mouse
+	emit_signal("aim_mode_changed", _aim_mode_mouse)
+
+func is_mouse_aim_enabled() -> bool:
+	return _aim_mode_mouse
 
 func apply_operator() -> void:
 	var op := GameData.get_operator_data()
@@ -117,7 +159,11 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 			"tier": int(w.get("tier", 1)),
 			"sprite": sp,
 			"cd": randf_range(0.05, 0.2),
-			"recoil": 0.0
+			"recoil": 0.0,
+			"mag_size": int(wdata.get("mag_size", 12)),
+			"ammo": int(wdata.get("mag_size", 12)),
+			"reload_time": float(wdata.get("reload_time", 1.0)),
+			"reload_timer": 0.0
 		})
 
 func _physics_process(delta: float) -> void:
@@ -168,6 +214,7 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 	_animate_body(delta, move_vec)
+	_update_flashlight(delta)
 	_process_weapons(delta)
 	_process_bim_and_radar(delta)
 
@@ -230,8 +277,15 @@ func throw_bim(aim_world_pos: Vector2 = Vector2.INF) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not GameData.is_run_active or get_tree().paused:
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:
-		throw_bim(get_global_mouse_position())
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_E:
+			throw_bim(get_global_mouse_position())
+		elif event.keycode == KEY_TAB:
+			toggle_aim_mode()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_R:
+			_reload_all()
+			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		throw_bim(get_global_mouse_position())
 
@@ -254,10 +308,14 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 func _process_weapons(delta: float) -> void:
 	var n := _gun_slots.size()
 	if n == 0:
+		if _reload_bar:
+			_reload_bar.visible = false
 		return
 	var zombies := get_tree().get_nodes_in_group("zombies")
 	var crates := get_tree().get_nodes_in_group("crates")
 	var fire_mult := float(GameData.run_bonuses.get("fire_rate_mult", 1.0))
+	var reload_visible := false
+	var reload_progress := 0.0
 
 	for i in range(n):
 		var slot: Dictionary = _gun_slots[i]
@@ -265,10 +323,18 @@ func _process_weapons(delta: float) -> void:
 		var angle_pos := (TAU / float(n)) * float(i)
 		var mount_offset := Vector2(cos(angle_pos), sin(angle_pos)) * 22.0
 
-		var target := _find_nearest_target(zombies, crates, float(wdata["range"]))
 		var aim_dir := _facing
-		if is_instance_valid(target):
-			aim_dir = (global_position + mount_offset).direction_to(target.global_position)
+		var can_fire := false
+		if _aim_mode_mouse:
+			var cursor_delta := get_global_mouse_position() - (global_position + mount_offset)
+			if cursor_delta.length_squared() > 16.0:
+				aim_dir = cursor_delta.normalized()
+				can_fire = cursor_delta.length() <= float(wdata["range"])
+		else:
+			var target := _find_nearest_target(zombies, crates, float(wdata["range"]))
+			if is_instance_valid(target):
+				aim_dir = (global_position + mount_offset).direction_to(target.global_position)
+				can_fire = true
 
 		slot["recoil"] = maxf(0.0, float(slot["recoil"]) - 35.0 * delta)
 		var sp: Sprite2D = slot["sprite"]
@@ -278,9 +344,35 @@ func _process_weapons(delta: float) -> void:
 			sp.flip_v = aim_dir.x < 0.0
 
 		slot["cd"] = float(slot["cd"]) - delta
-		if float(slot["cd"]) <= 0.0 and is_instance_valid(target):
+		if float(slot["reload_timer"]) > 0.0:
+			slot["reload_timer"] = maxf(0.0, float(slot["reload_timer"]) - delta)
+			if float(slot["reload_timer"]) <= 0.0:
+				slot["ammo"] = int(slot["mag_size"])
+			else:
+				reload_visible = true
+				reload_progress = maxf(reload_progress, 1.0 - float(slot["reload_timer"]) / float(slot["reload_time"]))
+			continue
+		if int(slot["ammo"]) <= 0:
+			_start_reload(slot)
+			reload_visible = true
+			reload_progress = 0.0
+			continue
+		if float(slot["cd"]) <= 0.0 and can_fire:
 			_fire_gun(slot, wdata, global_position + mount_offset, aim_dir)
 			slot["cd"] = maxf(0.08, float(wdata["cooldown"]) / (fire_mult * (1.0 + 0.12 * float(slot["tier"] - 1))))
+	if _reload_bar:
+		_reload_bar.visible = reload_visible
+		_reload_bar.value = reload_progress
+
+func _start_reload(slot: Dictionary) -> void:
+	if int(slot["ammo"]) >= int(slot["mag_size"]) or float(slot["reload_timer"]) > 0.0:
+		return
+	slot["reload_timer"] = float(slot["reload_time"])
+
+func _reload_all() -> void:
+	for slot in _gun_slots:
+		_start_reload(slot)
+	SoundFX.play("shop_buy", 0.08, -8.0)
 
 func _find_nearest_target(zombies: Array, crates: Array, max_range: float) -> Node2D:
 	var best: Node2D = null
@@ -305,8 +397,13 @@ func _find_nearest_target(zombies: Array, crates: Array, max_range: float) -> No
 func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Vector2) -> void:
 	SoundFX.play(wdata["sfx"], 0.12, -7.0)
 	slot["recoil"] = 9.0
+	slot["ammo"] = maxi(0, int(slot["ammo"]) - 1)
 
 	var wid: String = slot["id"]
+	if wid == "shotgun" or wid == "rpg":
+		var arena := get_tree().current_scene
+		if arena and arena.has_method("add_screen_shake"):
+			arena.add_screen_shake(2.2 if wid == "shotgun" else 3.4)
 	var barrel_tip := muzzle_pos + dir * 16.0
 	_spawn_muzzle_flash(barrel_tip, dir, wdata["bullet_color"])
 	if wid != "flamer" and wid != "rpg":
@@ -332,6 +429,7 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 		b.is_flame = (wid == "flamer")
 		b.explosion_radius = float(wdata["explosion_radius"])
 		b.lifesteal = lifesteal
+		b.knockback_force = 260.0 if wid == "shotgun" else 140.0
 		b.bullet_color = wdata["bullet_color"]
 		b.global_position = barrel_tip
 		b.rotation = b_dir.angle()

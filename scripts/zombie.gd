@@ -22,6 +22,8 @@ var _boss_charge_t: float = 0.0
 var _boss_charge_dir: Vector2 = Vector2.ZERO
 var _boss_slamming: bool = false
 var _anim_t: float = randf() * TAU
+var _death_direction: Vector2 = Vector2.UP
+var _barricade_attack_cd: float = 0.0
 
 static var _hit_shader: Shader = null
 
@@ -30,6 +32,8 @@ const PICKUP_SCENE: PackedScene = preload("res://scenes/pickup.tscn")
 
 func _ready() -> void:
 	add_to_group("zombies")
+	collision_mask |= 4
+	add_child(UITheme.make_ground_shadow(Vector2(16.0, 7.0) * (1.55 if is_boss else 1.0), 8.0, 0.34))
 	_configure_kind()
 
 func setup(z_kind: String, wave_num: int, danger: int) -> void:
@@ -71,6 +75,7 @@ func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
 	_dmg_cd = maxf(0.0, _dmg_cd - delta)
+	_barricade_attack_cd = maxf(0.0, _barricade_attack_cd - delta)
 	var player: Node2D = get_tree().get_first_node_in_group("player") as Node2D
 	if not is_instance_valid(player):
 		return
@@ -103,6 +108,13 @@ func _physics_process(delta: float) -> void:
 
 	knockback = knockback.move_toward(Vector2.ZERO, 600.0 * delta)
 	move_and_slide()
+	if _barricade_attack_cd <= 0.0:
+		for i in range(get_slide_collision_count()):
+			var collider := get_slide_collision(i).get_collider()
+			if is_instance_valid(collider) and collider.is_in_group("barricades"):
+				collider.take_damage(24.0)
+				_barricade_attack_cd = 0.55
+				break
 
 	if sprite and absf(dir.x) > 0.05:
 		sprite.flip_h = dir.x < 0.0
@@ -241,12 +253,13 @@ func _process_boss_attacks(delta: float, player: Node2D, to_p: Vector2, dist: fl
 		_boss_charge_t = 0.55
 		SoundFX.play("zombie_groan", 0.1, 0.0)
 
-func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool = false) -> void:
+func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool = false, knockback_force: float = 140.0) -> void:
 	if is_dead:
 		return
 	hp -= amount
 	if from_pos != Vector2.ZERO:
-		var push := (global_position - from_pos).normalized() * (35.0 if is_boss else 140.0)
+		_death_direction = (global_position - from_pos).normalized()
+		var push := _death_direction * (35.0 if is_boss else knockback_force)
 		knockback += push
 	if sprite:
 		if _hit_shader == null:
@@ -359,4 +372,15 @@ func _die() -> void:
 		if scene and scene.has_method("add_screen_shake"):
 			scene.add_screen_shake(12.0 if is_boss else 5.0)
 
-	queue_free()
+	set_physics_process(false)
+	collision_layer = 0
+	collision_mask = 0
+	var collision := get_node_or_null("CollisionShape2D")
+	if collision:
+		collision.set_deferred("disabled", true)
+	var tumble_angle := 1.25 if _death_direction.x >= 0.0 else -1.25
+	var death_tween := create_tween()
+	death_tween.tween_property(self, "rotation", tumble_angle, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	death_tween.parallel().tween_property(self, "global_position", global_position + _death_direction * 18.0, 0.38)
+	death_tween.parallel().tween_property(self, "modulate:a", 0.0, 0.46).set_delay(0.06)
+	death_tween.tween_callback(queue_free)

@@ -16,6 +16,7 @@ const PICKUP_SCENE: PackedScene = preload("res://scenes/pickup.tscn")
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
 
 func _ready() -> void:
+	add_child(UITheme.make_ground_shadow(Vector2(17.0, 8.0) if not is_barrel else Vector2(13.0, 7.0), 7.0, 0.3))
 	if is_airdrop:
 		add_to_group("airdrops")
 		loot_theme = "airdrop"
@@ -33,6 +34,8 @@ func _ready() -> void:
 		elif ResourceLoader.exists("res://assets/textures/loot_crate.png"):
 			sprite.texture = load("res://assets/textures/loot_crate.png")
 			sprite.scale = Vector2(0.65, 0.65)
+	if is_barrel:
+		add_to_group("explosive_barrels")
 
 func _process(delta: float) -> void:
 	if not is_airdrop or is_broken:
@@ -85,6 +88,7 @@ func _explode_barrel() -> void:
 	var arena := get_tree().current_scene
 	if arena and arena.has_method("add_screen_shake"):
 		arena.add_screen_shake(14.0)
+	var kills_before := GameData.run_kills
 	var fx := CPUParticles2D.new()
 	fx.emitting = true
 	fx.one_shot = true
@@ -110,6 +114,8 @@ func _explode_barrel() -> void:
 		if is_instance_valid(c) and c != self and c.global_position.distance_to(global_position) <= 170.0:
 			if c.has_method("take_damage"):
 				c.take_damage(30.0)
+	if GameData.run_kills - kills_before >= 2 and arena and arena.has_method("trigger_hitstop"):
+		arena.trigger_hitstop()
 
 func _spawn_pickup(p_kind: String, p_val: float, extra: Dictionary = {}, offset: Vector2 = Vector2.ZERO) -> void:
 	var scene := get_tree().current_scene

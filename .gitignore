@@ -6,3 +6,4 @@
 # save Godot keeps outside this repo. See the XDG_DATA_HOME block in ci.sh.
 .ci_userdata/
 build/
+.env

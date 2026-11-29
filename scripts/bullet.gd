@@ -10,6 +10,7 @@ var pierce: int = 1
 var is_crit: bool = false
 var explosion_radius: float = 0.0
 var lifesteal: float = 0.0
+var knockback_force: float = 140.0
 var bullet_color: Color = Color("#FACC15")
 var is_flame: bool = false
 var _hit_ids: Dictionary = {}
@@ -76,6 +77,8 @@ func _physics_process(delta: float) -> void:
 func _on_body_entered(body: Node2D) -> void:
 	if not is_instance_valid(body):
 		return
+	if body.is_in_group("cars"):
+		return
 	var bid := body.get_instance_id()
 	if _hit_ids.has(bid):
 		return
@@ -97,7 +100,7 @@ func _on_body_entered(body: Node2D) -> void:
 			_explode()
 			queue_free()
 			return
-		body.take_damage(damage, global_position, is_crit)
+		body.take_damage(damage, global_position, is_crit, knockback_force)
 		if lifesteal > 0.0:
 			var p := get_tree().get_first_node_in_group("player")
 			if is_instance_valid(p) and p.has_method("heal"):
@@ -117,6 +120,7 @@ func _consume_pierce() -> void:
 
 func _explode() -> void:
 	SoundFX.play("explosion", 0.1, -2.0)
+	var kills_before := GameData.run_kills
 	var zombies := get_tree().get_nodes_in_group("zombies")
 	for z in zombies:
 		if is_instance_valid(z) and z.global_position.distance_to(global_position) <= explosion_radius:
@@ -127,6 +131,10 @@ func _explode() -> void:
 		if is_instance_valid(c) and c.global_position.distance_to(global_position) <= explosion_radius:
 			if c.has_method("take_damage"):
 				c.take_damage(damage)
+	if GameData.run_kills - kills_before >= 2:
+		var arena := get_tree().current_scene
+		if arena and arena.has_method("trigger_hitstop"):
+			arena.trigger_hitstop()
 
 	# Lightweight Polygon2D shockwave ring (zero runtime Image/Texture allocation)
 	var ring := Polygon2D.new()

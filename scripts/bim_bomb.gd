@@ -115,6 +115,7 @@ func _detonate() -> void:
 		scene.add_screen_shake(9.0)
 
 	# Damage all zombies & crates in blast_radius
+	var kills_before := GameData.run_kills
 	for z in get_tree().get_nodes_in_group("zombies"):
 		if is_instance_valid(z) and z.global_position.distance_to(global_position) <= blast_radius:
 			if z.has_method("take_damage"):
@@ -124,6 +125,8 @@ func _detonate() -> void:
 		if is_instance_valid(c) and c.global_position.distance_to(global_position) <= blast_radius:
 			if c.has_method("take_damage"):
 				c.take_damage(damage)
+	if GameData.run_kills - kills_before >= 2 and scene and scene.has_method("trigger_hitstop"):
+		scene.trigger_hitstop()
 
 	if scene:
 		# Scorch decal + expanding shockwave ring

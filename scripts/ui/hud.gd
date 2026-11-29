@@ -6,6 +6,7 @@ signal pause_pressed
 signal return_lobby_pressed
 signal retry_pressed
 signal bim_pressed
+signal aim_mode_toggled
 
 var hp_bar: ProgressBar
 var hp_lbl: Label
@@ -18,6 +19,8 @@ var gold_lbl: Label
 var combo_lbl: Label
 var gun_slots_box: HBoxContainer
 var mute_btn: Button
+var aim_btn: Button
+var aim_mouse_mode: bool = true
 var shop_btn: Button
 var pause_btn: Button
 var bim_btn: Button
@@ -41,6 +44,7 @@ var joy_active: bool = false
 var joy_touch_id: int = -1
 var joy_center: Vector2 = Vector2.ZERO
 var joy_vector: Vector2 = Vector2.ZERO
+var _vignette_material: ShaderMaterial
 
 func _ready() -> void:
 	layer = 10
@@ -55,6 +59,16 @@ func _build_ui() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+
+	var vignette := ColorRect.new()
+	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vignette_shader := Shader.new()
+	vignette_shader.code = "shader_type canvas_item;\nuniform float intensity = 0.0;\nvoid fragment() {\n\tfloat edge_dist = min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y));\n\tfloat vignette = 1.0 - smoothstep(0.0, 0.26, edge_dist);\n\tfloat pulse = 0.76 + 0.24 * sin(TIME * 4.8);\n\tCOLOR = vec4(0.82, 0.025, 0.018, vignette * intensity * pulse);\n}"
+	_vignette_material = ShaderMaterial.new()
+	_vignette_material.shader = vignette_shader
+	vignette.material = _vignette_material
+	root.add_child(vignette)
 
 	# Top HUD Bar
 	var top_margin := MarginContainer.new()
@@ -167,6 +181,12 @@ func _build_ui() -> void:
 	if UITheme.bold_font():
 		combo_lbl.add_theme_font_override("font", UITheme.bold_font())
 	right_hb.add_child(combo_lbl)
+
+	aim_btn = Button.new()
+	aim_btn.custom_minimum_size = Vector2(92, 36)
+	UITheme.style_button(aim_btn, UITheme.CARD_BG, UITheme.CYAN, UITheme.TEXT)
+	aim_btn.pressed.connect(func(): emit_signal("aim_mode_toggled"))
+	right_hb.add_child(aim_btn)
 
 	mute_btn = Button.new()
 	mute_btn.custom_minimum_size = Vector2(68, 36)
@@ -357,6 +377,7 @@ func _refresh_static_labels() -> void:
 	if shop_btn:
 		shop_btn.visible = false
 	mute_btn.text = GameData.t("MUTED", "TẮT ÂM") if SoundFX.is_muted else GameData.t("SFX ON", "ÂM BẬT")
+	aim_btn.text = GameData.t("AIM: MOUSE", "NGẮM: CHUỘT") if aim_mouse_mode else GameData.t("AIM: AUTO", "NGẮM: TỰ ĐỘNG")
 	pause_btn.text = GameData.t("RESUME", "TIẾP TỤC") if get_tree().paused else GameData.t("PAUSE", "TẠM DỪNG")
 	retry_btn.text = GameData.t("PLAY AGAIN", "CHƠI LẠI")
 	lobby_btn.text = GameData.t("MAIN LOBBY", "VỀ SẢNH")
@@ -365,6 +386,13 @@ func update_hp(cur: float, max_hp: float) -> void:
 	hp_bar.max_value = max_hp
 	hp_bar.value = cur
 	hp_lbl.text = "%d / %d HP" % [int(ceil(cur)), int(ceil(max_hp))]
+	if _vignette_material:
+		var hp_ratio := cur / maxf(1.0, max_hp)
+		_vignette_material.set_shader_parameter("intensity", clampf((0.35 - hp_ratio) / 0.25, 0.0, 1.0) * 0.7)
+
+func update_aim_mode(mouse_aim: bool) -> void:
+	aim_mouse_mode = mouse_aim
+	_refresh_static_labels()
 
 func update_xp(cur: float, req: float, lv: int) -> void:
 	xp_bar.max_value = req
@@ -375,6 +403,21 @@ func update_wave(wave_num: int, time_left: float) -> void:
 	wave_lbl.text = GameData.t("WAVE %d / %d", "ĐỢT %d / %d") % [wave_num, GameData.MAX_WAVES]
 	timer_lbl.text = "%ds" % int(ceil(maxf(0.0, time_left)))
 	timer_lbl.add_theme_color_override("font_color", UITheme.TEXT)
+
+func update_phase(phase: String, wave_num: int, time_left: float) -> void:
+	match phase:
+		"scavenge":
+			wave_lbl.text = GameData.t("NIGHT %d — SCAVENGE", "ĐÊM %d — LỤC SOÁT") % wave_num
+			timer_lbl.text = GameData.t("SCAVENGE • %ds", "LỤC SOÁT • %ds") % int(ceil(maxf(0.0, time_left)))
+			timer_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+		"horde":
+			wave_lbl.text = GameData.t("NIGHT %d — HORDE NIGHT", "ĐÊM %d — BẦY TRÀN TỚI") % wave_num
+			timer_lbl.text = GameData.t("HORDE • %ds", "BẦY ZOMBIE • %ds") % int(ceil(maxf(0.0, time_left)))
+			timer_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
+		"clear":
+			wave_lbl.text = GameData.t("NIGHT %d — CLEAR THE STRAGGLERS", "ĐÊM %d — DỌN SẠCH ZOMBIE") % wave_num
+			timer_lbl.text = GameData.t("%d INFECTED LEFT", "CÒN %d ZOMBIE") % int(time_left)
+			timer_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 
 func update_wave_overtime(wave_num: int) -> void:
 	wave_lbl.text = GameData.t("WAVE %d — OVERTIME", "ĐỢT %d — BÙ GIỜ") % wave_num

@@ -287,7 +287,7 @@ func _refresh() -> void:
 		var price := int(offer["price"])
 		var buy_btn := Button.new()
 		buy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		buy_btn.text = GameData.t("BUY (%d G)", "MUA (%d G)") % price
+		buy_btn.text = GameData.t("BUY (%d SCRAP)", "MUA (%d PHẾ LIỆU)") % price
 		buy_btn.disabled = GameData.run_gold < price
 		UITheme.style_button(buy_btn, UITheme.GREEN if not buy_btn.disabled else UITheme.CARD_BG, Color("#15803D"), Color("#052E16") if not buy_btn.disabled else UITheme.MUTED)
 		buy_btn.pressed.connect(func():

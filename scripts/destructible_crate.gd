@@ -16,10 +16,12 @@ const PICKUP_SCENE: PackedScene = preload("res://scenes/pickup.tscn")
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
 
 func _ready() -> void:
-	add_to_group("crates")
 	if is_airdrop:
 		add_to_group("airdrops")
 		loot_theme = "airdrop"
+		collision_layer = 0
+	else:
+		add_to_group("crates")
 	if sprite:
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		if is_airdrop and ResourceLoader.exists("res://assets/textures/airdrop_crate.png"):

@@ -335,7 +335,7 @@ func _refresh() -> void:
 		"CẦM 6 KHẨU SÚNG • ĐẬP THÙNG TÌM THỨC ĂN • SỐNG SÓT 10 ĐỢT"
 	)
 	best_lbl.text = GameData.t("BEST WAVE: %d | SCORE: %d", "ĐỢT CAO NHẤT: %d | ĐIỂM: %d") % [GameData.best_wave, GameData.high_score]
-	gold_lbl.text = GameData.t("GOLD: %d", "VÀNG: %d") % GameData.total_gold
+	gold_lbl.text = GameData.t("SCRAP: %d", "PHẾ LIỆU: %d") % GameData.total_gold
 	lang_btn.text = "EN / VI" if GameData.locale == "en" else "VI / EN"
 	if story_btn:
 		story_btn.text = GameData.t("STORY", "CỐT TRUYỆN")
@@ -384,7 +384,7 @@ func _refresh() -> void:
 		"speed": GameData.t("Move Speed +8%", "Tốc Chạy +8%"),
 		"magnet": GameData.t("Pickup Radius +25%", "Hút Đồ +25%"),
 		"armor": GameData.t("Armor +1", "Giáp +1"),
-		"greed": GameData.t("Gold Gain +15%", "Vàng Rơi +15%")
+		"greed": GameData.t("Scrap Gain +15%", "Phế Liệu Rơi +15%")
 	}
 	for sk in meta_buttons.keys():
 		var m_btn: Button = meta_buttons[sk]
@@ -393,7 +393,7 @@ func _refresh() -> void:
 		m_btn.text = "%s (Lv.%d/5)\n%s" % [
 			meta_labels[sk],
 			lv,
-			GameData.t("MAXED", "TỐI ĐA") if lv >= 5 else GameData.t("COST: %d G", "GIÁ: %d G") % cost
+			GameData.t("MAXED", "TỐI ĐA") if lv >= 5 else GameData.t("COST: %d SCRAP", "GIÁ: %d PHẾ LIỆU") % cost
 		]
 		m_btn.disabled = lv >= 5 or GameData.total_gold < cost
 		UITheme.style_button(m_btn, UITheme.CARD_BG, UITheme.AMBER if not m_btn.disabled else UITheme.BORDER, UITheme.TEXT)

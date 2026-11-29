@@ -15,7 +15,6 @@ var cam: Camera2D
 var lobby: TitleLobby
 var hud: GameHUD
 var wave_shop: WaveShop
-var level_modal: LevelUpModal
 
 var wave_time_left: float = 25.0
 var spawn_timer: float = 0.0
@@ -26,7 +25,6 @@ var boss_spawned_for_wave: int = 0
 var _combo_count: int = 0
 var _combo_timer: float = 0.0
 var _last_kills: int = 0
-var _pending_levels: Array[int] = []
 var _extraction_active: bool = false
 var _extraction_timer: float = 8.0
 var _lz_node: Node2D = null
@@ -60,7 +58,7 @@ func _ready() -> void:
 	hud = GameHUD.new()
 	hud.visible = false
 	hud.shop_pressed.connect(func():
-		if GameData.is_run_active and not wave_shop.visible and not level_modal.visible:
+		if GameData.is_run_active and not wave_shop.visible:
 			wave_shop.open_shop(true)
 	)
 	hud.pause_pressed.connect(_toggle_pause)
@@ -75,16 +73,6 @@ func _ready() -> void:
 	wave_shop = WaveShop.new()
 	wave_shop.wave_continue.connect(_start_next_wave)
 	add_child(wave_shop)
-
-	level_modal = LevelUpModal.new()
-	level_modal.upgrade_chosen.connect(func():
-		if is_instance_valid(player):
-			player.refresh_stats()
-		if not _pending_levels.is_empty():
-			var next_lv: int = _pending_levels.pop_front()
-			level_modal.open_modal(next_lv)
-	)
-	add_child(level_modal)
 
 func _build_street_background() -> void:
 	# Gritty dusk survival atmosphere (bright enough for crisp sprite readability)
@@ -205,7 +193,7 @@ func _inside_any_house(pos: Vector2, pad: float = 0.0) -> bool:
 	return false
 
 func _clear_entities() -> void:
-	for grp in ["zombies", "bullets", "pickups", "crates"]:
+	for grp in ["zombies", "bullets", "pickups", "crates", "airdrops"]:
 		for n in get_tree().get_nodes_in_group(grp):
 			n.queue_free()
 	if is_instance_valid(player):
@@ -230,7 +218,6 @@ func _start_run() -> void:
 	player.hp_changed.connect(hud.update_hp)
 	player.xp_changed.connect(hud.update_xp)
 	player.died.connect(_on_player_died)
-	_pending_levels.clear()
 
 	# Spawn themed indoor loot crate inside each house on every run!
 	for hd in _house_defs:
@@ -287,11 +274,20 @@ func _spawn_crates_and_barrels(count: int) -> void:
 	var to_spawn := maxi(0, count - existing)
 	var origin := player.global_position if is_instance_valid(player) else Vector2.ZERO
 	for i in range(to_spawn):
+		var spawn_pos := Vector2.ZERO
+		var found_position := false
+		for _attempt in range(20):
+			var angle := randf() * TAU
+			var dist := randf_range(160.0, 620.0)
+			spawn_pos = origin + Vector2.from_angle(angle) * dist
+			if not _inside_any_house(spawn_pos, 24.0):
+				found_position = true
+				break
+		if not found_position:
+			continue
 		var c: DestructibleCrate = CRATE_SCENE.instantiate()
 		c.is_barrel = (i % 3 == 0)
-		var angle := randf() * TAU
-		var dist := randf_range(160.0, 620.0)
-		c.global_position = origin + Vector2.from_angle(angle) * dist
+		c.global_position = spawn_pos
 		world_layer.add_child(c)
 
 func _process(delta: float) -> void:
@@ -513,7 +509,7 @@ func add_screen_shake(amount: float) -> void:
 	shake_strength = maxf(shake_strength, amount)
 
 func _toggle_pause() -> void:
-	if not GameData.is_run_active or wave_shop.visible or level_modal.visible:
+	if not GameData.is_run_active or wave_shop.visible:
 		return
 	get_tree().paused = not get_tree().paused
 	hud._refresh_static_labels()

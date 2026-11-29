@@ -35,8 +35,8 @@ const CAMP_NPCS: Array[Dictionary] = [
 		"quote_vi": "\"...rè... Người sống sót Khu 7, hãy lục soát các ngôi nhà bỏ hoang tìm linh kiện phát tín hiệu và lương thực.\"",
 		"quest_en": "Scavenge 10 Supply Crates",
 		"quest_vi": "Đập 10 Thùng Tiếp Tế",
-		"reward_en": "Reward: +40 Gold & +10 Food Heal",
-		"reward_vi": "Thưởng: +40 Vàng & +10 Hồi Máu",
+		"reward_en": "Reward: +40 Scrap & +10 Food Heal",
+		"reward_vi": "Thưởng: +40 Phế Liệu & +10 Hồi Máu",
 		"goal": 10
 	},
 	{
@@ -48,8 +48,8 @@ const CAMP_NPCS: Array[Dictionary] = [
 		"quote_vi": "\"Chặn cửa nhà khi bầy zombie tràn tới, rồi ném bom BIM ([E] / Chuột Phải) ngay trước lối vào!\"",
 		"quest_en": "Detonate 5 Tactical BIMs",
 		"quest_vi": "Kích Nổ 5 Bom BIM",
-		"reward_en": "Reward: +50 Gold & +1 Max BIM Charge",
-		"reward_vi": "Thưởng: +50 Vàng & +1 Bom BIM Tối Đa",
+		"reward_en": "Reward: +50 Scrap & +1 Max BIM Charge",
+		"reward_vi": "Thưởng: +50 Phế Liệu & +1 Bom BIM Tối Đa",
 		"goal": 5
 	},
 	{
@@ -61,8 +61,8 @@ const CAMP_NPCS: Array[Dictionary] = [
 		"quote_vi": "\"Mỗi phát súng đều vang vọng cả khu phố. Hãy giữ 6 khẩu súng và ghép cấp trong kho vũ khí.\"",
 		"quest_en": "Eliminate 60 Infected",
 		"quest_vi": "Tiêu Diệt 60 Zombie",
-		"reward_en": "Reward: +60 Gold & +1 Firepower Lv",
-		"reward_vi": "Thưởng: +60 Vàng & +1 Cấp Hỏa Lực",
+		"reward_en": "Reward: +60 Scrap & +1 Firepower Lv",
+		"reward_vi": "Thưởng: +60 Phế Liệu & +1 Cấp Hỏa Lực",
 		"goal": 60
 	},
 	{
@@ -74,8 +74,8 @@ const CAMP_NPCS: Array[Dictionary] = [
 		"quote_vi": "\"Trực thăng chỉ hạ cánh khi dọn sạch Đợt 10. Hãy sống sót qua Đợt 5 để khóa tọa độ.\"",
 		"quest_en": "Survive to Wave 5",
 		"quest_vi": "Sống Sót Đến Đợt 5",
-		"reward_en": "Reward: +80 Gold & +1 Max HP Lv",
-		"reward_vi": "Thưởng: +80 Vàng & +1 Cấp Máu Tối Đa",
+		"reward_en": "Reward: +80 Scrap & +1 Max HP Lv",
+		"reward_vi": "Thưởng: +80 Phế Liệu & +1 Cấp Máu Tối Đa",
 		"goal": 5
 	}
 ]
@@ -447,19 +447,25 @@ func loot_weapon(weapon_id: String, tier: int = 1) -> int:
 				return 2
 	return 0
 
-func swap_lowest_weapon(weapon_id: String, tier: int = 1) -> String:
-	if equipped_weapons.is_empty():
-		return ""
+func swap_lowest_weapon(weapon_id: String, tier: int = 1) -> int:
+	if not loot_weapon_would_full(weapon_id, tier) or equipped_weapons.is_empty():
+		return -1
 	var min_idx := 0
 	var min_tier := int(equipped_weapons[0]["tier"])
 	for i in range(1, equipped_weapons.size()):
 		if int(equipped_weapons[i]["tier"]) < min_tier:
 			min_tier = int(equipped_weapons[i]["tier"])
 			min_idx = i
-	var old_id: String = equipped_weapons[min_idx]["id"]
+	var old_weapon: Dictionary = equipped_weapons[min_idx]
+	var old_id: String = old_weapon["id"]
+	var old_tier := int(old_weapon["tier"])
+	var base_price := int(WEAPONS.get(old_id, {}).get("price", 30))
+	var refund := int(float(base_price) * pow(1.6, old_tier - 1) * 0.5)
 	equipped_weapons[min_idx] = {"id": weapon_id, "tier": tier}
+	run_gold += refund
 	emit_signal("arsenal_updated", equipped_weapons)
-	return old_id
+	emit_signal("gold_updated", total_gold, run_gold)
+	return refund
 
 func apply_gear_item(item: Dictionary) -> void:
 	var val := float(item.get("val", 0.0))

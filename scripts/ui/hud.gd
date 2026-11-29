@@ -143,7 +143,7 @@ func _build_ui() -> void:
 		timer_lbl.add_theme_font_override("font", UITheme.bold_font())
 	center_vb.add_child(timer_lbl)
 
-	# Right: Gold, Kills, Shop, Mute, Pause
+	# Right: Scrap, Kills, Mute, Pause
 	var right_hb := HBoxContainer.new()
 	right_hb.add_theme_constant_override("separation", 10)
 	top_hb.add_child(right_hb)
@@ -514,8 +514,8 @@ func show_end_screen(victory: bool) -> void:
 	end_title_lbl.text = GameData.t("OUTBREAK CLEARED!", "CHIẾN THẮNG!") if victory else GameData.t("OPERATOR DOWN", "HY SINH")
 	end_title_lbl.add_theme_color_override("font_color", UITheme.GREEN if victory else UITheme.CRIMSON)
 	end_stats_lbl.text = GameData.t(
-		"Wave Reached: %d / %d\nZombies Eliminated: %d\nGold Salvaged: %d",
-		"Đợt Đạt Được: %d / %d\nZombie Tiêu Diệt: %d\nVàng Thu Được: %d"
+		"Wave Reached: %d / %d\nZombies Eliminated: %d\nScrap Salvaged: %d",
+		"Đợt Đạt Được: %d / %d\nZombie Tiêu Diệt: %d\nPhế Liệu Thu Được: %d"
 	) % [GameData.current_wave, GameData.MAX_WAVES, GameData.run_kills, GameData.run_gold]
 	_refresh_static_labels()
 

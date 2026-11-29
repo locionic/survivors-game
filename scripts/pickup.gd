@@ -72,7 +72,21 @@ func _apply_visual() -> void:
 				sprite.texture = load(wdata["texture"])
 			sprite.scale = Vector2(0.65, 0.65)
 		"gear":
-			sprite.texture = load("res://assets/textures/medkit_food.png")
+			var texture_path := "medkit_food.png"
+			match gear_item.get("stat", ""):
+				"armor":
+					texture_path = "riot_shield.png"
+				"hp":
+					texture_path = "medkit_food.png"
+				"lifesteal":
+					texture_path = "bio_vial.png"
+				"magnet":
+					texture_path = "super_magnet.png"
+				"damage", "fire_rate", "crit":
+					texture_path = "tactical_gun.png"
+				"speed":
+					texture_path = "food_burger.png"
+			sprite.texture = load("res://assets/textures/" + texture_path)
 			sprite.scale = Vector2(0.55, 0.55)
 		"bim":
 			sprite.texture = load("res://assets/textures/frag_grenade.png")
@@ -107,7 +121,12 @@ func _process(delta: float) -> void:
 		var pl: Node2D = get_tree().get_first_node_in_group("player") as Node2D
 		var near: bool = is_instance_valid(pl) and pl.global_position.distance_to(global_position) < 95.0
 		_update_near_label(near)
-		_swap_ready = is_instance_valid(pl) and pl.global_position.distance_to(global_position) < 42.0 and kind == "weapon"
+		_swap_ready = (
+			kind == "weapon"
+			and is_instance_valid(pl)
+			and pl.global_position.distance_to(global_position) < 42.0
+			and GameData.loot_weapon_would_full(weapon_id, weapon_tier)
+		)
 
 func _update_near_label(show: bool) -> void:
 	if not show:
@@ -144,11 +163,14 @@ func _update_near_label(show: bool) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _swap_ready and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F:
-		GameData.swap_lowest_weapon(weapon_id, weapon_tier)
-		SoundFX.play("shop_buy", 0.08, -2.0)
-		var wdata: Dictionary = GameData.WEAPONS.get(weapon_id, GameData.WEAPONS["pistol"])
-		FloatingText.spawn(global_position, "SWAPPED: %s T%d" % [GameData.t(wdata["name_en"], wdata["name_vi"]), weapon_tier], UITheme.AMBER, 15)
-		queue_free()
+		get_viewport().set_input_as_handled()
+		var refund := GameData.swap_lowest_weapon(weapon_id, weapon_tier)
+		if refund >= 0:
+			SoundFX.play("shop_buy", 0.08, -2.0)
+			var wdata: Dictionary = GameData.WEAPONS.get(weapon_id, GameData.WEAPONS["pistol"])
+			FloatingText.spawn(global_position, "SWAPPED: %s T%d" % [GameData.t(wdata["name_en"], wdata["name_vi"]), weapon_tier], UITheme.AMBER, 15)
+			FloatingText.spawn(global_position + Vector2(0, -18), "+%d SCRAP" % refund, UITheme.AMBER, 13)
+			queue_free()
 
 func _on_body_entered(body: Node2D) -> void:
 	if body.is_in_group("player"):

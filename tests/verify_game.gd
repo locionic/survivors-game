@@ -83,8 +83,30 @@ func _ready() -> void:
 	var gp: Pickup = (load("res://scenes/pickup.tscn") as PackedScene).instantiate() as Pickup
 	arena.world_layer.add_child(gp)
 	gp.setup("gear", 1.0, {"gear": GameData.SHOP_ITEMS[3]})
+	assert(gp.sprite.texture.resource_path.ends_with("riot_shield.png"), "Armor gear should use its distinct sprite")
 	gp._collect(arena.player)
 	assert(int(GameData.run_bonuses["armor_bonus"]) >= 3, "Physical gear drop should apply armor")
+
+	# 8. Airdrops, street crate placement, and Scrap refunds on weapon swaps
+	var airdrop: DestructibleCrate = (load("res://scenes/destructible_crate.tscn") as PackedScene).instantiate() as DestructibleCrate
+	airdrop.is_airdrop = true
+	arena.world_layer.add_child(airdrop)
+	await get_tree().process_frame
+	assert(airdrop.is_in_group("airdrops"), "Airdrop should be in the airdrops group")
+	assert(not airdrop.is_in_group("crates"), "Airdrop should not be targetable as a crate")
+	assert(airdrop.collision_layer == 0, "Airdrop should not block bullets")
+	for street_crate in get_tree().get_nodes_in_group("crates"):
+		if street_crate.get("loot_theme") == "street":
+			assert(not arena._inside_any_house(street_crate.global_position, 24.0), "Street crates must spawn outside houses")
+
+	GameData.equipped_weapons.clear()
+	for wid in ["pistol", "shotgun", "rifle", "smg", "flamer", "rpg"]:
+		GameData.equipped_weapons.append({"id": wid, "tier": 1})
+	var scrap_before_swap := GameData.run_gold
+	var expected_refund := int(float(GameData.WEAPONS["pistol"]["price"]) * 0.5)
+	var refund := GameData.swap_lowest_weapon("shotgun", 2)
+	assert(refund == expected_refund, "Weapon swap should return half the Scrap value")
+	assert(GameData.run_gold == scrap_before_swap + expected_refund, "Weapon swap should credit Scrap")
 
 	arena._start_extraction_lz()
 	assert(arena._extraction_active and is_instance_valid(arena._lz_node), "Extraction LZ should activate cleanly")

@@ -19,12 +19,15 @@ var _player_inside: bool = false
 var workbench_enabled: bool = false
 var _door_prompt: Label
 var _bench_prompt: Label
+var _title_label: Label
+var _hint_label: Label
 var _barricade: StaticBody2D
 var _workbench_position: Vector2 = Vector2(-55.0, 24.0)
 
 func _ready() -> void:
 	add_to_group("houses")
 	_build_house()
+	GameData.locale_changed.connect(func(_locale): _refresh_house_labels())
 
 func _build_house() -> void:
 	var hw := house_size.x * 0.5
@@ -67,13 +70,16 @@ func _build_house() -> void:
 	table.z_index = -4
 	add_child(table)
 
+	_add_doorway_highlight(hh)
+	_add_thematic_props(hw, hh)
+
 	if house_label == "SAFEHOUSE":
 		_add_workbench()
 
 	var interior_light := PointLight2D.new()
 	interior_light.texture = UITheme.radial_light_texture()
-	interior_light.color = Color("#FFB86B")
-	interior_light.energy = 0.55
+	interior_light.color = _house_accent_color()
+	interior_light.energy = 0.62
 	interior_light.texture_scale = 1.9
 	interior_light.z_index = -2
 	add_child(interior_light)
@@ -135,14 +141,26 @@ func _build_house() -> void:
 	ridge.color = roof_color.darkened(0.32)
 	_roof_node.add_child(ridge)
 
-	var lbl := Label.new()
-	lbl.text = "%s\n• %s •" % [house_label, loot_hint]
-	lbl.position = Vector2(-110, -22)
-	lbl.custom_minimum_size = Vector2(220, 44)
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 11)
-	lbl.add_theme_color_override("font_color", Color(0.92, 0.88, 0.78, 0.82))
-	_roof_node.add_child(lbl)
+	_title_label = Label.new()
+	_title_label.position = Vector2(-hw + 8.0, -22.0)
+	_title_label.custom_minimum_size = Vector2(house_size.x - 16.0, 20.0)
+	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_label.add_theme_font_size_override("font_size", 15)
+	_title_label.add_theme_color_override("font_color", Color("#F8FAFC"))
+	_title_label.add_theme_color_override("font_outline_color", Color("#080B10"))
+	_title_label.add_theme_constant_override("outline_size", 4)
+	_roof_node.add_child(_title_label)
+
+	_hint_label = Label.new()
+	_hint_label.position = Vector2(-hw + 8.0, 1.0)
+	_hint_label.custom_minimum_size = Vector2(house_size.x - 16.0, 19.0)
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint_label.add_theme_font_size_override("font_size", 13)
+	_hint_label.add_theme_color_override("font_color", Color("#FDE68A"))
+	_hint_label.add_theme_color_override("font_outline_color", Color("#080B10"))
+	_hint_label.add_theme_constant_override("outline_size", 4)
+	_roof_node.add_child(_hint_label)
+	_refresh_house_labels()
 
 	_door_prompt = _make_prompt("[G] BARRICADE DOOR (15 SCRAP)", Vector2(-120.0, hh + 15.0))
 	_door_prompt.visible = false
@@ -179,6 +197,131 @@ func _add_workbench() -> void:
 	light.energy = 0.7
 	light.texture_scale = 1.2
 	station.add_child(light)
+
+	var toolbox := ColorRect.new()
+	toolbox.position = Vector2(31, -8)
+	toolbox.size = Vector2(18, 14)
+	toolbox.color = Color("#64748B")
+	toolbox.z_index = 2
+	station.add_child(toolbox)
+	var lantern_glow := PointLight2D.new()
+	lantern_glow.texture = UITheme.radial_light_texture()
+	lantern_glow.color = Color("#F59E0B")
+	lantern_glow.energy = 0.8
+	lantern_glow.texture_scale = 0.65
+	lantern_glow.position = Vector2(0, -17)
+	station.add_child(lantern_glow)
+
+func _localized_house_label() -> String:
+	var names := {
+		"SAFEHOUSE": ["SAFEHOUSE", "NHÀ AN TOÀN"],
+		"CLINIC": ["CLINIC", "PHÒNG KHÁM"],
+		"DINER": ["DINER", "QUÁN ĂN"],
+		"HARDWARE": ["HARDWARE", "CỬA HÀNG ĐỒ NGHỀ"],
+		"POLICE POST": ["POLICE POST", "ĐỒN CẢNH SÁT"]
+	}
+	var localized: Array = names.get(house_label, [house_label, house_label])
+	return GameData.t(localized[0], localized[1])
+
+func _localized_loot_hint() -> String:
+	var hints := {
+		"SAFEHOUSE": ["WORKBENCH & SCRAP", "BÀN CHẾ TẠO & PHẾ LIỆU"],
+		"CLINIC": ["MEDKITS & STIMS", "TÚI CỨU THƯƠNG & THUỐC"],
+		"DINER": ["FOOD & SPEED", "THỨC ĂN & TỐC ĐỘ"],
+		"HARDWARE": ["BOMBS & HEAVY", "BOM & VŨ KHÍ NẶNG"],
+		"POLICE POST": ["GUNS & ARMOR", "SÚNG & GIÁP"]
+	}
+	var localized: Array = hints.get(house_label, [loot_hint, loot_hint])
+	return GameData.t(localized[0], localized[1])
+
+func _refresh_house_labels() -> void:
+	if is_instance_valid(_title_label):
+		_title_label.text = _localized_house_label()
+	if is_instance_valid(_hint_label):
+		_hint_label.text = _localized_loot_hint()
+
+func _house_accent_color() -> Color:
+	match house_label:
+		"CLINIC": return Color("#86EFAC")
+		"DINER": return Color("#FDA4AF")
+		"HARDWARE": return Color("#7DD3FC")
+		_: return Color("#FFB86B")
+
+func _add_doorway_highlight(house_half_height: float) -> void:
+	var highlight := ColorRect.new()
+	highlight.position = Vector2(-24.0, house_half_height - 5.0)
+	highlight.size = Vector2(48.0, 7.0)
+	highlight.color = Color(_house_accent_color().r, _house_accent_color().g, _house_accent_color().b, 0.62)
+	highlight.z_index = -3
+	add_child(highlight)
+
+func _add_thematic_props(hw: float, hh: float) -> void:
+	match house_label:
+		"SAFEHOUSE":
+			_add_rect_prop(Vector2(hw - 60, -hh + 28), Vector2(30, 18), Color("#475569"))
+			_add_rect_prop(Vector2(hw - 51, -hh + 31), Vector2(12, 4), Color("#F59E0B"))
+		"CLINIC":
+			_add_rect_prop(Vector2(-hw + 30, -hh + 58), Vector2(76, 25), Color("#D1D5DB"))
+			_add_rect_prop(Vector2(-hw + 37, -hh + 51), Vector2(38, 9), Color("#F8FAFC"))
+			var cross := Polygon2D.new()
+			cross.polygon = PackedVector2Array([
+				Vector2(-5, -15), Vector2(5, -15), Vector2(5, -5), Vector2(15, -5),
+				Vector2(15, 5), Vector2(5, 5), Vector2(5, 15), Vector2(-5, 15),
+				Vector2(-5, 5), Vector2(-15, 5), Vector2(-15, -5), Vector2(-5, -5)
+			])
+			cross.position = Vector2(-hw + 42, hh - 38)
+			cross.color = Color("#22C55E", 0.72)
+			cross.z_index = -4
+			add_child(cross)
+			_add_rect_prop(Vector2(hw - 51, -hh + 40), Vector2(27, 38), Color("#94A3B8"))
+			_add_rect_prop(Vector2(hw - 46, -hh + 46), Vector2(17, 7), Color("#86EFAC"))
+			var cabinet_light := PointLight2D.new()
+			cabinet_light.texture = UITheme.radial_light_texture()
+			cabinet_light.color = Color("#4ADE80")
+			cabinet_light.energy = 0.52
+			cabinet_light.texture_scale = 0.7
+			cabinet_light.position = Vector2(hw - 38, -hh + 60)
+			add_child(cabinet_light)
+		"DINER":
+			for stool_x in [-40.0, 0.0, 40.0]:
+				_add_rect_prop(Vector2(stool_x, -hh + 68), Vector2(16, 16), Color("#9A3412"))
+				_add_rect_prop(Vector2(stool_x - 2, -hh + 58), Vector2(20, 6), Color("#F97316"))
+			for ix in range(4):
+				for iy in range(2):
+					var tile := ColorRect.new()
+					tile.position = Vector2(-hw + 18.0 + ix * 12.0, hh - 50.0 + iy * 12.0)
+					tile.size = Vector2(12, 12)
+					tile.color = Color("#E2E8F0") if (ix + iy) % 2 == 0 else Color("#64748B")
+					tile.z_index = -4
+					add_child(tile)
+			var neon := PointLight2D.new()
+			neon.texture = UITheme.radial_light_texture()
+			neon.color = Color("#FB7185")
+			neon.energy = 0.58
+			neon.texture_scale = 1.0
+			neon.position = Vector2(0, -hh + 30)
+			add_child(neon)
+		"HARDWARE":
+			_add_rect_prop(Vector2(-hw + 31, -hh + 34), Vector2(65, 16), Color("#475569"))
+			_add_rect_prop(Vector2(-hw + 31, -hh + 55), Vector2(65, 16), Color("#64748B"))
+			for stripe_x in [-hw + 38.0, -hw + 52.0, -hw + 66.0, -hw + 80.0]:
+				var stripe := ColorRect.new()
+				stripe.position = Vector2(stripe_x, -hh + 35)
+				stripe.size = Vector2(6, 12)
+				stripe.color = Color("#FBBF24")
+				stripe.z_index = -2
+				add_child(stripe)
+			_add_rect_prop(Vector2(hw - 65, hh - 52), Vector2(34, 30), Color("#8B5E34"))
+			_add_rect_prop(Vector2(hw - 28, hh - 45), Vector2(22, 38), Color("#94A3B8"))
+			_add_rect_prop(Vector2(hw - 29, hh - 52), Vector2(24, 8), Color("#CBD5E1"))
+
+func _add_rect_prop(prop_position: Vector2, prop_size: Vector2, prop_color: Color) -> void:
+	var prop := ColorRect.new()
+	prop.position = prop_position
+	prop.size = prop_size
+	prop.color = prop_color
+	prop.z_index = -3
+	add_child(prop)
 
 func _make_prompt(text: String, prompt_position: Vector2) -> Label:
 	var prompt := Label.new()

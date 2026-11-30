@@ -41,7 +41,7 @@ var _house_defs: Array[Dictionary] = [
 	{"pos": Vector2(-340, -260), "size": Vector2(280, 220), "label": "SAFEHOUSE", "hint": "WORKBENCH & SCRAP", "theme": "safehouse", "roof": Color("#2B2523")},
 	{"pos": Vector2(380, -240), "size": Vector2(260, 200), "label": "CLINIC", "hint": "MEDKITS & STIMS", "theme": "clinic", "roof": Color("#242B30")},
 	{"pos": Vector2(-360, 310), "size": Vector2(270, 210), "label": "DINER", "hint": "FOOD & SPEED", "theme": "diner", "roof": Color("#302522")},
-	{"pos": Vector2(390, 320), "size": Vector2(290, 220), "label": "HARDWARE", "hint": "BIMS & HEAVY", "theme": "hardware", "roof": Color("#25282C")},
+	{"pos": Vector2(390, 320), "size": Vector2(290, 220), "label": "HARDWARE", "hint": "BOMBS & HEAVY", "theme": "hardware", "roof": Color("#25282C")},
 	{"pos": Vector2(0, -560), "size": Vector2(310, 220), "label": "POLICE POST", "hint": "GUNS & ARMOR", "theme": "police", "roof": Color("#1E2430")}
 ]
 
@@ -218,7 +218,10 @@ func _build_street_background() -> void:
 
 func _open_workbench() -> void:
 	if GameData.is_run_active and phase == "scavenge" and not wave_shop.visible:
-		wave_shop.open_shop(false)
+		if GameData.has_scavenged_draft():
+			wave_shop.open_scavenged_draft()
+		else:
+			wave_shop.open_shop(false)
 
 func _add_streetlamps() -> void:
 	var positions := [
@@ -271,6 +274,7 @@ func _start_run() -> void:
 
 	player.hp_changed.connect(hud.update_hp)
 	player.xp_changed.connect(hud.update_xp)
+	player.weapon_status_changed.connect(hud.update_weapon_status)
 	player.died.connect(_on_player_died)
 	player.aim_mode_changed.connect(hud.update_aim_mode)
 	hud.update_aim_mode(player.is_mouse_aim_enabled())
@@ -290,6 +294,7 @@ func _start_run() -> void:
 	hud.update_kills(0)
 	hud.update_gold(GameData.run_gold)
 	hud.update_guns(GameData.equipped_weapons)
+	hud.update_radio_objective()
 
 	boss_spawned_for_wave = 0
 	_begin_wave(1)
@@ -414,6 +419,7 @@ func _process(delta: float) -> void:
 	GameData.run_time += delta
 	hud.update_kills(GameData.run_kills)
 	hud.update_dash(player.dash_cd, 1.8)
+	hud.update_radio_objective()
 	_sync_boss_and_nav_hud()
 
 	if GameData.run_kills > _last_kills:
@@ -424,7 +430,7 @@ func _process(delta: float) -> void:
 		_combo_timer -= delta
 		if _combo_timer <= 0.0:
 			_combo_count = 0
-	hud.update_combo(_combo_count)
+	hud.update_combo(_combo_count, _combo_timer)
 
 	if _extraction_active:
 		var inside := is_instance_valid(_lz_node) and player.global_position.distance_to(_lz_node.global_position) <= 96.0

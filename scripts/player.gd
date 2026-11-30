@@ -8,6 +8,7 @@ signal xp_changed(cur: float, req: float, lvl: int)
 signal leveled_up(new_lvl: int)
 signal aim_mode_changed(mouse_aim: bool)
 signal died
+signal weapon_status_changed(slots: Array)
 
 var base_max_hp: float = 100.0
 var max_hp: float = 100.0
@@ -310,6 +311,7 @@ func _process_weapons(delta: float) -> void:
 	if n == 0:
 		if _reload_bar:
 			_reload_bar.visible = false
+		emit_signal("weapon_status_changed", [])
 		return
 	var zombies := get_tree().get_nodes_in_group("zombies")
 	var crates := get_tree().get_nodes_in_group("crates")
@@ -363,6 +365,16 @@ func _process_weapons(delta: float) -> void:
 	if _reload_bar:
 		_reload_bar.visible = reload_visible
 		_reload_bar.value = reload_progress
+	var status: Array[Dictionary] = []
+	for slot in _gun_slots:
+		var wdata: Dictionary = GameData.WEAPONS[slot["id"]]
+		status.append({
+			"cooldown": maxf(0.0, float(slot["cd"])),
+			"reload": float(slot["reload_timer"]),
+			"reload_time": float(slot["reload_time"]),
+			"fire_time": float(wdata["cooldown"])
+		})
+	emit_signal("weapon_status_changed", status)
 
 func _start_reload(slot: Dictionary) -> void:
 	if int(slot["ammo"]) >= int(slot["mag_size"]) or float(slot["reload_timer"]) > 0.0:
@@ -494,7 +506,7 @@ func take_damage(amount: float) -> void:
 		emit_signal("died")
 
 func heal(amount: float) -> void:
-	hp = minf(max_hp, hp + amount)
+	hp = minf(max_hp, hp + amount * float(GameData.run_bonuses.get("heal_mult", 1.0)))
 	emit_signal("hp_changed", hp, max_hp)
 
 func gain_xp(amount: float) -> void:
@@ -502,6 +514,7 @@ func gain_xp(amount: float) -> void:
 	while xp >= xp_req:
 		xp -= xp_req
 		level += 1
+		GameData.scavenged_levels += 1
 		xp_req = floorf(xp_req * 1.28 + 15.0)
 		GameData.run_bonuses["damage_mult"] += 0.05
 		GameData.run_bonuses["max_hp_bonus"] += 5.0

@@ -5,9 +5,10 @@ signal start_requested
 
 var root: Control
 var op_buttons: Dictionary = {}
-var op_name_lbl: Label
 var op_role_lbl: Label
-var op_desc_lbl: Label
+var op_stats_lbl: Label
+var op_weapon_lbl: Label
+var op_portrait: TextureRect
 var diff_buttons: Array[Button] = []
 var meta_buttons: Dictionary = {}
 var gold_lbl: Label
@@ -18,8 +19,8 @@ var deploy_btn: Button
 var story_modal: StoryModal
 var selected_npc_idx: int = 0
 var npc_tabs: Array[Button] = []
-var npc_quote_lbl: Label
 var npc_quest_lbl: Label
+var npc_reward_badges: Array[Label] = []
 var npc_claim_btn: Button
 var camp_header_lbl: Label
 var title_lbl: Label
@@ -56,14 +57,14 @@ func _build_ui() -> void:
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 28)
-	margin.add_theme_constant_override("margin_right", 28)
-	margin.add_theme_constant_override("margin_top", 20)
-	margin.add_theme_constant_override("margin_bottom", 20)
+	margin.add_theme_constant_override("margin_left", 18)
+	margin.add_theme_constant_override("margin_right", 18)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 12)
 	root.add_child(margin)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 8)
 	margin.add_child(vbox)
 
 	# Top Bar
@@ -76,14 +77,14 @@ func _build_ui() -> void:
 	top.add_child(title_box)
 
 	title_lbl = Label.new()
-	title_lbl.add_theme_font_size_override("font_size", 34)
+	title_lbl.add_theme_font_size_override("font_size", 30)
 	title_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 	if UITheme.bold_font():
 		title_lbl.add_theme_font_override("font", UITheme.bold_font())
 	title_box.add_child(title_lbl)
 
 	subtitle_lbl = Label.new()
-	subtitle_lbl.add_theme_font_size_override("font_size", 14)
+	subtitle_lbl.add_theme_font_size_override("font_size", 13)
 	subtitle_lbl.add_theme_color_override("font_color", UITheme.MUTED)
 	title_box.add_child(subtitle_lbl)
 
@@ -122,17 +123,18 @@ func _build_ui() -> void:
 	# Main 2-Column Body
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 18)
+	body.add_theme_constant_override("separation", 12)
 	vbox.add_child(body)
 
 	# Left Panel: Operator & Difficulty
 	var left_panel := PanelContainer.new()
+	left_panel.name = "LobbyOperatorPanel"
 	left_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_panel.add_theme_stylebox_override("panel", UITheme.make_panel())
 	body.add_child(left_panel)
 
 	var left_vb := VBoxContainer.new()
-	left_vb.add_theme_constant_override("separation", 12)
+	left_vb.add_theme_constant_override("separation", 8)
 	left_panel.add_child(left_vb)
 
 	op_header_lbl = Label.new()
@@ -151,9 +153,10 @@ func _build_ui() -> void:
 	for op_id in ["swat", "scout", "pyro", "medic"]:
 		var op: Dictionary = GameData.OPERATORS[op_id]
 		var btn := Button.new()
-		btn.text = op["name"]
-		btn.custom_minimum_size = Vector2(210, 52)
+		btn.text = ""
+		btn.custom_minimum_size = Vector2(0, 42)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.add_theme_font_size_override("font_size", 15)
 		btn.pressed.connect(func():
 			SoundFX.play("click")
 			GameData.selected_operator = op_id
@@ -163,30 +166,41 @@ func _build_ui() -> void:
 		op_buttons[op_id] = btn
 
 	var info_box := PanelContainer.new()
-	info_box.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.CARD_BG, UITheme.BORDER, 8, 1))
+	info_box.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER))
 	left_vb.add_child(info_box)
 
-	var info_vb := VBoxContainer.new()
-	info_vb.add_theme_constant_override("separation", 4)
-	info_box.add_child(info_vb)
+	var preview_row := HBoxContainer.new()
+	preview_row.add_theme_constant_override("separation", 10)
+	info_box.add_child(preview_row)
 
-	op_name_lbl = Label.new()
-	op_name_lbl.add_theme_font_size_override("font_size", 18)
-	op_name_lbl.add_theme_color_override("font_color", UITheme.AMBER)
-	if UITheme.bold_font():
-		op_name_lbl.add_theme_font_override("font", UITheme.bold_font())
-	info_vb.add_child(op_name_lbl)
+	op_portrait = TextureRect.new()
+	op_portrait.custom_minimum_size = Vector2(84, 84)
+	op_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	op_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	preview_row.add_child(op_portrait)
+
+	var info_vb := VBoxContainer.new()
+	info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	info_vb.add_theme_constant_override("separation", 4)
+	preview_row.add_child(info_vb)
 
 	op_role_lbl = Label.new()
-	op_role_lbl.add_theme_font_size_override("font_size", 13)
+	op_role_lbl.add_theme_font_size_override("font_size", 14)
 	op_role_lbl.add_theme_color_override("font_color", UITheme.CYAN)
 	info_vb.add_child(op_role_lbl)
 
-	op_desc_lbl = Label.new()
-	op_desc_lbl.add_theme_font_size_override("font_size", 14)
-	op_desc_lbl.add_theme_color_override("font_color", UITheme.TEXT)
-	op_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info_vb.add_child(op_desc_lbl)
+	op_stats_lbl = Label.new()
+	op_stats_lbl.add_theme_font_size_override("font_size", 13)
+	op_stats_lbl.add_theme_color_override("font_color", UITheme.TEXT)
+	op_stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_vb.add_child(op_stats_lbl)
+
+	op_weapon_lbl = Label.new()
+	op_weapon_lbl.add_theme_font_size_override("font_size", 13)
+	op_weapon_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	op_weapon_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_vb.add_child(op_weapon_lbl)
 
 	diff_header_lbl = Label.new()
 	diff_header_lbl.add_theme_font_size_override("font_size", 15)
@@ -196,13 +210,14 @@ func _build_ui() -> void:
 	left_vb.add_child(diff_header_lbl)
 
 	var diff_hb := HBoxContainer.new()
-	diff_hb.add_theme_constant_override("separation", 10)
+	diff_hb.add_theme_constant_override("separation", 8)
 	left_vb.add_child(diff_hb)
 
 	for i in range(3):
 		var d_btn := Button.new()
 		d_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		d_btn.custom_minimum_size = Vector2(0, 42)
+		d_btn.custom_minimum_size = Vector2(0, 54)
+		d_btn.add_theme_font_size_override("font_size", 12)
 		var idx := i
 		d_btn.pressed.connect(func():
 			SoundFX.play("click")
@@ -214,12 +229,13 @@ func _build_ui() -> void:
 
 	# Right Panel: Permanent Armory Meta-Upgrades
 	var right_panel := PanelContainer.new()
+	right_panel.name = "LobbyArmoryPanel"
 	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_panel.add_theme_stylebox_override("panel", UITheme.make_panel())
 	body.add_child(right_panel)
 
 	var right_vb := VBoxContainer.new()
-	right_vb.add_theme_constant_override("separation", 10)
+	right_vb.add_theme_constant_override("separation", 7)
 	right_panel.add_child(right_vb)
 
 	meta_header_lbl = Label.new()
@@ -231,14 +247,14 @@ func _build_ui() -> void:
 
 	var meta_grid := GridContainer.new()
 	meta_grid.columns = 2
-	meta_grid.add_theme_constant_override("h_separation", 10)
-	meta_grid.add_theme_constant_override("v_separation", 10)
+	meta_grid.add_theme_constant_override("h_separation", 8)
+	meta_grid.add_theme_constant_override("v_separation", 6)
 	meta_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_vb.add_child(meta_grid)
 
 	for stat_key in ["damage", "hp", "speed", "magnet", "armor", "greed"]:
 		var m_btn := Button.new()
-		m_btn.custom_minimum_size = Vector2(200, 62)
+		m_btn.custom_minimum_size = Vector2(0, 62)
 		m_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var sk: String = stat_key
 		m_btn.pressed.connect(func():
@@ -248,12 +264,48 @@ func _build_ui() -> void:
 			else:
 				SoundFX.play("hit")
 		)
+		var card_vb := VBoxContainer.new()
+		card_vb.anchor_right = 1.0
+		card_vb.anchor_bottom = 1.0
+		card_vb.offset_left = 8.0
+		card_vb.offset_top = 5.0
+		card_vb.offset_right = -8.0
+		card_vb.offset_bottom = -5.0
+		card_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card_vb.add_theme_constant_override("separation", 2)
+		m_btn.add_child(card_vb)
+
+		var stat_lbl := Label.new()
+		stat_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stat_lbl.add_theme_font_size_override("font_size", 14)
+		stat_lbl.add_theme_color_override("font_color", UITheme.TEXT)
+		card_vb.add_child(stat_lbl)
+
+		var pips_row := HBoxContainer.new()
+		pips_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pips_row.add_theme_constant_override("separation", 4)
+		card_vb.add_child(pips_row)
+		var level_pips: Array[ColorRect] = []
+		for _level in range(5):
+			var pip := ColorRect.new()
+			pip.custom_minimum_size = Vector2(18, 5)
+			pip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			pips_row.add_child(pip)
+			level_pips.append(pip)
+
+		var cost_lbl := Label.new()
+		cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cost_lbl.add_theme_font_size_override("font_size", 12)
+		cost_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+		card_vb.add_child(cost_lbl)
+
 		meta_grid.add_child(m_btn)
-		meta_buttons[stat_key] = m_btn
+		meta_buttons[stat_key] = {"button": m_btn, "title": stat_lbl, "pips": level_pips, "cost": cost_lbl}
 
 	# Camp Survivors & Quests (Stardew-style Outpost Haven)
 	camp_header_lbl = Label.new()
-	camp_header_lbl.add_theme_font_size_override("font_size", 15)
+	camp_header_lbl.add_theme_font_size_override("font_size", 14)
 	camp_header_lbl.add_theme_color_override("font_color", UITheme.GREEN)
 	if UITheme.bold_font():
 		camp_header_lbl.add_theme_font_override("font", UITheme.bold_font())
@@ -266,40 +318,56 @@ func _build_ui() -> void:
 		var nb := Button.new()
 		nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nb.text = GameData.CAMP_NPCS[i]["name"]
+		nb.custom_minimum_size = Vector2(0, 28)
+		nb.add_theme_font_size_override("font_size", 12)
 		var idx := i
 		nb.pressed.connect(func():
 			selected_npc_idx = idx
+			GameData.active_radio_contact = GameData.CAMP_NPCS[idx]["id"]
 			_refresh()
 		)
 		npc_hb.add_child(nb)
 		npc_tabs.append(nb)
 
 	var camp_box := PanelContainer.new()
-	camp_box.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.CARD_BG, UITheme.BORDER, 8, 1))
+	camp_box.name = "RadioContactPanel"
+	camp_box.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER))
 	right_vb.add_child(camp_box)
 
-	var cvb := VBoxContainer.new()
-	cvb.add_theme_constant_override("separation", 6)
-	camp_box.add_child(cvb)
-
-	npc_quote_lbl = Label.new()
-	npc_quote_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	npc_quote_lbl.add_theme_font_size_override("font_size", 12)
-	npc_quote_lbl.add_theme_color_override("font_color", UITheme.TEXT)
-	cvb.add_child(npc_quote_lbl)
-
 	var q_hb := HBoxContainer.new()
-	q_hb.add_theme_constant_override("separation", 8)
-	cvb.add_child(q_hb)
+	q_hb.name = "RadioObjectiveRow"
+	q_hb.add_theme_constant_override("separation", 5)
+	camp_box.add_child(q_hb)
 
 	npc_quest_lbl = Label.new()
 	npc_quest_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	npc_quest_lbl.add_theme_font_size_override("font_size", 12)
+	npc_quest_lbl.add_theme_font_size_override("font_size", 13)
 	npc_quest_lbl.add_theme_color_override("font_color", UITheme.CYAN)
 	q_hb.add_child(npc_quest_lbl)
 
+	for _i in range(2):
+		var badge_pill := PanelContainer.new()
+		var badge_style := StyleBoxFlat.new()
+		badge_style.bg_color = Color("#10251D")
+		badge_style.border_color = Color("#28543C")
+		badge_style.set_border_width_all(1)
+		badge_style.set_corner_radius_all(6)
+		badge_style.content_margin_left = 4
+		badge_style.content_margin_right = 4
+		badge_style.content_margin_top = 2
+		badge_style.content_margin_bottom = 2
+		badge_pill.add_theme_stylebox_override("panel", badge_style)
+		var badge := Label.new()
+		badge.add_theme_font_size_override("font_size", 12)
+		badge.add_theme_color_override("font_color", UITheme.GREEN)
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		npc_reward_badges.append(badge)
+		badge_pill.add_child(badge)
+		q_hb.add_child(badge_pill)
+
 	npc_claim_btn = Button.new()
-	npc_claim_btn.custom_minimum_size = Vector2(120, 32)
+	npc_claim_btn.custom_minimum_size = Vector2(82, 34)
+	npc_claim_btn.add_theme_font_size_override("font_size", 13)
 	npc_claim_btn.pressed.connect(func():
 		var npc_id: String = GameData.CAMP_NPCS[selected_npc_idx]["id"]
 		if GameData.claim_npc_quest(npc_id):
@@ -315,8 +383,8 @@ func _build_ui() -> void:
 
 	# Bottom Deploy CTA
 	deploy_btn = Button.new()
-	deploy_btn.custom_minimum_size = Vector2(0, 58)
-	deploy_btn.add_theme_font_size_override("font_size", 22)
+	deploy_btn.custom_minimum_size = Vector2(0, 48)
+	deploy_btn.add_theme_font_size_override("font_size", 20)
 	UITheme.style_button(deploy_btn, UITheme.GREEN, Color("#15803D"), Color("#052E16"))
 	deploy_btn.pressed.connect(func():
 		SoundFX.play("click")
@@ -327,6 +395,42 @@ func _build_ui() -> void:
 
 func _on_locale_changed(_loc: String) -> void:
 	_refresh()
+
+func _make_compact_panel(bg: Color, border: Color) -> StyleBoxFlat:
+	var panel := UITheme.make_panel(bg, border, 8, 1)
+	panel.content_margin_left = 8
+	panel.content_margin_right = 8
+	panel.content_margin_top = 6
+	panel.content_margin_bottom = 6
+	panel.shadow_size = 0
+	return panel
+
+func _style_meta_card(button: Button, affordable: bool) -> void:
+	var normal := UITheme.make_btn(UITheme.CARD_BG, UITheme.BORDER, 7)
+	normal.border_width_bottom = 1
+	normal.content_margin_left = 8
+	normal.content_margin_right = 8
+	normal.content_margin_top = 5
+	normal.content_margin_bottom = 5
+	var hover := UITheme.make_btn(Color("#1E293B"), UITheme.AMBER, 7)
+	hover.border_width_bottom = 1
+	hover.content_margin_left = 8
+	hover.content_margin_right = 8
+	hover.content_margin_top = 5
+	hover.content_margin_bottom = 5
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", hover)
+	button.add_theme_stylebox_override("disabled", normal)
+	button.add_theme_color_override("font_disabled_color", UITheme.MUTED)
+	if affordable:
+		var affordable_style := UITheme.make_btn(UITheme.CARD_BG, Color("#B7791F"), 7)
+		affordable_style.border_width_bottom = 1
+		affordable_style.content_margin_left = 8
+		affordable_style.content_margin_right = 8
+		affordable_style.content_margin_top = 5
+		affordable_style.content_margin_bottom = 5
+		button.add_theme_stylebox_override("normal", affordable_style)
 
 func _refresh() -> void:
 	title_lbl.text = "Z-SURVIVOR: OUTBREAK"
@@ -350,6 +454,13 @@ func _refresh() -> void:
 	for op_id in op_buttons.keys():
 		var btn: Button = op_buttons[op_id]
 		var selected: bool = (str(op_id) == GameData.selected_operator)
+		var op_names := {
+			"swat": GameData.t("SWAT", "SWAT"),
+			"scout": GameData.t("SCOUT", "TRINH SÁT"),
+			"pyro": GameData.t("PYRO", "HỎA LỰC"),
+			"medic": GameData.t("MEDIC", "QUÂN Y")
+		}
+		btn.text = op_names[op_id]
 		UITheme.style_button(
 			btn,
 			Color("#1E293B") if selected else UITheme.CARD_BG,
@@ -358,25 +469,47 @@ func _refresh() -> void:
 		)
 
 	var op := GameData.get_operator_data()
-	op_name_lbl.text = op["name"]
+	if ResourceLoader.exists(op["texture"]):
+		op_portrait.texture = load(op["texture"])
 	op_role_lbl.text = GameData.t(op["role_en"], op["role_vi"])
-	op_desc_lbl.text = GameData.t(op["desc_en"], op["desc_vi"])
+	var stat_tags: Array[String] = []
+	if float(op["hp_bonus"]) > 0.0:
+		stat_tags.append("+%d %s" % [int(op["hp_bonus"]), GameData.t("HP", "MÁU")])
+	if int(op["armor"]) > 0:
+		stat_tags.append("+%d %s" % [int(op["armor"]), GameData.t("Armor", "Giáp")])
+	if float(op["damage_mult"]) > 1.0:
+		stat_tags.append("+%d%% %s" % [int(round((float(op["damage_mult"]) - 1.0) * 100.0)), GameData.t("DMG", "ST")])
+	if float(op["speed_mult"]) != 1.0:
+		stat_tags.append("%s%d%%" % ["+" if float(op["speed_mult"]) > 1.0 else "", int(round((float(op["speed_mult"]) - 1.0) * 100.0))] + GameData.t(" SPEED", " TỐC"))
+	if float(op["fire_rate_mult"]) != 1.0:
+		stat_tags.append("%s%d%% %s" % ["+" if float(op["fire_rate_mult"]) > 1.0 else "", int(round((float(op["fire_rate_mult"]) - 1.0) * 100.0)), GameData.t("RATE", "T.BẮN")])
+	if float(op["crit"]) > 0.05:
+		stat_tags.append("+%d%% %s" % [int(round(float(op["crit"]) * 100.0)), GameData.t("CRIT", "CHÍ MẠNG")])
+	op_stats_lbl.text = " • ".join(stat_tags)
+	var weapon_data: Dictionary = GameData.WEAPONS[op["starter_weapon"]]
+	op_weapon_lbl.text = GameData.t("Weapon: %s", "Vũ khí: %s") % GameData.t(weapon_data["name_en"], weapon_data["name_vi"])
 
 	var diff_names := [
-		GameData.t("RECRUIT", "TÂN BINH"),
-		GameData.t("VETERAN (+35% HP)", "CỰU BINH (+35% HP)"),
-		GameData.t("APOCALYPSE (+70% HP)", "TẬN THẾ (+70% HP)")
+		GameData.t("RECRUIT\nStandard", "TÂN BINH\nTiêu chuẩn"),
+		GameData.t("VETERAN\n+35% HP • +25% Scrap", "CỰU BINH\n+35% Máu • +25% Phế"),
+		GameData.t("APOCALYPSE\n+70% HP • +50% Scrap", "TẬN THẾ\n+70% Máu • +50% Phế")
 	]
 	for i in range(diff_buttons.size()):
 		var db := diff_buttons[i]
 		db.text = diff_names[i]
+		db.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var sel := (i == GameData.danger_level)
 		UITheme.style_button(
 			db,
 			Color("#271A1A") if (sel and i == 2) else (Color("#1E293B") if sel else UITheme.CARD_BG),
-			UITheme.CRIMSON if (sel and i == 2) else (UITheme.CYAN if sel else UITheme.BORDER),
+			UITheme.AMBER if sel else UITheme.BORDER,
 			UITheme.TEXT
 		)
+		for state in ["normal", "hover", "pressed", "disabled"]:
+			var style := db.get_theme_stylebox(state) as StyleBoxFlat
+			if style:
+				style.content_margin_left = 4
+				style.content_margin_right = 4
 
 	var meta_labels := {
 		"damage": GameData.t("Firepower +10%", "Hỏa Lực +10%"),
@@ -387,28 +520,32 @@ func _refresh() -> void:
 		"greed": GameData.t("Scrap Gain +15%", "Phế Liệu Rơi +15%")
 	}
 	for sk in meta_buttons.keys():
-		var m_btn: Button = meta_buttons[sk]
+		var meta_card: Dictionary = meta_buttons[sk]
+		var m_btn: Button = meta_card["button"]
 		var lv: int = int(GameData.meta_upgrades.get(sk, 0))
 		var cost := GameData.get_meta_cost(sk)
-		m_btn.text = "%s (Lv.%d/5)\n%s" % [
-			meta_labels[sk],
-			lv,
-			GameData.t("MAXED", "TỐI ĐA") if lv >= 5 else GameData.t("COST: %d SCRAP", "GIÁ: %d PHẾ LIỆU") % cost
-		]
+		(meta_card["title"] as Label).text = meta_labels[sk]
+		var pips: Array = meta_card["pips"]
+		for i in range(pips.size()):
+			(pips[i] as ColorRect).color = UITheme.AMBER if i < lv else Color("#334155")
+		(meta_card["cost"] as Label).text = GameData.t("MAX", "TỐI ĐA") if lv >= 5 else GameData.t("%d SCRAP", "%d PHẾ") % cost
 		m_btn.disabled = lv >= 5 or GameData.total_gold < cost
-		UITheme.style_button(m_btn, UITheme.CARD_BG, UITheme.AMBER if not m_btn.disabled else UITheme.BORDER, UITheme.TEXT)
+		_style_meta_card(m_btn, not m_btn.disabled)
 
 	if npc_tabs.size() == GameData.CAMP_NPCS.size():
 		for i in range(npc_tabs.size()):
 			var sel := (i == selected_npc_idx)
-			UITheme.style_button(npc_tabs[i], Color("#1E293B") if sel else UITheme.CARD_BG, UITheme.GREEN if sel else UITheme.BORDER, UITheme.GREEN if sel else UITheme.TEXT)
+			UITheme.style_button(npc_tabs[i], Color("#1E293B") if sel else UITheme.CARD_BG, UITheme.AMBER if sel else UITheme.BORDER, UITheme.AMBER if sel else UITheme.TEXT)
 		var npc: Dictionary = GameData.CAMP_NPCS[selected_npc_idx]
 		var nid: String = npc["id"]
 		var prog := mini(GameData.get_quest_progress(nid), int(npc["goal"]))
 		var goal := int(npc["goal"])
 		var claimed := bool(GameData.quest_claimed.get(nid, false))
-		npc_quote_lbl.text = "%s (%s): %s" % [npc["name"], GameData.t(npc["role_en"], npc["role_vi"]), GameData.t(npc["quote_en"], npc["quote_vi"])]
-		npc_quest_lbl.text = "%s (%d/%d) — %s" % [GameData.t(npc["quest_en"], npc["quest_vi"]), prog, goal, GameData.t(npc["reward_en"], npc["reward_vi"])]
-		npc_claim_btn.text = GameData.t("CLAIMED", "ĐÃ NHẬN") if claimed else GameData.t("CLAIM", "NHẬN THƯỞNG")
+		npc_quest_lbl.text = "%s: %d/%d" % [GameData.t(npc["short_quest_en"], npc["short_quest_vi"]), prog, goal]
+		for i in range(npc_reward_badges.size()):
+			var badge: Label = npc_reward_badges[i]
+			var suffix := str(i + 1)
+			badge.text = GameData.t(npc["reward_badge_%s_en" % suffix], npc["reward_badge_%s_vi" % suffix])
+		npc_claim_btn.text = GameData.t("DONE", "ĐÃ NHẬN") if claimed else GameData.t("CLAIM", "NHẬN")
 		npc_claim_btn.disabled = claimed or prog < goal
 		UITheme.style_button(npc_claim_btn, UITheme.GREEN if not npc_claim_btn.disabled else UITheme.CARD_BG, UITheme.GREEN if not npc_claim_btn.disabled else UITheme.BORDER, Color("#052E16") if not npc_claim_btn.disabled else UITheme.MUTED)

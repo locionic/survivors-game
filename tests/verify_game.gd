@@ -2,17 +2,34 @@ extends Node
 
 func _ready() -> void:
 	print("=== Z-SURVIVOR VERIFICATION START ===")
+	get_viewport().size = Vector2i(960, 540)
 	var main_scene := load("res://scenes/main.tscn") as PackedScene
 	assert(main_scene != null, "Failed to load main.tscn")
 	var arena := main_scene.instantiate()
 	add_child(arena)
 	await get_tree().process_frame
+	assert(get_viewport().size == Vector2i(960, 540), "UI test should run with the target 960x540 viewport")
+	var operator_panel: Control = arena.lobby.root.find_child("LobbyOperatorPanel", true, false)
+	var armory_panel: Control = arena.lobby.root.find_child("LobbyArmoryPanel", true, false)
+	var objective_panel: Control = arena.lobby.root.find_child("RadioContactPanel", true, false)
+	var operator_rect := operator_panel.get_global_rect()
+	var armory_rect := armory_panel.get_global_rect()
+	assert(operator_rect.position.x >= 0.0 and operator_rect.position.y >= 0.0 and operator_rect.end.x <= arena.lobby.root.size.x and operator_rect.end.y <= arena.lobby.root.size.y, "Operator panel should fit the logical canvas")
+	assert(armory_rect.position.x >= 0.0 and armory_rect.position.y >= 0.0 and armory_rect.end.x <= arena.lobby.root.size.x and armory_rect.end.y <= arena.lobby.root.size.y, "Armory and objective panel should fit the logical canvas")
+	assert(arena.lobby.npc_claim_btn.get_global_rect().end.x <= objective_panel.get_global_rect().end.x, "Radio objective row should keep the Claim button inside its panel")
+	assert(arena.lobby.op_portrait.texture != null, "Operator preview should show a portrait")
+	for card in arena.lobby.meta_buttons.values():
+		assert(card["pips"].size() == 5, "Meta upgrade cards should show five level pips")
+	assert(not arena.lobby.npc_quest_lbl.text.contains("\n"), "Radio objective should stay on one row")
 
 	# 1. Localization check (Global EN default + VI toggle)
 	assert(GameData.locale == "en", "Default locale must be en")
 	assert(GameData.t("GOLD: 100", "VÀNG: 100") == "GOLD: 100", "EN translation failed")
 	GameData.toggle_locale()
 	assert(GameData.locale == "vi", "VI toggle failed")
+	await get_tree().process_frame
+	assert(arena.lobby.npc_quest_lbl.text.contains("Thùng Tiếp Tế"), "Radio objective should localize to Vietnamese")
+	assert(arena.lobby.diff_buttons[1].text.begins_with("CỰU BINH"), "Threat labels should localize to Vietnamese")
 	GameData.toggle_locale()
 	assert(GameData.locale == "en", "EN toggle back failed")
 
@@ -25,15 +42,19 @@ func _ready() -> void:
 	assert(arena.player.weapon_rig.get_child_count() == 1, "WeaponRig should display 1 gun")
 	assert(get_tree().get_nodes_in_group("houses").size() >= 5, "Enterable houses should be spawned")
 	assert(get_tree().get_nodes_in_group("crates").size() >= 1, "Crates should be spawned")
+	assert(arena.hud.weapon_slot_widgets.size() == 6, "Combat HUD should always render six weapon slots")
+	assert(arena.hud.weapon_slot_widgets[0]["icon"].texture != null, "Equipped weapon slot should show its pixel icon")
+	assert(arena.hud.weapon_slot_widgets[5]["empty"].visible, "Unequipped slots should show the empty-slot marker")
+	assert(arena.hud.radio_objective_lbl.text.contains("Supply Crates"), "HUD should show the active radio objective")
+	arena.hud.update_combo(5, 1.6)
+	assert(arena.hud.combo_box.visible and arena.hud.combo_sub_lbl.text == "COMBO", "Combo HUD should show its label and decay bar")
+	arena.hud.update_combo(0)
 
 	# 3. Shop Buy, Merge, Sell, and Item Buy
 	GameData.run_gold = 500
 	var starter_id: String = GameData.equipped_weapons[0]["id"]
 	assert(GameData.buy_weapon(starter_id, 30), "Should buy 2nd matching gun")
-	assert(GameData.equipped_weapons.size() == 2, "Should have 2 guns")
-	assert(GameData.can_merge_weapon(starter_id, 1), "Should be able to merge two T1 guns")
-	assert(GameData.merge_weapons(starter_id, 1), "Merge should succeed")
-	assert(GameData.equipped_weapons.size() == 1 and int(GameData.equipped_weapons[0]["tier"]) == 2, "Merged gun should be T2")
+	assert(GameData.equipped_weapons.size() == 1 and int(GameData.equipped_weapons[0]["tier"]) == 2, "Buying a duplicate should auto-merge it to T2")
 	assert(GameData.buy_weapon("rpg", 65), "Should buy RPG")
 	assert(GameData.equipped_weapons.size() == 2, "Should have 2 guns after RPG")
 	assert(GameData.sell_weapon(1) > 0, "Selling RPG should return gold")
@@ -51,6 +72,13 @@ func _ready() -> void:
 	food_pickup.setup("food", 30.0)
 	food_pickup._collect(arena.player)
 	assert(arena.player.hp > 50.0, "Food pickup should heal player")
+	var field_medkit: Dictionary = GameData.SHOP_ITEMS.filter(func(item): return item["stat"] == "healing")[0]
+	GameData.run_bonuses["heal_mult"] = 1.0
+	arena.player.hp = 50.0
+	GameData.apply_gear_item(field_medkit)
+	arena.player.heal(20.0)
+	assert(is_equal_approx(arena.player.hp, 75.0), "Field Medkit should increase healing by 25%")
+	GameData.run_bonuses["heal_mult"] = 1.0
 
 	# 5. Zombie & Bullet Combat
 	arena._spawn_zombie("walker")
@@ -127,6 +155,11 @@ func _ready() -> void:
 			safehouse = house
 			break
 	assert(is_instance_valid(safehouse) and safehouse.workbench_enabled, "Safehouse workbench should be enabled during Scavenge")
+	GameData.toggle_locale()
+	await get_tree().process_frame
+	assert(safehouse._title_label.text == "NHÀ AN TOÀN" and safehouse._hint_label.text == "BÀN CHẾ TẠO & PHẾ LIỆU", "Building labels should update when switching to Vietnamese")
+	GameData.toggle_locale()
+	await get_tree().process_frame
 	var cars := get_tree().get_nodes_in_group("cars")
 	assert(not cars.is_empty(), "Abandoned cars should be physical cover")
 	for car in cars:
@@ -150,6 +183,21 @@ func _ready() -> void:
 	workbench_key.pressed = true
 	safehouse._unhandled_input(workbench_key)
 	assert(arena.wave_shop.visible and get_tree().paused, "F at the Safehouse should open the Workbench")
+	assert(arena.wave_shop.draft_root.visible and not arena.wave_shop.shop_root.visible, "Scavenged loot draft should precede the Workbench")
+	arena.wave_shop._choose_draft_offer({"type": "scrap"})
+	assert(not GameData.has_scavenged_draft() and arena.wave_shop.shop_root.visible, "Choosing draft loot should open the Workbench")
+	assert(arena.wave_shop.offers_grid.columns == 4 and arena.wave_shop.offers_grid.get_child_count() == 4, "Workbench should show four compact offers")
+	assert(arena.wave_shop.reroll_btn.text.contains("15 SCRAP"), "Workbench reroll should start at 15 Scrap")
+	for offer_card in arena.wave_shop.offers_grid.get_children():
+		assert(offer_card.find_children("*", "TextureRect", true, false).size() == 1, "Every workbench offer should display an item icon")
+	var scrap_before_reroll := GameData.run_gold
+	arena.wave_shop._on_reroll()
+	assert(GameData.run_gold == scrap_before_reroll - 15 and arena.wave_shop.reroll_cost == 20, "Workbench reroll should charge 15 Scrap and escalate")
+	GameData.toggle_locale()
+	await get_tree().process_frame
+	assert(arena.wave_shop.reroll_btn.text.contains("PHẾ"), "Workbench reroll label should localize to Vietnamese")
+	GameData.toggle_locale()
+	await get_tree().process_frame
 	arena.wave_shop._on_next_wave()
 	assert(arena.phase == "horde" and not safehouse.workbench_enabled, "Deploying from the Workbench should begin Horde Night")
 	arena._spawn_zombie("boss")

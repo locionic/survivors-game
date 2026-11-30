@@ -76,6 +76,8 @@ func _shatter() -> void:
 		return
 	is_broken = true
 	GameData.total_crates_broken += 1
+	if not is_barrel:
+		GameData.scavenged_crates += 1
 	if is_barrel:
 		_explode_barrel()
 	else:

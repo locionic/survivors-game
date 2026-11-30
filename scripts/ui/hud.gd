@@ -17,7 +17,14 @@ var timer_lbl: Label
 var kills_lbl: Label
 var gold_lbl: Label
 var combo_lbl: Label
+var combo_sub_lbl: Label
+var combo_bar: ProgressBar
+var combo_box: VBoxContainer
 var gun_slots_box: HBoxContainer
+var weapon_slot_widgets: Array[Dictionary] = []
+var radio_objective_icon: TextureRect
+var radio_objective_lbl: Label
+var _radio_icon_contact: String = ""
 var mute_btn: Button
 var aim_btn: Button
 var aim_mouse_mode: bool = true
@@ -52,7 +59,10 @@ func _ready() -> void:
 	GameData.gold_updated.connect(func(_t, rg): update_gold(rg))
 	GameData.arsenal_updated.connect(func(w): update_guns(w))
 	GameData.bim_updated.connect(func(bid, ch, mch): update_bim(bid, ch, mch))
-	GameData.locale_changed.connect(func(_l): _refresh_static_labels())
+	GameData.locale_changed.connect(func(_l):
+		_refresh_static_labels()
+		update_radio_objective()
+	)
 
 func _build_ui() -> void:
 	var root := Control.new()
@@ -80,7 +90,7 @@ func _build_ui() -> void:
 	root.add_child(top_margin)
 
 	var top_hb := HBoxContainer.new()
-	top_hb.add_theme_constant_override("separation", 14)
+	top_hb.add_theme_constant_override("separation", 8)
 	top_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_margin.add_child(top_hb)
 
@@ -126,14 +136,50 @@ func _build_ui() -> void:
 
 	xp_bar = ProgressBar.new()
 	xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	xp_bar.custom_minimum_size = Vector2(0, 12)
+	xp_bar.custom_minimum_size = Vector2(0, 9)
 	xp_bar.show_percentage = false
 	var xp_fill := StyleBoxFlat.new()
 	xp_fill.bg_color = UITheme.CYAN
 	xp_fill.set_corner_radius_all(4)
 	xp_bar.add_theme_stylebox_override("fill", xp_fill)
-	xp_bar.add_theme_stylebox_override("background", bar_bg)
+	var xp_track := StyleBoxFlat.new()
+	xp_track.bg_color = Color("#0B111B")
+	xp_track.border_color = Color("#64748B")
+	xp_track.set_border_width_all(1)
+	xp_track.set_corner_radius_all(4)
+	xp_bar.add_theme_stylebox_override("background", xp_track)
 	xp_hb.add_child(xp_bar)
+
+	var objective_panel := PanelContainer.new()
+	objective_panel.custom_minimum_size = Vector2(280, 25)
+	var objective_style := StyleBoxFlat.new()
+	objective_style.bg_color = Color(0.03, 0.06, 0.09, 0.82)
+	objective_style.border_color = Color("#3B4B5F")
+	objective_style.set_border_width_all(1)
+	objective_style.set_corner_radius_all(6)
+	objective_style.content_margin_left = 6
+	objective_style.content_margin_right = 6
+	objective_style.content_margin_top = 2
+	objective_style.content_margin_bottom = 2
+	objective_panel.add_theme_stylebox_override("panel", objective_style)
+	bars_vb.add_child(objective_panel)
+
+	var objective_row := HBoxContainer.new()
+	objective_row.add_theme_constant_override("separation", 6)
+	objective_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	objective_panel.add_child(objective_row)
+
+	radio_objective_icon = TextureRect.new()
+	radio_objective_icon.custom_minimum_size = Vector2(18, 18)
+	radio_objective_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	radio_objective_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	objective_row.add_child(radio_objective_icon)
+
+	radio_objective_lbl = Label.new()
+	radio_objective_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	radio_objective_lbl.add_theme_font_size_override("font_size", 12)
+	radio_objective_lbl.add_theme_color_override("font_color", UITheme.TEXT)
+	objective_row.add_child(radio_objective_lbl)
 
 	# Center: Wave + Timer
 	var center_vb := VBoxContainer.new()
@@ -159,37 +205,58 @@ func _build_ui() -> void:
 
 	# Right: Scrap, Kills, Mute, Pause
 	var right_hb := HBoxContainer.new()
-	right_hb.add_theme_constant_override("separation", 10)
+	right_hb.add_theme_constant_override("separation", 6)
 	top_hb.add_child(right_hb)
 
 	gold_lbl = Label.new()
-	gold_lbl.add_theme_font_size_override("font_size", 16)
+	gold_lbl.add_theme_font_size_override("font_size", 14)
 	gold_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 	if UITheme.bold_font():
 		gold_lbl.add_theme_font_override("font", UITheme.bold_font())
 	right_hb.add_child(gold_lbl)
 
 	kills_lbl = Label.new()
-	kills_lbl.add_theme_font_size_override("font_size", 15)
-	kills_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+	kills_lbl.add_theme_font_size_override("font_size", 14)
+	kills_lbl.add_theme_color_override("font_color", Color("#E2E8F0"))
 	right_hb.add_child(kills_lbl)
 
+	combo_box = VBoxContainer.new()
+	combo_box.custom_minimum_size = Vector2(50, 35)
+	combo_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	combo_box.add_theme_constant_override("separation", 0)
+	combo_box.visible = false
+	right_hb.add_child(combo_box)
+
 	combo_lbl = Label.new()
-	combo_lbl.visible = false
-	combo_lbl.add_theme_font_size_override("font_size", 17)
+	combo_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	combo_lbl.add_theme_font_size_override("font_size", 16)
 	combo_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 	if UITheme.bold_font():
 		combo_lbl.add_theme_font_override("font", UITheme.bold_font())
-	right_hb.add_child(combo_lbl)
+	combo_box.add_child(combo_lbl)
+
+	combo_sub_lbl = Label.new()
+	combo_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	combo_sub_lbl.add_theme_font_size_override("font_size", 11)
+	combo_sub_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+	combo_box.add_child(combo_sub_lbl)
+
+	combo_bar = ProgressBar.new()
+	combo_bar.custom_minimum_size = Vector2(48, 3)
+	combo_bar.max_value = 3.2
+	combo_bar.show_percentage = false
+	combo_bar.add_theme_stylebox_override("fill", xp_fill)
+	combo_bar.add_theme_stylebox_override("background", bar_bg)
+	combo_box.add_child(combo_bar)
 
 	aim_btn = Button.new()
-	aim_btn.custom_minimum_size = Vector2(92, 36)
+	aim_btn.custom_minimum_size = Vector2(82, 36)
 	UITheme.style_button(aim_btn, UITheme.CARD_BG, UITheme.CYAN, UITheme.TEXT)
 	aim_btn.pressed.connect(func(): emit_signal("aim_mode_toggled"))
 	right_hb.add_child(aim_btn)
 
 	mute_btn = Button.new()
-	mute_btn.custom_minimum_size = Vector2(68, 36)
+	mute_btn.custom_minimum_size = Vector2(58, 36)
 	UITheme.style_button(mute_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
 	mute_btn.pressed.connect(func():
 		SoundFX.toggle_mute()
@@ -198,42 +265,108 @@ func _build_ui() -> void:
 	right_hb.add_child(mute_btn)
 
 	pause_btn = Button.new()
-	pause_btn.custom_minimum_size = Vector2(74, 36)
+	pause_btn.custom_minimum_size = Vector2(66, 36)
 	UITheme.style_button(pause_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
 	pause_btn.pressed.connect(func(): emit_signal("pause_pressed"))
 	right_hb.add_child(pause_btn)
 
-	# Bottom Gun Loadout Bar (6 Slots)
-	var bot_margin := MarginContainer.new()
-	bot_margin.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bot_margin.add_theme_constant_override("margin_bottom", 12)
-	bot_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(bot_margin)
-
-	var bot_hb := HBoxContainer.new()
-	bot_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	bot_hb.add_theme_constant_override("separation", 14)
-	bot_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bot_margin.add_child(bot_hb)
-
+	# Compact six-slot weapon bar, independent of the action controls.
 	gun_slots_box = HBoxContainer.new()
+	gun_slots_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	gun_slots_box.offset_left = -150
+	gun_slots_box.offset_right = 150
+	gun_slots_box.offset_top = -62
+	gun_slots_box.offset_bottom = -14
 	gun_slots_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	gun_slots_box.add_theme_constant_override("separation", 8)
+	gun_slots_box.add_theme_constant_override("separation", 6)
 	gun_slots_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bot_hb.add_child(gun_slots_box)
+	root.add_child(gun_slots_box)
+	for slot_idx in range(GameData.MAX_WEAPON_SLOTS):
+		var slot_panel := PanelContainer.new()
+		slot_panel.custom_minimum_size = Vector2(44, 44)
+		slot_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot_panel.add_theme_stylebox_override("panel", _weapon_slot_style(UITheme.BORDER))
+		gun_slots_box.add_child(slot_panel)
+
+		var slot_root := Control.new()
+		slot_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+		slot_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot_panel.add_child(slot_root)
+
+		var weapon_icon := TextureRect.new()
+		weapon_icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+		weapon_icon.offset_left = 6
+		weapon_icon.offset_top = 6
+		weapon_icon.offset_right = -6
+		weapon_icon.offset_bottom = -6
+		weapon_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		weapon_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		weapon_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot_root.add_child(weapon_icon)
+
+		var cooldown_overlay := ColorRect.new()
+		cooldown_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+		cooldown_overlay.color = Color(0.01, 0.02, 0.04, 0.62)
+		cooldown_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cooldown_overlay.visible = false
+		slot_root.add_child(cooldown_overlay)
+
+		var index_lbl := Label.new()
+		index_lbl.text = str(slot_idx + 1)
+		index_lbl.position = Vector2(2, 0)
+		index_lbl.add_theme_font_size_override("font_size", 9)
+		index_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+		index_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot_root.add_child(index_lbl)
+
+		var tier_lbl := Label.new()
+		tier_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		tier_lbl.offset_left = -18
+		tier_lbl.offset_top = -13
+		tier_lbl.offset_right = -2
+		tier_lbl.offset_bottom = -1
+		tier_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		tier_lbl.add_theme_font_size_override("font_size", 9)
+		tier_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot_root.add_child(tier_lbl)
+
+		var empty_lbl := Label.new()
+		empty_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		empty_lbl.add_theme_font_size_override("font_size", 18)
+		empty_lbl.add_theme_color_override("font_color", Color("#64748B"))
+		empty_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		empty_lbl.text = "+"
+		slot_root.add_child(empty_lbl)
+
+		weapon_slot_widgets.append({
+			"panel": slot_panel, "icon": weapon_icon, "overlay": cooldown_overlay,
+			"index": index_lbl, "tier": tier_lbl, "empty": empty_lbl
+		})
 
 	bim_btn = Button.new()
-	bim_btn.custom_minimum_size = Vector2(180, 54)
+	bim_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	bim_btn.offset_left = -184
+	bim_btn.offset_right = -14
+	bim_btn.offset_top = -68
+	bim_btn.offset_bottom = -14
+	bim_btn.custom_minimum_size = Vector2(170, 54)
 	UITheme.style_button(bim_btn, Color("#3B1717"), UITheme.CRIMSON, UITheme.AMBER)
 	bim_btn.pressed.connect(func(): emit_signal("bim_pressed"))
-	bot_hb.add_child(bim_btn)
+	root.add_child(bim_btn)
 
 	# Compact Dash Cooldown Badge next to BIM button
 	var dash_box := PanelContainer.new()
-	dash_box.custom_minimum_size = Vector2(124, 54)
+	dash_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	dash_box.offset_left = -138
+	dash_box.offset_right = -14
+	dash_box.offset_top = -124
+	dash_box.offset_bottom = -74
+	dash_box.custom_minimum_size = Vector2(124, 50)
 	dash_box.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.CARD_BG, UITheme.CYAN, 8, 2))
 	dash_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bot_hb.add_child(dash_box)
+	root.add_child(dash_box)
 
 	var dash_vb := VBoxContainer.new()
 	dash_vb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -473,21 +606,47 @@ func _draw_nav_arrows() -> void:
 func update_kills(k: int) -> void:
 	kills_lbl.text = GameData.t("KILLS: %d", "HẠ: %d") % k
 
-func update_combo(combo: int) -> void:
-	if combo >= 3:
-		combo_lbl.visible = true
-		var tag := ""
-		if combo >= 30:
-			tag = GameData.t(" RAMPAGE!", " CUỒNG NỘ!")
-			combo_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
-		elif combo >= 12:
-			tag = GameData.t(" ON FIRE!", " BÙNG CHÁY!")
-			combo_lbl.add_theme_color_override("font_color", UITheme.AMBER)
-		else:
-			combo_lbl.add_theme_color_override("font_color", UITheme.CYAN)
-		combo_lbl.text = "%dx%s" % [combo, tag]
-	else:
-		combo_lbl.visible = false
+func update_combo(combo: int, time_left: float = 0.0) -> void:
+	combo_box.visible = combo >= 3
+	if combo < 3:
+		return
+	combo_lbl.text = "%dx" % combo
+	combo_lbl.add_theme_color_override("font_color", UITheme.CRIMSON if combo >= 30 else (UITheme.AMBER if combo >= 12 else UITheme.CYAN))
+	combo_sub_lbl.text = GameData.t("COMBO", "LIÊN SÁT")
+	combo_bar.value = clampf(time_left, 0.0, 3.2)
+
+func update_radio_objective() -> void:
+	if not is_instance_valid(radio_objective_lbl):
+		return
+	var npc: Dictionary = GameData.CAMP_NPCS[0]
+	for contact in GameData.CAMP_NPCS:
+		if contact["id"] == GameData.active_radio_contact:
+			npc = contact
+			break
+	var progress := mini(GameData.get_quest_progress(npc["id"]), int(npc["goal"]))
+	radio_objective_lbl.text = "%s: %d/%d" % [GameData.t(npc["short_quest_en"], npc["short_quest_vi"]), progress, int(npc["goal"])]
+	if _radio_icon_contact != npc["id"]:
+		_radio_icon_contact = npc["id"]
+		var icon_paths := {
+			"maya": "res://assets/textures/loot_crate.png",
+			"ren": "res://assets/textures/frag_grenade.png",
+			"cole": "res://assets/textures/zombie_walker.png",
+			"lin": "res://assets/textures/airdrop_crate.png"
+		}
+		var icon_path: String = icon_paths.get(npc["id"], "res://assets/textures/loot_crate.png")
+		radio_objective_icon.texture = load(icon_path) if ResourceLoader.exists(icon_path) else null
+
+func _weapon_slot_style(border: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.035, 0.05, 0.075, 0.88)
+	style.border_color = border
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(5)
+	style.content_margin_left = 1
+	style.content_margin_right = 1
+	style.content_margin_top = 1
+	style.content_margin_bottom = 1
+	return style
 
 func update_gold(rg: int) -> void:
 	gold_lbl.text = GameData.t("SCRAP: %d", "PHẾ LIỆU: %d") % rg
@@ -510,47 +669,50 @@ func update_bim(bim_id: String, charges: int, max_charges: int) -> void:
 	bim_btn.disabled = charges <= 0
 
 func update_guns(weapons: Array) -> void:
-	for c in gun_slots_box.get_children():
-		c.queue_free()
-	for i in range(GameData.MAX_WEAPON_SLOTS):
-		var slot := PanelContainer.new()
-		slot.custom_minimum_size = Vector2(64, 54)
-		var has_w := i < weapons.size()
-		var tier := int(weapons[i]["tier"]) if has_w else 1
-		var border_col := UITheme.TIER_COLORS[clampi(tier - 1, 0, 3)] if has_w else UITheme.BORDER
-		slot.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.CARD_BG, border_col, 6, 2))
-		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		gun_slots_box.add_child(slot)
-
-		var vb := VBoxContainer.new()
-		vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(vb)
-
-		if has_w:
-			var wid: String = weapons[i]["id"]
-			var wdata: Dictionary = GameData.WEAPONS[wid]
-			var tex_rect := TextureRect.new()
-			tex_rect.custom_minimum_size = Vector2(36, 24)
-			tex_rect.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
-			tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			if ResourceLoader.exists(wdata["texture"]):
-				tex_rect.texture = load(wdata["texture"])
-			tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			vb.add_child(tex_rect)
-
-			var t_lbl := Label.new()
-			t_lbl.text = "T%d" % tier
-			t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			t_lbl.add_theme_font_size_override("font_size", 10)
-			t_lbl.add_theme_color_override("font_color", border_col)
-			vb.add_child(t_lbl)
+	for i in range(weapon_slot_widgets.size()):
+		var widget: Dictionary = weapon_slot_widgets[i]
+		var has_weapon := i < weapons.size()
+		var icon: TextureRect = widget["icon"]
+		var tier_lbl: Label = widget["tier"]
+		var empty_lbl: Label = widget["empty"]
+		var overlay: ColorRect = widget["overlay"]
+		overlay.visible = false
+		if has_weapon:
+			var weapon: Dictionary = weapons[i]
+			var weapon_id: String = weapon["id"]
+			var tier := int(weapon.get("tier", 1))
+			var weapon_data: Dictionary = GameData.WEAPONS[weapon_id]
+			var border := UITheme.TIER_COLORS[clampi(tier - 1, 0, UITheme.TIER_COLORS.size() - 1)]
+			icon.texture = load(weapon_data["texture"]) if ResourceLoader.exists(weapon_data["texture"]) else null
+			tier_lbl.text = "T%d" % tier
+			tier_lbl.add_theme_color_override("font_color", border)
+			tier_lbl.visible = true
+			empty_lbl.visible = false
+			(widget["panel"] as PanelContainer).add_theme_stylebox_override("panel", _weapon_slot_style(border))
 		else:
-			var empty_lbl := Label.new()
-			empty_lbl.text = "+"
-			empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			empty_lbl.add_theme_color_override("font_color", Color("#334155"))
-			vb.add_child(empty_lbl)
+			icon.texture = null
+			tier_lbl.visible = false
+			empty_lbl.visible = true
+			(widget["panel"] as PanelContainer).add_theme_stylebox_override("panel", _weapon_slot_style(UITheme.BORDER))
+
+func update_weapon_status(slots: Array) -> void:
+	for i in range(mini(slots.size(), weapon_slot_widgets.size())):
+		var status: Dictionary = slots[i]
+		var overlay: ColorRect = weapon_slot_widgets[i]["overlay"]
+		var reload_time := float(status.get("reload_time", 1.0))
+		var fire_time := float(status.get("fire_time", 1.0))
+		var reload_left := float(status.get("reload", 0.0))
+		var cooldown_left := float(status.get("cooldown", 0.0))
+		var ratio := clampf(reload_left / maxf(0.01, reload_time), 0.0, 1.0) if reload_left > 0.0 else clampf(cooldown_left / maxf(0.01, fire_time), 0.0, 1.0)
+		overlay.visible = ratio > 0.02
+		overlay.anchor_left = 0.0
+		overlay.anchor_right = 1.0
+		overlay.anchor_top = 1.0 - ratio
+		overlay.anchor_bottom = 1.0
+		overlay.offset_left = 0.0
+		overlay.offset_right = 0.0
+		overlay.offset_top = 0.0
+		overlay.offset_bottom = 0.0
 
 func show_end_screen(victory: bool) -> void:
 	end_overlay.visible = true

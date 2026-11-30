@@ -24,6 +24,9 @@ var total_crates_broken: int = 0
 var total_bims_thrown: int = 0
 var total_kills: int = 0
 var quest_claimed: Dictionary = {"maya": false, "ren": false, "cole": false, "lin": false}
+var active_radio_contact: String = "maya"
+var scavenged_crates: int = 0
+var scavenged_levels: int = 0
 
 const CAMP_NPCS: Array[Dictionary] = [
 	{
@@ -35,8 +38,14 @@ const CAMP_NPCS: Array[Dictionary] = [
 		"quote_vi": "\"...rè... Người sống sót Khu 7, hãy lục soát các ngôi nhà bỏ hoang tìm linh kiện phát tín hiệu và lương thực.\"",
 		"quest_en": "Scavenge 10 Supply Crates",
 		"quest_vi": "Đập 10 Thùng Tiếp Tế",
+		"short_quest_en": "Supply Crates",
+		"short_quest_vi": "Thùng Tiếp Tế",
 		"reward_en": "Reward: +40 Scrap & +10 Food Heal",
 		"reward_vi": "Thưởng: +40 Phế Liệu & +10 Hồi Máu",
+		"reward_badge_1_en": "+40 Scrap",
+		"reward_badge_1_vi": "+40 Phế",
+		"reward_badge_2_en": "+10 Heal",
+		"reward_badge_2_vi": "+10 Hồi Máu",
 		"goal": 10
 	},
 	{
@@ -48,8 +57,14 @@ const CAMP_NPCS: Array[Dictionary] = [
 		"quote_vi": "\"Chặn cửa nhà khi bầy zombie tràn tới, rồi ném bom BIM ([E] / Chuột Phải) ngay trước lối vào!\"",
 		"quest_en": "Detonate 5 Tactical BIMs",
 		"quest_vi": "Kích Nổ 5 Bom BIM",
+		"short_quest_en": "Tactical BIMs",
+		"short_quest_vi": "Bom BIM",
 		"reward_en": "Reward: +50 Scrap & +1 Max BIM Charge",
 		"reward_vi": "Thưởng: +50 Phế Liệu & +1 Bom BIM Tối Đa",
+		"reward_badge_1_en": "+50 Scrap",
+		"reward_badge_1_vi": "+50 Phế",
+		"reward_badge_2_en": "+1 Max BIM",
+		"reward_badge_2_vi": "+1 BIM Tối Đa",
 		"goal": 5
 	},
 	{
@@ -61,8 +76,14 @@ const CAMP_NPCS: Array[Dictionary] = [
 		"quote_vi": "\"Mỗi phát súng đều vang vọng cả khu phố. Hãy giữ 6 khẩu súng và ghép cấp trong kho vũ khí.\"",
 		"quest_en": "Eliminate 60 Infected",
 		"quest_vi": "Tiêu Diệt 60 Zombie",
+		"short_quest_en": "Infected Kills",
+		"short_quest_vi": "Zombie Hạ",
 		"reward_en": "Reward: +60 Scrap & +1 Firepower Lv",
 		"reward_vi": "Thưởng: +60 Phế Liệu & +1 Cấp Hỏa Lực",
+		"reward_badge_1_en": "+60 Scrap",
+		"reward_badge_1_vi": "+60 Phế",
+		"reward_badge_2_en": "+1 Firepower",
+		"reward_badge_2_vi": "+1 Hỏa Lực",
 		"goal": 60
 	},
 	{
@@ -74,8 +95,14 @@ const CAMP_NPCS: Array[Dictionary] = [
 		"quote_vi": "\"Trực thăng chỉ hạ cánh khi dọn sạch Đợt 10. Hãy sống sót qua Đợt 5 để khóa tọa độ.\"",
 		"quest_en": "Survive to Wave 5",
 		"quest_vi": "Sống Sót Đến Đợt 5",
+		"short_quest_en": "Reach Wave 5",
+		"short_quest_vi": "Đến Đợt 5",
 		"reward_en": "Reward: +80 Scrap & +1 Max HP Lv",
 		"reward_vi": "Thưởng: +80 Phế Liệu & +1 Cấp Máu Tối Đa",
+		"reward_badge_1_en": "+80 Scrap",
+		"reward_badge_1_vi": "+80 Phế",
+		"reward_badge_2_en": "+1 Max HP",
+		"reward_badge_2_vi": "+1 Máu Tối Đa",
 		"goal": 5
 	}
 ]
@@ -119,6 +146,7 @@ var run_bonuses: Dictionary = {
 	"max_hp_bonus": 0.0,
 	"armor_bonus": 0,
 	"crit_chance": 0.05,
+	"heal_mult": 1.0,
 	"lifesteal": 0.0,
 	"magnet_mult": 1.0,
 	"extra_projectiles": 0
@@ -308,7 +336,8 @@ const SHOP_ITEMS: Array[Dictionary] = [
 	{"id": "boots", "name_en": "Recon Boots", "name_vi": "Giày Trinh Sát", "desc_en": "+15% Move Speed", "desc_vi": "+15% Tốc Độ Chạy", "price": 30, "stat": "speed", "val": 0.15},
 	{"id": "laser_sight", "name_en": "Red Dot Sight", "name_vi": "Kính Ngắm Laser", "desc_en": "+12% Crit Chance", "desc_vi": "+12% Tỷ Lệ Chí Mạng", "price": 34, "stat": "crit", "val": 0.12},
 	{"id": "leech_stim", "name_en": "Bio-Leech Stim", "name_vi": "Huyết Thanh Hút Máu", "desc_en": "+5% Lifesteal on Hit", "desc_vi": "+5% Hút Máu Khi Bắn", "price": 44, "stat": "lifesteal", "val": 0.05},
-	{"id": "magnet_coil", "name_en": "Loot Magnet", "name_vi": "Nam Châm Thu Gom", "desc_en": "+45% Pickup Radius", "desc_vi": "+45% Bán Kính Hút Đồ", "price": 26, "stat": "magnet", "val": 0.45}
+	{"id": "magnet_coil", "name_en": "Loot Magnet", "name_vi": "Nam Châm Thu Gom", "desc_en": "+45% Pickup Radius", "desc_vi": "+45% Bán Kính Hút Đồ", "price": 26, "stat": "magnet", "val": 0.45},
+	{"id": "field_medkit", "name_en": "Field Medkit", "name_vi": "Túi Cứu Thương Dã Chiến", "desc_en": "+25% Healing", "desc_vi": "+25% Hiệu Quả Hồi Máu", "price": 35, "stat": "healing", "val": 0.25}
 ]
 
 func _ready() -> void:
@@ -331,6 +360,8 @@ func start_new_run() -> void:
 	run_kills = 0
 	run_time = 0.0
 	current_wave = 1
+	scavenged_crates = 0
+	scavenged_levels = 0
 
 	var op := get_operator_data()
 	equipped_bim = "cracker"
@@ -346,6 +377,7 @@ func start_new_run() -> void:
 		"max_hp_bonus": float(op["hp_bonus"]) + float(meta_upgrades["hp"]) * 20.0,
 		"armor_bonus": int(op["armor"]) + int(meta_upgrades["armor"]),
 		"crit_chance": float(op["crit"]),
+		"heal_mult": 1.0,
 		"lifesteal": 0.05 if selected_operator == "medic" else 0.0,
 		"magnet_mult": (1.4 if selected_operator == "medic" else 1.0) + float(meta_upgrades["magnet"]) * 0.25,
 		"extra_projectiles": 0
@@ -355,6 +387,13 @@ func start_new_run() -> void:
 	emit_signal("bim_updated", equipped_bim, bim_charges, bim_max_charges)
 	emit_signal("gold_updated", total_gold, run_gold)
 	emit_signal("stats_updated")
+
+func has_scavenged_draft() -> bool:
+	return scavenged_crates > 0 or scavenged_levels > 0
+
+func consume_scavenged_draft() -> void:
+	scavenged_crates = 0
+	scavenged_levels = 0
 
 func end_run(victory: bool) -> void:
 	if not is_run_active:
@@ -377,21 +416,22 @@ func add_gold(amount: int) -> void:
 	run_gold += gained
 	emit_signal("gold_updated", total_gold, run_gold)
 
-func buy_weapon(weapon_id: String, price: int) -> bool:
+func buy_weapon(weapon_id: String, price: int, tier: int = 1) -> bool:
 	if run_gold < price:
 		return false
-	# Auto-merge if slots full and matching T1 exists!
-	if equipped_weapons.size() >= MAX_WEAPON_SLOTS:
+	# Matching shop drops merge immediately instead of consuming another slot.
+	if tier < MAX_WEAPON_TIER:
 		for i in range(equipped_weapons.size()):
-			if equipped_weapons[i]["id"] == weapon_id and equipped_weapons[i]["tier"] == 1:
+			if equipped_weapons[i]["id"] == weapon_id and int(equipped_weapons[i]["tier"]) == tier:
 				run_gold -= price
-				equipped_weapons[i]["tier"] = 2
+				equipped_weapons[i]["tier"] = tier + 1
 				emit_signal("arsenal_updated", equipped_weapons)
 				emit_signal("gold_updated", total_gold, run_gold)
 				return true
+	if equipped_weapons.size() >= MAX_WEAPON_SLOTS:
 		return false
 	run_gold -= price
-	equipped_weapons.append({"id": weapon_id, "tier": 1})
+	equipped_weapons.append({"id": weapon_id, "tier": tier})
 	emit_signal("arsenal_updated", equipped_weapons)
 	emit_signal("gold_updated", total_gold, run_gold)
 	return true
@@ -500,6 +540,8 @@ func apply_gear_item(item: Dictionary) -> void:
 			run_bonuses["crit_chance"] = minf(0.85, run_bonuses["crit_chance"] + val)
 		"lifesteal":
 			run_bonuses["lifesteal"] += val
+		"healing":
+			run_bonuses["heal_mult"] += val
 		"magnet":
 			run_bonuses["magnet_mult"] += val
 	emit_signal("stats_updated")
@@ -529,6 +571,8 @@ func apply_shop_item(item: Dictionary) -> bool:
 			run_bonuses["crit_chance"] = minf(0.85, run_bonuses["crit_chance"] + val)
 		"lifesteal":
 			run_bonuses["lifesteal"] += val
+		"healing":
+			run_bonuses["heal_mult"] += val
 		"magnet":
 			run_bonuses["magnet_mult"] += val
 	emit_signal("gold_updated", total_gold, run_gold)

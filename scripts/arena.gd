@@ -826,8 +826,3 @@ func _return_to_lobby() -> void:
 	hud.visible = false
 	lobby.visible = true
 	lobby._refresh()
-
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE:
-			_toggle_pause()

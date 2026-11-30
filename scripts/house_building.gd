@@ -18,8 +18,8 @@ var _roof_node: Node2D
 var _roof_alpha: float = 1.0
 var _player_inside: bool = false
 var workbench_enabled: bool = false
-var _door_prompt: Label
-var _bench_prompt: Label
+var _door_prompt: WorldInteractionPrompt
+var _bench_prompt: WorldInteractionPrompt
 var _title_label: Label
 var _hint_label: Label
 var _barricade: StaticBody2D
@@ -419,17 +419,10 @@ func _add_rect_prop(prop_position: Vector2, prop_size: Vector2, prop_color: Colo
 	prop.z_index = -3
 	add_child(prop)
 
-func _make_prompt(text: String, prompt_position: Vector2) -> Label:
-	var prompt := Label.new()
-	prompt.text = text
-	prompt.position = prompt_position
-	prompt.custom_minimum_size = Vector2(240.0, 24.0)
-	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	prompt.add_theme_font_size_override("font_size", 12)
-	prompt.add_theme_color_override("font_color", UITheme.AMBER)
-	prompt.add_theme_color_override("font_outline_color", Color.BLACK)
-	prompt.add_theme_constant_override("outline_size", 4)
-	prompt.z_index = 24
+func _make_prompt(text: String, prompt_position: Vector2, width: float = 300.0) -> WorldInteractionPrompt:
+	var prompt := WorldInteractionPrompt.new()
+	prompt.position = prompt_position + Vector2(width * 0.5, 12.0)
+	prompt.configure(text, width)
 	return prompt
 
 func set_workbench_enabled(enabled: bool) -> void:
@@ -492,10 +485,10 @@ func _process(delta: float) -> void:
 		if _building_barricade:
 			if GameData.run_gold < 15 or int(GameData.run_materials.get("wood_planks", 0)) < 3:
 				_barricade_build_progress = 0.0
-				_door_prompt.text = GameData.t("NEED 3 PLANKS + 15 SCRAP", "CẦN 3 TẤM GỖ + 15 PHẾ LIỆU")
+				_door_prompt.set_prompt(GameData.t("NEED 3 PLANKS + 15 SCRAP", "CẦN 3 TẤM GỖ + 15 PHẾ LIỆU"), UITheme.CRIMSON)
 			else:
 				_barricade_build_progress = minf(1.0, _barricade_build_progress + delta)
-				_door_prompt.text = GameData.t("BARRICADING... %.0f%%", "ĐANG ĐÓNG VÁN... %.0f%%") % (_barricade_build_progress * 100.0)
+				_door_prompt.set_prompt(GameData.t("BARRICADING... %.0f%%", "ĐANG ĐÓNG VÁN... %.0f%%") % (_barricade_build_progress * 100.0), UITheme.AMBER)
 				if is_instance_valid(player) and player.has_method("set_searching"):
 					player.set_searching(true)
 				if _barricade_build_progress >= 1.0 and GameData.consume_barricade_resources():
@@ -513,7 +506,7 @@ func _process(delta: float) -> void:
 			if player.has_method("set_searching") and bool(player.get("is_searching")) and not Input.is_key_pressed(KEY_F):
 				player.set_searching(false)
 			if _door_prompt.visible:
-				_door_prompt.text = GameData.t("[HOLD B/F] BARRICADE (3 PLANKS + 15 SCRAP)", "[GIỮ B/F] ĐÓNG VÁN (3 TẤM GỖ + 15 PHẾ LIỆU)")
+				_door_prompt.set_prompt(GameData.t("[HOLD B/F] BARRICADE (3 PLANKS + 15 SCRAP)", "[GIỮ B/F] ĐÓNG VÁN (3 TẤM GỖ + 15 PHẾ LIỆU)"))
 		queue_redraw()
 	if _bench_prompt:
 		_bench_prompt.visible = workbench_enabled and player.global_position.distance_to(to_global(_workbench_position)) <= 64.0

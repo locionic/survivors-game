@@ -9,7 +9,7 @@ var state: String = "trapped"
 var hp: float = 100.0
 var _damage_cooldown: float = 0.0
 var barricade: DoorBarricade
-var prompt: Label
+var prompt: WorldInteractionPrompt
 var portrait: Polygon2D
 var _follow_offset: Vector2 = Vector2(-24.0, 18.0)
 
@@ -40,14 +40,9 @@ func _ready() -> void:
 	head.color = Color("#D6A878")
 	add_child(head)
 
-	prompt = Label.new()
-	prompt.position = Vector2(-82, -48)
-	prompt.custom_minimum_size = Vector2(164, 20)
-	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	prompt.add_theme_font_size_override("font_size", 11)
-	prompt.add_theme_color_override("font_color", UITheme.AMBER)
-	prompt.add_theme_color_override("font_outline_color", Color.BLACK)
-	prompt.add_theme_constant_override("outline_size", 3)
+	prompt = WorldInteractionPrompt.new()
+	prompt.position = Vector2(0, -38)
+	prompt.configure("", 200.0)
 	add_child(prompt)
 	_refresh_prompt()
 
@@ -122,7 +117,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _refresh_prompt() -> void:
 	if not is_instance_valid(prompt):
 		return
-	prompt.text = GameData.t("[F] HELP %s" % survivor_name.to_upper(), "[F] CỨU %s" % survivor_name.to_upper()) if state == "downed" else GameData.t("[F] FREE %s" % survivor_name.to_upper(), "[F] GIẢI CỨU %s" % survivor_name.to_upper())
+	prompt.set_prompt(GameData.t("[F] HELP %s" % survivor_name.to_upper(), "[F] CỨU %s" % survivor_name.to_upper()) if state == "downed" else GameData.t("[F] FREE %s" % survivor_name.to_upper(), "[F] GIẢI CỨU %s" % survivor_name.to_upper()))
 
 func _draw() -> void:
 	if state == "following" or state == "downed":

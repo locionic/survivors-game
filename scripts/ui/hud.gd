@@ -27,6 +27,8 @@ var lv_lbl: Label
 var wave_lbl: Label
 var timer_lbl: Label
 var phase_lbl: Label
+var planks_lbl: Label
+var resource_separator_lbl: Label
 var kills_lbl: Label
 var gold_lbl: Label
 var combo_lbl: Label
@@ -43,6 +45,7 @@ var heal_slot_panel: PanelContainer
 var radio_objective_icon: TextureRect
 var radio_objective_lbl: Label
 var rescue_lbl: Label
+var rescue_panel: PanelContainer
 var _radio_icon_contact: String = ""
 var mute_btn: Button
 var aim_btn: Button
@@ -73,6 +76,7 @@ var _vignette_material: ShaderMaterial
 
 func _ready() -> void:
 	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
 	GameData.gold_updated.connect(func(_t, rg): update_gold(rg))
 	GameData.arsenal_updated.connect(func(w): update_guns(w))
@@ -206,18 +210,7 @@ func _build_ui() -> void:
 	bleeding_lbl.visible = false
 	bars_vb.add_child(bleeding_lbl)
 
-	var objective_panel := PanelContainer.new()
-	objective_panel.custom_minimum_size = Vector2(280, 25)
-	var objective_style := StyleBoxFlat.new()
-	objective_style.bg_color = Color(0.03, 0.06, 0.09, 0.82)
-	objective_style.border_color = Color("#3B4B5F")
-	objective_style.set_border_width_all(1)
-	objective_style.set_corner_radius_all(6)
-	objective_style.content_margin_left = 6
-	objective_style.content_margin_right = 6
-	objective_style.content_margin_top = 2
-	objective_style.content_margin_bottom = 2
-	objective_panel.add_theme_stylebox_override("panel", objective_style)
+	var objective_panel := _make_status_pill(Vector2(280, 25))
 	bars_vb.add_child(objective_panel)
 
 	var objective_row := HBoxContainer.new()
@@ -236,11 +229,14 @@ func _build_ui() -> void:
 	radio_objective_lbl.add_theme_font_size_override("font_size", 12)
 	radio_objective_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 	objective_row.add_child(radio_objective_lbl)
+	rescue_panel = _make_status_pill(Vector2(280, 24))
+	rescue_panel.visible = false
+	bars_vb.add_child(rescue_panel)
 	rescue_lbl = Label.new()
 	rescue_lbl.add_theme_font_size_override("font_size", 10)
 	rescue_lbl.add_theme_color_override("font_color", UITheme.AMBER)
-	rescue_lbl.visible = false
-	bars_vb.add_child(rescue_lbl)
+	rescue_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rescue_panel.add_child(rescue_lbl)
 
 	# Center: Wave + Timer
 	var center_vb := VBoxContainer.new()
@@ -270,18 +266,33 @@ func _build_ui() -> void:
 	# Right: Scrap, Kills, Mute, Pause
 	var right_hb := HBoxContainer.new()
 	right_hb.name = "CombatHeaderControls"
-	right_hb.custom_minimum_size = Vector2(270, 36)
+	right_hb.custom_minimum_size = Vector2(350, 36)
 	right_hb.alignment = BoxContainer.ALIGNMENT_END
 	right_hb.add_theme_constant_override("separation", 2)
 	right_hb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	right_hb.offset_left = -280
+	right_hb.offset_left = -360
 	right_hb.offset_right = -10
 	right_hb.offset_top = 46
 	right_hb.offset_bottom = 82
 	root.add_child(right_hb)
 
+	planks_lbl = Label.new()
+	planks_lbl.custom_minimum_size = Vector2(80, 0)
+	planks_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	planks_lbl.add_theme_font_size_override("font_size", 11)
+	planks_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+	right_hb.add_child(planks_lbl)
+
+	resource_separator_lbl = Label.new()
+	resource_separator_lbl.text = "|"
+	resource_separator_lbl.custom_minimum_size = Vector2(8, 0)
+	resource_separator_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	resource_separator_lbl.add_theme_font_size_override("font_size", 11)
+	resource_separator_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+	right_hb.add_child(resource_separator_lbl)
+
 	gold_lbl = Label.new()
-	gold_lbl.custom_minimum_size = Vector2(112, 0)
+	gold_lbl.custom_minimum_size = Vector2(92, 0)
 	gold_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	gold_lbl.add_theme_font_size_override("font_size", 12)
 	gold_lbl.add_theme_color_override("font_color", UITheme.AMBER)
@@ -684,7 +695,7 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 		var dir: Vector2 = marker["dir"]
 		var edge_pos := center + dir * Vector2(viewport_size.x * 0.43, viewport_size.y * 0.39)
 		edge_pos.x = clampf(edge_pos.x, 80.0, viewport_size.x - 80.0)
-		edge_pos.y = clampf(edge_pos.y, 36.0, viewport_size.y - 36.0)
+		edge_pos.y = clampf(edge_pos.y, 36.0, viewport_size.y - 120.0)
 		positions.append(edge_pos)
 		if absf(dir.x) >= absf(dir.y):
 			sides.append("left" if dir.x < 0.0 else "right")
@@ -712,7 +723,7 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 			current_position.y = maxf(current_position.y, previous_position.y + 24.0)
 			positions[current_index] = current_position
 		if not group.is_empty():
-			var overflow := positions[group.back()].y - (viewport_size.y - 36.0)
+			var overflow := positions[group.back()].y - (viewport_size.y - 120.0)
 			if overflow > 0.0:
 				for index in group:
 					var adjusted_position: Vector2 = positions[index]
@@ -765,6 +776,7 @@ func update_survival_state(bleeding: bool, ammo: int, reserve: int, durability: 
 				fill.bg_color = UITheme.CRIMSON if durability < 25.0 else UITheme.GREEN
 
 func update_survival_resources() -> void:
+	planks_lbl.text = GameData.t("PLANKS: %d", "VÁN GỖ: %d") % int(GameData.run_materials.get("wood_planks", 0))
 	tool_slot_lbl.text = GameData.t("E  TOOL\n%s  x%d", "E  DỤNG CỤ\n%s  x%d") % [
 		GameData.t(GameData.BIMS[GameData.equipped_bim]["name_en"], GameData.BIMS[GameData.equipped_bim]["name_vi"]),
 		GameData.bim_charges
@@ -772,8 +784,23 @@ func update_survival_resources() -> void:
 	heal_slot_lbl.text = GameData.t("Q  HEAL\nBANDAGE x%d", "Q  HỒI MÁU\nBĂNG GẠC x%d") % GameData.bandage_count
 
 func update_rescue_objective(display_name: String) -> void:
-	rescue_lbl.visible = not display_name.is_empty()
+	rescue_panel.visible = not display_name.is_empty()
 	rescue_lbl.text = GameData.t("RESCUE: %s", "GIẢI CỨU: %s") % display_name if not display_name.is_empty() else ""
+
+func _make_status_pill(minimum_size: Vector2) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = minimum_size
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.03, 0.06, 0.09, 0.82)
+	style.border_color = Color("#3B4B5F")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(6)
+	style.content_margin_left = 6
+	style.content_margin_right = 6
+	style.content_margin_top = 2
+	style.content_margin_bottom = 2
+	panel.add_theme_stylebox_override("panel", style)
+	return panel
 
 func add_sound_ripple(world_position: Vector2, tint: Color) -> void:
 	var ripple := ColorRect.new()
@@ -941,7 +968,10 @@ func hide_end_screen() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible or end_overlay.visible:
 		return
-	if event is InputEventScreenTouch:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		emit_signal("pause_pressed")
+		get_viewport().set_input_as_handled()
+	elif event is InputEventScreenTouch:
 		if event.pressed and joy_touch_id == -1:
 			joy_touch_id = event.index
 			joy_active = true

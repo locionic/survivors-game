@@ -7,7 +7,7 @@ var loot_theme: String = "street"
 var display_name: String = "SUPPLY CACHE"
 var _progress := 0.0
 var _searched := false
-var _prompt: Label
+var _prompt: WorldInteractionPrompt
 
 func setup(theme: String, name: String) -> void:
 	loot_theme = theme
@@ -41,15 +41,9 @@ func _build_visual() -> void:
 	latch.z_index = 2
 	add_child(latch)
 
-	_prompt = Label.new()
-	_prompt.position = Vector2(-105, -54)
-	_prompt.size = Vector2(210, 20)
-	_prompt.custom_minimum_size = _prompt.size
-	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt.add_theme_font_size_override("font_size", 11)
-	_prompt.add_theme_color_override("font_color", UITheme.AMBER)
-	_prompt.add_theme_color_override("font_outline_color", Color.BLACK)
-	_prompt.add_theme_constant_override("outline_size", 3)
+	_prompt = WorldInteractionPrompt.new()
+	_prompt.position = Vector2(0, -44)
+	_prompt.configure(GameData.t("[F] SEARCH %s" % display_name, "[F] LỤC SOÁT %s" % _localized_name()), 230.0)
 	_prompt.visible = false
 	add_child(_prompt)
 
@@ -72,7 +66,7 @@ func _process(delta: float) -> void:
 	if _searched:
 		return
 	var player := get_tree().get_first_node_in_group("player") as Player
-	if not is_instance_valid(player) or not player.is_world_position_visible(global_position):
+	if not is_instance_valid(player):
 		_prompt.visible = false
 		return
 	var nearest: SearchableContainer
@@ -96,21 +90,18 @@ func _process(delta: float) -> void:
 		player.set_searching(true)
 		var search_speed := float(GameData.run_bonuses.get("search_speed_mult", 1.0))
 		_progress = minf(1.0, _progress + delta * search_speed / SEARCH_TIME)
-		_prompt.text = GameData.t("SEARCHING...", "ĐANG LỤC SOÁT...")
-		_prompt.add_theme_color_override("font_color", UITheme.CYAN)
+		_prompt.set_prompt(GameData.t("SEARCHING...", "ĐANG LỤC SOÁT..."), UITheme.TEXT)
 		queue_redraw()
 		if _progress >= 1.0:
 			player.set_searching(false)
 			_searched = true
 			_progress = 0.0
-			_prompt.text = GameData.t("EMPTY", "ĐÃ LỤC SOÁT")
-			_prompt.add_theme_color_override("font_color", UITheme.MUTED)
+			_prompt.set_prompt(GameData.t("EMPTY", "ĐÃ LỤC SOÁT"), UITheme.MUTED)
 			_grant_supplies()
 	else:
 		player.set_searching(false)
 		_progress = 0.0
-		_prompt.text = GameData.t("[F] SEARCH %s" % display_name, "[F] LỤC SOÁT %s" % _localized_name())
-		_prompt.add_theme_color_override("font_color", UITheme.AMBER)
+		_prompt.set_prompt(GameData.t("[F] SEARCH %s" % display_name, "[F] LỤC SOÁT %s" % _localized_name()))
 		queue_redraw()
 
 func _localized_name() -> String:
@@ -125,8 +116,7 @@ func _localized_name() -> String:
 	return str(names.get(display_name, display_name))
 
 func _label_fits_viewport() -> bool:
-	var screen_pos := get_global_transform_with_canvas().origin + _prompt.position
-	return get_viewport().get_visible_rect().encloses(Rect2(screen_pos, _prompt.size))
+	return _prompt.fits_viewport()
 
 func _grant_supplies() -> void:
 	GameData.record_container_searched()

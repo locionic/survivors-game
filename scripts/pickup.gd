@@ -19,7 +19,7 @@ var ammo_type: String = "9mm"
 var target_player: Node2D = null
 var pull_speed: float = 140.0
 var _bob: float = 0.0
-var _near_lbl: Label = null
+var _near_lbl: WorldInteractionPrompt = null
 var _swap_ready: bool = false
 
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
@@ -200,9 +200,7 @@ func _is_closest_label_pickup(player: Node2D, max_distance: float) -> bool:
 	return true
 
 func _near_label_fits_viewport() -> bool:
-	var label_position := get_global_transform_with_canvas().origin + Vector2(-75.0, -46.0)
-	var label_rect := Rect2(label_position, Vector2(150.0, 20.0))
-	return get_viewport().get_visible_rect().encloses(label_rect)
+	return is_instance_valid(_near_lbl) and _near_lbl.fits_viewport()
 
 func _update_near_label(show: bool) -> void:
 	if not show:
@@ -210,45 +208,31 @@ func _update_near_label(show: bool) -> void:
 			_near_lbl.visible = false
 		return
 	if not _near_lbl:
-		_near_lbl = Label.new()
-		_near_lbl.position = Vector2(-75, -46)
-		_near_lbl.size = Vector2(150, 20)
-		_near_lbl.custom_minimum_size = _near_lbl.size
-		_near_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_near_lbl.add_theme_font_size_override("font_size", 11)
-		_near_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
-		_near_lbl.add_theme_constant_override("outline_size", 3)
-		_near_lbl.z_index = 20
+		_near_lbl = WorldInteractionPrompt.new()
+		_near_lbl.position = Vector2(0, -36)
+		_near_lbl.configure("", 220.0)
 		add_child(_near_lbl)
 	_near_lbl.visible = true
 	if kind == "weapon":
 		var wdata: Dictionary = GameData.WEAPONS.get(weapon_id, GameData.WEAPONS["pistol"])
 		var wname := GameData.t(wdata["name_en"], wdata["name_vi"])
 		if GameData.equipped_weapons.size() >= GameData.MAX_WEAPON_SLOTS and GameData.loot_weapon_would_full(weapon_id, weapon_tier):
-			_near_lbl.text = "[F] SWAP %s T%d" % [wname, weapon_tier]
-			_near_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+			_near_lbl.set_prompt("[F] SWAP %s T%d" % [wname, weapon_tier], UITheme.AMBER)
 		else:
-			_near_lbl.text = "%s T%d" % [wname, weapon_tier]
-			_near_lbl.add_theme_color_override("font_color", UITheme.TIER_COLORS[clampi(weapon_tier - 1, 0, 3)])
+			_near_lbl.set_prompt("%s T%d" % [wname, weapon_tier], UITheme.TIER_COLORS[clampi(weapon_tier - 1, 0, 3)])
 	elif kind == "gear":
-		_near_lbl.text = GameData.t(gear_item.get("name_en", "GEAR"), gear_item.get("name_vi", "TRANG BỊ"))
-		_near_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+		_near_lbl.set_prompt(GameData.t(gear_item.get("name_en", "GEAR"), gear_item.get("name_vi", "TRANG BỊ")), UITheme.CYAN)
 	elif kind == "bim":
 		var bdata: Dictionary = GameData.BIMS.get(bim_id, GameData.BIMS["molotov"])
-		_near_lbl.text = GameData.t(bdata["name_en"], bdata["name_vi"])
-		_near_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
+		_near_lbl.set_prompt(GameData.t(bdata["name_en"], bdata["name_vi"]), UITheme.CRIMSON)
 	elif kind == "material":
-		_near_lbl.text = _material_name(material_id)
-		_near_lbl.add_theme_color_override("font_color", UITheme.GREEN)
+		_near_lbl.set_prompt(_material_name(material_id), UITheme.GREEN)
 	elif kind == "ammo":
-		_near_lbl.text = GameData.t("%s AMMO x%d" % [ammo_type.to_upper(), int(value)], "ĐẠN %s x%d" % [ammo_type.to_upper(), int(value)])
-		_near_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+		_near_lbl.set_prompt(GameData.t("%s AMMO x%d" % [ammo_type.to_upper(), int(value)], "ĐẠN %s x%d" % [ammo_type.to_upper(), int(value)]), UITheme.AMBER)
 	elif kind == "bandage":
-		_near_lbl.text = GameData.t("BANDAGE", "BĂNG GẠC")
-		_near_lbl.add_theme_color_override("font_color", UITheme.GREEN)
+		_near_lbl.set_prompt(GameData.t("BANDAGE", "BĂNG GẠC"), UITheme.GREEN)
 	elif kind == "planks":
-		_near_lbl.text = GameData.t("WOOD PLANKS x%d" % int(value), "VÁN GỖ x%d" % int(value))
-		_near_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+		_near_lbl.set_prompt(GameData.t("WOOD PLANKS x%d" % int(value), "VÁN GỖ x%d" % int(value)), UITheme.AMBER)
 
 func _material_name(id: String) -> String:
 	var names := {

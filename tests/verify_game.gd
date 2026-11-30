@@ -112,16 +112,51 @@ func _ready() -> void:
 	await get_tree().process_frame
 
 	assert(GameData.is_run_active, "A new run should start")
+	var pause_button: Button = arena.hud.find_child("PauseButton", true, false)
+	assert(is_instance_valid(pause_button), "Pause control should exist")
+	var pause_event := InputEventKey.new()
+	pause_event.keycode = KEY_ESCAPE
+	pause_event.pressed = true
+	arena.hud._unhandled_input(pause_event)
+	assert(get_tree().paused, "Escape should pause the run")
+	var resume_event := InputEventKey.new()
+	resume_event.keycode = KEY_ESCAPE
+	resume_event.pressed = true
+	arena.hud._unhandled_input(resume_event)
+	assert(not get_tree().paused, "Escape should resume the run")
+	pause_button.emit_signal("pressed")
+	assert(get_tree().paused and pause_button.text == "RESUME", "Pause button should switch to a working Resume control")
+	pause_button.emit_signal("pressed")
+	assert(not get_tree().paused and pause_button.text == "PAUSE", "Resume button should unpause the run")
 	assert(GameData.equipped_weapons.size() == 2, "Loadout should contain exactly two weapons")
 	assert(GameData.WEAPONS[GameData.equipped_weapons[0]["id"]].get("mode", "ranged") == "melee", "Slot 1 should be melee")
 	assert(GameData.WEAPONS[GameData.equipped_weapons[1]["id"]].get("mode", "ranged") != "melee", "Slot 2 should be a firearm")
 	assert(arena.hud.weapon_slot_widgets.size() == 2, "HUD should show two weapon slots")
 	assert(arena.hud.stamina_bar != null and arena.hud.noise_bar != null, "HUD should expose stamina and noise")
 	assert(arena.hud.combo_box == null or not arena.hud.combo_box.visible, "Arcade combo should not be shown")
-
-	var pause_button: Button = arena.hud.find_child("PauseButton", true, false)
-	assert(is_instance_valid(pause_button), "Pause control should exist")
+	assert(arena.hud.planks_lbl.text.ends_with(str(GameData.run_materials["wood_planks"])), "Resource HUD should show current planks")
+	assert(arena.hud.rescue_lbl.get_parent() == arena.hud.rescue_panel, "Rescue objective should use a matching status pill")
+	arena.hud.update_rescue_objective("ASH")
+	assert(arena.hud.rescue_panel.visible and arena.hud.rescue_lbl.text == "RESCUE: ASH", "Rescue status pill should show the active survivor")
+	arena.hud.update_rescue_objective("")
+	var rescue_markers: Array[Dictionary] = [{"dir": Vector2(0, 1), "color": UITheme.AMBER, "label": "RESCUE: KURO", "kind": "rescue"}]
+	arena.hud.update_nav_markers(rescue_markers)
+	var rescue_edge_positions: Array[Vector2] = arena.hud._get_nav_marker_positions(Vector2(960, 540))
+	assert(rescue_edge_positions[0].y <= 420.0, "Rescue arrows should stay clear of the bottom loadout bar")
+	assert(arena._houses[0]._door_prompt.canvas_layer.layer > 5, "Barricade prompts should render above the fog layer")
+	var spawned_containers := get_tree().get_nodes_in_group("searchable_containers")
+	assert(not spawned_containers.is_empty(), "A run should spawn searchable containers")
+	assert((spawned_containers[0] as SearchableContainer)._prompt.canvas_layer.layer > 5, "Search prompts should render above the fog layer")
+	var spawned_survivors := get_tree().get_nodes_in_group("survivors")
+	assert(not spawned_survivors.is_empty() and (spawned_survivors[0] as SurvivorRescue).prompt.canvas_layer.layer > 5, "Rescue prompts should render above the fog layer")
+	var test_pickup := Pickup.new()
+	test_pickup.setup("planks", 1.0)
+	arena.world_layer.add_child(test_pickup)
+	test_pickup._update_near_label(true)
+	assert(test_pickup._near_lbl.canvas_layer.layer > 5, "Loot interaction labels should render above the fog layer")
+	test_pickup.queue_free()
 	assert(pause_button.get_global_rect().end.x <= 950.0, "Pause button should stay within the right HUD margin")
+	assert(arena.hud.process_mode == Node.PROCESS_MODE_ALWAYS, "HUD controls should remain active while the game is paused")
 	var starter_ammo_type := GameData.ammo_type_for_weapon(GameData.starting_firearm)
 	var operator_data: Dictionary = GameData.get_operator_data()
 	assert(GameData.ammo_reserve[starter_ammo_type] == int(operator_data["starting_reserve"]), "Operator should start with limited reserve ammunition")
@@ -167,11 +202,14 @@ func _ready() -> void:
 	assert(clinic._scavenge_rounds(10) == 12, "Ammo Scavenge should increase searched ammunition yield")
 	GameData.run_bonuses["ammo_scavenge_mult"] = saved_scavenge_mult
 
+	GameData.run_materials["wood_planks"] = 0
 	GameData.add_wood_planks(3)
+	assert(arena.hud.planks_lbl.text.ends_with("3"), "Plank counter should update when supplies are collected")
 	var scrap_before := GameData.run_gold
 	assert(GameData.consume_barricade_resources(), "Barricades should consume planks and Scrap")
 	assert(GameData.run_gold == scrap_before - 15, "Barricading should cost 15 Scrap")
 	assert(int(GameData.run_materials["wood_planks"]) == 0, "Barricading should consume three planks")
+	assert(arena.hud.planks_lbl.text.ends_with("0"), "Plank counter should update when barricades consume supplies")
 
 	GameData.set_noise(0.0)
 	GameData.add_noise(15.0)

@@ -52,6 +52,7 @@ var _hit_sheet: Texture2D = null
 var _hit_sheet_timer: float = 0.0
 var _last_dir: Vector2 = Vector2.DOWN
 var _attack_anim_t: float = 0.0
+var _boss_facing_right: bool = true
 
 const MAX_CORPSES: int = 25
 static var _corpse_pool: Array[Node2D] = []
@@ -100,13 +101,23 @@ func _configure_kind() -> void:
 		"boss":
 			is_boss = true
 			max_hp = 950.0; speed = 92.0; contact_dmg = 24.0; xp_drop = 120.0; gold_drop = 45
-			sf_id = "brute_b"
-			scale = Vector2(1.65, 1.65)
+			sf_id = "night_boss"
+			scale = Vector2.ONE
 	hp = max_hp
 	if sprite:
 		_apply_zombie_spriteframes(sprite, sf_id)
 
 func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
+	if sf_id == "night_boss":
+		var boss_sf_path := "res://assets/textures/custom/night_boss_spriteframes.tres"
+		if ResourceLoader.exists(boss_sf_path):
+			sp.sprite_frames = load(boss_sf_path) as SpriteFrames
+			sp.scale = Vector2(1.65, 1.65)
+			sp.position = Vector2(0.0, -50.0)
+			sp.flip_h = false
+			sp.play("walk_right")
+		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		return
 	var sf_path := "res://assets/textures/chars/%s/%s_spriteframes.tres" % [sf_id, sf_id]
 	if ResourceLoader.exists(sf_path):
 		sp.sprite_frames = load(sf_path) as SpriteFrames
@@ -299,10 +310,15 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 			visual_pivot.rotation = lerpf(visual_pivot.rotation, tilt, clampf(10.0 * delta, 0.0, 1.0))
 			visual_pivot.position = Vector2(0.0, 16.0) + lunge_off
 	else:
-		var cadence := 14.0 if kind == "runner" else (5.5 if kind == "bloater" else 11.0)
+		var cadence := 7.0 if is_boss else (14.0 if kind == "runner" else (5.5 if kind == "bloater" else 11.0))
 		_step_phase += delta * maxf(4.5, spd / cadence)
 		var s := sin(_step_phase)
-		if kind == "runner":
+		if is_boss:
+			hop = absf(s) * 2.4
+			tilt += s * 0.04
+			if _prev_step_sin * s <= 0.0:
+				_squash_scale = Vector2(1.06, 0.94)
+		elif kind == "runner":
 			hop = absf(sin(_step_phase * 1.35)) * 1.6
 			tilt += s * 0.03
 			if _prev_step_sin * s <= 0.0:
@@ -323,17 +339,28 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 			visual_pivot.rotation = tilt + _hit_lean_angle
 			visual_pivot.scale = _squash_scale
 	if sprite.sprite_frames != null:
-		var dir_str := _dir_suffix(_last_dir)
-		var state_name := "idle"
-		if _hit_sheet_timer > 0.0:
-			state_name = "hurt"
-		elif _attack_anim_t > 0.0 or _attack_lunge_t > 0.0:
-			state_name = "attack"
-		elif spd >= 10.0:
-			state_name = "walk"
-		var anim_name := "%s_%s" % [state_name, dir_str]
-		if sprite.sprite_frames.has_animation(anim_name) and sprite.animation != anim_name:
-			sprite.play(anim_name)
+		if is_boss:
+			if absf(velocity.x) > 6.0:
+				_boss_facing_right = velocity.x >= 0.0
+			var boss_anim := "walk_right" if _boss_facing_right else "walk_left"
+			if sprite.sprite_frames.has_animation(boss_anim) and sprite.animation != boss_anim:
+				sprite.play(boss_anim)
+			if spd < 10.0 and sprite.is_playing():
+				sprite.pause()
+			elif spd >= 10.0 and not sprite.is_playing():
+				sprite.play(boss_anim)
+		else:
+			var dir_str := _dir_suffix(_last_dir)
+			var state_name := "idle"
+			if _hit_sheet_timer > 0.0:
+				state_name = "hurt"
+			elif _attack_anim_t > 0.0 or _attack_lunge_t > 0.0:
+				state_name = "attack"
+			elif spd >= 10.0:
+				state_name = "walk"
+			var anim_name := "%s_%s" % [state_name, dir_str]
+			if sprite.sprite_frames.has_animation(anim_name) and sprite.animation != anim_name:
+				sprite.play(anim_name)
 
 	if is_instance_valid(_shadow_node):
 		_shadow_node.scale = Vector2.ONE * clampf(1.0 - hop * 0.04, 0.78, 1.0)
@@ -702,16 +729,43 @@ func _die() -> void:
 			oldest.queue_free()
 
 	var pivot_target: Node2D = visual_pivot if is_instance_valid(visual_pivot) else self
-	pivot_target.rotation = 0.0
-	if sprite and sprite.sprite_frames != null:
-		var death_anim := "death_%s" % _dir_suffix(_last_dir)
-		if sprite.sprite_frames.has_animation(death_anim):
-			sprite.sprite_frames.set_animation_loop(death_anim, false)
-			sprite.play(death_anim)
 	var slide_dist := randf_range(8.0, 14.0)
 	var death_tween := create_tween()
-	death_tween.tween_property(self, "global_position", global_position + _death_direction * slide_dist, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	death_tween.parallel().tween_property(self, "modulate", Color(0.55, 0.50, 0.50, 0.90), 0.28)
+	if is_boss:
+		var collapse_angle := 1.48 if _death_direction.x >= 0.0 else -1.48
+		if sprite:
+			sprite.pause()
+		_spawn_boss_death_burst()
+		death_tween.tween_property(pivot_target, "rotation", collapse_angle, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		death_tween.parallel().tween_property(self, "global_position", global_position + _death_direction * (slide_dist + 8.0), 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		death_tween.parallel().tween_property(self, "modulate", Color(0.55, 0.50, 0.50, 0.90), 0.34)
+	else:
+		pivot_target.rotation = 0.0
+		if sprite and sprite.sprite_frames != null:
+			var death_anim := "death_%s" % _dir_suffix(_last_dir)
+			if sprite.sprite_frames.has_animation(death_anim):
+				sprite.sprite_frames.set_animation_loop(death_anim, false)
+				sprite.play(death_anim)
+		death_tween.tween_property(self, "global_position", global_position + _death_direction * slide_dist, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		death_tween.parallel().tween_property(self, "modulate", Color(0.55, 0.50, 0.50, 0.90), 0.28)
 	death_tween.tween_interval(4.5)
 	death_tween.tween_property(self, "modulate:a", 0.0, 0.8)
 	death_tween.tween_callback(queue_free)
+
+func _spawn_boss_death_burst() -> void:
+	var scene := get_tree().current_scene
+	if not scene:
+		return
+	for _i in range(10):
+		var puff := Polygon2D.new()
+		puff.polygon = PackedVector2Array([Vector2(-4, -3), Vector2(0, -5), Vector2(4, -3), Vector2(3, 3), Vector2(-3, 3)])
+		puff.color = Color("#FB923C") if randf() < 0.55 else Color("#64748B")
+		puff.global_position = global_position + Vector2(randf_range(-10.0, 10.0), randf_range(-16.0, 6.0))
+		puff.z_index = 6
+		scene.add_child(puff)
+		var vel := Vector2.from_angle(randf() * TAU) * randf_range(26.0, 64.0) + Vector2(0.0, -18.0)
+		var tw := puff.create_tween()
+		tw.tween_property(puff, "global_position", puff.global_position + vel, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(puff, "scale", Vector2(1.8, 1.8), 0.42)
+		tw.parallel().tween_property(puff, "modulate:a", 0.0, 0.42)
+		tw.tween_callback(puff.queue_free)

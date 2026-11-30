@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c2iyak41n2lpr"
-path="res://.godot/imported/zombie_bloater_sheet.png-e7ff3ebfcdd525d11400e4308d93bc61.ctex"
+uid="uid://cmgnkpyejtmbi"
+path="res://.godot/imported/night_boss_sheet.png-99b9983c082c760d398ef00ae37b680a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/zombie_bloater_sheet.png"
-dest_files=["res://.godot/imported/zombie_bloater_sheet.png-e7ff3ebfcdd525d11400e4308d93bc61.ctex"]
+source_file="res://assets/textures/custom/night_boss_sheet.png"
+dest_files=["res://.godot/imported/night_boss_sheet.png-99b9983c082c760d398ef00ae37b680a.ctex"]
 
 [params]
 

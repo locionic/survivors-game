@@ -257,6 +257,47 @@ func _build_street_background() -> void:
 		sp.modulate = Color(0.85, 0.85, 0.9, 0.85)
 		sp.z_index = -5
 		props_layer.add_child(sp)
+	_spawn_burning_barrels()
+
+func _spawn_burning_barrels() -> void:
+	var barrel_sf_path := "res://assets/textures/custom/burning_barrel_spriteframes.tres"
+	if not ResourceLoader.exists(barrel_sf_path):
+		return
+	var barrel_sf := load(barrel_sf_path) as SpriteFrames
+	var spots := [Vector2(-190.0, -145.0), Vector2(215.0, 115.0), Vector2(-65.0, 265.0)]
+	for i in range(spots.size()):
+		var bpos: Vector2 = spots[i]
+		if _inside_any_house(bpos, 45.0):
+			for _try in range(10):
+				var cand := bpos + Vector2.from_angle(randf() * TAU) * 90.0
+				if not _inside_any_house(cand, 45.0):
+					bpos = cand
+					break
+		var node := Node2D.new()
+		node.name = "BurningBarrel_%d" % i
+		node.position = bpos
+		node.z_index = -2
+		node.add_to_group("burning_barrels")
+		var sh := UITheme.make_ground_shadow(Vector2(18.0, 7.0), 14.0, 0.44)
+		sh.position = Vector2(0.0, 4.0)
+		node.add_child(sh)
+		var asp := AnimatedSprite2D.new()
+		asp.sprite_frames = barrel_sf
+		asp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		asp.scale = Vector2(0.85, 0.85)
+		asp.position = Vector2(0.0, -24.0)
+		asp.play("default")
+		asp.frame = i % 4
+		node.add_child(asp)
+		var glow := PointLight2D.new()
+		glow.name = "FireGlow"
+		glow.texture = UITheme.radial_light_texture()
+		glow.texture_scale = 1.6
+		glow.color = Color("#FF7A18")
+		glow.energy = 0.85
+		glow.position = Vector2(0.0, -28.0)
+		node.add_child(glow)
+		props_layer.add_child(node)
 
 func _build_fog_of_war() -> void:
 	var fog_layer := CanvasLayer.new()
@@ -653,12 +694,17 @@ func _update_fog_and_visibility(delta: float) -> void:
 	if _visibility_update_timer > 0.0:
 		return
 	_visibility_update_timer = 0.14
-	for group in ["pickups", "searchable_containers", "crates"]:
+	for group in ["pickups", "searchable_containers", "crates", "burning_barrels"]:
 		for entity in get_tree().get_nodes_in_group(group):
 			if is_instance_valid(entity):
 				var screen_position: Vector2 = get_viewport().get_canvas_transform() * entity.global_position
 				var on_screen := Rect2(Vector2.ZERO, get_viewport_rect().size).grow(48.0).has_point(screen_position)
 				entity.visible = on_screen and player.is_world_position_visible(entity.global_position)
+				if group == "burning_barrels" and entity.visible:
+					var glow := entity.get_node_or_null("FireGlow") as PointLight2D
+					if is_instance_valid(glow):
+						var t_sec := float(Time.get_ticks_msec()) * 0.009
+						glow.energy = 0.72 + 0.24 * absf(sin(t_sec + entity.position.x * 0.03))
 
 func _update_rescue_hud(delta: float) -> void:
 	_rescue_hud_timer -= delta

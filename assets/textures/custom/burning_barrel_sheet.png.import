@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bp5epoqitrdxo"
-path="res://.godot/imported/hero_knight_sheet.png-2b12e244a9cec06398d0e58cdbfa93ef.ctex"
+uid="uid://by17pq7wrdvdh"
+path="res://.godot/imported/burning_barrel_sheet.png-1861f39d9f0cf53d93d8d39ec90aac08.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/hero_knight_sheet.png"
-dest_files=["res://.godot/imported/hero_knight_sheet.png-2b12e244a9cec06398d0e58cdbfa93ef.ctex"]
+source_file="res://assets/textures/custom/burning_barrel_sheet.png"
+dest_files=["res://.godot/imported/burning_barrel_sheet.png-1861f39d9f0cf53d93d8d39ec90aac08.ctex"]
 
 [params]
 

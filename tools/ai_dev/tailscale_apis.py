@@ -21,7 +21,7 @@ from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _LAST_IMAGE_CALL_TS: float = 0.0
-_IMAGE_COOLDOWN_SEC: float = 12.0
+_IMAGE_COOLDOWN_SEC: float = 15.0
 
 
 def load_env_local() -> None:
@@ -344,7 +344,7 @@ def gemini_chat(
     messages.append({"role": "user", "content": content})
 
     candidates: List[str] = []
-    for m in (model, "gemini-4-hydrogen", "gemini-2.5-flash"):
+    for m in (model, "gemini-4-hydrogen", "gemini-2.5-flash", "gemini-3.5-flash-lite"):
         if m and m not in candidates:
             candidates.append(m)
 

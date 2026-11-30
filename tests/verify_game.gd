@@ -478,6 +478,31 @@ func _ready() -> void:
 	Zombie._corpse_pool = Zombie._corpse_pool.filter(func(c): return is_instance_valid(c))
 	assert(Zombie._corpse_pool.size() <= Zombie.MAX_CORPSES, "Corpse pool must stay capped at MAX_CORPSES (25)")
 
+	# Verify Night Boss 64x64 spriteframes, directional switching, and clean death
+	var boss_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	boss_z.setup("boss", 5, 0)
+	boss_z.global_position = arena.player.global_position + Vector2(140, 0)
+	arena.world_layer.add_child(boss_z)
+	assert(boss_z.is_boss and boss_z.sprite != null and boss_z.sprite.sprite_frames != null, "Boss should load SpriteFrames")
+	assert(boss_z.sprite.sprite_frames.resource_path.ends_with("night_boss_spriteframes.tres"), "Boss must use night_boss_spriteframes.tres")
+	boss_z.velocity = Vector2(-60.0, 0.0)
+	boss_z._animate_zombie(0.05, Vector2.LEFT)
+	assert(boss_z.sprite.animation == "walk_left", "Boss moving left should switch to walk_left")
+	boss_z.velocity = Vector2(2.0, 50.0)
+	boss_z._animate_zombie(0.05, Vector2.DOWN)
+	assert(boss_z.sprite.animation == "walk_left", "Boss vertical move within 6px deadzone must keep facing")
+	boss_z.velocity = Vector2(60.0, 0.0)
+	boss_z._animate_zombie(0.05, Vector2.RIGHT)
+	assert(boss_z.sprite.animation == "walk_right", "Boss moving right should switch to walk_right")
+	boss_z.take_damage(boss_z.hp + 50.0, arena.player.global_position)
+	assert(boss_z.is_dead and boss_z.collision_layer == 0, "Dead boss should disable collisions immediately")
+	await get_tree().create_timer(0.38).timeout
+	assert(absf(boss_z.visual_pivot.rotation) > 1.0, "Boss death should play collapse rotation")
+
+	# Verify animated burning barrels spawned in arena
+	var barrels := get_tree().get_nodes_in_group("burning_barrels")
+	assert(barrels.size() >= 2, "Arena should spawn animated burning barrels")
+
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")
 	GameData.total_containers_searched = int(saved_objective_counts[0])
 	GameData.total_survivors_rescued = int(saved_objective_counts[1])

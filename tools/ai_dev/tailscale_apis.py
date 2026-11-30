@@ -215,6 +215,7 @@ def generate_image(
     out_path: str | Path,
     aspect: str = "landscape",
     model: str = "NARWHAL",
+    ref_path: Optional[str | Path] = None,
     timeout: float = 180.0,
 ) -> Path:
     """Generate an image via Flow-Agent (:8080) with 12s rate-limit cooldown."""
@@ -226,7 +227,10 @@ def generate_image(
 
     out_file = Path(out_path)
     out_file.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"prompt": prompt, "aspect": aspect, "count": 1, "model": model}
+    payload: Dict[str, Any] = {"prompt": prompt, "aspect": aspect, "count": 1, "model": model}
+    if ref_path is not None and Path(ref_path).is_file():
+        b64_ref = base64.b64encode(Path(ref_path).read_bytes()).decode("ascii")
+        payload["ref"] = [f"data:image/png;base64,{b64_ref}"]
     status, data, resp_headers = _http_request(
         8080, "/generate/image?download=true", method="POST", payload=payload, timeout=timeout
     )

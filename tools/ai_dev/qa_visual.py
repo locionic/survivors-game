@@ -226,18 +226,22 @@ def main() -> int:
                 page.mouse.move(480, aim_y)
                 page.wait_for_timeout(220)
             page.mouse.move(620, 270)
-            for _ in range(3):
-                page.mouse.click(620, 270)
+            for aim_pt in ((620, 270), (480, 390), (340, 270)):
+                page.mouse.move(aim_pt[0], aim_pt[1])
+                page.mouse.click(aim_pt[0], aim_pt[1])
                 page.wait_for_timeout(480)
             page.keyboard.press("Digit2")
             page.wait_for_timeout(200)
-            for _ in range(4):
-                page.mouse.click(640, 270)
+            for aim_pt in ((640, 270), (640, 270), (480, 400), (320, 270)):
+                page.mouse.move(aim_pt[0], aim_pt[1])
+                page.mouse.click(aim_pt[0], aim_pt[1])
                 page.wait_for_timeout(720)
             page.keyboard.press("KeyR")
-            page.wait_for_timeout(400)
+            page.wait_for_timeout(300)
+            page.keyboard.press("KeyE")
+            page.wait_for_timeout(300)
             page.keyboard.press("Space")
-            page.wait_for_timeout(1600)
+            page.wait_for_timeout(1500)
             snap(night_png)
 
             video = page.video

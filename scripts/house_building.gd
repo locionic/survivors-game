@@ -614,8 +614,10 @@ func _draw() -> void:
 		draw_arc(center, 20.0, -PI * 0.5, -PI * 0.5 + TAU * _barricade_build_progress, 24, UITheme.AMBER, 2.0)
 
 func _update_world_label_visibility() -> void:
-	_title_label.visible = _world_label_fits_viewport(_title_label)
-	_hint_label.visible = _world_label_fits_viewport(_hint_label)
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	var in_sight: bool = is_instance_valid(player) and (not player.has_method("is_world_position_visible") or bool(player.is_world_position_visible(global_position)))
+	_title_label.visible = in_sight and _world_label_fits_viewport(_title_label)
+	_hint_label.visible = in_sight and _world_label_fits_viewport(_hint_label)
 
 func _world_label_fits_viewport(label: Control) -> bool:
 	var label_rect := Rect2(label.get_global_transform_with_canvas().origin, label.size)

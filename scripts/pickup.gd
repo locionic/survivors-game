@@ -32,6 +32,10 @@ func _ready() -> void:
 	_apply_visual()
 	_bob = randf() * TAU
 	_enforce_pickup_cap()
+	scale = Vector2(0.35, 0.35)
+	var pop_tw := create_tween()
+	pop_tw.tween_property(self, "scale", Vector2(1.14, 0.88), 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	pop_tw.tween_property(self, "scale", Vector2.ONE, 0.09)
 
 func setup(p_kind: String, p_val: float = 10.0, extra: Dictionary = {}) -> void:
 	kind = p_kind
@@ -301,10 +305,12 @@ func _collect(player: Node2D) -> void:
 			if res == 1:
 				SoundFX.play("shop_buy", 0.08, -2.0)
 				FloatingText.spawn(global_position, "+ %s T%d" % [wname, weapon_tier], UITheme.AMBER, 16)
+				_spawn_collect_fx(player)
 				queue_free()
 			elif res == 2:
 				SoundFX.play("level_up", 0.05, -1.0)
 				FloatingText.spawn(global_position, "MERGED %s T%d!" % [wname, weapon_tier + 1], UITheme.CYAN, 17)
+				_spawn_collect_fx(player)
 				queue_free()
 			return
 		"gear":
@@ -339,4 +345,27 @@ func _collect(player: Node2D) -> void:
 		"planks":
 			GameData.add_wood_planks(maxi(1, int(value)))
 			FloatingText.spawn(global_position, GameData.t("+%d WOOD PLANKS" % maxi(1, int(value)), "+%d VÁN GỖ" % maxi(1, int(value))), UITheme.AMBER, 14)
+	if player.has_method("play_loot_anim"):
+		player.play_loot_anim()
+	_spawn_collect_fx(player)
 	queue_free()
+
+func _spawn_collect_fx(player: Node2D) -> void:
+	var scene := get_tree().current_scene
+	if not scene:
+		return
+	var fx := Polygon2D.new()
+	var pts := PackedVector2Array()
+	for i in range(12):
+		pts.append(Vector2.from_angle(TAU * float(i) / 12.0) * 10.0)
+	fx.polygon = pts
+	fx.color = Color(0.98, 0.92, 0.55, 0.72) if (kind == "ammo" or kind == "gold") else Color(0.52, 0.94, 0.65, 0.72)
+	fx.global_position = global_position
+	fx.z_index = 9
+	scene.add_child(fx)
+	var dest := player.global_position + Vector2(0, -8) if is_instance_valid(player) else (global_position + Vector2(0, -18))
+	var tw := fx.create_tween()
+	tw.tween_property(fx, "global_position", dest, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(fx, "scale", Vector2(0.25, 0.25), 0.16)
+	tw.parallel().tween_property(fx, "modulate:a", 0.0, 0.16)
+	tw.tween_callback(fx.queue_free)

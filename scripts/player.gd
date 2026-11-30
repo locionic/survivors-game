@@ -134,6 +134,8 @@ func _update_flashlight(delta: float) -> void:
 			var sp: Sprite2D = slot.get("sprite")
 			if is_instance_valid(sp):
 				sp.flip_v = aiming_left
+				if bool(slot.get("is_melee", false)):
+					sp.rotation = PI * 0.25 if aiming_left else -PI * 0.25
 
 func _create_reload_bar() -> void:
 	_reload_bar = Control.new()
@@ -240,6 +242,9 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 		sp.offset = Vector2(tex_size.x * 0.16, 0.0)
 		sp.modulate = Color.WHITE
 		sp.position = Vector2(7.0, -2.0)
+		var is_melee_tex := str(wdata.get("mode", "")) == "melee"
+		if is_melee_tex:
+			sp.rotation = -PI * 0.25
 		weapon_rig.add_child(sp)
 		var old_slot: Dictionary = old_slots.get(str(w["id"]), {})
 		var mag_size := int(wdata.get("mag_size", 12))
@@ -390,6 +395,8 @@ func throw_bim(aim_world_pos: Vector2 = Vector2.INF) -> void:
 	bim.global_position = global_position
 	bim.target_pos = target_pos
 	get_tree().current_scene.add_child(bim)
+	_lunge_offset = (target_pos - global_position).normalized() * 5.0
+	_squash_scale = Vector2(1.08, 0.92)
 	GameData.add_noise(float(bdata.get("noise_rating", 0.0)))
 	if GameData.equipped_bim != "firecracker":
 		SoundFX.play("powerup", 0.15, -4.0)
@@ -412,6 +419,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_H:
 			if GameData.use_antibiotics():
+				_spawn_item_use_fx(Color("#38BDF8"))
 				SoundFX.play("powerup", 0.05, -2.0)
 				FloatingText.spawn(global_position + Vector2(0, -34), GameData.t("FEVER CURED!", "ĐÃ KHỎI SỐT!"), UITheme.GREEN, 16)
 			get_viewport().set_input_as_handled()
@@ -433,7 +441,14 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 	_lunge_offset = _lunge_offset.lerp(Vector2.ZERO, clampf(16.0 * delta, 0.0, 1.0))
 	_squash_scale = _squash_scale.lerp(Vector2.ONE, clampf(14.0 * delta, 0.0, 1.0))
 	var hop := 0.0
-	if spd < 10.0:
+	if is_searching:
+		if is_instance_valid(visual_pivot):
+			visual_pivot.position = Vector2(0.0, 17.5) + _lunge_offset
+			visual_pivot.rotation = sin(_anim_time * 14.0) * 0.12
+			visual_pivot.scale = Vector2(1.08, 0.88) * _squash_scale
+		if sprite.hframes == 4:
+			sprite.frame = 0
+	elif spd < 10.0:
 		var breath := sin(_anim_time * 2.6 + _breath_phase)
 		var b_scale := Vector2(1.0 - breath * 0.015, 1.0 + breath * 0.025)
 		if is_instance_valid(visual_pivot):
@@ -708,6 +723,7 @@ func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, d
 		var is_crit := randf() < 0.12
 		if zombie.has_method("take_damage"):
 			zombie.take_damage(damage * (1.5 if is_crit else 1.0), global_position, is_crit, 340.0 if is_axe else (220.0 if str(wdata["id"]) == "machete" else 100.0))
+			_spawn_melee_hit_slash(zombie.global_position, direction)
 			if arena and arena.has_method("trigger_hitstop") and (is_crit or is_axe):
 				arena.trigger_hitstop(0.04)
 	for barricade in get_tree().get_nodes_in_group("barricades"):
@@ -739,8 +755,15 @@ func _spawn_slash_arc(direction: Vector2, radius: float, half_arc: float, color:
 		var angle := -half_arc + (2.0 * half_arc * float(i) / 12.0)
 		points.append(Vector2.from_angle(angle) * arc_radius)
 	fan.polygon = points
-	fan.color = Color(color.r, color.g, color.b, 0.56)
+	fan.color = Color(color.r, color.g, color.b, 0.52)
 	arc.add_child(fan)
+	var rim := Line2D.new()
+	rim.width = 3.2
+	rim.default_color = Color(1.0, 0.98, 0.88, 0.92)
+	for i in range(13):
+		var angle := -half_arc + (2.0 * half_arc * float(i) / 12.0)
+		rim.add_point(Vector2.from_angle(angle) * arc_radius)
+	arc.add_child(rim)
 	get_tree().current_scene.add_child(arc)
 	arc.scale = Vector2(0.92, 0.92)
 	var tween := arc.create_tween()
@@ -821,7 +844,7 @@ func _perform_shove() -> void:
 	var arena := get_tree().current_scene
 	if broke_grab and arena and arena.has_method("trigger_hitstop"):
 		arena.trigger_hitstop(0.038)
-	FloatingText.spawn(global_position + Vector2(0, -42), GameData.t("SHOVE!", "ĐẨY LÙI!"), UITheme.CYAN, 14)
+	FloatingText.spawn(global_position + Vector2(0, -54), GameData.t("SHOVE!", "ĐẨY LÙI!"), UITheme.CYAN, 14)
 
 func _spawn_shove_arc(direction: Vector2) -> void:
 	var scene := get_tree().current_scene
@@ -899,8 +922,49 @@ func use_bandage() -> void:
 	bleeding_time = 0.0
 	_bleed_tick = 0.0
 	heal(18.0)
+	_spawn_item_use_fx(Color("#22C55E"))
 	_emit_survival_state()
 	SoundFX.play("powerup", 0.04, -5.0)
+
+func play_loot_anim() -> void:
+	_squash_scale = Vector2(0.90, 1.12)
+
+func _spawn_item_use_fx(col: Color) -> void:
+	_squash_scale = Vector2(0.92, 1.10)
+	var scene := get_tree().current_scene
+	if not scene:
+		return
+	var ring := Polygon2D.new()
+	var pts := PackedVector2Array()
+	for i in range(16):
+		pts.append(Vector2.from_angle(TAU * float(i) / 16.0) * 16.0)
+	ring.polygon = pts
+	ring.color = Color(col.r, col.g, col.b, 0.45)
+	ring.global_position = global_position + Vector2(0, 6)
+	ring.z_index = 9
+	scene.add_child(ring)
+	var tw := ring.create_tween()
+	tw.tween_property(ring, "global_position", global_position + Vector2(0, -18), 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(ring, "scale", Vector2(1.4, 1.4), 0.30)
+	tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.30)
+	tw.tween_callback(ring.queue_free)
+
+func _spawn_melee_hit_slash(hit_pos: Vector2, dir: Vector2) -> void:
+	var scene := get_tree().current_scene
+	if not scene:
+		return
+	var line := Line2D.new()
+	line.width = 3.5
+	line.default_color = Color(1.0, 0.96, 0.85, 0.95)
+	var perp := dir.rotated(PI * 0.5).normalized()
+	line.add_point(hit_pos - perp * 14.0)
+	line.add_point(hit_pos + perp * 14.0)
+	line.z_index = 10
+	scene.add_child(line)
+	var tw := line.create_tween()
+	tw.tween_property(line, "scale", Vector2(1.25, 1.25), 0.12)
+	tw.parallel().tween_property(line, "modulate:a", 0.0, 0.14)
+	tw.tween_callback(line.queue_free)
 
 func is_world_position_visible(world_position: Vector2) -> bool:
 	var offset := world_position - global_position

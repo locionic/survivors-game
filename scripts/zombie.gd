@@ -41,6 +41,7 @@ var _breath_phase: float = randf() * TAU
 var _step_phase: float = randf() * TAU
 var _prev_step_sin: float = 0.0
 var _squash_scale: Vector2 = Vector2.ONE
+var _hit_lean_angle: float = 0.0
 var _hit_jitter_t: float = 0.0
 var _attack_telegraph_t: float = 0.0
 var _attack_lunge_t: float = 0.0
@@ -263,6 +264,7 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 	sprite.scale = Vector2(base, base)
 	var spd := velocity.length()
 	_squash_scale = _squash_scale.lerp(Vector2.ONE, clampf(12.0 * delta, 0.0, 1.0))
+	_hit_lean_angle = lerpf(_hit_lean_angle, 0.0, clampf(14.0 * delta, 0.0, 1.0))
 	if _hit_jitter_t > 0.0:
 		_hit_jitter_t = maxf(0.0, _hit_jitter_t - delta)
 	if _attack_lunge_t > 0.0:
@@ -311,7 +313,7 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 		if is_instance_valid(visual_pivot):
 			var jitter := Vector2(randf_range(-2.0, 2.0), randf_range(-1.0, 1.0)) if _hit_jitter_t > 0.0 else Vector2.ZERO
 			visual_pivot.position = Vector2(0.0, 16.0 - hop) + lunge_off + jitter
-			visual_pivot.rotation = tilt
+			visual_pivot.rotation = tilt + _hit_lean_angle
 			visual_pivot.scale = _squash_scale
 		if sprite.hframes == 4:
 			sprite.frame = int(floorf(_step_phase / (PI * 0.5))) % 4
@@ -340,7 +342,8 @@ func apply_shove(from_pos: Vector2) -> void:
 	stagger_t = 0.90
 	var push := (global_position - from_pos).normalized() * (90.0 if is_boss else 260.0)
 	knockback += push
-	FloatingText.spawn(global_position + Vector2(22, -26), GameData.t("STAGGER", "CHOÁNG"), UITheme.CYAN, 11)
+	var away := (global_position - from_pos).normalized() if from_pos != global_position else Vector2.RIGHT
+	FloatingText.spawn(global_position + away * 28.0 + Vector2(0, -14), GameData.t("STAGGER", "CHOÁNG"), UITheme.CYAN, 11)
 
 func _nearest_noise_decoy() -> Node2D:
 	var nearest: Node2D = null
@@ -547,6 +550,7 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 		if arena and arena.has_method("spawn_blood_decal"):
 			arena.spawn_blood_decal(global_position, _death_direction)
 	_squash_scale = Vector2(0.86, 1.15)
+	_hit_lean_angle = (0.28 if _death_direction.x >= 0.0 else -0.28)
 	_hit_jitter_t = 0.08
 	if sprite:
 		if _hit_shader == null:

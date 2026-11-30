@@ -210,14 +210,30 @@ func _spawn_napalm_zone(scene: Node) -> void:
 	var zone := Node2D.new()
 	zone.global_position = global_position
 	zone.z_index = -2
-	var fire := Polygon2D.new()
-	var pts := PackedVector2Array()
+	var scorch := Polygon2D.new()
+	var spts := PackedVector2Array()
 	for i in range(20):
 		var a := (TAU / 20.0) * float(i)
-		pts.append(Vector2.from_angle(a) * (blast_radius * 0.85))
-	fire.polygon = pts
-	fire.color = Color(0.98, 0.45, 0.09, 0.35)
-	zone.add_child(fire)
+		spts.append(Vector2.from_angle(a) * (blast_radius * 0.78))
+	scorch.polygon = spts
+	scorch.color = Color(0.12, 0.05, 0.03, 0.45)
+	zone.add_child(scorch)
+
+	var flames := CPUParticles2D.new()
+	flames.amount = 28
+	flames.lifetime = 0.55
+	flames.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+	flames.emission_sphere_radius = blast_radius * 0.65
+	flames.direction = Vector2.UP
+	flames.spread = 35.0
+	flames.gravity = Vector2(0, -40)
+	flames.initial_velocity_min = 12.0
+	flames.initial_velocity_max = 32.0
+	flames.scale_amount_min = 3.5
+	flames.scale_amount_max = 6.5
+	flames.color = Color("#FB923C")
+	flames.z_index = 2
+	zone.add_child(flames)
 	scene.add_child(zone)
 
 	# Burn ticks for 3.0s

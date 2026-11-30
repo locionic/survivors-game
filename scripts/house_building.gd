@@ -29,6 +29,7 @@ var _barricade_build_progress: float = 0.0
 var _building_barricade: bool = false
 var _workbench_position: Vector2 = Vector2(-55.0, 24.0)
 var door_open: bool = false
+var door_hp: float = 90.0
 var _door_body: StaticBody2D
 var _door_shape: CollisionShape2D
 var _door_leaf: ColorRect
@@ -485,6 +486,7 @@ func _add_interactive_door(center: Vector2, door_w: float, wall_t: float) -> voi
 	var sh := RectangleShape2D.new()
 	sh.size = Vector2(door_w, wall_t)
 	_door_shape.shape = sh
+	_door_shape.disabled = door_open
 	_door_body.add_child(_door_shape)
 
 	_door_leaf = ColorRect.new()
@@ -504,6 +506,16 @@ func toggle_door() -> void:
 		var tw := create_tween()
 		tw.tween_property(_door_leaf, "rotation", -PI * 0.48 if door_open else 0.0, 0.16)
 	SoundFX.play("click", 0.08, -4.0)
+	if not door_open and is_player_inside():
+		var rect := get_interior_rect()
+		for node in get_tree().get_nodes_in_group("survivors"):
+			if is_instance_valid(node) and str(node.get("state")) == SurvivorRescue.STATE_FOLLOWING:
+				if not rect.has_point(node.global_position):
+					var sid := str(node.get("survivor_id"))
+					if not (sid in GameData.abandoned_survivor_ids):
+						GameData.abandoned_survivor_ids.append(sid)
+					if node.has_method("speak"):
+						node.speak("WAIT—DON'T LEAVE ME!", "CHỜ ĐÃ—ĐỪNG BỎ TÔI!", UITheme.CRIMSON, 2.4)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
@@ -608,6 +620,44 @@ func _update_world_label_visibility() -> void:
 func _world_label_fits_viewport(label: Control) -> bool:
 	var label_rect := Rect2(label.get_global_transform_with_canvas().origin, label.size)
 	return get_viewport().get_visible_rect().encloses(label_rect)
+
+func get_interior_rect() -> Rect2:
+	return Rect2(global_position - house_size * 0.5, house_size)
+
+func get_door_center() -> Vector2:
+	return to_global(Vector2(0.0, house_size.y * 0.5))
+
+func get_outside_approach_point() -> Vector2:
+	return to_global(Vector2(0.0, house_size.y * 0.5 + 42.0))
+
+func get_inside_approach_point() -> Vector2:
+	return to_global(Vector2(0.0, house_size.y * 0.5 - 42.0))
+
+func is_door_passable() -> bool:
+	return door_open and not is_instance_valid(_barricade)
+
+func take_door_damage(amount: float) -> void:
+	if is_instance_valid(_barricade) and _barricade.has_method("take_damage"):
+		_barricade.take_damage(amount)
+		return
+	if door_open:
+		return
+	door_hp -= amount
+	SoundFX.play("zombie_hit", 0.12, -5.0)
+	if is_instance_valid(_door_leaf):
+		_door_leaf.position = Vector2(-34.0 + randf_range(-2.5, 2.5), -5.0 + randf_range(-1.5, 1.5))
+		var tw := create_tween()
+		tw.tween_property(_door_leaf, "position", Vector2(-34.0, -5.0), 0.1)
+	var arena := get_tree().current_scene
+	if arena and arena.has_method("spawn_wood_splinters"):
+		arena.spawn_wood_splinters(get_door_center(), Vector2.DOWN, 4)
+	var hud := get_tree().get_first_node_in_group("game_hud")
+	if is_instance_valid(hud) and hud.has_method("add_sound_ripple"):
+		hud.add_sound_ripple(get_door_center(), UITheme.AMBER)
+	if door_hp <= 0.0:
+		door_hp = 90.0
+		toggle_door()
+		FloatingText.spawn(get_door_center(), GameData.t("DOOR BROKEN!", "CỬA BỊ PHÁ!"), UITheme.CRIMSON, 14)
 
 func is_player_inside() -> bool:
 	return _player_inside

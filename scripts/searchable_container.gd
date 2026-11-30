@@ -83,8 +83,15 @@ func _process(delta: float) -> void:
 		_prompt.visible = false
 		return
 
-	_prompt.visible = _label_fits_viewport()
-	if Input.is_key_pressed(KEY_F):
+	var rescue_blocking := false
+	for node in get_tree().get_nodes_in_group("survivors"):
+		if is_instance_valid(node) and str(node.get("state")) == SurvivorRescue.STATE_TRAPPED:
+			var bar = node.get("barricade")
+			if (not is_instance_valid(bar) or float(bar.get("hp")) <= 0.0) and player.global_position.distance_to(node.global_position) <= 68.0:
+				rescue_blocking = true
+				break
+	_prompt.visible = not rescue_blocking and _label_fits_viewport()
+	if not rescue_blocking and Input.is_key_pressed(KEY_F):
 		if _progress > 0.0 and not player.is_searching:
 			_progress = 0.0
 		player.set_searching(true)

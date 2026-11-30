@@ -1,17 +1,23 @@
 class_name SurvivorRescue
 extends Node2D
 
+const STATE_TRAPPED := "TRAPPED"
+const STATE_FOLLOWING := "FOLLOWING"
+const STATE_RESCUED := "RESCUED"
+
 var survivor_id: String = ""
 var survivor_name: String = ""
 var building_name: String = ""
 var camp_position: Vector2 = Vector2.ZERO
-var state: String = "trapped"
+var state: String = STATE_TRAPPED
 var hp: float = 100.0
 var _damage_cooldown: float = 0.0
 var barricade: DoorBarricade
 var prompt: WorldInteractionPrompt
 var portrait: Polygon2D
 var _follow_offset: Vector2 = Vector2(-24.0, 18.0)
+var _speech_cd: float = 0.0
+var _speech_lbl: Label = null
 
 func setup(id: String, display_name: String, building: String, spawn_position: Vector2, safehouse_pad: Vector2) -> void:
 	survivor_id = id
@@ -46,8 +52,34 @@ func _ready() -> void:
 	add_child(prompt)
 	_refresh_prompt()
 
+	_speech_lbl = Label.new()
+	_speech_lbl.position = Vector2(-110, -56)
+	_speech_lbl.custom_minimum_size = Vector2(220, 18)
+	_speech_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_speech_lbl.add_theme_font_size_override("font_size", 11)
+	_speech_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+	_speech_lbl.add_theme_constant_override("outline_size", 4)
+	_speech_lbl.visible = false
+	_speech_lbl.z_index = 14
+	add_child(_speech_lbl)
+
+func speak(text_en: String, text_vi: String, col: Color = Color("#FDE68A"), duration: float = 2.0) -> void:
+	if not is_instance_valid(_speech_lbl):
+		return
+	_speech_lbl.text = GameData.t(text_en, text_vi)
+	_speech_lbl.add_theme_color_override("font_color", col)
+	_speech_lbl.visible = true
+	_speech_lbl.modulate.a = 1.0
+	var tw := _speech_lbl.create_tween()
+	tw.tween_interval(maxf(0.2, duration - 0.35))
+	tw.tween_property(_speech_lbl, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(func():
+		if is_instance_valid(_speech_lbl):
+			_speech_lbl.visible = false
+	)
+
 func is_active_rescue() -> bool:
-	return state != "camp"
+	return state != STATE_RESCUED
 
 func get_rescue_label() -> String:
 	var names := {
@@ -59,67 +91,101 @@ func get_rescue_label() -> String:
 	return GameData.t(str(localized[0]), str(localized[1]))
 
 func get_marker_position() -> Vector2:
-	return camp_position if state == "following" else global_position
+	return camp_position if state == STATE_FOLLOWING else global_position
 
 func get_marker_label() -> String:
-	return GameData.t("SAFEHOUSE", "NHÀ AN TOÀN") if state == "following" else get_rescue_label()
+	return GameData.t("SAFEHOUSE", "NHÀ AN TOÀN") if state == STATE_FOLLOWING else get_rescue_label()
 
 func _process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node2D
-	if not is_instance_valid(player) or state == "camp":
+	if not is_instance_valid(player) or state == STATE_RESCUED:
+		if is_instance_valid(prompt):
+			prompt.set_active(false)
 		return
-	if state == "following":
+	if state == STATE_FOLLOWING:
+		if is_instance_valid(prompt):
+			prompt.set_active(false)
 		global_position = global_position.lerp(player.global_position + _follow_offset, clampf(delta * 3.5, 0.0, 1.0))
 		_damage_cooldown = maxf(0.0, _damage_cooldown - delta)
-		if _damage_cooldown <= 0.0:
-			for zombie in get_tree().get_nodes_in_group("zombies"):
-				if is_instance_valid(zombie) and zombie.global_position.distance_to(global_position) < 24.0:
-					hp = maxf(0.0, hp - 15.0)
-					_damage_cooldown = 0.8
-					if hp <= 0.0:
-						state = "downed"
-						prompt.visible = true
-					break
-		if state == "downed":
-			return
+		_speech_cd = maxf(0.0, _speech_cd - delta)
+		for z_node in get_tree().get_nodes_in_group("zombies"):
+			var zombie := z_node as Node2D
+			if not is_instance_valid(zombie) or zombie.get("is_dead"):
+				continue
+			var zd: float = zombie.global_position.distance_to(global_position)
+			if zd < 24.0 and _damage_cooldown <= 0.0:
+				hp = maxf(0.0, hp - 15.0)
+				_damage_cooldown = 0.8
+				speak("MY LEG—HELP!", "CHÂN TÔI—CỨU!", UITheme.CRIMSON, 1.8)
+				if hp <= 0.0:
+					hp = 25.0
+				break
+			elif zd < 85.0 and _speech_cd <= 0.0:
+				_speech_cd = 6.0
+				speak("BEHIND YOU!", "SAU LƯNG KÌA!", UITheme.AMBER, 1.6)
+				break
 		if global_position.distance_to(camp_position) < 52.0:
-			state = "camp"
-			GameData.rescue_survivor(survivor_id)
-			portrait.color = UITheme.GREEN
-			FloatingText.spawn(camp_position, GameData.t("%s SAFE — CAMP BUFF ACTIVE" % survivor_name, "%s AN TOÀN — KÍCH HOẠT HỖ TRỢ" % survivor_name), UITheme.GREEN, 16)
-			prompt.visible = false
-		else:
-			prompt.visible = false
+			_complete_rescue()
 		return
 
 	var barricade_broken := not is_instance_valid(barricade) or barricade.hp <= 0.0
 	var close := player.global_position.distance_to(global_position) <= 68.0
-	prompt.visible = barricade_broken and close
-	if prompt.visible:
-		_refresh_prompt()
+	if is_instance_valid(prompt):
+		prompt.set_active(state == STATE_TRAPPED and barricade_broken and close)
+		if prompt.visible:
+			_refresh_prompt()
 
-func _unhandled_input(event: InputEvent) -> void:
-	if (state != "trapped" and state != "downed") or not event is InputEventKey or not event.pressed or event.echo or event.keycode != KEY_F:
+func _complete_rescue() -> void:
+	if state == STATE_RESCUED:
 		return
-	var player := get_tree().get_first_node_in_group("player") as Node2D
-	if not is_instance_valid(player) or player.global_position.distance_to(global_position) > 68.0:
-		return
-	if state == "trapped" and is_instance_valid(barricade) and barricade.hp > 0.0:
-		return
-	state = "following"
+	state = STATE_RESCUED
+	var node: Node = self
+	while is_instance_valid(node):
+		if node.get("rescued_survivor_ids") is Array:
+			var ids: Array = node.get("rescued_survivor_ids")
+			if not (survivor_id in ids):
+				ids.append(survivor_id)
+			break
+		node = node.get_parent()
+	GameData.rescue_survivor(survivor_id)
+	if is_instance_valid(portrait):
+		portrait.color = UITheme.GREEN
+	if is_instance_valid(prompt):
+		prompt.set_active(false)
+	FloatingText.spawn(camp_position, GameData.t("%s SAFE — CAMP BUFF ACTIVE" % survivor_name, "%s AN TOÀN — KÍCH HOẠT HỖ TRỢ" % survivor_name), UITheme.GREEN, 16)
+
+func interact_rescue(player: Node2D) -> bool:
+	if state != STATE_TRAPPED or not is_instance_valid(player):
+		return false
+	if player.global_position.distance_to(global_position) > 68.0:
+		return false
+	if is_instance_valid(barricade) and barricade.hp > 0.0:
+		return false
+	state = STATE_FOLLOWING
 	if hp <= 0.0:
 		hp = 35.0
-	portrait.color = Color("#86EFAC")
-	prompt.visible = false
-	get_viewport().set_input_as_handled()
-	FloatingText.spawn(global_position, GameData.t("%s FOUND — ESCORT TO SAFEHOUSE" % survivor_name, "ĐÃ TÌM THẤY %s — HỘ TỐNG VỀ NHÀ AN TOÀN" % survivor_name), UITheme.CYAN, 16)
+	if is_instance_valid(portrait):
+		portrait.color = Color("#86EFAC")
+	if is_instance_valid(prompt):
+		prompt.set_active(false)
+		prompt.queue_free()
+		prompt = null
+	FloatingText.spawn(global_position, GameData.t("%s JOINED — ESCORT TO SAFEHOUSE" % survivor_name.to_upper(), "%s ĐÃ THAM GIA — HỘ TỐNG VỀ NHÀ AN TOÀN" % survivor_name.to_upper()), UITheme.CYAN, 16)
+	return true
+
+func _unhandled_input(event: InputEvent) -> void:
+	if state != STATE_TRAPPED or not event is InputEventKey or not event.pressed or event.echo or event.keycode != KEY_F:
+		return
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	if interact_rescue(player):
+		get_viewport().set_input_as_handled()
 
 func _refresh_prompt() -> void:
-	if not is_instance_valid(prompt):
+	if not is_instance_valid(prompt) or state != STATE_TRAPPED:
 		return
-	prompt.set_prompt(GameData.t("[F] HELP %s" % survivor_name.to_upper(), "[F] CỨU %s" % survivor_name.to_upper()) if state == "downed" else GameData.t("[F] FREE %s" % survivor_name.to_upper(), "[F] GIẢI CỨU %s" % survivor_name.to_upper()))
+	prompt.set_prompt(GameData.t("[F] HELP %s" % survivor_name.to_upper(), "[F] CỨU %s" % survivor_name.to_upper()))
 
 func _draw() -> void:
-	if state == "following" or state == "downed":
+	if state == STATE_FOLLOWING:
 		draw_rect(Rect2(-13, -34, 26, 4), Color("#1F2937"))
 		draw_rect(Rect2(-12, -33, 24.0 * hp / 100.0, 2), UITheme.GREEN if hp > 35.0 else UITheme.CRIMSON)

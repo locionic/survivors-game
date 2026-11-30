@@ -45,14 +45,7 @@ func _ready() -> void:
 			_bgm_player.play()
 	)
 	add_child(_bgm_player)
-	if ResourceLoader.exists("res://assets/audio/bgm_new.wav"):
-		var wav_stream := load("res://assets/audio/bgm_new.wav")
-		if wav_stream is AudioStreamWAV:
-			wav_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		_bgm_player.stream = wav_stream
-		if not DisplayServer.get_name() == "headless":
-			_bgm_player.play()
-	elif ResourceLoader.exists("res://assets/audio/bgm.ogg"):
+	if ResourceLoader.exists("res://assets/audio/bgm.ogg"):
 		_bgm_player.stream = load("res://assets/audio/bgm.ogg")
 		if not DisplayServer.get_name() == "headless":
 			_bgm_player.play()
@@ -60,10 +53,11 @@ func _ready() -> void:
 func play(cue: String, pitch_jitter: float = 0.08, vol_db: float = -4.0) -> void:
 	if is_muted or not _sfx.has(cue):
 		return
+	var jitter := maxf(0.08, pitch_jitter) if pitch_jitter > 0.0 else 0.08
 	for p in _pool:
 		if not p.playing:
 			p.stream = _sfx[cue]
-			p.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
+			p.pitch_scale = clampf(1.0 + randf_range(-jitter, jitter), 0.92, 1.08)
 			p.volume_db = vol_db
 			p.play()
 			return
@@ -82,13 +76,7 @@ func stop_boss_bgm() -> void:
 	_is_boss_bgm = false
 	if is_muted or DisplayServer.get_name() == "headless":
 		return
-	if ResourceLoader.exists("res://assets/audio/bgm_new.wav"):
-		var wav_stream := load("res://assets/audio/bgm_new.wav")
-		if wav_stream is AudioStreamWAV:
-			wav_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		_bgm_player.stream = wav_stream
-		_bgm_player.play()
-	elif ResourceLoader.exists("res://assets/audio/bgm.ogg"):
+	if ResourceLoader.exists("res://assets/audio/bgm.ogg"):
 		_bgm_player.stream = load("res://assets/audio/bgm.ogg")
 		_bgm_player.play()
 

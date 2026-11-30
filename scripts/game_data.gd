@@ -148,6 +148,13 @@ var pending_start_planks: int = 0
 var noiseRating: float = 0.0
 var noiseDecayPause: float = 0.0
 var rescued_survivors: Dictionary = {"vance": false, "ash": false, "kuro": false}
+var abandoned_survivor_ids: Array[String] = []
+var is_daily_outbreak: bool = false
+var run_seed: int = 0
+var daily_seed_label: String = ""
+var car_alarms_triggered: int = 0
+var bullets_fired: int = 0
+var run_cause_of_death: String = ""
 var day_count: int = 1
 var time_of_day: float = 8.0 # 06:00 - 19:00 Day, 19:00 - 06:00 Night
 var fever_level: float = 0.0
@@ -513,6 +520,29 @@ func consume_dawn_rations() -> Dictionary:
 func is_night_time() -> bool:
 	return time_of_day >= 19.0 or time_of_day < 6.0
 
+func get_utc_daily_seed_info() -> Dictionary:
+	var dt := Time.get_date_dict_from_system(true)
+	var y := int(dt.get("year", 2026))
+	var m := int(dt.get("month", 1))
+	var d := int(dt.get("day", 1))
+	return {
+		"label": "%04d-%02d-%02d" % [y, m, d],
+		"seed": y * 10000 + m * 100 + d
+	}
+
+func configure_run_seed(daily: bool, forced_seed: int = 0) -> void:
+	is_daily_outbreak = daily
+	var info := get_utc_daily_seed_info()
+	if daily:
+		run_seed = int(info["seed"])
+		daily_seed_label = str(info["label"])
+	elif forced_seed > 0:
+		run_seed = forced_seed
+		daily_seed_label = str(info["label"])
+	else:
+		run_seed = (int(Time.get_unix_time_from_system()) + randi()) & 0x7FFFFFFF
+		daily_seed_label = str(info["label"])
+
 func toggle_locale() -> void:
 	locale = "vi" if locale == "en" else "en"
 	save_game()
@@ -542,6 +572,16 @@ func start_new_run() -> void:
 	noiseRating = 0.0
 	noiseDecayPause = 0.0
 	rescued_survivors = {"vance": false, "ash": false, "kuro": false}
+	abandoned_survivor_ids.clear()
+	car_alarms_triggered = 0
+	bullets_fired = 0
+	run_cause_of_death = ""
+	if run_seed == 0:
+		var info := get_utc_daily_seed_info()
+		run_seed = int(Time.get_unix_time_from_system()) & 0x7FFFFFFF
+		if not is_daily_outbreak:
+			daily_seed_label = str(info["label"])
+	seed(run_seed)
 
 	var op := get_operator_data()
 	starting_firearm = str(op["starter_weapon"])

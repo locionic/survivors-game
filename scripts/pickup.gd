@@ -82,7 +82,11 @@ func _apply_visual() -> void:
 			var wdata: Dictionary = GameData.WEAPONS.get(weapon_id, GameData.WEAPONS["pistol"])
 			var weapon_texture: String = str(wdata.get("texture", "res://assets/textures/gun_pistol.png"))
 			sprite.texture = load(weapon_texture) if ResourceLoader.exists(weapon_texture) else load("res://assets/textures/gun_pistol.png")
-			sprite.scale = Vector2(0.6, 0.6)
+			var tex_size := sprite.texture.get_size() if sprite.texture else Vector2(16.0, 16.0)
+			var max_dim := maxf(1.0, maxf(tex_size.x, tex_size.y))
+			var target_dim := 16.0 if (weapon_id == "knife" or weapon_id == "pistol") else 20.0
+			var s := target_dim / max_dim
+			sprite.scale = Vector2(s, s)
 		"material":
 			sprite.texture = load("res://assets/textures/tactical_gun.png")
 			sprite.scale = Vector2(0.5, 0.5)
@@ -179,7 +183,8 @@ func _process(delta: float) -> void:
 
 	if kind == "weapon" or kind == "gear" or kind == "bim" or kind == "material" or kind == "ammo" or kind == "bandage" or kind == "planks":
 		var pl: Node2D = get_tree().get_first_node_in_group("player") as Node2D
-		var near: bool = is_instance_valid(pl) and pl.global_position.distance_to(global_position) < 95.0
+		var vis: bool = visible and is_instance_valid(pl) and (not pl.has_method("is_world_position_visible") or pl.is_world_position_visible(global_position))
+		var near: bool = vis and pl.global_position.distance_to(global_position) < 95.0
 		_update_near_label(near and _is_closest_label_pickup(pl, 95.0) and _near_label_fits_viewport())
 		_swap_ready = (
 			kind == "weapon"

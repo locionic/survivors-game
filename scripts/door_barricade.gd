@@ -6,6 +6,7 @@ var max_hp: float = 120.0
 var shootable: bool = false
 var _visual: Polygon2D
 var _hp_bar: ProgressBar
+var _planks: Array[ColorRect] = []
 
 func _ready() -> void:
 	add_to_group("barricades")
@@ -48,6 +49,7 @@ func _ready() -> void:
 		plank.color = Color("#B27B46")
 		plank.z_index = 3
 		add_child(plank)
+		_planks.append(plank)
 
 func take_damage(amount: float) -> void:
 	if hp <= 0.0:
@@ -56,11 +58,21 @@ func take_damage(amount: float) -> void:
 	if is_instance_valid(_hp_bar):
 		_hp_bar.value = maxf(0.0, hp)
 		_hp_bar.visible = true
-	SoundFX.play("hit", 0.05, -7.0)
+	var ratio := clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
+	if _planks.size() >= 3:
+		_planks[0].visible = ratio > 0.66
+		_planks[1].visible = ratio > 0.33
+		_planks[2].visible = ratio > 0.0
+	SoundFX.play("hit", 0.08, -6.0)
 	if _visual:
 		_visual.modulate = Color(1.7, 0.75, 0.5)
+		_visual.position = Vector2(randf_range(-2.5, 2.5), randf_range(-1.5, 1.5))
 		var flash := create_tween()
 		flash.tween_property(_visual, "modulate", Color.WHITE, 0.1)
+		flash.parallel().tween_property(_visual, "position", Vector2.ZERO, 0.1)
+	var arena := get_tree().current_scene
+	if arena and arena.has_method("spawn_wood_splinters"):
+		arena.spawn_wood_splinters(global_position, Vector2.DOWN, 5)
 	_spawn_hit_sparks()
 	if hp <= 0.0:
 		collision_layer = 0

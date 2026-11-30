@@ -1,0 +1,74 @@
+extends Node
+
+## Web portal monetization wrapper (CrazyGames / Poki). Gracefully no-ops on desktop and itch.io.
+
+var ad_active: bool = false
+var _prev_paused: bool = false
+var _prev_muted: bool = false
+
+func is_web_sdk_available() -> bool:
+	if not OS.has_feature("web") or not Engine.has_singleton("JavaScriptBridge"):
+		return false
+	var has_sdk = JavaScriptBridge.eval("Boolean(window.CrazyGames && window.CrazyGames.SDK) || Boolean(window.PokiSDK)")
+	return bool(has_sdk)
+
+func request_rewarded_revive(on_reward: Callable) -> void:
+	if ad_active:
+		return
+	if not is_web_sdk_available():
+		if on_reward.is_valid():
+			on_reward.call()
+		return
+	_begin_ad_break()
+	var completed := false
+	if bool(JavaScriptBridge.eval("Boolean(window.PokiSDK && window.PokiSDK.rewardedBreak)")):
+		JavaScriptBridge.eval("window.PokiSDK.rewardedBreak().then(function(ok){ window.__agyAdResult = ok ? 1 : 0; }).catch(function(){ window.__agyAdResult = 0; });")
+		completed = await _await_js_ad_result()
+	elif bool(JavaScriptBridge.eval("Boolean(window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.ad)")):
+		JavaScriptBridge.eval("window.CrazyGames.SDK.ad.requestAd('rewarded', { adFinished: function(){ window.__agyAdResult = 1; }, adError: function(){ window.__agyAdResult = 0; } });")
+		completed = await _await_js_ad_result()
+	_end_ad_break()
+	if completed and on_reward.is_valid():
+		on_reward.call()
+
+func request_interstitial_break(on_done: Callable) -> void:
+	if ad_active:
+		return
+	if not is_web_sdk_available():
+		if on_done.is_valid():
+			on_done.call()
+		return
+	_begin_ad_break()
+	if bool(JavaScriptBridge.eval("Boolean(window.PokiSDK && window.PokiSDK.commercialBreak)")):
+		JavaScriptBridge.eval("window.PokiSDK.commercialBreak().then(function(){ window.__agyAdResult = 1; }).catch(function(){ window.__agyAdResult = 1; });")
+		await _await_js_ad_result()
+	elif bool(JavaScriptBridge.eval("Boolean(window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.ad)")):
+		JavaScriptBridge.eval("window.CrazyGames.SDK.ad.requestAd('midgame', { adFinished: function(){ window.__agyAdResult = 1; }, adError: function(){ window.__agyAdResult = 1; } });")
+		await _await_js_ad_result()
+	_end_ad_break()
+	if on_done.is_valid():
+		on_done.call()
+
+func _begin_ad_break() -> void:
+	ad_active = true
+	_prev_paused = get_tree().paused
+	_prev_muted = AudioServer.is_bus_mute(0)
+	get_tree().paused = true
+	AudioServer.set_bus_mute(0, true)
+	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
+		JavaScriptBridge.eval("window.__agyAdResult = -1;")
+
+func _end_ad_break() -> void:
+	ad_active = false
+	AudioServer.set_bus_mute(0, _prev_muted)
+	get_tree().paused = _prev_paused
+
+func _await_js_ad_result() -> bool:
+	var elapsed := 0.0
+	while elapsed < 30.0:
+		await get_tree().create_timer(0.1, true).timeout
+		elapsed += 0.1
+		var res := int(JavaScriptBridge.eval("typeof window.__agyAdResult === 'number' ? window.__agyAdResult : -1"))
+		if res >= 0:
+			return res == 1
+	return false

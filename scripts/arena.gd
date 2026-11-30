@@ -33,6 +33,10 @@ var _extraction_active: bool = false
 var _extraction_timer: float = 8.0
 var _lz_node: Node2D = null
 var active_decoys: Array = []
+var rescued_survivor_ids: Array[String] = []
+var second_wind_used: bool = false
+var cam_recoil: Vector2 = Vector2.ZERO
+var _blood_decals: Array[Node2D] = []
 var _streetlamp_lights: Array[PointLight2D] = []
 var _light_clock: float = 0.0
 var _houses: Array[HouseBuilding] = []
@@ -78,8 +82,7 @@ func _ready() -> void:
 	hud = GameHUD.new()
 	hud.visible = false
 	hud.shop_pressed.connect(func():
-		if GameData.is_run_active and not wave_shop.visible:
-			wave_shop.open_shop(true)
+		pass
 	)
 	hud.pause_pressed.connect(_toggle_pause)
 	hud.aim_mode_toggled.connect(func():
@@ -108,7 +111,10 @@ func _ready() -> void:
 			hud.set_active_weapon_slot(slot_index)
 	)
 	GameData.survival_resources_updated.connect(hud.update_survival_resources)
-	hud.retry_pressed.connect(_start_run)
+	hud.retry_pressed.connect(func():
+		AdManager.request_interstitial_break(func(): _start_run())
+	)
+	hud.second_wind_pressed.connect(_on_second_wind_pressed)
 	hud.return_lobby_pressed.connect(_return_to_lobby)
 	add_child(hud)
 	hud.add_to_group("game_hud")
@@ -233,11 +239,8 @@ func _build_street_background() -> void:
 			sp.texture = vend_tex
 			sp.scale = Vector2(1.4, 1.4)
 		elif car_tex:
-			var car := StaticBody2D.new()
+			var car := CarAlarm.new()
 			car.position = prop_pos
-			car.collision_layer = 2
-			car.collision_mask = 0
-			car.add_to_group("cars")
 			var car_collision := CollisionShape2D.new()
 			var car_shape := RectangleShape2D.new()
 			car_shape.size = Vector2(86.0, 42.0)
@@ -308,10 +311,7 @@ func _resize_fog_viewport() -> void:
 
 func _open_workbench() -> void:
 	if GameData.is_run_active and phase == "scavenge" and not wave_shop.visible:
-		if GameData.has_scavenged_draft():
-			wave_shop.open_scavenged_draft()
-		else:
-			wave_shop.open_shop(false)
+		wave_shop.open_craft_panel()
 
 func _open_craft() -> void:
 	if GameData.is_run_active and phase == "scavenge":
@@ -387,6 +387,8 @@ func _start_run() -> void:
 	for car in get_tree().get_nodes_in_group("cars"):
 		if is_instance_valid(car):
 			_spawn_searchable_container("car", "CAR TRUNK", car.global_position + Vector2(38, 4))
+	rescued_survivor_ids.clear()
+	second_wind_used = false
 	_spawn_rescue_survivors()
 
 	hud.visible = true
@@ -540,10 +542,11 @@ func _process(delta: float) -> void:
 	# Sync virtual joystick
 	player.virtual_joy = hud.joy_vector
 
-	# Camera follow + shake
+	# Camera follow + shake + directional recoil
 	shake_strength = maxf(0.0, shake_strength - 28.0 * delta)
+	cam_recoil = cam_recoil.lerp(Vector2.ZERO, clampf(16.0 * delta, 0.0, 1.0))
 	var shake_off := Vector2(randf_range(-shake_strength, shake_strength), randf_range(-shake_strength, shake_strength))
-	cam.global_position = cam.global_position.lerp(player.global_position, clampf(10.0 * delta, 0.0, 1.0)) + shake_off
+	cam.global_position = cam.global_position.lerp(player.global_position, clampf(10.0 * delta, 0.0, 1.0)) + shake_off + cam_recoil
 	_update_fog_and_visibility(delta)
 
 	# 24-Hour Day/Night Survival Clock
@@ -559,7 +562,7 @@ func _process(delta: float) -> void:
 		if DisplayServer.get_name() != "headless" and not dawn_modal.visible:
 			dawn_modal.open_dilemma(report)
 	if is_instance_valid(_canvas_modulate):
-		var target_mod := Color(0.28, 0.32, 0.42) if is_night else Color(0.88, 0.86, 0.80)
+		var target_mod := Color(0.20, 0.23, 0.34) if is_night else Color(0.96, 0.94, 0.89)
 		_canvas_modulate.color = _canvas_modulate.color.lerp(target_mod, clampf(1.5 * delta, 0.0, 1.0))
 
 	hud.update_clock(GameData.day_count, GameData.time_of_day, is_night)
@@ -805,7 +808,7 @@ func _sync_boss_and_nav_hud() -> void:
 		if is_instance_valid(survivor) and survivor.is_active_rescue():
 			var sd: Vector2 = survivor.get_marker_position() - cam.global_position
 			if absf(sd.x) > vp_half.x * 0.9 or absf(sd.y) > vp_half.y * 0.9:
-				markers.append({"dir": sd.normalized(), "color": UITheme.AMBER if survivor.get("state") != "following" else UITheme.GREEN, "label": survivor.get_marker_label(), "kind": "rescue"})
+				markers.append({"dir": sd.normalized(), "color": UITheme.AMBER if survivor.get("state") != SurvivorRescue.STATE_FOLLOWING else UITheme.GREEN, "label": survivor.get_marker_label(), "kind": "rescue"})
 	if is_instance_valid(_lz_node):
 		var ld: Vector2 = _lz_node.global_position - cam.global_position
 		if absf(ld.x) > vp_half.x * 0.9 or absf(ld.y) > vp_half.y * 0.9:
@@ -866,6 +869,10 @@ func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0, from_que
 	world_layer.add_child(z)
 
 func _spawn_rescue_survivors() -> void:
+	var existing_ids: Dictionary = {}
+	for node in get_tree().get_nodes_in_group("survivors"):
+		if is_instance_valid(node):
+			existing_ids[str(node.get("survivor_id"))] = true
 	var definitions := [
 		{"id": "vance", "name": "Dr. Vance", "building": Vector2(380, -240)},
 		{"id": "ash", "name": "Ash", "building": Vector2(0, -560)},
@@ -873,19 +880,63 @@ func _spawn_rescue_survivors() -> void:
 	]
 	var safehouse_pad := Vector2(-340, -260) + Vector2(-55, 24)
 	for definition in definitions:
+		var sid := str(definition["id"])
+		if sid in rescued_survivor_ids or bool(GameData.rescued_survivors.get(sid, false)) or existing_ids.has(sid):
+			continue
 		var building_pos: Vector2 = definition["building"]
 		var survivor := SurvivorRescue.new()
 		survivor.setup(
-			str(definition["id"]),
+			sid,
 			str(definition["name"]),
 			"",
 			building_pos + Vector2(24, 6),
 			safehouse_pad
 		)
 		world_layer.add_child(survivor)
+		existing_ids[sid] = true
 
 func add_screen_shake(amount: float) -> void:
 	shake_strength = maxf(shake_strength, amount)
+
+func add_camera_recoil(kick: Vector2) -> void:
+	cam_recoil += kick
+
+func spawn_blood_decal(pos: Vector2, dir: Vector2) -> void:
+	if not is_instance_valid(props_layer):
+		return
+	var decal := Polygon2D.new()
+	var r := randf_range(5.0, 9.0)
+	decal.polygon = PackedVector2Array([
+		Vector2(-r, -r * 0.4), Vector2(0, -r * 0.7), Vector2(r * 1.1, -r * 0.2),
+		Vector2(r * 0.8, r * 0.6), Vector2(-r * 0.5, r * 0.5)
+	])
+	decal.position = pos + dir * randf_range(2.0, 8.0)
+	decal.rotation = randf_range(0.0, TAU)
+	decal.color = Color(0.28, 0.03, 0.03, 0.62)
+	decal.z_index = -4
+	props_layer.add_child(decal)
+	_blood_decals.append(decal)
+	while _blood_decals.size() > 60:
+		var oldest := _blood_decals.pop_front() as Node2D
+		if is_instance_valid(oldest):
+			oldest.queue_free()
+
+func spawn_wood_splinters(pos: Vector2, dir: Vector2, count: int = 5) -> void:
+	if not is_instance_valid(props_layer):
+		return
+	for _i in range(count):
+		var sp := ColorRect.new()
+		sp.size = Vector2(5.0, 2.0)
+		sp.color = Color("#B27B46")
+		sp.position = pos
+		sp.rotation = dir.angle() + randf_range(-0.6, 0.6)
+		sp.z_index = 4
+		props_layer.add_child(sp)
+		var vel := dir.rotated(randf_range(-0.7, 0.7)) * randf_range(16.0, 34.0)
+		var tw := sp.create_tween()
+		tw.tween_property(sp, "position", pos + vel, 0.22)
+		tw.parallel().tween_property(sp, "modulate:a", 0.0, 0.26)
+		tw.tween_callback(sp.queue_free)
 
 func trigger_hitstop(duration: float = 0.03) -> void:
 	if Engine.time_scale < 0.1:
@@ -902,15 +953,50 @@ func _toggle_pause() -> void:
 	hud._refresh_static_labels()
 
 func _on_player_died() -> void:
+	var loc_en := "THE STREETS"
+	var loc_vi := "ĐƯỜNG PHỐ"
+	for h in _houses:
+		if is_instance_valid(h) and h.is_player_inside():
+			loc_en = "THE " + str(h.house_label)
+			loc_vi = h._localized_house_label()
+			break
+	var h_int := int(floorf(GameData.time_of_day)) % 24
+	var m_int := int(floorf((GameData.time_of_day - floorf(GameData.time_of_day)) * 60.0)) % 60
+	var phase_en := "NIGHT %d" % GameData.day_count if GameData.is_night_time() else "DAY %d" % GameData.day_count
+	var phase_vi := "ĐÊM %d" % GameData.day_count if GameData.is_night_time() else "NGÀY %d" % GameData.day_count
+	GameData.run_cause_of_death = GameData.t(
+		"OVERRUN AT %s • %s • %02d:%02d" % [loc_en, phase_en, h_int, m_int],
+		"BỊ VÂY TẠI %s • %s • %02d:%02d" % [loc_vi, phase_vi, h_int, m_int]
+	)
 	GameData.end_run(false)
 	get_tree().paused = true
-	hud.show_end_screen(false)
+	hud.show_end_screen(false, not second_wind_used)
+
+func _on_second_wind_pressed() -> void:
+	if second_wind_used or not is_instance_valid(player):
+		return
+	AdManager.request_rewarded_revive(func():
+		second_wind_used = true
+		GameData.is_run_active = true
+		player.hp = player.max_hp * 0.5
+		player.invuln_timer = 2.0
+		GameData.ammo_reserve["shells"] = int(GameData.ammo_reserve.get("shells", 0)) + 4
+		GameData.emit_signal("survival_resources_updated")
+		player.emit_signal("hp_changed", player.hp, player.max_hp)
+		hud.hide_end_screen()
+		get_tree().paused = false
+		FloatingText.spawn(player.global_position + Vector2(0, -34), GameData.t("SECOND WIND! +50% HP +4 SHELLS", "HỒI SINH! +50% MÁU +4 ĐẠN"), UITheme.GREEN, 16)
+	)
 
 func _on_victory() -> void:
+	GameData.run_cause_of_death = GameData.t(
+		"EXTRACTED AT DAWN • DAY %d" % GameData.day_count,
+		"GIẢI CỨU LÚC BÌNH MINH • NGÀY %d" % GameData.day_count
+	)
 	GameData.end_run(true)
 	get_tree().paused = true
 	SoundFX.play("level_up")
-	hud.show_end_screen(true)
+	hud.show_end_screen(true, false)
 	if lobby and lobby.story_modal and DisplayServer.get_name() != "headless":
 		lobby.story_modal.show_epilogue()
 

@@ -14,6 +14,18 @@ func _ready() -> void:
 	var saved_pending_ammo: Dictionary = GameData.pending_start_ammo.duplicate(true)
 	var saved_pending_bandages := GameData.pending_start_bandages
 	var saved_pending_planks := GameData.pending_start_planks
+	var saved_objective_counts := [
+		GameData.total_containers_searched,
+		GameData.total_survivors_rescued,
+		GameData.total_barricades_built
+	]
+	var saved_claims := GameData.quest_claimed.duplicate(true)
+	GameData.total_containers_searched = 0
+	GameData.total_survivors_rescued = 0
+	GameData.total_barricades_built = 0
+	for objective_id in ["vanguard_radio", "broadcast", "shelter"]:
+		GameData.quest_claimed[objective_id] = false
+	arena.lobby.selected_npc_idx = 0
 	GameData.locale = "en"
 	arena.lobby._refresh()
 	await get_tree().process_frame
@@ -28,19 +40,6 @@ func _ready() -> void:
 	assert(arena.lobby.npc_claim_btn.disabled, "Incomplete field objective should not be claimable")
 	assert(GameData.CAMP_NPCS[0]["goal"] == 12 and GameData.CAMP_NPCS[0]["reward_badge_3_en"] == "+1 Bandage", "Radio objective should reward container searching supplies")
 	assert(GameData.CAMP_NPCS[1]["goal"] == 3 and GameData.CAMP_NPCS[2]["goal"] == 6, "Broadcast and shelter objectives should track rescues and barricades")
-	var saved_objective_counts := [
-		GameData.total_containers_searched,
-		GameData.total_survivors_rescued,
-		GameData.total_barricades_built
-	]
-	var saved_claims := GameData.quest_claimed.duplicate(true)
-	GameData.total_containers_searched = 0
-	GameData.total_survivors_rescued = 0
-	GameData.total_barricades_built = 0
-	for objective_id in ["vanguard_radio", "broadcast", "shelter"]:
-		GameData.quest_claimed[objective_id] = false
-	arena.lobby.selected_npc_idx = 0
-	arena.lobby._refresh()
 	assert(arena.lobby.npc_quest_lbl.text == "SEARCH CONTAINERS: 0/12", "Radio objective should show container-search progress")
 	assert(arena.lobby.npc_reward_badges[2].text == "+1 Bandage", "All radio reward badges should be visible")
 	GameData.total_containers_searched = 12
@@ -269,6 +268,182 @@ func _ready() -> void:
 	fc._spawn_firecracker_decoy(arena.world_layer)
 	assert(get_tree().get_nodes_in_group("decoys").size() >= 1, "Firecracker should spawn decoy in decoys group")
 	fc.queue_free()
+
+	# Verify exact 960x540 HUD bounding rects & spacing
+	await get_tree().process_frame
+	var game_hud := arena.hud as GameHUD
+	var hud_hp_rect: Rect2 = game_hud.hp_bar.get_global_rect()
+	var hud_stam_rect: Rect2 = game_hud.stamina_bar.get_global_rect()
+	var hud_noise_rect: Rect2 = game_hud.noise_state_lbl.get_global_rect()
+	var hud_clock_rect: Rect2 = (game_hud.wave_lbl.get_parent() as Control).get_global_rect()
+	var hud_aim_rect: Rect2 = game_hud.aim_btn.get_global_rect()
+	var hud_res_rect: Rect2 = game_hud.planks_lbl.get_global_rect()
+	var hud_heal_rect: Rect2 = game_hud.heal_slot_panel.get_global_rect()
+	print("HUD rects: hp=%s stam=%s noise_end=%s clock=%s aim=%s res=%s heal=%s" % [
+		hud_hp_rect, hud_stam_rect, hud_noise_rect.end.x, hud_clock_rect, hud_aim_rect, hud_res_rect, hud_heal_rect
+	])
+	assert(hud_hp_rect.position.x >= 12.0 and hud_hp_rect.end.x <= 212.0, "HP bar must stay within x=12..212")
+	assert(hud_stam_rect.end.x <= 212.0, "Stamina bar must stay within x<=212")
+	assert(hud_noise_rect.end.x <= 220.0, "Noise row must not collide with center clock")
+	assert(hud_clock_rect.position.x > hud_hp_rect.end.x + 20.0 and hud_clock_rect.end.x < hud_aim_rect.position.x, "Clock must sit cleanly between left bars and right buttons")
+	assert(hud_res_rect.end.x <= 948.0, "Resource row must right-align within x<=948")
+	assert("FOOD:" in game_hud.planks_lbl.text and "PLANKS:" in game_hud.planks_lbl.text and "SCRAP:" in game_hud.planks_lbl.text, "Resource row must show FOOD, PLANKS, SCRAP")
+	assert(not ("NIGHT" in game_hud.planks_lbl.text), "Resource row must not repeat NIGHT label")
+
+	game_hud.update_nav_markers([
+		{"dir": Vector2(-0.8, -0.6).normalized(), "color": UITheme.AMBER, "label": "RESCUE: ASH", "kind": "rescue"},
+		{"dir": Vector2(-0.7, -0.7).normalized(), "color": UITheme.AMBER, "label": "RESCUE: KURO", "kind": "rescue"},
+		{"dir": Vector2(-0.9, 0.4).normalized(), "color": UITheme.AMBER, "label": "RESCUE: DR. VANCE", "kind": "rescue"}
+	])
+	var nav_pts: Array[Vector2] = game_hud._get_nav_marker_positions(Vector2(960, 540))
+	for pt in nav_pts:
+		assert(not (pt.x < 250.0 and pt.y < 145.0), "Rescue arrow must stay outside top-left HUD safe box")
+		assert(pt.y <= hud_heal_rect.position.y - 16.0, "Rescue arrow must stay >=16px above bottom loadout bar")
+
+	arena.hud.update_survival_state(false, 0, 12, 100.0)
+	assert(arena.hud.reload_hint_lbl.visible, "[R] RELOAD cue must show when mag==0 and reserve>0")
+	arena.hud.update_survival_state(false, 5, 12, 100.0)
+	assert(not arena.hud.reload_hint_lbl.visible, "[R] RELOAD cue must hide when mag>0")
+
+	var dark_pickup := Pickup.new()
+	dark_pickup.setup("ammo", 6)
+	dark_pickup.global_position = arena.player.global_position + Vector2(700, 0)
+	arena.world_layer.add_child(dark_pickup)
+	arena._visibility_update_timer = 0.0
+	arena._update_fog_and_visibility(0.2)
+	assert(not dark_pickup.visible, "Pickups outside flashlight cone must stay hidden")
+	dark_pickup.queue_free()
+
+	# Verify normalized weapon sprite proportions vs player height & grip offset
+	var p_sprite: Sprite2D = arena.player.sprite
+	var p_tex_h: float = float(p_sprite.texture.get_height()) * (0.72 if p_sprite.texture.get_width() >= 60 else 1.0)
+	for slot in arena.player._gun_slots:
+		var wsp: Sprite2D = slot["sprite"]
+		var w_rendered: Vector2 = wsp.texture.get_size() * wsp.scale
+		var max_len: float = maxf(w_rendered.x, w_rendered.y)
+		assert(max_len <= p_tex_h * 0.70, "Held weapon rendered size must not exceed 70% of player height")
+		if str(slot["id"]) == "knife" or str(slot["id"]) == "pistol":
+			assert(max_len <= 16.5, "Compact weapon should render at ~14-16px")
+		else:
+			assert(max_len <= 24.5, "Medium weapon should render at ~20-24px")
+		assert(wsp.position.x >= 6.0 and wsp.position.x <= 10.0, "Weapon grip mount should sit 6-10px forward")
+
+	var drop_w: Pickup = arena.player.PICKUP_SCENE.instantiate() as Pickup
+	arena.world_layer.add_child(drop_w)
+	drop_w.setup("weapon", 1.0, {"weapon_id": "shotgun", "tier": 1})
+	var drop_size: Vector2 = drop_w.sprite.texture.get_size() * drop_w.sprite.scale
+	assert(maxf(drop_size.x, drop_size.y) <= 20.5, "Dropped weapon pickup should scale to ~16-20px")
+	drop_w.queue_free()
+
+	# Verify unique survivor spawns & TRAPPED -> FOLLOWING -> RESCUED state machine
+	var ash: SurvivorRescue = null
+	var ash_count := 0
+	for s in get_tree().get_nodes_in_group("survivors"):
+		if is_instance_valid(s) and s.get("survivor_id") == "ash":
+			ash_count += 1
+			ash = s as SurvivorRescue
+	assert(ash_count == 1 and ash != null, "Ash should spawn exactly once initially")
+	assert(ash.state == SurvivorRescue.STATE_TRAPPED, "Ash should start in TRAPPED state")
+
+	for day_i in [2, 3]:
+		GameData.day_count = day_i
+		arena._spawn_rescue_survivors()
+	var ash_after_days := 0
+	for s in get_tree().get_nodes_in_group("survivors"):
+		if is_instance_valid(s) and s.get("survivor_id") == "ash":
+			ash_after_days += 1
+	assert(ash_after_days == 1, "Ash must never spawn more than once across days")
+
+	if is_instance_valid(ash.barricade):
+		ash.barricade.hp = 0.0
+		ash.barricade.queue_free()
+		ash.barricade = null
+	arena.player.global_position = ash.global_position + Vector2(12, 0)
+	assert(ash.interact_rescue(arena.player), "[F] rescue should succeed once barricade is cleared")
+	assert(ash.state == SurvivorRescue.STATE_FOLLOWING, "Ash should transition to FOLLOWING")
+	assert(ash.prompt == null, "[F] HELP ASH prompt should be cleared permanently after rescue")
+
+	arena.player.global_position = ash.camp_position
+	ash.global_position = ash.camp_position
+	ash._process(0.1)
+	assert(ash.state == SurvivorRescue.STATE_RESCUED, "Ash should transition to RESCUED at Safehouse")
+	assert("ash" in arena.rescued_survivor_ids, "Ash ID should be recorded in rescued_survivor_ids")
+	assert(not ash.is_active_rescue(), "Rescued Ash should no longer emit off-screen rescue arrow")
+	GameData.day_count = 4
+	arena._spawn_rescue_survivors()
+	var ash_final_count := 0
+	for s in get_tree().get_nodes_in_group("survivors"):
+		if is_instance_valid(s) and s.get("survivor_id") == "ash":
+			ash_final_count += 1
+	assert(ash_final_count == 1, "Rescued Ash must not respawn on subsequent days")
+
+	# Verify doorway-aware pathing: open door -> zombie navigates around exterior wall into interior
+	var clinic_house: HouseBuilding = null
+	for ch in arena.world_layer.get_children():
+		if ch is HouseBuilding and ch.house_label == "CLINIC":
+			clinic_house = ch
+			break
+	assert(clinic_house != null, "Clinic building should exist")
+	if not clinic_house.door_open:
+		clinic_house.toggle_door()
+	arena.player.global_position = clinic_house.global_position
+	var nav_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	nav_z.setup("runner", 1, 0)
+	nav_z.global_position = clinic_house.global_position + Vector2(0, -clinic_house.house_size.y * 0.5 - 32.0)
+	arena.world_layer.add_child(nav_z)
+	for _step in range(420):
+		await get_tree().physics_frame
+		if clinic_house.get_interior_rect().grow(-16.0).has_point(nav_z.global_position):
+			break
+	assert(clinic_house.get_interior_rect().grow(-16.0).has_point(nav_z.global_position), "Zombie should navigate around wall and enter open doorway (pos=%s, clinic=%s)" % [nav_z.global_position, clinic_house.global_position])
+	nav_z.queue_free()
+
+	# Verify closed door -> zombie routes to doorway and damages closed door
+	if clinic_house.door_open:
+		clinic_house.toggle_door()
+	clinic_house.door_hp = 90.0
+	var door_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	door_z.setup("runner", 1, 0)
+	door_z.global_position = clinic_house.get_outside_approach_point() + Vector2(36, 0)
+	arena.world_layer.add_child(door_z)
+	for _step in range(120):
+		await get_tree().physics_frame
+		if clinic_house.door_hp < 90.0:
+			break
+	assert(clinic_house.door_hp < 90.0, "Zombie should route to closed doorway and damage it")
+	door_z.queue_free()
+
+	# Verify CarAlarm attraction, Daily Seed, Survival Autopsy card, and AdManager no-op
+	var test_car := CarAlarm.new()
+	test_car.global_position = arena.player.global_position + Vector2(220, 0)
+	arena.props_layer.add_child(test_car)
+	var alarms_before := GameData.car_alarms_triggered
+	test_car.trigger_alarm()
+	assert(test_car.alarm_active and test_car.is_in_group("decoys"), "Triggered CarAlarm should join decoys group")
+	assert(GameData.car_alarms_triggered == alarms_before + 1, "CarAlarm should increment car_alarms_triggered")
+	var alarm_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	alarm_z.setup("walker", 1, 0)
+	alarm_z.global_position = test_car.global_position + Vector2(120, 0)
+	arena.world_layer.add_child(alarm_z)
+	assert(alarm_z._nearest_noise_decoy() == test_car, "Nearby zombie should be lured to active CarAlarm")
+	alarm_z.queue_free()
+	test_car.queue_free()
+
+	var daily_info := GameData.get_utc_daily_seed_info()
+	assert(str(daily_info["label"]).length() == 10 and int(daily_info["seed"]) > 0, "Daily seed should format UTC YYYY-MM-DD")
+
+	var ad_state := {"revive": false, "inter": false}
+	AdManager.request_rewarded_revive(func(): ad_state["revive"] = true)
+	assert(ad_state["revive"], "AdManager.request_rewarded_revive should safely no-op on headless/desktop")
+	AdManager.request_interstitial_break(func(): ad_state["inter"] = true)
+	assert(ad_state["inter"], "AdManager.request_interstitial_break should safely no-op on headless/desktop")
+
+	GameData.run_cause_of_death = "OVERRUN AT THE CLINIC • NIGHT 3 • 04:12"
+	game_hud.show_end_screen(false, true)
+	assert(game_hud.end_overlay.visible and "OUTBREAK REPORT" in game_hud.end_title_lbl.text, "Survival Autopsy card should show OUTBREAK REPORT")
+	assert(game_hud.second_wind_btn.visible, "Second Wind button should show when unused")
+	assert("RETRY SAME SEED" in game_hud.retry_btn.text, "Retry button should show RETRY SAME SEED")
+	game_hud.hide_end_screen()
 
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")
 	GameData.total_containers_searched = int(saved_objective_counts[0])

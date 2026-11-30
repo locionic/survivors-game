@@ -30,6 +30,11 @@ var _target_query_timer: float = 0.0
 var _cached_decoy: Node2D
 var _cached_move_target: Vector2 = Vector2.ZERO
 var _lured_to_decoy: bool = false
+var _stuck_pos: Vector2 = Vector2.ZERO
+var _stuck_timer: float = 0.0
+var _stuck_nudge_timer: float = 0.0
+var _stuck_side: float = 1.0
+var _door_attack_house: Node2D = null
 var stagger_t: float = 0.0
 var is_grabbing: bool = false
 
@@ -117,47 +122,62 @@ func _physics_process(delta: float) -> void:
 				_lured_to_decoy = true
 				FloatingText.spawn(global_position + Vector2(0, -24), "!", UITheme.AMBER, 15)
 			_cached_decoy = active_decoy
-			_cached_move_target = active_decoy.global_position
+			_cached_move_target = _get_steered_target(active_decoy.global_position)
 		else:
 			_lured_to_decoy = false
 			_cached_decoy = null
 			_target_query_timer -= delta
 			if distance_squared <= 170.0 * 170.0 or _target_query_timer <= 0.0:
-				_target_query_timer = 0.08 if distance_squared <= 320.0 * 320.0 else 0.35
-				_cached_move_target = _get_steered_target(player)
+				_target_query_timer = 0.08 if distance_squared <= 320.0 * 320.0 else 0.25
+				_cached_move_target = _get_steered_target(player.global_position)
 	else:
-		_cached_move_target = _get_steered_target(player)
+		_cached_move_target = _get_steered_target(player.global_position)
 
 	var to_target: Vector2 = _cached_move_target - global_position
 	var decoy_dist := to_target.length()
 	var dir: Vector2 = to_target.normalized() if decoy_dist > 1.0 else Vector2.ZERO
 	var arena := get_tree().current_scene
 	if arena and arena.has_method("get_zombie_separation") and not (is_instance_valid(_cached_decoy) and decoy_dist < 28.0):
-		dir = (dir + arena.get_zombie_separation(global_position, self) * 0.9).normalized()
+		var sep: Vector2 = arena.get_zombie_separation(global_position, self)
+		if sep.length() > 0.55:
+			sep = sep.normalized() * 0.55
+		for h in get_tree().get_nodes_in_group("houses"):
+			if is_instance_valid(h) and h.has_method("get_door_center") and global_position.distance_to(h.get_door_center()) <= 48.0:
+				sep *= 0.5
+				break
+		dir = (dir + sep).normalized()
+
 	var aggro_radius := 460.0 * (1.25 if GameData.noiseRating > 50.0 else 1.0)
 	if not is_instance_valid(_cached_decoy) and dist > aggro_radius:
-		velocity = knockback
+		velocity = velocity.move_toward(knockback, 540.0 * delta)
 		knockback = knockback.move_toward(Vector2.ZERO, 600.0 * delta)
 		move_and_slide()
 		return
 
+	var desired_vel := Vector2.ZERO
 	if stagger_t > 0.0:
 		is_grabbing = false
-		velocity = knockback
+		desired_vel = knockback
 	elif is_instance_valid(_cached_decoy) and decoy_dist < 28.0:
 		is_grabbing = false
-		velocity = knockback
+		desired_vel = knockback
+	elif is_instance_valid(_door_attack_house) and global_position.distance_to(_door_attack_house.get_door_center()) <= 46.0:
+		is_grabbing = false
+		desired_vel = knockback * 0.2
+		if _barricade_attack_cd <= 0.0 and _door_attack_house.has_method("take_door_damage"):
+			_door_attack_house.take_door_damage(24.0)
+			_barricade_attack_cd = 0.55
 	elif is_boss:
 		_process_boss_attacks(delta, player, to_p, dist)
 		if _boss_slamming:
-			velocity = knockback * 0.25
+			desired_vel = knockback * 0.25
 		elif _boss_charge_t > 0.0:
 			_boss_charge_t -= delta
-			velocity = _boss_charge_dir * (speed * 2.7)
+			desired_vel = _boss_charge_dir * (speed * 2.7)
 		else:
-			velocity = dir * speed + knockback
+			desired_vel = dir * speed + knockback
 	elif kind == "spitter" and dist < 240.0:
-		velocity = knockback
+		desired_vel = knockback
 		_spit_cd -= delta
 		if _spit_cd <= 0.0:
 			_spit_cd = 2.4
@@ -165,8 +185,27 @@ func _physics_process(delta: float) -> void:
 	else:
 		if kind == "spitter":
 			_spit_cd = maxf(0.0, _spit_cd - delta)
-		velocity = dir * speed + knockback
+		desired_vel = dir * speed + knockback
 
+	# Stuck detector: nudge tangent slide & force waypoint recompute if stalled < 4px over 0.4s
+	if _stuck_nudge_timer > 0.0:
+		_stuck_nudge_timer = maxf(0.0, _stuck_nudge_timer - delta)
+		if dir.length_squared() > 0.01 and not is_instance_valid(_door_attack_house):
+			desired_vel = dir.rotated(PI * 0.42 * _stuck_side) * speed + knockback
+	elif desired_vel.length() > 12.0 and stagger_t <= 0.0 and not is_instance_valid(_door_attack_house):
+		_stuck_timer += delta
+		if _stuck_timer >= 0.4:
+			if global_position.distance_to(_stuck_pos) < 4.0:
+				_stuck_side = -_stuck_side
+				_stuck_nudge_timer = 0.3
+				_target_query_timer = 0.0
+			_stuck_pos = global_position
+			_stuck_timer = 0.0
+	else:
+		_stuck_pos = global_position
+		_stuck_timer = 0.0
+
+	velocity = velocity.move_toward(desired_vel, 540.0 * delta)
 	knockback = knockback.move_toward(Vector2.ZERO, 600.0 * delta)
 	move_and_slide()
 	if _barricade_attack_cd <= 0.0:
@@ -203,27 +242,86 @@ func apply_shove(from_pos: Vector2) -> void:
 
 func _nearest_noise_decoy() -> Node2D:
 	var nearest: Node2D = null
-	var nearest_distance := 240.0 * 240.0
+	var nearest_distance := INF
 	for grp in ["decoys", "noise_decoys"]:
 		for decoy in get_tree().get_nodes_in_group(grp):
 			if not is_instance_valid(decoy):
 				continue
+			var max_r: float = float(decoy.get("lure_radius")) if "lure_radius" in decoy else 240.0
 			var distance := global_position.distance_squared_to(decoy.global_position)
-			if distance < nearest_distance:
+			if distance <= max_r * max_r and distance < nearest_distance:
 				nearest = decoy
 				nearest_distance = distance
 	return nearest
 
-func _get_steered_target(player: Node2D) -> Vector2:
+func _get_steered_target(raw_target: Vector2) -> Vector2:
+	_door_attack_house = null
 	for h in get_tree().get_nodes_in_group("houses"):
-		if h.has_method("is_player_inside") and h.is_player_inside():
-			var hs: Vector2 = h.get("house_size") if "house_size" in h else Vector2(280, 220)
-			var half: Vector2 = hs * 0.5
-			var rel: Vector2 = global_position - h.global_position
-			var zombie_inside := absf(rel.x) < half.x - 8.0 and absf(rel.y) < half.y - 8.0
-			if not zombie_inside:
-				return h.global_position + Vector2(0, half.y + 24.0)
-	return player.global_position
+		if not is_instance_valid(h) or not h.has_method("get_interior_rect"):
+			continue
+		var rect: Rect2 = h.get_interior_rect()
+		var door_pt: Vector2 = h.get_door_center()
+		var out_pt: Vector2 = h.get_outside_approach_point()
+		var in_pt: Vector2 = h.get_inside_approach_point()
+		var passable: bool = h.is_door_passable()
+		var zombie_inside := rect.grow(-8.0).has_point(global_position)
+		var target_inside := rect.grow(-4.0).has_point(raw_target)
+
+		if target_inside and not zombie_inside:
+			if not passable and global_position.distance_to(door_pt) <= 46.0:
+				_door_attack_house = h
+				return door_pt
+			if absf(global_position.x - door_pt.x) <= 40.0 and global_position.y >= door_pt.y - 10.0 and global_position.y <= out_pt.y + 24.0:
+				return in_pt if passable else door_pt
+			var side_x := (rect.position.x - 26.0) if global_position.x < h.global_position.x else (rect.end.x + 26.0)
+			if global_position.y < rect.end.y - 4.0 and global_position.x > rect.position.x - 20.0 and global_position.x < rect.end.x + 20.0 and absf(global_position.x - side_x) > 18.0:
+				return Vector2(side_x, global_position.y)
+			if global_position.y < out_pt.y - 10.0:
+				return Vector2(side_x, out_pt.y)
+			return out_pt
+
+		if zombie_inside and not target_inside:
+			if global_position.y < in_pt.y - 8.0 and absf(global_position.x - in_pt.x) > 22.0:
+				return in_pt
+			if not passable:
+				_door_attack_house = h
+				return door_pt
+			if global_position.y < out_pt.y - 6.0:
+				return out_pt
+			return raw_target
+
+		if not zombie_inside and not target_inside and _segment_intersects_rect(global_position, raw_target, rect.grow(12.0)):
+			var pad := rect.grow(24.0)
+			var corners: Array[Vector2] = [
+				pad.position,
+				Vector2(pad.end.x, pad.position.y),
+				Vector2(pad.position.x, pad.end.y),
+				pad.end
+			]
+			var best_corner: Vector2 = corners[0]
+			var best_score: float = INF
+			for c: Vector2 in corners:
+				var score: float = global_position.distance_to(c) + c.distance_to(raw_target)
+				if score < best_score:
+					best_score = score
+					best_corner = c
+			return best_corner
+
+	return raw_target
+
+func _segment_intersects_rect(a: Vector2, b: Vector2, r: Rect2) -> bool:
+	if r.has_point(a) or r.has_point(b):
+		return true
+	var top_l := r.position
+	var top_r := Vector2(r.end.x, r.position.y)
+	var bot_l := Vector2(r.position.x, r.end.y)
+	var bot_r := r.end
+	return (
+		Geometry2D.segment_intersects_segment(a, b, top_l, top_r) != null
+		or Geometry2D.segment_intersects_segment(a, b, top_r, bot_r) != null
+		or Geometry2D.segment_intersects_segment(a, b, bot_r, bot_l) != null
+		or Geometry2D.segment_intersects_segment(a, b, bot_l, top_l) != null
+	)
 
 func _fire_spit_projectile(target_pos: Vector2) -> void:
 	var scene := get_tree().current_scene
@@ -343,6 +441,9 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 		_death_direction = (global_position - from_pos).normalized()
 		var push := _death_direction * (35.0 if is_boss else knockback_force)
 		knockback += push
+		var arena := get_tree().current_scene
+		if arena and arena.has_method("spawn_blood_decal"):
+			arena.spawn_blood_decal(global_position, _death_direction)
 	if sprite:
 		if _hit_shader == null:
 			_hit_shader = Shader.new()

@@ -95,6 +95,8 @@ func _on_body_entered(body: Node2D) -> void:
 	if not is_instance_valid(body):
 		return
 	if body.is_in_group("cars"):
+		if body.has_method("trigger_alarm"):
+			body.trigger_alarm()
 		return
 	var bid := body.get_instance_id()
 	if _hit_ids.has(bid):

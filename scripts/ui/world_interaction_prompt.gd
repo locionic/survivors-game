@@ -19,6 +19,15 @@ func set_prompt(text: String, text_color: Color = Color("#FDE68A")) -> void:
 	_prompt_color = text_color
 	_update_label()
 
+func set_active(active: bool) -> void:
+	visible = active
+	if is_instance_valid(panel):
+		panel.visible = active
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and is_instance_valid(panel) and not visible:
+		panel.visible = false
+
 func _ready() -> void:
 	canvas_layer = CanvasLayer.new()
 	canvas_layer.layer = 6

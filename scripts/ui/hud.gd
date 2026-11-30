@@ -5,6 +5,7 @@ signal shop_pressed
 signal pause_pressed
 signal return_lobby_pressed
 signal retry_pressed
+signal second_wind_pressed
 signal bim_pressed
 signal aim_mode_toggled
 signal weapon_drop_requested(slot_index: int)
@@ -63,7 +64,10 @@ var _nav_markers: Array[Dictionary] = []
 
 var end_overlay: PanelContainer
 var end_title_lbl: Label
+var end_seed_lbl: Label
+var end_headline_lbl: Label
 var end_stats_lbl: Label
+var second_wind_btn: Button
 var retry_btn: Button
 var lobby_btn: Button
 
@@ -502,32 +506,56 @@ func _build_ui() -> void:
 	# End Run Overlay (Victory / Game Over)
 	end_overlay = PanelContainer.new()
 	end_overlay.visible = false
-	end_overlay.custom_minimum_size = Vector2(460, 290)
+	end_overlay.custom_minimum_size = Vector2(500, 340)
 	end_overlay.set_anchors_preset(Control.PRESET_CENTER)
-	end_overlay.offset_left = -230
-	end_overlay.offset_right = 230
-	end_overlay.offset_top = -145
-	end_overlay.offset_bottom = 145
+	end_overlay.offset_left = -250
+	end_overlay.offset_right = 250
+	end_overlay.offset_top = -170
+	end_overlay.offset_bottom = 170
 	end_overlay.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 12, 3))
 	root.add_child(end_overlay)
 
 	var end_vb := VBoxContainer.new()
 	end_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	end_vb.add_theme_constant_override("separation", 14)
+	end_vb.add_theme_constant_override("separation", 10)
 	end_overlay.add_child(end_vb)
+
+	end_seed_lbl = Label.new()
+	end_seed_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	end_seed_lbl.add_theme_font_size_override("font_size", 11)
+	end_seed_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	if UITheme.bold_font():
+		end_seed_lbl.add_theme_font_override("font", UITheme.bold_font())
+	end_vb.add_child(end_seed_lbl)
 
 	end_title_lbl = Label.new()
 	end_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	end_title_lbl.add_theme_font_size_override("font_size", 28)
+	end_title_lbl.add_theme_font_size_override("font_size", 26)
 	if UITheme.bold_font():
 		end_title_lbl.add_theme_font_override("font", UITheme.bold_font())
 	end_vb.add_child(end_title_lbl)
 
+	end_headline_lbl = Label.new()
+	end_headline_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	end_headline_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	end_headline_lbl.add_theme_font_size_override("font_size", 13)
+	end_headline_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
+	if UITheme.bold_font():
+		end_headline_lbl.add_theme_font_override("font", UITheme.bold_font())
+	end_vb.add_child(end_headline_lbl)
+
 	end_stats_lbl = Label.new()
 	end_stats_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	end_stats_lbl.add_theme_font_size_override("font_size", 15)
+	end_stats_lbl.add_theme_font_size_override("font_size", 14)
 	end_stats_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 	end_vb.add_child(end_stats_lbl)
+
+	second_wind_btn = Button.new()
+	second_wind_btn.custom_minimum_size = Vector2(320, 40)
+	second_wind_btn.visible = false
+	UITheme.style_button(second_wind_btn, Color("#1E293B"), UITheme.AMBER, UITheme.AMBER)
+	second_wind_btn.pressed.connect(func(): emit_signal("second_wind_pressed"))
+	end_vb.add_child(second_wind_btn)
 
 	var end_hb := HBoxContainer.new()
 	end_hb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -535,13 +563,13 @@ func _build_ui() -> void:
 	end_vb.add_child(end_hb)
 
 	retry_btn = Button.new()
-	retry_btn.custom_minimum_size = Vector2(160, 46)
+	retry_btn.custom_minimum_size = Vector2(210, 44)
 	UITheme.style_button(retry_btn, UITheme.GREEN, Color("#15803D"), Color("#052E16"))
 	retry_btn.pressed.connect(func(): emit_signal("retry_pressed"))
 	end_hb.add_child(retry_btn)
 
 	lobby_btn = Button.new()
-	lobby_btn.custom_minimum_size = Vector2(160, 46)
+	lobby_btn.custom_minimum_size = Vector2(150, 44)
 	UITheme.style_button(lobby_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
 	lobby_btn.pressed.connect(func(): emit_signal("return_lobby_pressed"))
 	end_hb.add_child(lobby_btn)
@@ -708,9 +736,11 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 	var center := viewport_size * 0.5
 	for marker in _nav_markers:
 		var dir: Vector2 = marker["dir"]
-		var edge_pos := center + dir * Vector2(viewport_size.x * 0.43, viewport_size.y * 0.39)
-		edge_pos.x = clampf(edge_pos.x, 80.0, viewport_size.x - 80.0)
-		edge_pos.y = clampf(edge_pos.y, 36.0, viewport_size.y - 120.0)
+		var is_rescue := str(marker.get("kind", "")) == "rescue" or str(marker.get("label", "")).begins_with("RESCUE:") or str(marker.get("label", "")).begins_with("GIẢI CỨU:")
+		var scale_xy := Vector2(viewport_size.x * 0.47, viewport_size.y * 0.44) if is_rescue else Vector2(viewport_size.x * 0.43, viewport_size.y * 0.39)
+		var edge_pos := center + dir * scale_xy
+		edge_pos.x = clampf(edge_pos.x, 76.0 if is_rescue else 80.0, viewport_size.x - (76.0 if is_rescue else 80.0))
+		edge_pos.y = clampf(edge_pos.y, 34.0 if is_rescue else 36.0, viewport_size.y - 120.0)
 		# Keep off-screen arrows outside top-left HUD safe exclusion box (x < 250, y < 145)
 		if edge_pos.x < 250.0 and edge_pos.y < 145.0:
 			if dir.x < dir.y:
@@ -748,7 +778,9 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 			if overflow > 0.0:
 				for index in group:
 					var adjusted_position: Vector2 = positions[index]
-					adjusted_position.y -= overflow
+					adjusted_position.y = maxf(36.0, adjusted_position.y - overflow)
+					if adjusted_position.x < 250.0 and adjusted_position.y < 145.0:
+						adjusted_position.x = 258.0
 					positions[index] = adjusted_position
 	return positions
 
@@ -989,21 +1021,44 @@ func update_weapon_status(slots: Array) -> void:
 		overlay.offset_top = 0.0
 		overlay.offset_bottom = 0.0
 
-func show_end_screen(victory: bool) -> void:
+func show_end_screen(victory: bool, can_second_wind: bool = false) -> void:
 	end_overlay.visible = true
-	end_title_lbl.text = GameData.t("OUTBREAK CLEARED!", "CHIẾN THẮNG!") if victory else GameData.t("OPERATOR DOWN", "HY SINH")
+	if is_instance_valid(end_seed_lbl):
+		if GameData.is_daily_outbreak:
+			end_seed_lbl.text = GameData.t("DAILY SEED • %s" % GameData.daily_seed_label, "MÃ NGÀY • %s" % GameData.daily_seed_label)
+		else:
+			end_seed_lbl.text = GameData.t("OUTBREAK REPORT • SEED #%d" % GameData.run_seed, "BÁO CÁO DỊCH BỆNH • MÃ #%d" % GameData.run_seed)
+	end_title_lbl.text = GameData.t("OUTBREAK REPORT — SURVIVED", "BÁO CÁO — SỐNG SÓT") if victory else GameData.t("OUTBREAK REPORT", "BÁO CÁO DỊCH BỆNH")
 	end_title_lbl.add_theme_color_override("font_color", UITheme.GREEN if victory else UITheme.CRIMSON)
+	if is_instance_valid(end_headline_lbl):
+		end_headline_lbl.text = GameData.run_cause_of_death
+		end_headline_lbl.add_theme_color_override("font_color", UITheme.GREEN if victory else UITheme.AMBER)
+	var saved_count := 0
+	for k in GameData.rescued_survivors.keys():
+		if bool(GameData.rescued_survivors[k]):
+			saved_count += 1
+	var abandoned_count := GameData.abandoned_survivor_ids.size()
 	end_stats_lbl.text = GameData.t(
-		"Wave Reached: %d / %d\nZombies Eliminated: %d\nScrap Salvaged: %d",
-		"Đợt Đạt Được: %d / %d\nZombie Tiêu Diệt: %d\nPhế Liệu Thu Được: %d"
-	) % [GameData.current_wave, GameData.MAX_WAVES, GameData.run_kills, GameData.run_gold]
+		"Days Survived: %d  •  Infected Killed: %d\nCar Alarms Triggered: %d  •  Bullets Fired: %d\nSurvivors Saved: %d  •  Abandoned: %d",
+		"Số Ngày Sống Sót: %d  •  Zombie Đã Hạ: %d\nCòi Xe Kích Hoạt: %d  •  Đạn Đã Bắn: %d\nNgười Được Cứu: %d  •  Bị Bỏ Lại: %d"
+	) % [GameData.day_count, GameData.run_kills, GameData.car_alarms_triggered, GameData.bullets_fired, saved_count, abandoned_count]
+	if is_instance_valid(second_wind_btn):
+		second_wind_btn.visible = (not victory) and can_second_wind
+		second_wind_btn.text = GameData.t("SECOND WIND (50% HP + 4 SHELLS)", "HỒI SINH (50% MÁU + 4 ĐẠN)")
 	_refresh_static_labels()
+	if is_instance_valid(retry_btn):
+		retry_btn.text = GameData.t("[R] RETRY SAME SEED", "[R] CHƠI LẠI MÃ NÀY")
 
 func hide_end_screen() -> void:
 	end_overlay.visible = false
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible or end_overlay.visible:
+	if not visible:
+		return
+	if end_overlay.visible:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
+			emit_signal("retry_pressed")
+			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		emit_signal("pause_pressed")

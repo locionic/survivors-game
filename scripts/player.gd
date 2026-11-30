@@ -98,6 +98,18 @@ func _update_flashlight(delta: float) -> void:
 			aim_dir = mouse_dir.normalized()
 	_aim_direction = aim_dir.normalized()
 	_flashlight.rotation = lerp_angle(_flashlight.rotation, aim_dir.angle(), clampf(10.0 * delta, 0.0, 1.0))
+	if hp < max_hp * 0.30:
+		var t_ms := float(Time.get_ticks_msec())
+		_flashlight.energy = 0.72 + 0.28 * absf(sin(t_ms * 0.032) * cos(t_ms * 0.019))
+	else:
+		_flashlight.energy = 1.0
+	if is_instance_valid(weapon_rig):
+		weapon_rig.rotation = _aim_direction.angle()
+		var aiming_left := _aim_direction.x < 0.0
+		for slot in _gun_slots:
+			var sp: Sprite2D = slot.get("sprite")
+			if is_instance_valid(sp):
+				sp.flip_v = aiming_left
 
 func _create_reload_bar() -> void:
 	_reload_bar = ProgressBar.new()
@@ -160,6 +172,19 @@ func refresh_stats() -> void:
 		if shape and shape.shape is CircleShape2D:
 			shape.shape.radius = 125.0 * float(GameData.run_bonuses.get("magnet_mult", 1.0))
 
+func _weapon_target_length(weapon_id: String) -> float:
+	if weapon_id == "knife" or weapon_id == "pistol":
+		return 15.0
+	return 22.0
+
+func _normalized_weapon_scale(tex: Texture2D, weapon_id: String) -> Vector2:
+	var tex_size := tex.get_size() if tex else Vector2(16.0, 16.0)
+	var max_dim := maxf(1.0, maxf(tex_size.x, tex_size.y))
+	var player_h := (sprite.texture.get_height() * (0.72 if sprite.texture.get_width() >= 60 else 1.0)) if (sprite and sprite.texture) else 46.0
+	var target_len := minf(_weapon_target_length(weapon_id), player_h * 0.68)
+	var s := target_len / max_dim
+	return Vector2(s, s)
+
 func _rebuild_weapon_rig(weapons: Array) -> void:
 	if not weapon_rig:
 		return
@@ -179,10 +204,11 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		if ResourceLoader.exists(wdata["texture"]):
 			sp.texture = load(wdata["texture"])
-		var tier := int(w.get("tier", 1))
-		sp.scale = Vector2(0.8, 0.8)
+		sp.scale = _normalized_weapon_scale(sp.texture, str(w["id"]))
+		var tex_size := sp.texture.get_size() if sp.texture else Vector2(16.0, 16.0)
+		sp.offset = Vector2(tex_size.x * 0.2, 0.0)
 		sp.modulate = Color.WHITE
-		sp.position = Vector2(12.0, 5.0)
+		sp.position = Vector2(8.0, 2.0)
 		weapon_rig.add_child(sp)
 		var old_slot: Dictionary = old_slots.get(str(w["id"]), {})
 		var mag_size := int(wdata.get("mag_size", 12))
@@ -275,6 +301,11 @@ func _physics_process(delta: float) -> void:
 		emit_signal("hp_changed", hp, max_hp)
 
 	move_and_slide()
+	if sprinting:
+		for ci in range(get_slide_collision_count()):
+			var col := get_slide_collision(ci).get_collider()
+			if is_instance_valid(col) and col.has_method("trigger_alarm"):
+				col.trigger_alarm()
 	_animate_body(delta, move_vec)
 	_update_flashlight(delta)
 	_process_weapons(delta)
@@ -522,6 +553,7 @@ func _find_nearest_target(zombies: Array, crates: Array, max_range: float) -> No
 func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Vector2) -> void:
 	slot["recoil"] = 9.0
 	slot["ammo"] = maxi(0, int(slot["ammo"]) - 1)
+	GameData.bullets_fired += 1
 
 	var wid: String = slot["id"]
 	var modifier := str(slot.get("modifier", ""))
@@ -532,10 +564,16 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 	if float(wdata.get("noise_rating", 0.0)) > 0.0:
 		GameData.add_noise(float(wdata["noise_rating"]))
 		SoundFX.play(wdata["sfx"], 0.12, -7.0)
-	if wid == "shotgun" or wid == "sawed_off" or wid == "rpg":
-		var arena := get_tree().current_scene
-		if arena and arena.has_method("add_screen_shake"):
-			arena.add_screen_shake(2.2 if wid == "shotgun" else (2.6 if wid == "sawed_off" else 3.4))
+	var arena := get_tree().current_scene
+	if arena:
+		if arena.has_method("add_camera_recoil"):
+			var kick_px := 7.0 if (wid == "shotgun" or wid == "sawed_off" or wid == "rpg") else 3.2
+			arena.add_camera_recoil(-dir * kick_px)
+		if wid == "shotgun" or wid == "sawed_off" or wid == "rpg":
+			if arena.has_method("add_screen_shake"):
+				arena.add_screen_shake(2.2 if wid == "shotgun" else (2.6 if wid == "sawed_off" else 3.4))
+			if arena.has_method("trigger_hitstop"):
+				arena.trigger_hitstop(0.038)
 	var barrel_tip := muzzle_pos + dir * 16.0
 	_spawn_muzzle_flash(barrel_tip, dir, wdata["bullet_color"])
 	if wid != "flamer" and wid != "rpg":
@@ -586,30 +624,37 @@ func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, d
 		if offset.length() > radius or absf(wrapf(offset.angle() - direction.angle(), -PI, PI)) > half_arc:
 			continue
 		var damage := float(wdata["damage"]) * damage_mult * float(GameData.run_bonuses.get("damage_mult", 1.0))
+		var is_crit := randf() < 0.12
 		if zombie.has_method("take_damage"):
-			zombie.take_damage(damage, global_position, randf() < 0.12, 340.0 if is_axe else (220.0 if str(wdata["id"]) == "machete" else 100.0))
+			zombie.take_damage(damage * (1.5 if is_crit else 1.0), global_position, is_crit, 340.0 if is_axe else (220.0 if str(wdata["id"]) == "machete" else 100.0))
+			if arena and arena.has_method("trigger_hitstop") and (is_crit or is_axe):
+				arena.trigger_hitstop(0.04)
 	for barricade in get_tree().get_nodes_in_group("barricades"):
 		if is_instance_valid(barricade) and barricade.global_position.distance_to(global_position) <= radius and barricade.has_method("take_damage"):
 			barricade.take_damage(float(wdata["damage"]) * damage_mult)
+			if arena and arena.has_method("spawn_wood_splinters"):
+				arena.spawn_wood_splinters(barricade.global_position, direction, 5)
 	SoundFX.play("hit", 0.06, -6.0)
 
 func _spawn_slash_arc(direction: Vector2, radius: float, half_arc: float, color: Color) -> void:
 	var arc := Node2D.new()
-	arc.global_position = global_position
+	arc.global_position = global_position + direction.normalized() * 8.0
 	arc.rotation = direction.angle()
 	arc.z_index = 9
 	var fan := Polygon2D.new()
+	var arc_radius := maxf(24.0, radius * 0.86 - 8.0)
 	var points := PackedVector2Array([Vector2.ZERO])
 	for i in range(13):
 		var angle := -half_arc + (2.0 * half_arc * float(i) / 12.0)
-		points.append(Vector2.from_angle(angle) * radius)
+		points.append(Vector2.from_angle(angle) * arc_radius)
 	fan.polygon = points
-	fan.color = Color(color.r, color.g, color.b, 0.42)
+	fan.color = Color(color.r, color.g, color.b, 0.34)
 	arc.add_child(fan)
 	get_tree().current_scene.add_child(arc)
+	arc.scale = Vector2(0.92, 0.92)
 	var tween := arc.create_tween()
-	tween.tween_property(arc, "scale", Vector2(1.16, 1.16), 0.13)
-	tween.parallel().tween_property(arc, "modulate:a", 0.0, 0.17)
+	tween.tween_property(arc, "scale", Vector2(1.0, 1.0), 0.11)
+	tween.parallel().tween_property(arc, "modulate:a", 0.0, 0.14)
 	tween.tween_callback(arc.queue_free)
 
 func drop_weapon_slot(index: int) -> void:
@@ -668,15 +713,21 @@ func _perform_shove() -> void:
 	SoundFX.play("hit", 0.12, -4.0)
 	var shove_dir := get_aim_direction()
 	var shoved := 0
+	var broke_grab := false
 	for z in get_tree().get_nodes_in_group("zombies"):
 		if not is_instance_valid(z) or z.get("is_dead"):
 			continue
 		var to_z: Vector2 = z.global_position - global_position
 		var d := to_z.length()
 		if d <= 98.0 and (d < 34.0 or to_z.normalized().dot(shove_dir) > 0.15):
+			if z.get("is_grabbing"):
+				broke_grab = true
 			if z.has_method("apply_shove"):
 				z.apply_shove(global_position)
 			shoved += 1
+	var arena := get_tree().current_scene
+	if broke_grab and arena and arena.has_method("trigger_hitstop"):
+		arena.trigger_hitstop(0.038)
 	FloatingText.spawn(global_position + Vector2(0, -28), GameData.t("SHOVE!", "ĐẨY LÙI!"), UITheme.CYAN, 14)
 
 func _spawn_dash_shockwave() -> void:

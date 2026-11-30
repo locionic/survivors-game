@@ -16,6 +16,7 @@ var best_lbl: Label
 var lang_btn: Button
 var story_btn: Button
 var deploy_btn: Button
+var daily_btn: Button
 var story_modal: StoryModal
 var selected_npc_idx: int = 0
 var npc_tabs: Array[Button] = []
@@ -381,20 +382,38 @@ func _build_ui() -> void:
 
 	story_modal = StoryModal.new()
 	add_child(story_modal)
-	if not GameData.intro_seen and DisplayServer.get_name() != "headless":
-		story_modal.show_intro()
 
-	# Bottom Deploy CTA
+	# Bottom 1-Click Deploy CTA Row (PLAY NOW + DAILY OUTBREAK)
+	var cta_row := HBoxContainer.new()
+	cta_row.add_theme_constant_override("separation", 10)
+	vbox.add_child(cta_row)
+
 	deploy_btn = Button.new()
 	deploy_btn.custom_minimum_size = Vector2(0, 48)
+	deploy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	deploy_btn.size_flags_stretch_ratio = 1.4
 	deploy_btn.add_theme_font_size_override("font_size", 20)
 	UITheme.style_button(deploy_btn, UITheme.GREEN, Color("#15803D"), Color("#052E16"))
 	deploy_btn.pressed.connect(func():
 		SoundFX.play("click")
+		GameData.configure_run_seed(false)
 		visible = false
 		emit_signal("start_requested")
 	)
-	vbox.add_child(deploy_btn)
+	cta_row.add_child(deploy_btn)
+
+	daily_btn = Button.new()
+	daily_btn.custom_minimum_size = Vector2(260, 48)
+	daily_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	daily_btn.add_theme_font_size_override("font_size", 15)
+	UITheme.style_button(daily_btn, Color("#271A0C"), UITheme.AMBER, UITheme.AMBER)
+	daily_btn.pressed.connect(func():
+		SoundFX.play("click")
+		GameData.configure_run_seed(true)
+		visible = false
+		emit_signal("start_requested")
+	)
+	cta_row.add_child(daily_btn)
 
 func _on_locale_changed(_loc: String) -> void:
 	_refresh()
@@ -530,6 +549,11 @@ func _refresh() -> void:
 		cost_label.add_theme_color_override("font_color", UITheme.AMBER if not m_btn.disabled else UITheme.MUTED)
 		_style_meta_card(m_btn)
 
+	if is_instance_valid(deploy_btn):
+		deploy_btn.text = GameData.t("PLAY NOW", "CHƠI NGAY")
+	if is_instance_valid(daily_btn):
+		var seed_info := GameData.get_utc_daily_seed_info()
+		daily_btn.text = GameData.t("DAILY OUTBREAK (%s)", "DỊCH HẰNG NGÀY (%s)") % str(seed_info["label"])
 	if npc_tabs.size() == GameData.CAMP_NPCS.size():
 		for i in range(npc_tabs.size()):
 			var sel := (i == selected_npc_idx)

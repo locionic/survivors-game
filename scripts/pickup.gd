@@ -122,7 +122,7 @@ func _apply_visual() -> void:
 			sprite.texture = load("res://assets/textures/medkit_food.png")
 			sprite.scale = Vector2(0.5, 0.5)
 		"planks":
-			sprite.texture = load("res://assets/textures/wood_floor.png")
+			sprite.texture = load("res://assets/textures/wood_floor.webp")
 			sprite.scale = Vector2(0.42, 0.42)
 
 func _draw() -> void:

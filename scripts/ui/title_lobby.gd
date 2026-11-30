@@ -49,10 +49,10 @@ func _build_ui() -> void:
 	bg.color = UITheme.BG_DARK
 	root.add_child(bg)
 
-	if ResourceLoader.exists("res://assets/textures/lobby_bg.png"):
+	if ResourceLoader.exists("res://assets/textures/lobby_bg.webp"):
 		var bg_tex := TextureRect.new()
 		bg_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
-		bg_tex.texture = load("res://assets/textures/lobby_bg.png")
+		bg_tex.texture = load("res://assets/textures/lobby_bg.webp")
 		bg_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		bg_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		bg_tex.modulate = Color(1, 1, 1, 0.42)

@@ -47,9 +47,9 @@ func _build_house() -> void:
 	var door_w := 68.0
 
 	# Interior wooden/tile floor
-	if ResourceLoader.exists("res://assets/textures/wood_floor.png"):
+	if ResourceLoader.exists("res://assets/textures/wood_floor.webp"):
 		var floor_sp := Sprite2D.new()
-		floor_sp.texture = load("res://assets/textures/wood_floor.png")
+		floor_sp.texture = load("res://assets/textures/wood_floor.webp")
 		floor_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		floor_sp.region_enabled = true
 		floor_sp.region_rect = Rect2(0, 0, house_size.x, house_size.y)
@@ -138,9 +138,9 @@ func _build_house() -> void:
 	_dark_occlusion.color = Color(0.03, 0.04, 0.06, 1.0)
 	_roof_node.add_child(_dark_occlusion)
 
-	if ResourceLoader.exists("res://assets/textures/house_roof.png"):
+	if ResourceLoader.exists("res://assets/textures/house_roof.webp"):
 		var roof_sp := Sprite2D.new()
-		roof_sp.texture = load("res://assets/textures/house_roof.png")
+		roof_sp.texture = load("res://assets/textures/house_roof.webp")
 		roof_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		roof_sp.region_enabled = true
 		roof_sp.region_rect = Rect2(0, 0, house_size.x + 12, house_size.y + 12)

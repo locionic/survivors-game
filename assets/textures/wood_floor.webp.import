@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b1xhabxqn5g21"
-path="res://.godot/imported/house_roof.png-2ee95d444cb07c3fae86793210b52a50.ctex"
+uid="uid://dtliv7pah8s50"
+path="res://.godot/imported/wood_floor.webp-442c50b08d374c7257bb5811fd85d53b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/house_roof.png"
-dest_files=["res://.godot/imported/house_roof.png-2ee95d444cb07c3fae86793210b52a50.ctex"]
+source_file="res://assets/textures/wood_floor.webp"
+dest_files=["res://.godot/imported/wood_floor.webp-442c50b08d374c7257bb5811fd85d53b.ctex"]
 
 [params]
 

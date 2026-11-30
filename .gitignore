@@ -9,3 +9,4 @@ build/
 .env
 .env.local
 tools/ai_dev/out/
+assets/packs/

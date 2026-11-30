@@ -15,6 +15,8 @@ var _damage_cooldown: float = 0.0
 var barricade: DoorBarricade
 var prompt: WorldInteractionPrompt
 var portrait: Polygon2D
+var anim_sprite: AnimatedSprite2D
+var _last_dir: Vector2 = Vector2.DOWN
 var visual_pivot: Node2D
 var _shadow_node: Polygon2D
 var _breath_phase: float = randf() * TAU
@@ -47,17 +49,33 @@ func _ready() -> void:
 	visual_pivot.position = Vector2(0.0, 12.0)
 	add_child(visual_pivot)
 
-	portrait = Polygon2D.new()
-	portrait.polygon = PackedVector2Array([
-		Vector2(-9, -27), Vector2(9, -27), Vector2(12, -16),
-		Vector2(8, 0), Vector2(-8, 0), Vector2(-12, -16)
-	])
-	portrait.color = Color("#CBD5E1")
-	visual_pivot.add_child(portrait)
-	var head := Polygon2D.new()
-	head.polygon = PackedVector2Array([Vector2(-6, -35), Vector2(6, -35), Vector2(7, -27), Vector2(-7, -27)])
-	head.color = Color("#D6A878")
-	visual_pivot.add_child(head)
+	var sf_path := "res://assets/textures/chars/survivor/survivor_spriteframes.tres"
+	if ResourceLoader.exists(sf_path):
+		anim_sprite = AnimatedSprite2D.new()
+		anim_sprite.sprite_frames = load(sf_path) as SpriteFrames
+		anim_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		anim_sprite.scale = Vector2(2.0, 2.0)
+		anim_sprite.position = Vector2(0.0, -24.0)
+		var tints := {
+			"vance": Color("#BAE6FD"),
+			"ash": Color("#FDE68A"),
+			"kuro": Color("#CBD5E1"),
+		}
+		anim_sprite.modulate = tints.get(survivor_id, Color.WHITE)
+		anim_sprite.play("idle_down")
+		visual_pivot.add_child(anim_sprite)
+	else:
+		portrait = Polygon2D.new()
+		portrait.polygon = PackedVector2Array([
+			Vector2(-9, -27), Vector2(9, -27), Vector2(12, -16),
+			Vector2(8, 0), Vector2(-8, 0), Vector2(-12, -16)
+		])
+		portrait.color = Color("#CBD5E1")
+		visual_pivot.add_child(portrait)
+		var head := Polygon2D.new()
+		head.polygon = PackedVector2Array([Vector2(-6, -35), Vector2(6, -35), Vector2(7, -27), Vector2(-7, -27)])
+		head.color = Color("#D6A878")
+		visual_pivot.add_child(head)
 
 	prompt = WorldInteractionPrompt.new()
 	prompt.position = Vector2(0, -38)
@@ -122,7 +140,10 @@ func _process(delta: float) -> void:
 			prompt.set_active(false)
 		var prev_pos := global_position
 		global_position = global_position.lerp(player.global_position + _follow_offset, clampf(delta * 3.5, 0.0, 1.0))
-		var move_spd := global_position.distance_to(prev_pos) / maxf(0.001, delta)
+		var move_delta := global_position - prev_pos
+		if move_delta.length_squared() > 0.01:
+			_last_dir = move_delta.normalized()
+		var move_spd := move_delta.length() / maxf(0.001, delta)
 		_animate_npc(delta, move_spd)
 		_damage_cooldown = maxf(0.0, _damage_cooldown - delta)
 		_speech_cd = maxf(0.0, _speech_cd - delta)
@@ -212,14 +233,19 @@ func _animate_npc(delta: float, spd: float) -> void:
 		var breath := sin(_anim_t * 2.5 + _breath_phase)
 		visual_pivot.position.y = lerpf(visual_pivot.position.y, 12.0, clampf(10.0 * delta, 0.0, 1.0))
 		visual_pivot.rotation = lerpf(visual_pivot.rotation, 0.0, clampf(10.0 * delta, 0.0, 1.0))
-		visual_pivot.scale = Vector2(1.0 - breath * 0.015, 1.0 + breath * 0.025)
+		visual_pivot.scale = Vector2(1.0 - breath * 0.01, 1.0 + breath * 0.015)
 	else:
 		_step_phase += delta * maxf(6.0, spd / 15.0)
 		var s := sin(_step_phase)
-		hop = absf(s) * 2.8
+		hop = absf(s) * 1.2
 		visual_pivot.position.y = 12.0 - hop
-		visual_pivot.rotation = s * 0.07
+		visual_pivot.rotation = s * 0.03
 		visual_pivot.scale = Vector2.ONE
+	if is_instance_valid(anim_sprite) and anim_sprite.sprite_frames != null:
+		var dir_str := "right" if absf(_last_dir.x) > absf(_last_dir.y) and _last_dir.x >= 0.0 else ("left" if absf(_last_dir.x) > absf(_last_dir.y) else ("down" if _last_dir.y >= 0.0 else "up"))
+		var anim_name := "%s_%s" % ["walk" if spd >= 10.0 else "idle", dir_str]
+		if anim_sprite.sprite_frames.has_animation(anim_name) and anim_sprite.animation != anim_name:
+			anim_sprite.play(anim_name)
 	if is_instance_valid(_shadow_node):
 		_shadow_node.scale = Vector2.ONE * clampf(1.0 - hop * 0.045, 0.78, 1.0)
 

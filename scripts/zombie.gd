@@ -46,6 +46,12 @@ var _hit_jitter_t: float = 0.0
 var _attack_telegraph_t: float = 0.0
 var _attack_lunge_t: float = 0.0
 var _shadow_node: Polygon2D
+var _walk_sheet: Texture2D = null
+var _walk_hframes: int = 1
+var _hit_sheet: Texture2D = null
+var _hit_sheet_timer: float = 0.0
+var _last_dir: Vector2 = Vector2.DOWN
+var _attack_anim_t: float = 0.0
 
 const MAX_CORPSES: int = 25
 static var _corpse_pool: Array[Node2D] = []
@@ -53,12 +59,12 @@ static var _hit_shader: Shader = null
 
 const PICKUP_SCENE: PackedScene = preload("res://scenes/pickup.tscn")
 @onready var visual_pivot: Node2D = get_node_or_null("VisualPivot")
-@onready var sprite: Sprite2D = get_node_or_null("VisualPivot/Sprite2D")
+@onready var sprite: AnimatedSprite2D = get_node_or_null("VisualPivot/AnimatedSprite2D")
 
 func _ready() -> void:
 	add_to_group("zombies")
 	if not sprite:
-		sprite = get_node_or_null("Sprite2D")
+		sprite = get_node_or_null("AnimatedSprite2D")
 	collision_mask |= 4
 	_visibility_timer = randf_range(0.0, 0.16)
 	_sound_ripple_timer = randf_range(2.0, 5.0)
@@ -76,39 +82,38 @@ func setup(z_kind: String, wave_num: int, danger: int) -> void:
 	speed *= 1.0 + float(danger) * 0.12
 
 func _configure_kind() -> void:
-	var tex_path := "res://assets/textures/zombie_walker.png"
+	var sf_id := "walker"
 	match kind:
 		"walker":
 			max_hp = 30.0; speed = 78.0; contact_dmg = 10.0; xp_drop = 10.0; gold_drop = 3
-			tex_path = "res://assets/textures/zombie_walker.png"
+			sf_id = "walker"
 		"runner":
 			max_hp = 18.0; speed = 148.0; contact_dmg = 8.0; xp_drop = 12.0; gold_drop = 4
-			tex_path = "res://assets/textures/zombie_runner.png"
+			sf_id = "runner"
 		"bloater":
 			max_hp = 68.0; speed = 58.0; contact_dmg = 16.0; xp_drop = 22.0; gold_drop = 7
-			tex_path = "res://assets/textures/zombie_bloater.png"
-			scale = Vector2(1.25, 1.25)
+			sf_id = "brute"
+			scale = Vector2(1.2, 1.2)
 		"spitter":
 			max_hp = 42.0; speed = 68.0; contact_dmg = 12.0; xp_drop = 18.0; gold_drop = 6
-			tex_path = "res://assets/textures/zombie_spitter.png"
+			sf_id = "hazmat"
 		"boss":
 			is_boss = true
 			max_hp = 950.0; speed = 92.0; contact_dmg = 24.0; xp_drop = 120.0; gold_drop = 45
-			tex_path = "res://assets/textures/bio_titan.png"
-			scale = Vector2(1.35, 1.35)
+			sf_id = "brute_b"
+			scale = Vector2(1.65, 1.65)
 	hp = max_hp
 	if sprite:
-		_apply_optional_sheet(sprite, tex_path)
+		_apply_zombie_spriteframes(sprite, sf_id)
 
-func _apply_optional_sheet(sp: Sprite2D, base_tex_path: String) -> void:
-	var sheet_path := base_tex_path.replace(".png", "_sheet.png")
-	if ResourceLoader.exists(sheet_path):
-		sp.texture = load(sheet_path)
-		sp.hframes = 4
-		sp.frame = 0
-	elif ResourceLoader.exists(base_tex_path):
-		sp.texture = load(base_tex_path)
-		sp.hframes = 1
+func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
+	var sf_path := "res://assets/textures/chars/%s/%s_spriteframes.tres" % [sf_id, sf_id]
+	if ResourceLoader.exists(sf_path):
+		sp.sprite_frames = load(sf_path) as SpriteFrames
+		sp.scale = Vector2(2.0, 2.0)
+		sp.position = Vector2(0.0, -24.0)
+		sp.flip_h = false
+		sp.play("idle_down")
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 func _physics_process(delta: float) -> void:
@@ -241,8 +246,8 @@ func _physics_process(delta: float) -> void:
 				_barricade_attack_cd = 0.55
 				break
 
-	if sprite and absf(dir.x) > 0.05:
-		sprite.flip_h = dir.x < 0.0
+	if dir.length_squared() > 0.01:
+		_last_dir = dir
 	_animate_zombie(delta, dir)
 
 	is_grabbing = (not is_boss and stagger_t <= 0.0 and dist < 28.0 and not is_instance_valid(_cached_decoy))
@@ -250,18 +255,24 @@ func _physics_process(delta: float) -> void:
 		_attack_telegraph_t -= delta
 		if _attack_telegraph_t <= 0.0:
 			_attack_lunge_t = 0.10
+			_attack_anim_t = 0.26
 			_dmg_cd = 0.5
 			if dist < (46.0 if is_boss else 28.0) and stagger_t <= 0.0 and player.has_method("take_damage"):
 				player.take_damage(contact_dmg)
 	elif dist < (42.0 if is_boss else 26.0) and stagger_t <= 0.0 and _dmg_cd <= 0.0:
 		_attack_telegraph_t = 0.14
 
+func _dir_suffix(v: Vector2) -> String:
+	if absf(v.x) > absf(v.y):
+		return "right" if v.x >= 0.0 else "left"
+	return "down" if v.y >= 0.0 else "up"
+
 func _animate_zombie(delta: float, dir: Vector2) -> void:
 	_anim_t += delta
+	_hit_sheet_timer = maxf(0.0, _hit_sheet_timer - delta)
+	_attack_anim_t = maxf(0.0, _attack_anim_t - delta)
 	if not sprite:
 		return
-	var base := 0.72 if (sprite.texture and (sprite.texture.get_width() / maxi(1, sprite.hframes)) >= 60 and not is_boss) else 1.0
-	sprite.scale = Vector2(base, base)
 	var spd := velocity.length()
 	_squash_scale = _squash_scale.lerp(Vector2.ONE, clampf(12.0 * delta, 0.0, 1.0))
 	_hit_lean_angle = lerpf(_hit_lean_angle, 0.0, clampf(14.0 * delta, 0.0, 1.0))
@@ -274,49 +285,55 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 	var tilt := 0.0
 	var lunge_off := Vector2.ZERO
 	if _attack_telegraph_t > 0.0:
-		lunge_off = -dir * 4.0
-		tilt = -0.14 * signf(dir.x if absf(dir.x) > 0.05 else 1.0)
+		lunge_off = -dir * 3.0
+		tilt = -0.06 * signf(dir.x if absf(dir.x) > 0.05 else 1.0)
 	elif _attack_lunge_t > 0.0:
-		lunge_off = dir * 7.0
-		tilt = 0.18 * signf(dir.x if absf(dir.x) > 0.05 else 1.0)
+		lunge_off = dir * 5.0
+		tilt = 0.08 * signf(dir.x if absf(dir.x) > 0.05 else 1.0)
 
 	if spd < 10.0:
-		var breath_amp := 0.05 if kind == "bloater" else 0.025
+		var breath_amp := 0.03 if kind == "bloater" else 0.015
 		var breath := sin(_anim_t * (2.2 if kind == "bloater" else 2.8) + _breath_phase)
 		if is_instance_valid(visual_pivot):
 			visual_pivot.scale = Vector2(1.0 - breath * breath_amp * 0.6, 1.0 + breath * breath_amp) * _squash_scale
 			visual_pivot.rotation = lerpf(visual_pivot.rotation, tilt, clampf(10.0 * delta, 0.0, 1.0))
 			visual_pivot.position = Vector2(0.0, 16.0) + lunge_off
-		if sprite.hframes == 4:
-			sprite.frame = 0
 	else:
 		var cadence := 14.0 if kind == "runner" else (5.5 if kind == "bloater" else 11.0)
 		_step_phase += delta * maxf(4.5, spd / cadence)
 		var s := sin(_step_phase)
 		if kind == "runner":
-			hop = absf(sin(_step_phase * 1.35)) * 4.8
-			tilt += 0.20 * signf(dir.x if absf(dir.x) > 0.05 else 1.0) + s * 0.07
+			hop = absf(sin(_step_phase * 1.35)) * 1.6
+			tilt += s * 0.03
 			if _prev_step_sin * s <= 0.0:
-				_squash_scale = Vector2(1.09, 0.91)
+				_squash_scale = Vector2(1.04, 0.96)
 				_spawn_runner_dust()
 		elif kind == "bloater":
-			hop = absf(s) * 2.2
-			tilt += sin(_step_phase * 0.7) * 0.13
-			var swell := sin(_anim_t * 3.0 + _breath_phase) * 0.05
+			hop = absf(s) * 1.0
+			tilt += sin(_step_phase * 0.7) * 0.04
+			var swell := sin(_anim_t * 3.0 + _breath_phase) * 0.03
 			_squash_scale = Vector2(1.0 - swell, 1.0 + swell)
 		else:
-			# Walker asymmetric limp
-			var limp := absf(s) + 0.40 * maxf(0.0, sin(_step_phase * 2.0))
-			hop = limp * 3.4
-			tilt += 0.13 * signf(dir.x if absf(dir.x) > 0.05 else 1.0) + s * 0.11
+			hop = absf(s) * 1.2
+			tilt += s * 0.03
 		_prev_step_sin = s
 		if is_instance_valid(visual_pivot):
 			var jitter := Vector2(randf_range(-2.0, 2.0), randf_range(-1.0, 1.0)) if _hit_jitter_t > 0.0 else Vector2.ZERO
 			visual_pivot.position = Vector2(0.0, 16.0 - hop) + lunge_off + jitter
 			visual_pivot.rotation = tilt + _hit_lean_angle
 			visual_pivot.scale = _squash_scale
-		if sprite.hframes == 4:
-			sprite.frame = int(floorf(_step_phase / (PI * 0.5))) % 4
+	if sprite.sprite_frames != null:
+		var dir_str := _dir_suffix(_last_dir)
+		var state_name := "idle"
+		if _hit_sheet_timer > 0.0:
+			state_name = "hurt"
+		elif _attack_anim_t > 0.0 or _attack_lunge_t > 0.0:
+			state_name = "attack"
+		elif spd >= 10.0:
+			state_name = "walk"
+		var anim_name := "%s_%s" % [state_name, dir_str]
+		if sprite.sprite_frames.has_animation(anim_name) and sprite.animation != anim_name:
+			sprite.play(anim_name)
 
 	if is_instance_valid(_shadow_node):
 		_shadow_node.scale = Vector2.ONE * clampf(1.0 - hop * 0.04, 0.78, 1.0)
@@ -552,10 +569,14 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 	_squash_scale = Vector2(0.86, 1.15)
 	_hit_lean_angle = (0.28 if _death_direction.x >= 0.0 else -0.28)
 	_hit_jitter_t = 0.08
+	_hit_sheet_timer = 0.22
+	var hit_arena := get_tree().current_scene
+	if hit_arena and hit_arena.has_method("trigger_hitstop"):
+		hit_arena.trigger_hitstop(0.035)
 	if sprite:
 		if _hit_shader == null:
 			_hit_shader = Shader.new()
-			_hit_shader.code = "shader_type canvas_item;\nuniform float flash : hint_range(0.0, 1.0) = 0.0;\nvoid fragment() { vec4 c = texture(TEXTURE, UV); COLOR = vec4(mix(c.rgb, vec3(1.0, 0.38, 0.38), flash), c.a); }"
+			_hit_shader.code = "shader_type canvas_item;\nuniform float flash : hint_range(0.0, 1.0) = 0.0;\nvoid fragment() { vec4 c = texture(TEXTURE, UV); COLOR = vec4(mix(c.rgb, vec3(1.0, 0.94, 0.94), flash), c.a); }"
 		if not (sprite.material is ShaderMaterial):
 			var sm := ShaderMaterial.new()
 			sm.shader = _hit_shader
@@ -681,11 +702,15 @@ func _die() -> void:
 			oldest.queue_free()
 
 	var pivot_target: Node2D = visual_pivot if is_instance_valid(visual_pivot) else self
-	var tumble_angle := 1.54 if _death_direction.x >= 0.0 else -1.54
-	var slide_dist := randf_range(10.0, 18.0)
+	pivot_target.rotation = 0.0
+	if sprite and sprite.sprite_frames != null:
+		var death_anim := "death_%s" % _dir_suffix(_last_dir)
+		if sprite.sprite_frames.has_animation(death_anim):
+			sprite.sprite_frames.set_animation_loop(death_anim, false)
+			sprite.play(death_anim)
+	var slide_dist := randf_range(8.0, 14.0)
 	var death_tween := create_tween()
-	death_tween.tween_property(pivot_target, "rotation", tumble_angle, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	death_tween.parallel().tween_property(self, "global_position", global_position + _death_direction * slide_dist, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	death_tween.tween_property(self, "global_position", global_position + _death_direction * slide_dist, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	death_tween.parallel().tween_property(self, "modulate", Color(0.55, 0.50, 0.50, 0.90), 0.28)
 	death_tween.tween_interval(4.5)
 	death_tween.tween_property(self, "modulate:a", 0.0, 0.8)

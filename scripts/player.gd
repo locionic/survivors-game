@@ -46,6 +46,14 @@ var _gun_recoil_tilt: float = 0.0
 var _melee_swing_dir: float = 1.0
 var _melee_swing_offset: float = 0.0
 var _melee_animating: bool = false
+var _walk_sheet: Texture2D = null
+var _walk_hframes: int = 1
+var _melee_sheet: Texture2D = null
+var _loot_sheet: Texture2D = null
+var _melee_sheet_timer: float = 0.0
+var _loot_sheet_timer: float = 0.0
+var _attack_anim_t: float = 0.0
+var _hurt_anim_t: float = 0.0
 var _shadow_node: Polygon2D
 var _personal_light: PointLight2D
 var _flashlight: PointLight2D
@@ -66,14 +74,14 @@ var _aim_direction: Vector2 = Vector2.RIGHT
 var _dry_fire_lock: float = 0.0
 static var _hit_shader: Shader = null
 @onready var visual_pivot: Node2D = get_node_or_null("VisualPivot")
-@onready var sprite: Sprite2D = get_node_or_null("VisualPivot/Sprite2D")
+@onready var sprite: AnimatedSprite2D = get_node_or_null("VisualPivot/AnimatedSprite2D")
 @onready var magnet_area: Area2D = get_node_or_null("MagnetArea")
 @onready var weapon_rig: Node2D = get_node_or_null("WeaponRig")
 
 func _ready() -> void:
 	add_to_group("player")
 	if not sprite:
-		sprite = get_node_or_null("Sprite2D")
+		sprite = get_node_or_null("AnimatedSprite2D")
 	_shadow_node = UITheme.make_ground_shadow(Vector2(15.0, 6.5), 14.0, 0.42)
 	add_child(_shadow_node)
 	_aim_mode_mouse = not OS.has_feature("mobile")
@@ -167,22 +175,22 @@ func get_aim_direction() -> Vector2:
 func apply_operator() -> void:
 	var op := GameData.get_operator_data()
 	if sprite:
-		_apply_optional_sheet(sprite, str(op["texture"]))
+		_apply_survivor_spriteframes(sprite, op)
 	refresh_stats()
 	hp = max_hp
 	emit_signal("hp_changed", hp, max_hp)
 	emit_signal("xp_changed", xp, xp_req, level)
 	_rebuild_weapon_rig(GameData.equipped_weapons)
 
-func _apply_optional_sheet(sp: Sprite2D, base_tex_path: String) -> void:
-	var sheet_path := base_tex_path.replace(".png", "_sheet.png")
-	if ResourceLoader.exists(sheet_path):
-		sp.texture = load(sheet_path)
-		sp.hframes = 4
-		sp.frame = 0
-	elif ResourceLoader.exists(base_tex_path):
-		sp.texture = load(base_tex_path)
-		sp.hframes = 1
+func _apply_survivor_spriteframes(sp: AnimatedSprite2D, op: Dictionary) -> void:
+	var sf_path := "res://assets/textures/chars/survivor/survivor_spriteframes.tres"
+	if ResourceLoader.exists(sf_path):
+		sp.sprite_frames = load(sf_path) as SpriteFrames
+		sp.scale = Vector2(2.0, 2.0)
+		sp.position = Vector2(0.0, -24.0)
+		sp.flip_h = false
+		sp.modulate = Color(op.get("color", Color.WHITE)).lerp(Color.WHITE, 0.78)
+		sp.play("idle_down")
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 func refresh_stats() -> void:
@@ -214,7 +222,7 @@ func _weapon_target_length(weapon_id: String) -> float:
 func _normalized_weapon_scale(tex: Texture2D, weapon_id: String) -> Vector2:
 	var tex_size := tex.get_size() if tex else Vector2(16.0, 16.0)
 	var max_dim := maxf(1.0, maxf(tex_size.x, tex_size.y))
-	var player_h := (sprite.texture.get_height() * (0.72 if sprite.texture.get_width() >= 60 else 1.0)) if (sprite and sprite.texture) else 46.0
+	var player_h := 48.0
 	var target_len := minf(_weapon_target_length(weapon_id), player_h * 0.68)
 	var s := target_len / max_dim
 	return Vector2(s, s)
@@ -313,7 +321,7 @@ func _physics_process(delta: float) -> void:
 
 	if move_vec.length() > 0.05:
 		_facing = move_vec.normalized()
-	if sprite:
+	if sprite and sprite.sprite_frames == null:
 		if _aim_mode_mouse and virtual_joy.length() <= 0.1 and Input.get_connected_joypads().is_empty():
 			var dx := get_global_mouse_position().x - global_position.x
 			if absf(dx) > 6.0:
@@ -430,12 +438,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_R:
 			_reload_all()
 			get_viewport().set_input_as_handled()
+func _dir_suffix(v: Vector2) -> String:
+	if absf(v.x) > absf(v.y):
+		return "right" if v.x >= 0.0 else "left"
+	return "down" if v.y >= 0.0 else "up"
+
 func _animate_body(delta: float, move_vec: Vector2) -> void:
 	_anim_time += delta
+	_melee_sheet_timer = maxf(0.0, _melee_sheet_timer - delta)
+	_loot_sheet_timer = maxf(0.0, _loot_sheet_timer - delta)
+	_attack_anim_t = maxf(0.0, _attack_anim_t - delta)
+	_hurt_anim_t = maxf(0.0, _hurt_anim_t - delta)
 	if not sprite:
 		return
-	var base := 0.72 if (sprite.texture and (sprite.texture.get_width() / maxi(1, sprite.hframes)) >= 60) else 1.0
-	sprite.scale = Vector2(base, base)
 	var spd := velocity.length()
 	if spd < 10.0 and move_vec.length() > 0.05:
 		spd = move_vec.length() * base_speed
@@ -445,34 +460,41 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 	if is_searching:
 		if is_instance_valid(visual_pivot):
 			visual_pivot.position = Vector2(0.0, 17.5) + _lunge_offset
-			visual_pivot.rotation = sin(_anim_time * 14.0) * 0.12
-			visual_pivot.scale = Vector2(1.08, 0.88) * _squash_scale
-		if sprite.hframes == 4:
-			sprite.frame = 0
+			visual_pivot.rotation = sin(_anim_time * 12.0) * 0.06
+			visual_pivot.scale = Vector2(1.04, 0.92) * _squash_scale
 	elif spd < 10.0:
 		var breath := sin(_anim_time * 2.6 + _breath_phase)
-		var b_scale := Vector2(1.0 - breath * 0.015, 1.0 + breath * 0.025)
+		var b_scale := Vector2(1.0 - breath * 0.01, 1.0 + breath * 0.015)
 		if is_instance_valid(visual_pivot):
 			visual_pivot.position = Vector2(0.0, 16.0) + _lunge_offset
 			visual_pivot.rotation = lerpf(visual_pivot.rotation, 0.0, clampf(12.0 * delta, 0.0, 1.0))
 			visual_pivot.scale = b_scale * _squash_scale
-		if sprite.hframes == 4:
-			sprite.frame = 0
 	else:
 		_step_phase += delta * maxf(6.5, spd / 14.0)
 		var s := sin(_step_phase)
-		hop = absf(s) * 4.5
+		hop = absf(s) * 1.4
 		if _prev_step_sin * s <= 0.0:
-			_squash_scale = Vector2(1.09, 0.91)
+			_squash_scale = Vector2(1.04, 0.96)
 			if spd > base_speed * 1.2:
 				_spawn_dust_puff()
 		_prev_step_sin = s
 		if is_instance_valid(visual_pivot):
 			visual_pivot.position = Vector2(0.0, 16.0 - hop) + _lunge_offset
-			visual_pivot.rotation = s * 0.11
+			visual_pivot.rotation = s * 0.03
 			visual_pivot.scale = _squash_scale
-		if sprite.hframes == 4:
-			sprite.frame = int(floorf(_step_phase / (PI * 0.5))) % 4
+	if sprite.sprite_frames != null:
+		var face_vec := _aim_direction if _aim_direction.length_squared() > 0.01 else _facing
+		var dir_str := _dir_suffix(face_vec)
+		var state_name := "idle"
+		if _hurt_anim_t > 0.0:
+			state_name = "hurt"
+		elif _attack_anim_t > 0.0 or _melee_sheet_timer > 0.0:
+			state_name = "attack"
+		elif spd >= 10.0 and not is_searching:
+			state_name = "walk"
+		var anim_name := "%s_%s" % [state_name, dir_str]
+		if sprite.sprite_frames.has_animation(anim_name) and sprite.animation != anim_name:
+			sprite.play(anim_name)
 	if is_instance_valid(_shadow_node):
 		_shadow_node.scale = Vector2.ONE * clampf(1.0 - hop * 0.045, 0.78, 1.0)
 
@@ -652,6 +674,7 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 	var wid: String = slot["id"]
 	var modifier := str(slot.get("modifier", ""))
 	var melee_mult := float(GameData.run_bonuses.get("melee_mult", 1.0))
+	_attack_anim_t = 0.22
 	if str(wdata.get("mode", "")) == "melee":
 		_swing_melee(wdata, muzzle_pos, dir, melee_mult)
 		return
@@ -738,6 +761,7 @@ func _play_melee_swing_anim() -> void:
 	_melee_swing_dir = -_melee_swing_dir
 	var swing_sign := _melee_swing_dir
 	_melee_animating = true
+	_melee_sheet_timer = 0.24
 	var tw := create_tween()
 	tw.tween_property(self, "_melee_swing_offset", -0.55 * swing_sign, 0.045).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(self, "_melee_swing_offset", 1.80 * swing_sign, 0.070).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
@@ -894,6 +918,7 @@ func take_damage(amount: float, can_bleed: bool = true) -> void:
 	_emit_survival_state()
 	SoundFX.play("hurt", 0.1, -3.0)
 	emit_signal("hp_changed", hp, max_hp)
+	_hurt_anim_t = 0.18
 	if sprite:
 		if _hit_shader == null:
 			_hit_shader = Shader.new()
@@ -929,6 +954,7 @@ func use_bandage() -> void:
 
 func play_loot_anim() -> void:
 	_squash_scale = Vector2(0.90, 1.12)
+	_loot_sheet_timer = 0.32
 
 func _spawn_item_use_fx(col: Color) -> void:
 	_squash_scale = Vector2(0.92, 1.10)

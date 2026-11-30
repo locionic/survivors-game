@@ -16,8 +16,10 @@ script = ExtResource("1_player")
 [node name="VisualPivot" type="Node2D" parent="."]
 position = Vector2(0, 16)
 
-[node name="Sprite2D" type="Sprite2D" parent="VisualPivot"]
-position = Vector2(0, -16)
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="VisualPivot"]
+texture_filter = 1
+position = Vector2(0, -24)
+scale = Vector2(2, 2)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("CircleShape2D_player")

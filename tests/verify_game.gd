@@ -317,8 +317,9 @@ func _ready() -> void:
 	dark_pickup.queue_free()
 
 	# Verify normalized weapon sprite proportions vs player height & grip offset
-	var p_sprite: Sprite2D = arena.player.sprite
-	var p_tex_h: float = float(p_sprite.texture.get_height()) * (0.72 if p_sprite.texture.get_width() >= 60 else 1.0)
+	var p_sprite: AnimatedSprite2D = arena.player.sprite
+	var p_frame_tex: Texture2D = p_sprite.sprite_frames.get_frame_texture(p_sprite.animation, p_sprite.frame) if (p_sprite and p_sprite.sprite_frames) else null
+	var p_tex_h: float = float(p_frame_tex.get_height()) * p_sprite.scale.y if p_frame_tex else 48.0
 	for slot in arena.player._gun_slots:
 		var wsp: Sprite2D = slot["sprite"]
 		var w_rendered: Vector2 = wsp.texture.get_size() * wsp.scale
@@ -466,7 +467,9 @@ func _ready() -> void:
 	anim_z.take_damage(anim_z.hp + 10.0, arena.player.global_position)
 	assert(anim_z.is_dead and anim_z.collision_layer == 0, "Dead zombie should disable collisions immediately")
 	await get_tree().create_timer(0.32).timeout
-	assert(absf(anim_z.visual_pivot.rotation) > 1.0, "Dead zombie VisualPivot should topple ~88 degrees")
+	assert(anim_z.sprite != null and anim_z.sprite.animation.begins_with("death_"), "Dead zombie should play directional death animation")
+	assert(not anim_z.sprite.sprite_frames.get_animation_loop(anim_z.sprite.animation), "Zombie death animation must not loop")
+	assert(absf(anim_z.visual_pivot.rotation) < 0.05, "Dead zombie should use death animation instead of rotating static sprite")
 	for _ci in range(28):
 		var extra_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
 		extra_z.setup("walker", 1, 0)

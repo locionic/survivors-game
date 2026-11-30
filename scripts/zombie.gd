@@ -26,6 +26,10 @@ var _death_direction: Vector2 = Vector2.UP
 var _barricade_attack_cd: float = 0.0
 var _visibility_timer: float = 0.0
 var _sound_ripple_timer: float = 0.0
+var _target_query_timer: float = 0.0
+var _cached_decoy: Node2D
+var _cached_move_target: Vector2 = Vector2.ZERO
+var _lured_to_decoy: bool = false
 
 static var _hit_shader: Shader = null
 
@@ -84,9 +88,11 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 	_visibility_timer -= delta
-	if _visibility_timer <= 0.0 and player.has_method("is_world_position_visible"):
+	if _visibility_timer <= 0.0:
 		_visibility_timer = 0.16
-		visible = player.is_world_position_visible(global_position)
+		var screen_position: Vector2 = get_viewport().get_canvas_transform() * global_position
+		var on_screen := Rect2(Vector2.ZERO, get_viewport_rect().size).grow(48.0).has_point(screen_position)
+		visible = on_screen and player.is_world_position_visible(global_position) if player.has_method("is_world_position_visible") else on_screen
 	if not visible:
 		_sound_ripple_timer -= delta
 		if _sound_ripple_timer <= 0.0 and global_position.distance_to(player.global_position) < 520.0:
@@ -95,21 +101,46 @@ func _physics_process(delta: float) -> void:
 			if is_instance_valid(hud) and hud.has_method("add_sound_ripple"):
 				hud.add_sound_ripple(global_position, UITheme.AMBER if kind != "spitter" else UITheme.CRIMSON)
 
-	var decoy := _nearest_noise_decoy()
-	var chase_target := decoy if is_instance_valid(decoy) else player
-	var move_target: Vector2 = _get_steered_target(chase_target)
-	var to_target: Vector2 = move_target - global_position
 	var to_p: Vector2 = player.global_position - global_position
-	var dist: float = to_p.length()
-	var dir: Vector2 = to_target.normalized() if to_target.length() > 1.0 else Vector2.ZERO
+	var distance_squared := to_p.length_squared()
+	var dist: float = sqrt(distance_squared)
+	var mid_attack := _boss_slamming or _boss_charge_t > 0.0 or _dmg_cd > 0.35
+
+	# Check active Firecracker Decoy within 240px BEFORE defaulting to player!
+	if not mid_attack:
+		var active_decoy := _nearest_noise_decoy()
+		if is_instance_valid(active_decoy):
+			if not _lured_to_decoy:
+				_lured_to_decoy = true
+				FloatingText.spawn(global_position + Vector2(0, -24), "!", UITheme.AMBER, 15)
+			_cached_decoy = active_decoy
+			_cached_move_target = active_decoy.global_position
+		else:
+			_lured_to_decoy = false
+			_cached_decoy = null
+			_target_query_timer -= delta
+			if distance_squared <= 170.0 * 170.0 or _target_query_timer <= 0.0:
+				_target_query_timer = 0.08 if distance_squared <= 320.0 * 320.0 else 0.35
+				_cached_move_target = _get_steered_target(player)
+	else:
+		_cached_move_target = _get_steered_target(player)
+
+	var to_target: Vector2 = _cached_move_target - global_position
+	var decoy_dist := to_target.length()
+	var dir: Vector2 = to_target.normalized() if decoy_dist > 1.0 else Vector2.ZERO
+	var arena := get_tree().current_scene
+	if arena and arena.has_method("get_zombie_separation") and not (is_instance_valid(_cached_decoy) and decoy_dist < 28.0):
+		dir = (dir + arena.get_zombie_separation(global_position, self) * 0.9).normalized()
 	var aggro_radius := 460.0 * (1.25 if GameData.noiseRating > 50.0 else 1.0)
-	if not is_instance_valid(decoy) and dist > aggro_radius:
+	if not is_instance_valid(_cached_decoy) and dist > aggro_radius:
 		velocity = knockback
 		knockback = knockback.move_toward(Vector2.ZERO, 600.0 * delta)
 		move_and_slide()
 		return
 
-	if is_boss:
+	if is_instance_valid(_cached_decoy) and decoy_dist < 28.0:
+		velocity = knockback
+	elif is_boss:
 		_process_boss_attacks(delta, player, to_p, dist)
 		if _boss_slamming:
 			velocity = knockback * 0.25
@@ -156,15 +187,16 @@ func _physics_process(delta: float) -> void:
 			player.take_damage(contact_dmg)
 
 func _nearest_noise_decoy() -> Node2D:
-	var nearest: Node2D
-	var nearest_distance := 560.0 * 560.0
-	for decoy in get_tree().get_nodes_in_group("noise_decoys"):
-		if not is_instance_valid(decoy):
-			continue
-		var distance := global_position.distance_squared_to(decoy.global_position)
-		if distance < nearest_distance:
-			nearest = decoy
-			nearest_distance = distance
+	var nearest: Node2D = null
+	var nearest_distance := 240.0 * 240.0
+	for grp in ["decoys", "noise_decoys"]:
+		for decoy in get_tree().get_nodes_in_group(grp):
+			if not is_instance_valid(decoy):
+				continue
+			var distance := global_position.distance_squared_to(decoy.global_position)
+			if distance < nearest_distance:
+				nearest = decoy
+				nearest_distance = distance
 	return nearest
 
 func _get_steered_target(player: Node2D) -> Vector2:
@@ -336,6 +368,9 @@ func _die() -> void:
 	if is_dead:
 		return
 	is_dead = true
+	var arena := get_tree().current_scene
+	if arena and arena.has_method("_on_zombie_killed"):
+		arena._on_zombie_killed()
 	GameData.run_kills += 1
 	GameData.total_kills += 1
 	if randf() < 0.35:

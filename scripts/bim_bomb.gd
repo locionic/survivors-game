@@ -132,19 +132,71 @@ func _spawn_firecracker_decoy(scene: Node) -> void:
 	var decoy := Node2D.new()
 	decoy.name = "FirecrackerDecoy"
 	decoy.global_position = global_position
+	decoy.z_index = 4
 	decoy.add_to_group("noise_decoys")
-	var ring := Polygon2D.new()
-	var points := PackedVector2Array()
-	for i in range(20):
-		points.append(Vector2.from_angle(TAU * float(i) / 20.0) * 13.0)
-	ring.polygon = points
-	ring.color = Color("#FACC15")
-	decoy.add_child(ring)
+	decoy.add_to_group("decoys")
+	if "active_decoys" in scene and scene.active_decoys is Array:
+		scene.active_decoys.append(decoy)
+
+	# Blinking red/amber firecracker body
+	var body := Polygon2D.new()
+	body.polygon = PackedVector2Array([Vector2(-8, -5), Vector2(8, -5), Vector2(8, 5), Vector2(-8, 5)])
+	body.color = Color("#EF4444")
+	decoy.add_child(body)
+
+	var core := Polygon2D.new()
+	var cpts := PackedVector2Array()
+	for i in range(16):
+		cpts.append(Vector2.from_angle(TAU * float(i) / 16.0) * 6.0)
+	core.polygon = cpts
+	core.color = Color("#FACC15")
+	decoy.add_child(core)
+
+	# Expanding pulsing sound-wave ring (~220px lure zone)
+	var wave_ring := Polygon2D.new()
+	var wpts := PackedVector2Array()
+	for i in range(32):
+		wpts.append(Vector2.from_angle(TAU * float(i) / 32.0) * 220.0)
+	wave_ring.polygon = wpts
+	wave_ring.color = Color(0.98, 0.75, 0.15, 0.22)
+	wave_ring.scale = Vector2(0.1, 0.1)
+	wave_ring.z_index = -1
+	decoy.add_child(wave_ring)
+
+	# Rapid spark particles
+	var sparks := CPUParticles2D.new()
+	sparks.emitting = true
+	sparks.amount = 18
+	sparks.lifetime = 0.32
+	sparks.spread = 180.0
+	sparks.initial_velocity_min = 35.0
+	sparks.initial_velocity_max = 85.0
+	sparks.scale_amount_min = 2.0
+	sparks.scale_amount_max = 4.0
+	sparks.color = Color("#FACC15")
+	decoy.add_child(sparks)
+
 	scene.add_child(decoy)
-	var pulse := decoy.create_tween().set_loops(8)
-	pulse.tween_property(ring, "scale", Vector2(1.4, 1.4), 0.25)
-	pulse.tween_property(ring, "scale", Vector2(0.8, 0.8), 0.25)
-	scene.get_tree().create_timer(4.0).timeout.connect(decoy.queue_free)
+
+	var blink := decoy.create_tween().set_loops(18)
+	blink.tween_property(body, "color", Color("#FACC15"), 0.12)
+	blink.tween_property(body, "color", Color("#EF4444"), 0.12)
+
+	var pulse := decoy.create_tween().set_loops(6)
+	pulse.tween_property(wave_ring, "scale", Vector2(1.0, 1.0), 0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	pulse.parallel().tween_property(wave_ring, "color:a", 0.02, 0.72)
+	pulse.tween_callback(func():
+		if is_instance_valid(wave_ring):
+			wave_ring.scale = Vector2(0.1, 0.1)
+			wave_ring.color.a = 0.24
+	)
+
+	scene.get_tree().create_timer(4.5).timeout.connect(func():
+		if is_instance_valid(scene) and "active_decoys" in scene and scene.active_decoys is Array:
+			scene.active_decoys.erase(decoy)
+		if is_instance_valid(decoy):
+			decoy.queue_free()
+	)
 
 func _apply_bleed(zombie: Node, scene: Node) -> void:
 	for tick in range(3):

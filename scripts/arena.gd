@@ -8,6 +8,8 @@ const CRATE_SCENE: PackedScene = preload("res://scenes/destructible_crate.tscn")
 const HOUSE_SCENE: PackedScene = preload("res://scenes/house_building.tscn")
 const SEARCHABLE_CONTAINER_SCRIPT: Script = preload("res://scripts/searchable_container.gd")
 const SCAVENGE_DURATION: float = 15.0
+const MAX_ACTIVE_ZOMBIES: int = 40
+const ZOMBIE_SPATIAL_CELL_SIZE: float = 72.0
 
 var world_layer: Node2D
 var props_layer: Node2D
@@ -29,14 +31,19 @@ var boss_spawned_for_wave: int = 0
 var _extraction_active: bool = false
 var _extraction_timer: float = 8.0
 var _lz_node: Node2D = null
+var active_decoys: Array = []
 var _streetlamp_lights: Array[PointLight2D] = []
 var _light_clock: float = 0.0
 var _houses: Array[HouseBuilding] = []
 var _canvas_modulate: CanvasModulate
 var _rain_particles: CPUParticles2D
-var _fog_overlay: ColorRect
+var _fog_overlay: TextureRect
 var _fog_material: ShaderMaterial
+var _fog_viewport: SubViewport
 var _visibility_update_timer: float = 0.0
+var _zombie_spawn_queue: Array[Dictionary] = []
+var _zombie_spatial_cells: Dictionary = {}
+var _zombie_spatial_timer: float = 0.0
 var _rescue_hud_timer: float = 0.0
 var _hitstop_active: bool = false
 var _noise_horde_triggered: bool = false
@@ -244,9 +251,20 @@ func _build_fog_of_war() -> void:
 	var fog_layer := CanvasLayer.new()
 	fog_layer.layer = 5
 	add_child(fog_layer)
-	_fog_overlay = ColorRect.new()
+	_fog_viewport = SubViewport.new()
+	_fog_viewport.transparent_bg = true
+	_fog_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_fog_viewport.size = Vector2i(480, 270)
+	fog_layer.add_child(_fog_viewport)
+	var fog_canvas := ColorRect.new()
+	fog_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fog_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fog_viewport.add_child(fog_canvas)
+	_fog_overlay = TextureRect.new()
 	_fog_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fog_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fog_overlay.texture = _fog_viewport.get_texture()
+	_fog_overlay.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var fog_shader := Shader.new()
 	fog_shader.code = """
 shader_type canvas_item;
@@ -268,9 +286,17 @@ void fragment() {
 """
 	_fog_material = ShaderMaterial.new()
 	_fog_material.shader = fog_shader
-	_fog_overlay.material = _fog_material
+	fog_canvas.material = _fog_material
 	_fog_overlay.visible = false
 	fog_layer.add_child(_fog_overlay)
+	get_viewport().size_changed.connect(_resize_fog_viewport)
+	_resize_fog_viewport()
+
+func _resize_fog_viewport() -> void:
+	if not is_instance_valid(_fog_viewport):
+		return
+	var viewport_size := get_viewport_rect().size
+	_fog_viewport.size = Vector2i(maxi(1, int(ceil(viewport_size.x * 0.5))), maxi(1, int(ceil(viewport_size.y * 0.5))))
 
 func _open_workbench() -> void:
 	if GameData.is_run_active and phase == "scavenge" and not wave_shop.visible:
@@ -322,6 +348,8 @@ func _clear_entities() -> void:
 		_lz_node.queue_free()
 		_lz_node = null
 	_extraction_active = false
+	_zombie_spawn_queue.clear()
+	_zombie_spatial_cells.clear()
 
 func _start_run() -> void:
 	get_tree().paused = false
@@ -483,6 +511,7 @@ func _process(delta: float) -> void:
 		return
 	if not is_instance_valid(player):
 		return
+	_update_zombie_spatial_index(delta)
 	GameData.tick_noise(delta)
 	hud.update_noise(GameData.noiseRating)
 	if GameData.noiseRating < 75.0:
@@ -579,7 +608,7 @@ func _process(delta: float) -> void:
 			SoundFX.stop_boss_bgm()
 
 	if phase == "clear":
-		var remaining := _get_live_zombie_count()
+		var remaining := get_total_remaining_zombie_count()
 		hud.update_phase("clear", GameData.current_wave, float(remaining))
 		if remaining == 0:
 			_complete_night()
@@ -595,10 +624,12 @@ func _update_fog_and_visibility(delta: float) -> void:
 	if _visibility_update_timer > 0.0:
 		return
 	_visibility_update_timer = 0.14
-	for group in ["zombies", "pickups", "searchable_containers"]:
+	for group in ["pickups", "searchable_containers"]:
 		for entity in get_tree().get_nodes_in_group(group):
 			if is_instance_valid(entity):
-				entity.visible = player.is_world_position_visible(entity.global_position)
+				var screen_position: Vector2 = get_viewport().get_canvas_transform() * entity.global_position
+				var on_screen := Rect2(Vector2.ZERO, get_viewport_rect().size).grow(48.0).has_point(screen_position)
+				entity.visible = on_screen and player.is_world_position_visible(entity.global_position)
 
 func _update_rescue_hud(delta: float) -> void:
 	_rescue_hud_timer -= delta
@@ -635,6 +666,49 @@ func _get_live_zombie_count() -> int:
 		if is_instance_valid(zombie) and not zombie.get("is_dead"):
 			count += 1
 	return count
+
+func get_total_remaining_zombie_count() -> int:
+	return _get_live_zombie_count() + _zombie_spawn_queue.size()
+
+func _update_zombie_spatial_index(delta: float) -> void:
+	_zombie_spatial_timer -= delta
+	if _zombie_spatial_timer > 0.0:
+		return
+	_zombie_spatial_timer = 0.1
+	_zombie_spatial_cells.clear()
+	for zombie in get_tree().get_nodes_in_group("zombies"):
+		if not is_instance_valid(zombie) or zombie.get("is_dead"):
+			continue
+		var cell := Vector2i(
+			floori(zombie.global_position.x / ZOMBIE_SPATIAL_CELL_SIZE),
+			floori(zombie.global_position.y / ZOMBIE_SPATIAL_CELL_SIZE)
+		)
+		if not _zombie_spatial_cells.has(cell):
+			_zombie_spatial_cells[cell] = []
+		_zombie_spatial_cells[cell].append(zombie)
+
+func get_zombie_separation(position: Vector2, source: Node2D) -> Vector2:
+	var cell := Vector2i(
+		floori(position.x / ZOMBIE_SPATIAL_CELL_SIZE),
+		floori(position.y / ZOMBIE_SPATIAL_CELL_SIZE)
+	)
+	var separation := Vector2.ZERO
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			for other in _zombie_spatial_cells.get(cell + Vector2i(x, y), []):
+				if other == source or not is_instance_valid(other) or other.get("is_dead"):
+					continue
+				var offset: Vector2 = position - other.global_position
+				var distance_squared := offset.length_squared()
+				if distance_squared > 0.0 and distance_squared < 38.0 * 38.0:
+					var distance := sqrt(distance_squared)
+					separation += offset / distance * (1.0 - distance / 38.0)
+	return separation
+
+func _on_zombie_killed() -> void:
+	while not _zombie_spawn_queue.is_empty() and _get_live_zombie_count() < MAX_ACTIVE_ZOMBIES:
+		var next_spawn: Dictionary = _zombie_spawn_queue.pop_front()
+		_spawn_zombie(str(next_spawn["kind"]), float(next_spawn["distance"]), true)
 
 func _complete_night() -> void:
 	hud.update_boss_bar(false, 0.0, 1.0)
@@ -747,14 +821,7 @@ func _spawn_supply_airdrop() -> void:
 		add_screen_shake(4.0)
 	)
 
-func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0) -> void:
-	if get_tree().get_nodes_in_group("zombies").size() >= 130 and forced_kind != "boss":
-		return
-	var z: Zombie = ZOMBIE_SCENE.instantiate()
-	var angle := randf() * TAU
-	var dist := forced_dist if forced_dist > 0.0 else randf_range(440.0, 600.0)
-	z.global_position = player.global_position + Vector2.from_angle(angle) * dist
-
+func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0, from_queue: bool = false) -> void:
 	var kind := forced_kind
 	if kind == "":
 		var r := randf()
@@ -767,6 +834,14 @@ func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0) -> void:
 		else:
 			kind = "walker"
 
+	if _get_live_zombie_count() >= MAX_ACTIVE_ZOMBIES:
+		if not from_queue:
+			_zombie_spawn_queue.append({"kind": kind, "distance": forced_dist})
+		return
+	var z: Zombie = ZOMBIE_SCENE.instantiate()
+	var angle := randf() * TAU
+	var dist := forced_dist if forced_dist > 0.0 else randf_range(440.0, 600.0)
+	z.global_position = player.global_position + Vector2.from_angle(angle) * dist
 	z.setup(kind, GameData.current_wave, GameData.danger_level)
 	world_layer.add_child(z)
 

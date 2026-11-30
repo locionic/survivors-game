@@ -31,6 +31,7 @@ func _ready() -> void:
 	_hp_bar.max_value = max_hp
 	_hp_bar.value = hp
 	_hp_bar.show_percentage = false
+	_hp_bar.visible = false
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = UITheme.GREEN
 	fill.set_corner_radius_all(2)
@@ -54,6 +55,7 @@ func take_damage(amount: float) -> void:
 	hp -= amount
 	if is_instance_valid(_hp_bar):
 		_hp_bar.value = maxf(0.0, hp)
+		_hp_bar.visible = true
 	SoundFX.play("hit", 0.05, -7.0)
 	if _visual:
 		_visual.modulate = Color(1.7, 0.75, 0.5)

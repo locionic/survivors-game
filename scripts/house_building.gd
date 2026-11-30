@@ -22,6 +22,8 @@ var _door_prompt: WorldInteractionPrompt
 var _bench_prompt: WorldInteractionPrompt
 var _title_label: Label
 var _hint_label: Label
+var _interior_title_label: Label
+var _interior_hint_label: Label
 var _barricade: StaticBody2D
 var _barricade_build_progress: float = 0.0
 var _building_barricade: bool = false
@@ -246,6 +248,10 @@ func _refresh_house_labels() -> void:
 		_title_label.text = _localized_house_label()
 	if is_instance_valid(_hint_label):
 		_hint_label.text = _localized_loot_hint()
+	if is_instance_valid(_interior_title_label):
+		_interior_title_label.text = _localized_house_label()
+	if is_instance_valid(_interior_hint_label):
+		_interior_hint_label.text = _localized_loot_hint()
 
 func _house_accent_color() -> Color:
 	match house_label:
@@ -272,6 +278,36 @@ func _add_doorway_highlight(house_half_height: float) -> void:
 	highlight.color = Color(_house_accent_color().r, _house_accent_color().g, _house_accent_color().b, 0.62)
 	highlight.z_index = -3
 	add_child(highlight)
+
+	var plaque := ColorRect.new()
+	plaque.position = Vector2(-72.0, house_half_height - 58.0)
+	plaque.size = Vector2(144.0, 30.0)
+	plaque.color = Color(0.025, 0.04, 0.06, 0.78)
+	plaque.z_index = -2
+	add_child(plaque)
+
+	_interior_title_label = Label.new()
+	_interior_title_label.position = plaque.position + Vector2(3.0, 2.0)
+	_interior_title_label.size = Vector2(138.0, 13.0)
+	_interior_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_interior_title_label.add_theme_font_size_override("font_size", 10)
+	_interior_title_label.add_theme_color_override("font_color", Color("#F8FAFC"))
+	_interior_title_label.add_theme_color_override("font_outline_color", Color("#080B10"))
+	_interior_title_label.add_theme_constant_override("outline_size", 3)
+	_interior_title_label.z_index = -1
+	add_child(_interior_title_label)
+
+	_interior_hint_label = Label.new()
+	_interior_hint_label.position = plaque.position + Vector2(3.0, 15.0)
+	_interior_hint_label.size = Vector2(138.0, 12.0)
+	_interior_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_interior_hint_label.add_theme_font_size_override("font_size", 9)
+	var accent := _house_accent_color()
+	_interior_hint_label.add_theme_color_override("font_color", accent.lightened(0.22))
+	_interior_hint_label.add_theme_color_override("font_outline_color", Color("#080B10"))
+	_interior_hint_label.add_theme_constant_override("outline_size", 3)
+	_interior_hint_label.z_index = -1
+	add_child(_interior_hint_label)
 
 	if house_label != "POLICE POST":
 		var threshold_light := PointLight2D.new()
@@ -514,7 +550,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if _barricade_build_progress > 0.0:
 		var center := Vector2(0.0, house_size.y * 0.5 + 2.0)
-		draw_arc(center, 20.0, -PI * 0.5, -PI * 0.5 + TAU * _barricade_build_progress, 24, UITheme.AMBER, 3.0)
+		draw_arc(center, 20.0, -PI * 0.5, -PI * 0.5 + TAU * _barricade_build_progress, 24, UITheme.AMBER, 2.0)
 
 func _update_world_label_visibility() -> void:
 	_title_label.visible = _world_label_fits_viewport(_title_label)

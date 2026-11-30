@@ -268,7 +268,7 @@ func _build_ui() -> void:
 	right_hb.name = "CombatHeaderControls"
 	right_hb.custom_minimum_size = Vector2(350, 36)
 	right_hb.alignment = BoxContainer.ALIGNMENT_END
-	right_hb.add_theme_constant_override("separation", 2)
+	right_hb.add_theme_constant_override("separation", 6)
 	right_hb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	right_hb.offset_left = -360
 	right_hb.offset_right = -10
@@ -285,7 +285,7 @@ func _build_ui() -> void:
 
 	resource_separator_lbl = Label.new()
 	resource_separator_lbl.text = "|"
-	resource_separator_lbl.custom_minimum_size = Vector2(8, 0)
+	resource_separator_lbl.custom_minimum_size = Vector2(12, 0)
 	resource_separator_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	resource_separator_lbl.add_theme_font_size_override("font_size", 11)
 	resource_separator_lbl.add_theme_color_override("font_color", UITheme.MUTED)

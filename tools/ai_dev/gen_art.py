@@ -99,6 +99,56 @@ def _align_4_frame_sheet(clean_im: Image.Image, cell_w: int = 64, cell_h: int = 
     return sheet
 
 
+ACTION_SHEET_SPECS: Dict[str, Dict[str, Any]] = {
+    "hero_survivor_loot_sheet.png": {
+        "ref": TEX_DIR / "hero_survivor.png",
+        "poses": [
+            "same survivor character crouching down reaching toward ground crate, side-view pixel art, flat #00FF00 green background, no shadow",
+            "same survivor character kneeling rummaging through supplies with both hands, side-view pixel art, flat #00FF00 green background, no shadow",
+            "same survivor character lifting salvaged item up to chest, side-view pixel art, flat #00FF00 green background, no shadow",
+            "same survivor character standing ready holding salvaged item, side-view pixel art, flat #00FF00 green background, no shadow",
+        ],
+    },
+    "hero_survivor_melee_sheet.png": {
+        "ref": TEX_DIR / "hero_survivor.png",
+        "poses": [
+            "same survivor character pulling tactical baton back behind shoulder for windup, pixel art, flat #00FF00 green background, no shadow",
+            "same survivor character mid-swing lunging forward with tactical baton, pixel art, flat #00FF00 green background, no shadow",
+            "same survivor character follow-through extended melee strike, pixel art, flat #00FF00 green background, no shadow",
+            "same survivor character returning to guard stance, pixel art, flat #00FF00 green background, no shadow",
+        ],
+    },
+    "zombie_walker_hit_sheet.png": {
+        "ref": TEX_DIR / "zombie_walker.png",
+        "poses": [
+            "same zombie walker recoiling backward from impact, head snapped back, pixel art, flat #00FF00 green background, no shadow",
+            "same zombie walker staggering sideways off-balance, pixel art, flat #00FF00 green background, no shadow",
+            "same zombie walker hunched forward clutching torso, pixel art, flat #00FF00 green background, no shadow",
+            "same zombie walker lunging forward with arms outstretched, pixel art, flat #00FF00 green background, no shadow",
+        ],
+    },
+}
+
+
+def _pack_4_poses(pose_paths: List[Path], cell_w: int = 64, cell_h: int = 64) -> Image.Image:
+    sheet = Image.new("RGBA", (cell_w * 4, cell_h), (0, 0, 0, 0))
+    for i, p in enumerate(pose_paths[:4]):
+        clean = _remove_chroma_and_halos(Image.open(p))
+        bbox = clean.getbbox()
+        if not bbox:
+            continue
+        cropped = clean.crop(bbox)
+        cw, ch = cropped.size
+        scale = min((cell_w - 8) / max(1, cw), (cell_h - 6) / max(1, ch))
+        nw = max(1, int(round(cw * scale)))
+        nh = max(1, int(round(ch * scale)))
+        resized = cropped.resize((nw, nh), Image.Resampling.NEAREST)
+        dest_x = i * cell_w + (cell_w - nw) // 2
+        dest_y = cell_h - nh
+        sheet.paste(resized, (dest_x, dest_y), resized)
+    return sheet
+
+
 def _score_sheet_with_gemini(sheet_path: Path) -> Tuple[bool, Dict[str, Any]]:
     prompt = (
         "Inspect this 256x64 4-frame horizontal pixel-art walk sprite sheet. "
@@ -116,7 +166,7 @@ def _score_sheet_with_gemini(sheet_path: Path) -> Tuple[bool, Dict[str, Any]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate lobby art and sprite sheets via Flow-Agent.")
-    parser.add_argument("--target", choices=["lobby", "sheets", "all"], default="all")
+    parser.add_argument("--target", choices=["lobby", "sheets", "action_sheets", "all"], default="all")
     parser.add_argument("--dry-run", action="store_true", help="Print planned targets without calling Tailscale.")
     args = parser.parse_args()
 
@@ -128,6 +178,7 @@ def main() -> int:
                     "target": args.target,
                     "lobby_dest": str(TEX_DIR / "lobby_bg.webp"),
                     "sheets": list(SHEET_SPECS.keys()),
+                    "action_sheets": list(ACTION_SHEET_SPECS.keys()),
                 },
                 indent=2,
             )
@@ -170,6 +221,29 @@ def main() -> int:
             if not accepted:
                 print(f"[gen_art] Failed quality gate after 3 attempts for {filename}", file=sys.stderr)
                 return 1
+
+    if args.target == "action_sheets":
+        for filename, spec in ACTION_SHEET_SPECS.items():
+            ref_path: Path = spec["ref"]
+            pose_paths: List[Path] = []
+            for idx, pose_prompt in enumerate(spec["poses"]):
+                raw_pose = tailscale_apis.generate_image(
+                    pose_prompt,
+                    OUT_DIR / f"{filename}.pose{idx}.png",
+                    aspect="square",
+                    model="NARWHAL",
+                    ref_path=ref_path,
+                )
+                pose_paths.append(raw_pose)
+            sheet = _pack_4_poses(pose_paths)
+            cand_path = OUT_DIR / f"{filename}.cand.png"
+            sheet.save(cand_path, "PNG")
+            ok, grade = _score_sheet_with_gemini(cand_path)
+            print(f"[gen_art] {filename} I2I: {grade}")
+            if ok:
+                shutil.copy2(cand_path, TEX_DIR / filename)
+            else:
+                print(f"[gen_art] Rejected {filename} by quality gate; kept in {cand_path}", file=sys.stderr)
     return 0
 
 

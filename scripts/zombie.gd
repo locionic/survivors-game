@@ -294,21 +294,21 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 		_step_phase += delta * maxf(4.5, spd / cadence)
 		var s := sin(_step_phase)
 		if kind == "runner":
-			hop = absf(sin(_step_phase * 1.35)) * 3.5
-			tilt += 0.18 * signf(dir.x if absf(dir.x) > 0.05 else 1.0) + s * 0.05
+			hop = absf(sin(_step_phase * 1.35)) * 4.8
+			tilt += 0.20 * signf(dir.x if absf(dir.x) > 0.05 else 1.0) + s * 0.07
 			if _prev_step_sin * s <= 0.0:
-				_squash_scale = Vector2(1.08, 0.92)
+				_squash_scale = Vector2(1.09, 0.91)
 				_spawn_runner_dust()
 		elif kind == "bloater":
-			hop = absf(s) * 1.6
-			tilt += sin(_step_phase * 0.7) * 0.11
-			var swell := sin(_anim_t * 3.0 + _breath_phase) * 0.045
+			hop = absf(s) * 2.2
+			tilt += sin(_step_phase * 0.7) * 0.13
+			var swell := sin(_anim_t * 3.0 + _breath_phase) * 0.05
 			_squash_scale = Vector2(1.0 - swell, 1.0 + swell)
 		else:
 			# Walker asymmetric limp
-			var limp := absf(s) + 0.35 * maxf(0.0, sin(_step_phase * 2.0))
-			hop = limp * 2.2
-			tilt += 0.10 * signf(dir.x if absf(dir.x) > 0.05 else 1.0) + s * 0.09
+			var limp := absf(s) + 0.40 * maxf(0.0, sin(_step_phase * 2.0))
+			hop = limp * 3.4
+			tilt += 0.13 * signf(dir.x if absf(dir.x) > 0.05 else 1.0) + s * 0.11
 		_prev_step_sin = s
 		if is_instance_valid(visual_pivot):
 			var jitter := Vector2(randf_range(-2.0, 2.0), randf_range(-1.0, 1.0)) if _hit_jitter_t > 0.0 else Vector2.ZERO

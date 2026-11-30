@@ -29,28 +29,28 @@ def make_walk_sheet(src_path: Path, dst_path: Path) -> None:
         return
     bx0, by0, bx1, by1 = bbox
     char_h = by1 - by0
-    split_y = by0 + int(char_h * 0.72)  # Lower ~28% is legs/boots
+    split_y = by0 + int(char_h * 0.68)  # Lower ~32% is legs/boots
     mid_x = (bx0 + bx1) // 2
 
-    upper = im.crop((0, 0, w, min(h, split_y + 2)))
-    leg_top = max(0, split_y - 2)
+    upper = im.crop((0, 0, w, min(h, split_y + 4)))
+    leg_top = max(0, split_y - 4)
     left_leg = im.crop((0, leg_top, mid_x, h))
     right_leg = im.crop((mid_x, leg_top, w, h))
 
-    # 4-frame cycle: (torso_dy, left_leg_dx, left_leg_dy, right_leg_dx, right_leg_dy)
+    # 4-frame cycle with clear, readable stride: (torso_dx, torso_dy, left_leg_dx, left_leg_dy, right_leg_dx, right_leg_dy)
     frames = [
-        (0, -2, -1, 2, 0),   # Frame 0: left stride back, right stride forward
-        (-1, 0, -2, 0, -1),  # Frame 1: passing (left foot lifted)
-        (0, 2, 0, -2, -1),   # Frame 2: left stride forward, right stride back
-        (-1, 0, -1, 0, -2),  # Frame 3: passing (right foot lifted)
+        (-1, 0, -5, -1, 5, 0),   # Frame 0: wide stride A
+        (0, -2, -1, -4, 1, 0),   # Frame 1: passing left foot lifted
+        (1, 0, 5, 0, -5, -1),    # Frame 2: wide stride B
+        (0, -2, 1, 0, -1, -4),   # Frame 3: passing right foot lifted
     ]
 
     sheet = Image.new("RGBA", (w * 4, h), (0, 0, 0, 0))
-    for i, (tdy, ldx, ldy, rdx, rdy) in enumerate(frames):
+    for i, (tdx, tdy, ldx, ldy, rdx, rdy) in enumerate(frames):
         cell = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         cell.paste(left_leg, (ldx, leg_top + ldy), left_leg)
         cell.paste(right_leg, (mid_x + rdx, leg_top + rdy), right_leg)
-        cell.paste(upper, (0, tdy), upper)
+        cell.paste(upper, (tdx, tdy), upper)
         sheet.paste(cell, (i * w, 0), cell)
 
     sheet.save(dst_path, "PNG")

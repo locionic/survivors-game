@@ -128,8 +128,9 @@ func _update_flashlight(delta: float) -> void:
 		var aiming_left := _aim_direction.x < 0.0
 		var reload_tilt := (0.24 if not aiming_left else -0.24) if is_reloading else 0.0
 		var reload_dip := sin(float(Time.get_ticks_msec()) * 0.015) * 2.5 if is_reloading else 0.0
+		var walk_bob := absf(sin(_step_phase)) * 2.0 if velocity.length() >= 10.0 else 0.0
 		weapon_rig.rotation = _aim_direction.angle() + _melee_swing_offset + _gun_recoil_tilt * (-1.0 if aiming_left else 1.0) + reload_tilt
-		weapon_rig.position = -_aim_direction * _gun_recoil_offset + Vector2(0.0, reload_dip)
+		weapon_rig.position = -_aim_direction * _gun_recoil_offset + Vector2(0.0, reload_dip - walk_bob)
 		for slot in _gun_slots:
 			var sp: Sprite2D = slot.get("sprite")
 			if is_instance_valid(sp):
@@ -458,17 +459,17 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 		if sprite.hframes == 4:
 			sprite.frame = 0
 	else:
-		_step_phase += delta * maxf(6.0, spd / 15.0)
+		_step_phase += delta * maxf(6.5, spd / 14.0)
 		var s := sin(_step_phase)
-		hop = absf(s) * 3.0
+		hop = absf(s) * 4.5
 		if _prev_step_sin * s <= 0.0:
-			_squash_scale = Vector2(1.07, 0.93)
+			_squash_scale = Vector2(1.09, 0.91)
 			if spd > base_speed * 1.2:
 				_spawn_dust_puff()
 		_prev_step_sin = s
 		if is_instance_valid(visual_pivot):
 			visual_pivot.position = Vector2(0.0, 16.0 - hop) + _lunge_offset
-			visual_pivot.rotation = s * 0.08
+			visual_pivot.rotation = s * 0.11
 			visual_pivot.scale = _squash_scale
 		if sprite.hframes == 4:
 			sprite.frame = int(floorf(_step_phase / (PI * 0.5))) % 4

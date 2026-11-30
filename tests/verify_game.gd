@@ -499,9 +499,12 @@ func _ready() -> void:
 	await get_tree().create_timer(0.38).timeout
 	assert(absf(boss_z.visual_pivot.rotation) > 1.0, "Boss death should play collapse rotation")
 
-	# Verify animated burning barrels spawned in arena
+	# Verify animated burning barrels spawned in arena and SoundFX OGG pools loaded
 	var barrels := get_tree().get_nodes_in_group("burning_barrels")
 	assert(barrels.size() >= 2, "Arena should spawn animated burning barrels")
+	for cue in ["gunshot", "hit", "zombie_hurt", "zombie_death", "zombie_attack", "zombie_bite", "zombie_groan"]:
+		assert(SoundFX._sfx_variants.has(cue) and SoundFX._sfx_variants[cue].size() >= 3, "SoundFX must load OGG variants for %s" % cue)
+	assert(SoundFX._sfx.has("reload") and SoundFX._sfx.has("empty_click"), "SoundFX must load reload and empty_click OGG cues")
 
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")
 	GameData.total_containers_searched = int(saved_objective_counts[0])

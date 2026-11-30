@@ -277,9 +277,12 @@ func _physics_process(delta: float) -> void:
 			_attack_anim_t = 0.26
 			_dmg_cd = 0.5
 			if dist < (46.0 if is_boss else 28.0) and stagger_t <= 0.0 and player.has_method("take_damage"):
+				SoundFX.play("zombie_bite", 0.10, -7.0)
 				player.take_damage(contact_dmg)
 	elif dist < (42.0 if is_boss else 26.0) and stagger_t <= 0.0 and _dmg_cd <= 0.0:
 		_attack_telegraph_t = 0.14
+		if randf() < 0.45:
+			SoundFX.play("zombie_attack", 0.12, -8.0)
 
 func _dir_suffix(v: Vector2) -> String:
 	if absf(v.x) > absf(v.y):
@@ -632,6 +635,8 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 		tw.tween_method(func(v: float): if is_instance_valid(sprite): (sprite.material as ShaderMaterial).set_shader_parameter("flash", v), 1.0, 0.0, 0.06)
 	FloatingText.spawn(global_position + Vector2(0, -14), str(int(round(amount))) + ("!" if is_crit else ""), UITheme.AMBER if is_crit else Color.WHITE, 16 if is_crit else 13)
 	_spawn_hit_sparks(from_pos, is_crit)
+	if hp > 0.0 and randf() < 0.30:
+		SoundFX.play("zombie_hurt", 0.12, -9.0)
 	if hp <= 0.0:
 		_die()
 
@@ -664,8 +669,8 @@ func _die() -> void:
 		arena._on_zombie_killed()
 	GameData.run_kills += 1
 	GameData.total_kills += 1
-	if randf() < 0.35:
-		SoundFX.play("hit", 0.15, -7.0)
+	if randf() < 0.45:
+		SoundFX.play("zombie_death", 0.14, -6.0)
 
 	var scene := get_tree().current_scene
 	if scene:

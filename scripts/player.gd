@@ -592,7 +592,7 @@ func _attack_selected_weapon() -> void:
 		return
 	if int(slot["ammo"]) <= 0:
 		if _dry_fire_lock <= 0.0:
-			SoundFX.play("click", 0.02, -10.0)
+			SoundFX.play("empty_click", 0.04, -7.0)
 			FloatingText.spawn(global_position + Vector2(0, -40), GameData.t("NO AMMO", "HẾT ĐẠN"), UITheme.AMBER, 15)
 			_dry_fire_lock = 0.6
 		return
@@ -615,7 +615,7 @@ func _start_reload(slot: Dictionary) -> void:
 	var available := int(GameData.ammo_reserve.get(ammo_type, 0))
 	var amount := mini(int(slot["mag_size"]) - int(slot["ammo"]), available)
 	if amount <= 0:
-		SoundFX.play("click", 0.02, -10.0)
+		SoundFX.play("empty_click", 0.04, -7.0)
 		FloatingText.spawn(global_position + Vector2(0, -40), GameData.t("NO AMMO", "HẾT ĐẠN"), UITheme.AMBER, 15)
 		return
 	slot["reload_time"] = float(slot.get("base_reload_time", slot["reload_time"])) / maxf(0.1, float(GameData.run_bonuses.get("reload_mult", 1.0)))
@@ -623,7 +623,7 @@ func _start_reload(slot: Dictionary) -> void:
 	slot["reload_amount"] = amount
 	GameData.ammo_reserve[ammo_type] = available - amount
 	GameData.emit_signal("survival_resources_updated")
-	SoundFX.play("shop_buy", 0.04, -9.0)
+	SoundFX.play("reload", 0.05, -6.0)
 
 func _reload_all() -> void:
 	var firearm := _firearm_slot()

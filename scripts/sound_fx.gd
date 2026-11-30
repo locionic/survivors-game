@@ -5,6 +5,7 @@ extends Node
 var is_muted: bool = false
 var _is_boss_bgm: bool = false
 var _sfx: Dictionary = {}
+var _sfx_variants: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _bgm_player: AudioStreamPlayer = null
 var _bgm_alt_player: AudioStreamPlayer = null
@@ -17,6 +18,7 @@ const SFX_PATHS: Dictionary = {
 	"shotgun": "res://assets/audio/shotgun.wav",
 	"explosion": "res://assets/audio/explosion.wav",
 	"hit": "res://assets/audio/zombie_hit.wav",
+	"zombie_hit": "res://assets/audio/zombie_hit.wav",
 	"hurt": "res://assets/audio/hurt.wav",
 	"coin": "res://assets/audio/coin.wav",
 	"gem": "res://assets/audio/gem.wav",
@@ -28,7 +30,67 @@ const SFX_PATHS: Dictionary = {
 	"click": "res://assets/audio/ui_click.wav",
 	"shop_buy": "res://assets/audio/ui_buy.wav",
 	"deny": "res://assets/audio/ui_deny.wav",
-	"gold": "res://assets/audio/coin.wav"
+	"gold": "res://assets/audio/coin.wav",
+	"reload": "res://assets/audio/pack/weapons/pistol_reload.ogg",
+	"empty_click": "res://assets/audio/pack/weapons/pistol_empty_click.ogg"
+}
+
+const SFX_VARIANT_PATHS: Dictionary = {
+	"gunshot": [
+		"res://assets/audio/pack/weapons/pistol_shot_01.ogg",
+		"res://assets/audio/pack/weapons/pistol_shot_02.ogg",
+		"res://assets/audio/pack/weapons/pistol_shot_03.ogg"
+	],
+	"hit": [
+		"res://assets/audio/pack/gore/flesh_hit_01.ogg",
+		"res://assets/audio/pack/gore/flesh_hit_02.ogg",
+		"res://assets/audio/pack/gore/flesh_hit_03.ogg",
+		"res://assets/audio/pack/gore/flesh_hit_04.ogg",
+		"res://assets/audio/pack/gore/flesh_hit_05.ogg"
+	],
+	"zombie_hit": [
+		"res://assets/audio/pack/gore/flesh_hit_01.ogg",
+		"res://assets/audio/pack/gore/flesh_hit_02.ogg",
+		"res://assets/audio/pack/gore/flesh_hit_03.ogg",
+		"res://assets/audio/pack/gore/flesh_hit_04.ogg",
+		"res://assets/audio/pack/gore/flesh_hit_05.ogg"
+	],
+	"zombie_hurt": [
+		"res://assets/audio/pack/zombie_voice/zombie_hurt_01.ogg",
+		"res://assets/audio/pack/zombie_voice/zombie_hurt_02.ogg",
+		"res://assets/audio/pack/zombie_voice/zombie_hurt_03.ogg",
+		"res://assets/audio/pack/zombie_voice/zombie_hurt_04.ogg"
+	],
+	"zombie_death": [
+		"res://assets/audio/pack/zombie_voice/zombie_death_01.ogg",
+		"res://assets/audio/pack/zombie_voice/zombie_death_02.ogg",
+		"res://assets/audio/pack/zombie_voice/zombie_death_03.ogg",
+		"res://assets/audio/pack/zombie_voice/zombie_death_04.ogg",
+		"res://assets/audio/pack/gore/blood_splat_01.ogg",
+		"res://assets/audio/pack/gore/blood_splat_02.ogg"
+	],
+	"zombie_attack": [
+		"res://assets/audio/pack/zombie_voice/zombie_snarl_attack_01.ogg",
+		"res://assets/audio/pack/zombie_voice/zombie_snarl_attack_02.ogg",
+		"res://assets/audio/pack/zombie_voice/zombie_snarl_attack_03.ogg",
+		"res://assets/audio/pack/zombie_voice/zombie_snarl_attack_04.ogg",
+		"res://assets/audio/pack/zombie_voice/zombie_snarl_attack_05.ogg"
+	],
+	"zombie_bite": [
+		"res://assets/audio/pack/gore/zombie_bite_01.ogg",
+		"res://assets/audio/pack/gore/zombie_bite_02.ogg",
+		"res://assets/audio/pack/gore/zombie_bite_03.ogg"
+	],
+	"zombie_groan": [
+		"res://assets/audio/pack/zombie_voice/zombie_groan_01.ogg",
+		"res://assets/audio/pack/zombie_voice/zombie_groan_02.ogg",
+		"res://assets/audio/pack/zombie_voice/zombie_groan_03.ogg",
+		"res://assets/audio/pack/zombie_voice/zombie_groan_04.ogg",
+		"res://assets/audio/pack/zombie_voice/zombie_groan_05.ogg",
+		"res://assets/audio/pack/zombie_voice/zombie_groan_06.ogg",
+		"res://assets/audio/pack/zombie_voice/zombie_groan_07.ogg",
+		"res://assets/audio/pack/zombie_voice/zombie_groan_08.ogg"
+	]
 }
 
 func _ready() -> void:
@@ -37,15 +99,22 @@ func _ready() -> void:
 		var path: String = SFX_PATHS[key]
 		if ResourceLoader.exists(path):
 			_sfx[key] = load(path)
+	for key in SFX_VARIANT_PATHS.keys():
+		var arr: Array = []
+		for vpath in SFX_VARIANT_PATHS[key]:
+			if ResourceLoader.exists(vpath):
+				arr.append(load(vpath))
+		if not arr.is_empty():
+			_sfx_variants[key] = arr
 	for i in range(12):
 		var p := AudioStreamPlayer.new()
 		p.bus = "Master"
 		add_child(p)
 		_pool.append(p)
-	var fallback_bgm: AudioStream = load("res://assets/audio/bgm.ogg") if ResourceLoader.exists("res://assets/audio/bgm.ogg") else null
-	_bgm_streams["day"] = load("res://assets/audio/bgm_day.ogg") if ResourceLoader.exists("res://assets/audio/bgm_day.ogg") else fallback_bgm
-	_bgm_streams["night"] = load("res://assets/audio/bgm_night.ogg") if ResourceLoader.exists("res://assets/audio/bgm_night.ogg") else fallback_bgm
-	_bgm_streams["boss"] = load("res://assets/audio/boss_bgm.ogg") if ResourceLoader.exists("res://assets/audio/boss_bgm.ogg") else fallback_bgm
+	var day_bgm: AudioStream = load("res://assets/audio/bgm_day.ogg") if ResourceLoader.exists("res://assets/audio/bgm_day.ogg") else null
+	_bgm_streams["day"] = day_bgm
+	_bgm_streams["night"] = load("res://assets/audio/bgm_night.ogg") if ResourceLoader.exists("res://assets/audio/bgm_night.ogg") else day_bgm
+	_bgm_streams["boss"] = load("res://assets/audio/boss_bgm.ogg") if ResourceLoader.exists("res://assets/audio/boss_bgm.ogg") else _bgm_streams["night"]
 
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.volume_db = -14.0
@@ -70,12 +139,21 @@ func _ready() -> void:
 			_bgm_player.play()
 
 func play(cue: String, pitch_jitter: float = 0.08, vol_db: float = -4.0) -> void:
-	if is_muted or not _sfx.has(cue):
+	if is_muted:
+		return
+	var stream: AudioStream = null
+	if _sfx_variants.has(cue):
+		var variants: Array = _sfx_variants[cue]
+		if not variants.is_empty():
+			stream = variants[randi() % variants.size()]
+	elif _sfx.has(cue):
+		stream = _sfx[cue]
+	if stream == null:
 		return
 	var jitter := maxf(0.08, pitch_jitter) if pitch_jitter > 0.0 else 0.08
 	for p in _pool:
 		if not p.playing:
-			p.stream = _sfx[cue]
+			p.stream = stream
 			p.pitch_scale = clampf(1.0 + randf_range(-jitter, jitter), 0.92, 1.08)
 			p.volume_db = vol_db
 			p.play()

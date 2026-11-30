@@ -25,10 +25,10 @@ const INTRO_SLIDES: Array[Dictionary] = [
 		"body_vi": "Bầy zombie đang tràn tới trong mưa. Hãy chạy vào các ngôi nhà bỏ hoang (Safehouse, Phòng Khám, Quán Ăn, Đồn Cảnh Sát) để chặn cửa và tìm thức ăn."
 	},
 	{
-		"title_en": "6 GUNS & TACTICAL BIMS",
-		"title_vi": "6 KHẨU SÚNG & BOM CHIẾN THUẬT BIM",
-		"body_en": "Hold up to 6 guns, throw tactical BIMs ([E] / Right-Click) into zombie chokepoints, and survive 10 waves until the extraction chopper arrives.",
-		"body_vi": "Trang bị tối đa 6 khẩu súng, ném bom BIM ([E] / Chuột Phải) vào cửa chặn zombie và sống sót qua 10 đợt cho đến khi trực thăng tới."
+		"title_en": "SURVIVAL WEAPONS & THROWABLES",
+		"title_vi": "VŨ KHÍ SINH TỒN & VẬT NÉM",
+		"body_en": "Use silent melee weapons and a hunting crossbow to stay quiet. Firearms draw attention; Molotovs burn, nail bombs blast, and firecrackers draw walkers away. Rescue survivors and escort them to the Safehouse.",
+		"body_vi": "Dùng vũ khí cận chiến và nỏ săn im lặng để tránh gây chú ý. Súng sẽ thu hút zombie; Molotov đốt cháy, bom đinh phát nổ, pháo dụ chúng đi chỗ khác. Giải cứu người sống sót và hộ tống về Nhà An Toàn."
 	}
 ]
 

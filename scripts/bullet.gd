@@ -11,6 +11,7 @@ var is_crit: bool = false
 var explosion_radius: float = 0.0
 var lifesteal: float = 0.0
 var knockback_force: float = 140.0
+var chain_shock: bool = false
 var bullet_color: Color = Color("#FACC15")
 var is_flame: bool = false
 var _hit_ids: Dictionary = {}
@@ -64,7 +65,23 @@ func _draw() -> void:
 
 func _physics_process(delta: float) -> void:
 	_age += delta
-	position += direction * speed * delta
+	var previous_position := global_position
+	var next_position := previous_position + direction * speed * delta
+	for barricade in get_tree().get_nodes_in_group("barricades"):
+		if not is_instance_valid(barricade) or not bool(barricade.get("shootable")):
+			continue
+		var barricade_id: int = barricade.get_instance_id()
+		if _hit_ids.has(barricade_id):
+			continue
+		var closest := Geometry2D.get_closest_point_to_segment(barricade.global_position, previous_position, next_position)
+		if closest.distance_to(barricade.global_position) <= 16.0 and barricade.has_method("take_damage"):
+			_hit_ids[barricade_id] = true
+			barricade.take_damage(damage)
+			_consume_pierce()
+			if pierce <= 0:
+				return
+			break
+	global_position = next_position
 	if is_instance_valid(_trail):
 		_trail.add_point(global_position)
 		if _trail.get_point_count() > 6:
@@ -84,6 +101,12 @@ func _on_body_entered(body: Node2D) -> void:
 		return
 	_hit_ids[bid] = true
 
+	if body.is_in_group("barricades") and body.has_method("take_damage"):
+		if bool(body.get("shootable")):
+			body.take_damage(damage)
+			_consume_pierce()
+		return
+
 	if body.is_in_group("crates") and body.has_method("take_damage"):
 		body.take_damage(damage)
 		_consume_pierce()
@@ -101,17 +124,26 @@ func _on_body_entered(body: Node2D) -> void:
 			queue_free()
 			return
 		body.take_damage(damage, global_position, is_crit, knockback_force)
+		if chain_shock:
+			_chain_to_nearby(body)
 		if lifesteal > 0.0:
 			var p := get_tree().get_first_node_in_group("player")
 			if is_instance_valid(p) and p.has_method("heal"):
 				p.heal(damage * lifesteal)
 		_consume_pierce()
 		return
-
 	if body is StaticBody2D:
 		if explosion_radius > 0.0:
 			_explode()
 		queue_free()
+
+func _chain_to_nearby(primary: Node2D) -> void:
+	chain_shock = false
+	for zombie in get_tree().get_nodes_in_group("zombies"):
+		if zombie == primary or not is_instance_valid(zombie):
+			continue
+		if zombie.global_position.distance_squared_to(primary.global_position) <= 150.0 * 150.0 and zombie.has_method("take_damage"):
+			zombie.take_damage(damage * 0.4, primary.global_position, false, 30.0)
 
 func _consume_pierce() -> void:
 	pierce -= 1

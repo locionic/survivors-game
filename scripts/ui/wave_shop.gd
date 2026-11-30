@@ -10,6 +10,9 @@ var repair_btn: Button
 var arsenal_box: HBoxContainer
 var offers_grid: GridContainer
 var reroll_btn: Button
+var craft_btn: Button
+var craft_panel: PanelContainer
+var materials_lbl: Label
 var next_btn: Button
 var shop_root: Control
 var draft_root: Control
@@ -97,6 +100,12 @@ func _build_ui() -> void:
 	repair_btn.pressed.connect(_on_repair)
 	bot.add_child(repair_btn)
 
+	craft_btn = Button.new()
+	craft_btn.custom_minimum_size = Vector2(128, 42)
+	UITheme.style_button(craft_btn, UITheme.CARD_BG, UITheme.CYAN, UITheme.CYAN)
+	craft_btn.pressed.connect(open_craft_panel)
+	bot.add_child(craft_btn)
+
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bot.add_child(spacer)
@@ -107,11 +116,13 @@ func _build_ui() -> void:
 	next_btn.pressed.connect(_on_next_wave)
 	bot.add_child(next_btn)
 	_build_draft_ui()
+	_build_craft_panel()
 
 func open_shop(is_mid_wave: bool = false) -> void:
 	mid_wave = is_mid_wave
 	shop_root.visible = true
 	draft_root.visible = false
+	craft_panel.visible = false
 	if not is_mid_wave:
 		if reroll_wave != GameData.current_wave:
 			reroll_wave = GameData.current_wave
@@ -122,6 +133,106 @@ func open_shop(is_mid_wave: bool = false) -> void:
 	visible = true
 	get_tree().paused = true
 	_refresh()
+
+func open_craft_panel() -> void:
+	if not visible or draft_root.visible:
+		open_shop(false)
+		shop_root.visible = true
+		draft_root.visible = false
+	craft_panel.visible = true
+	_refresh_craft()
+
+func _build_craft_panel() -> void:
+	craft_panel = PanelContainer.new()
+	craft_panel.set_anchors_preset(Control.PRESET_CENTER)
+	craft_panel.offset_left = -300
+	craft_panel.offset_right = 300
+	craft_panel.offset_top = -175
+	craft_panel.offset_bottom = 175
+	craft_panel.visible = false
+	craft_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.CYAN, 10, 2))
+	shop_root.add_child(craft_panel)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 10)
+	craft_panel.add_child(content)
+	var title := Label.new()
+	title.text = GameData.t("SAFEHOUSE CRAFTING", "CHẾ TẠO NHÀ AN TOÀN")
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", UITheme.CYAN)
+	content.add_child(title)
+	materials_lbl = Label.new()
+	materials_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	materials_lbl.add_theme_font_size_override("font_size", 13)
+	materials_lbl.add_theme_color_override("font_color", UITheme.TEXT)
+	content.add_child(materials_lbl)
+	for recipe in [
+		{"id": "weapon", "label_en": "Weapon + random modifier — 2 Parts + Powder / 40 Scrap", "label_vi": "Vũ khí + hiệu ứng — 2 Linh kiện + Thuốc súng / 40 Phế"},
+		{"id": "gadget", "label_en": "Random throwable + charges — 2 Powder / 25 Scrap", "label_vi": "Vật ném ngẫu nhiên + đạn — 2 Thuốc súng / 25 Phế"},
+		{"id": "stim", "label_en": "Survival Stim — Med Chemicals + Rations / 20 Scrap", "label_vi": "Thuốc sinh tồn — Hóa chất y tế + Lương thực / 20 Phế"}
+	]:
+		var recipe_button := Button.new()
+		recipe_button.custom_minimum_size = Vector2(0, 46)
+		recipe_button.text = GameData.t(str(recipe["label_en"]), str(recipe["label_vi"]))
+		recipe_button.add_theme_font_size_override("font_size", 13)
+		UITheme.style_button(recipe_button, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
+		var recipe_id: String = recipe["id"]
+		recipe_button.pressed.connect(func(): _craft_recipe(recipe_id))
+		content.add_child(recipe_button)
+	var close_btn := Button.new()
+	close_btn.text = GameData.t("BACK TO WORKBENCH", "QUAY LẠI BÀN CHẾ TẠO")
+	close_btn.custom_minimum_size = Vector2(0, 38)
+	UITheme.style_button(close_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
+	close_btn.pressed.connect(func(): craft_panel.visible = false)
+	content.add_child(close_btn)
+
+func _craft_recipe(recipe_id: String) -> void:
+	match recipe_id:
+		"weapon":
+			var result := GameData.craft_random_weapon()
+			if result.is_empty():
+				SoundFX.play("deny")
+			else:
+				SoundFX.play("level_up")
+				FloatingText.spawn(Vector2(480, 250), "%s %s" % [str(result["id"]).to_upper(), str(result["modifier"]).to_upper()], UITheme.AMBER, 16)
+		"gadget":
+			if GameData.craft_gadget():
+				SoundFX.play("shop_buy")
+			else:
+				SoundFX.play("deny")
+		"stim":
+			if GameData.craft_survival_stim():
+				SoundFX.play("powerup")
+			else:
+				SoundFX.play("deny")
+	_refresh()
+	_refresh_craft()
+
+func _refresh_craft() -> void:
+	if not is_instance_valid(materials_lbl):
+		return
+	var title := craft_panel.get_child(0).get_child(0) as Label
+	title.text = GameData.t("SAFEHOUSE CRAFTING", "CHẾ TẠO NHÀ AN TOÀN")
+	var recipe_labels := [
+		GameData.t("Weapon + random modifier — 2 Parts + Powder / 40 Scrap", "Vũ khí + hiệu ứng — 2 Linh kiện + Thuốc súng / 40 Phế"),
+		GameData.t("Random throwable + charges — 2 Powder / 25 Scrap", "Vật ném ngẫu nhiên + đạn — 2 Thuốc súng / 25 Phế"),
+		GameData.t("Survival Stim — Med Chemicals + Rations / 20 Scrap", "Thuốc sinh tồn — Hóa chất y tế + Lương thực / 20 Phế")
+	]
+	var recipes := craft_panel.find_children("*", "Button", true, false)
+	for i in range(mini(3, recipes.size())):
+		recipes[i].text = recipe_labels[i]
+	materials_lbl.text = GameData.t(
+		"PARTS %d  •  POWDER %d  •  MED %d  •  RATIONS %d  •  SCRAP %d",
+		"LINH KIỆN %d  •  THUỐC SÚNG %d  •  Y TẾ %d  •  LƯƠNG THỰC %d  •  PHẾ %d"
+	) % [
+		int(GameData.run_materials["gun_parts"]), int(GameData.run_materials["gunpowder"]),
+		int(GameData.run_materials["med_chemicals"]), int(GameData.run_materials["food_rations"]), GameData.run_gold
+	]
+	if recipes.size() < 3:
+		return
+	recipes[0].disabled = not GameData.can_craft_weapon() or mid_wave
+	recipes[1].disabled = not GameData.can_craft_gadget() or mid_wave
+	recipes[2].disabled = not GameData.can_craft_stim() or mid_wave
 
 func open_scavenged_draft() -> void:
 	if not GameData.has_scavenged_draft():
@@ -181,14 +292,19 @@ func _build_draft_ui() -> void:
 
 func _build_draft_cards() -> void:
 	for child in draft_cards.get_children():
+		draft_cards.remove_child(child)
 		child.queue_free()
 	var item_pool: Array[Dictionary] = GameData.SHOP_ITEMS.duplicate()
 	item_pool.shuffle()
-	var choices: Array[Dictionary] = [
-		{"type": "item", "data": item_pool[0]},
-		{"type": "item", "data": item_pool[1]},
-		{"type": "scrap"}
-	]
+	var choices: Array[Dictionary] = []
+	var weapon_choice := _draft_weapon_choice()
+	if not weapon_choice.is_empty():
+		choices.append(weapon_choice)
+		choices.append({"type": "item", "data": item_pool[0]})
+	else:
+		choices.append({"type": "item", "data": item_pool[0]})
+		choices.append({"type": "item", "data": item_pool[1]})
+	choices.append({"type": "scrap"})
 	choices.shuffle()
 	for i in range(choices.size()):
 		var choice: Dictionary = choices[i]
@@ -215,6 +331,15 @@ func _build_draft_cards() -> void:
 			title = GameData.t("Field Salvage", "Phế Liệu")
 			description = GameData.t("+20 Scrap", "+20 Phế Liệu")
 			accent = UITheme.AMBER
+		elif choice["type"] == "weapon":
+			var weapon_data: Dictionary = GameData.WEAPONS[choice["id"]]
+			var texture_path: String = weapon_data["texture"]
+			if ResourceLoader.exists(texture_path):
+				icon.texture = load(texture_path)
+			var weapon_name := GameData.t(weapon_data["name_en"], weapon_data["name_vi"])
+			title = "%s T%d" % [weapon_name, int(choice["tier"])]
+			description = GameData.t("Merge a matching tier or fill an open slot.", "Ghép cùng cấp hoặc thêm vào ô trống.")
+			accent = UITheme.TIER_COLORS[clampi(int(choice["tier"]) - 1, 0, UITheme.TIER_COLORS.size() - 1)]
 		else:
 			var item: Dictionary = choice["data"]
 			var icon_path := _gear_icon_path(item)
@@ -245,10 +370,34 @@ func _build_draft_cards() -> void:
 		choose_btn.pressed.connect(func(): _choose_draft_offer(choice))
 		content.add_child(choose_btn)
 
+func _draft_weapon_choice() -> Dictionary:
+	var weapon_id: String
+	var tier := 1
+	if GameData.equipped_weapons.size() >= GameData.MAX_WEAPON_SLOTS:
+		var mergeable: Array[Dictionary] = []
+		for owned in GameData.equipped_weapons:
+			if int(owned["tier"]) < GameData.MAX_WEAPON_TIER:
+				mergeable.append(owned)
+		if mergeable.is_empty():
+			return {}
+		var selected: Dictionary = mergeable[randi() % mergeable.size()]
+		weapon_id = str(selected["id"])
+		tier = int(selected["tier"])
+	else:
+		var weapon_keys := GameData.WEAPONS.keys()
+		weapon_id = str(weapon_keys[randi() % weapon_keys.size()])
+	return {"type": "weapon", "id": weapon_id, "tier": tier}
+
 func _choose_draft_offer(choice: Dictionary) -> void:
 	if choice["type"] == "scrap":
 		GameData.run_gold += 20
 		GameData.emit_signal("gold_updated", GameData.total_gold, GameData.run_gold)
+	elif choice["type"] == "weapon":
+		var result := GameData.loot_weapon(str(choice["id"]), int(choice["tier"]))
+		if result == 0:
+			SoundFX.play("deny")
+			return
+		SoundFX.play("level_up" if result == 2 else "shop_buy")
 	else:
 		GameData.apply_gear_item(choice["data"])
 	GameData.consume_scavenged_draft()
@@ -328,10 +477,13 @@ func _refresh() -> void:
 	reroll_btn.disabled = GameData.run_gold < reroll_cost
 	repair_btn.text = GameData.t("REPAIR +35 HP (25 SCRAP)", "HỒI +35 MÁU (25 PHẾ)")
 	repair_btn.disabled = GameData.run_gold < 25
+	craft_btn.text = GameData.t("CRAFT", "CHẾ TẠO")
+	craft_btn.disabled = mid_wave
 	next_btn.text = GameData.t("BEGIN HORDE NIGHT", "BẮT ĐẦU ĐÊM BẦY ĐÀN")
 
 	# Refresh Arsenal Slots
 	for c in arsenal_box.get_children():
+		arsenal_box.remove_child(c)
 		c.queue_free()
 	for i in range(GameData.MAX_WEAPON_SLOTS):
 		var slot := PanelContainer.new()
@@ -385,11 +537,11 @@ func _refresh() -> void:
 			if GameData.equipped_weapons.size() > 1:
 				var idx := i
 				var sell_btn := Button.new()
-				sell_btn.text = GameData.t("SELL", "BÁN")
+				sell_btn.text = GameData.t("SALVAGE", "THÁO DỠ")
 				sell_btn.add_theme_font_size_override("font_size", 10)
 				UITheme.style_button(sell_btn, Color("#3F1D1D"), UITheme.CRIMSON, UITheme.TEXT)
 				sell_btn.pressed.connect(func():
-					GameData.sell_weapon(idx)
+					GameData.salvage_weapon(idx)
 					SoundFX.play("gold")
 					_refresh()
 				)
@@ -404,6 +556,7 @@ func _refresh() -> void:
 
 	# Refresh four Radio Smuggler offers.
 	for c in offers_grid.get_children():
+		offers_grid.remove_child(c)
 		c.queue_free()
 	for i in range(offers.size()):
 		var offer := offers[i]
@@ -522,6 +675,7 @@ func _refresh() -> void:
 			_refresh()
 		)
 		act_hb.add_child(lock_btn)
+	_refresh_craft()
 
 func _rarity_label(tier: int) -> String:
 	var names := [

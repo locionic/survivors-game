@@ -37,6 +37,7 @@ var _houses: Array[HouseBuilding] = []
 var _canvas_modulate: CanvasModulate
 var _rain_particles: CPUParticles2D
 var _hitstop_active: bool = false
+var _noise_horde_triggered: bool = false
 var _house_defs: Array[Dictionary] = [
 	{"pos": Vector2(-340, -260), "size": Vector2(280, 220), "label": "SAFEHOUSE", "hint": "WORKBENCH & SCRAP", "theme": "safehouse", "roof": Color("#2B2523")},
 	{"pos": Vector2(380, -240), "size": Vector2(260, 200), "label": "CLINIC", "hint": "MEDKITS & STIMS", "theme": "clinic", "roof": Color("#242B30")},
@@ -74,6 +75,10 @@ func _ready() -> void:
 	hud.aim_mode_toggled.connect(func():
 		if is_instance_valid(player):
 			player.toggle_aim_mode()
+	)
+	hud.weapon_drop_requested.connect(func(slot_index: int):
+		if is_instance_valid(player):
+			player.drop_weapon_slot(slot_index)
 	)
 	hud.bim_pressed.connect(func():
 		if is_instance_valid(player):
@@ -139,6 +144,7 @@ func _build_street_background() -> void:
 		h.roof_color = hd["roof"]
 		world_layer.add_child(h)
 		h.workbench_requested.connect(_open_workbench)
+		h.craft_requested.connect(_open_craft)
 		_houses.append(h)
 
 	# Invisible perimeter walls around 3600x3600 street
@@ -223,6 +229,10 @@ func _open_workbench() -> void:
 		else:
 			wave_shop.open_shop(false)
 
+func _open_craft() -> void:
+	if GameData.is_run_active and phase == "scavenge":
+		wave_shop.open_craft_panel()
+
 func _add_streetlamps() -> void:
 	var positions := [
 		Vector2(-640, -640), Vector2(0, -640), Vector2(640, -640),
@@ -253,6 +263,8 @@ func _clear_entities() -> void:
 	for grp in ["zombies", "bullets", "pickups", "crates", "airdrops", "barricades"]:
 		for n in get_tree().get_nodes_in_group(grp):
 			n.queue_free()
+	for survivor in get_tree().get_nodes_in_group("survivors"):
+		survivor.queue_free()
 	if is_instance_valid(player):
 		player.queue_free()
 		player = null
@@ -265,6 +277,7 @@ func _start_run() -> void:
 	get_tree().paused = false
 	_clear_entities()
 	GameData.start_new_run()
+	_noise_horde_triggered = false
 
 	player = PLAYER_SCENE.instantiate()
 	player.position = Vector2.ZERO
@@ -286,6 +299,7 @@ func _start_run() -> void:
 		indoor_crate.loot_theme = hd["theme"]
 		indoor_crate.position = hd["pos"] + Vector2(35, -20)
 		world_layer.add_child(indoor_crate)
+	_spawn_rescue_survivors()
 
 	hud.visible = true
 	hud.hide_end_screen()
@@ -400,6 +414,16 @@ func _process(delta: float) -> void:
 		return
 	if not is_instance_valid(player):
 		return
+	GameData.tick_noise(delta)
+	hud.update_noise(GameData.noiseRating)
+	if GameData.noiseRating < 75.0:
+		_noise_horde_triggered = false
+	elif GameData.noiseRating >= 100.0 and not _noise_horde_triggered:
+		_noise_horde_triggered = true
+		GameData.set_noise(68.0)
+		FloatingText.spawn(player.global_position + Vector2(0, -72), GameData.t("HORDE DRAWN!", "BẦY ĐÀN BỊ HÚT TỚI!"), UITheme.CRIMSON, 22)
+		for _i in range(12 + GameData.current_wave):
+			_spawn_zombie("walker", randf_range(500.0, 660.0))
 
 	_light_clock += delta
 	for i in range(_streetlamp_lights.size()):
@@ -452,7 +476,7 @@ func _process(delta: float) -> void:
 		hud.update_phase("scavenge", GameData.current_wave, phase_time_left)
 		spawn_timer -= delta
 		if spawn_timer <= 0.0 and phase_time_left > 0.0:
-			spawn_timer = 7.0
+			spawn_timer = 7.0 / (1.25 if GameData.noiseRating > 50.0 else 1.0)
 			_spawn_zombie("runner", randf_range(360.0, 440.0))
 		_process_airdrop_timer(delta)
 		if phase_time_left <= 0.0:
@@ -466,7 +490,8 @@ func _process(delta: float) -> void:
 			hud.update_phase("horde", GameData.current_wave, phase_time_left)
 			spawn_timer -= delta
 			if spawn_timer <= 0.0:
-				spawn_timer = maxf(0.18, 0.58 - float(GameData.current_wave) * 0.04)
+				var noise_spawn_mult := 1.25 if GameData.noiseRating > 50.0 else 1.0
+				spawn_timer = maxf(0.18, (0.58 - float(GameData.current_wave) * 0.04) / noise_spawn_mult)
 				var batch := 2 + int(GameData.current_wave / 2)
 				for _b in range(batch):
 					_spawn_zombie()
@@ -581,7 +606,12 @@ func _sync_boss_and_nav_hud() -> void:
 	if is_instance_valid(nearest_house):
 		var hd: Vector2 = nearest_house.global_position - cam.global_position
 		if absf(hd.x) > vp_half.x * 0.9 or absf(hd.y) > vp_half.y * 0.9:
-			markers.append({"dir": hd.normalized(), "color": UITheme.CYAN, "label": "HOUSE"})
+			markers.append({"dir": hd.normalized(), "color": UITheme.CYAN, "label": str(nearest_house.get("house_label"))})
+	for survivor in get_tree().get_nodes_in_group("survivors"):
+		if is_instance_valid(survivor) and survivor.is_active_rescue():
+			var sd: Vector2 = survivor.get_marker_position() - cam.global_position
+			if absf(sd.x) > vp_half.x * 0.9 or absf(sd.y) > vp_half.y * 0.9:
+				markers.append({"dir": sd.normalized(), "color": UITheme.AMBER if survivor.get("state") != "following" else UITheme.GREEN, "label": survivor.get_marker_label()})
 	if is_instance_valid(_lz_node):
 		var ld: Vector2 = _lz_node.global_position - cam.global_position
 		if absf(ld.x) > vp_half.x * 0.9 or absf(ld.y) > vp_half.y * 0.9:
@@ -639,6 +669,25 @@ func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0) -> void:
 
 	z.setup(kind, GameData.current_wave, GameData.danger_level)
 	world_layer.add_child(z)
+
+func _spawn_rescue_survivors() -> void:
+	var definitions := [
+		{"id": "vance", "name": "Dr. Vance", "building": Vector2(380, -240)},
+		{"id": "ash", "name": "Ash", "building": Vector2(0, -560)},
+		{"id": "kuro", "name": "Kuro", "building": Vector2(390, 320)}
+	]
+	var safehouse_pad := Vector2(-340, -260) + Vector2(-55, 24)
+	for definition in definitions:
+		var building_pos: Vector2 = definition["building"]
+		var survivor := SurvivorRescue.new()
+		survivor.setup(
+			str(definition["id"]),
+			str(definition["name"]),
+			"",
+			building_pos + Vector2(24, 6),
+			safehouse_pad
+		)
+		world_layer.add_child(survivor)
 
 func add_screen_shake(amount: float) -> void:
 	shake_strength = maxf(shake_strength, amount)

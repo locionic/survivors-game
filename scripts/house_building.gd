@@ -4,6 +4,7 @@ extends Node2D
 ## Enterable survivor house/shelter with solid walls, doorway chokepoint, interior floor, and Project Zomboid-style roof fade.
 
 signal workbench_requested
+signal craft_requested
 
 const BARRICADE_SCRIPT: Script = preload("res://scripts/door_barricade.gd")
 
@@ -42,14 +43,14 @@ func _build_house() -> void:
 		floor_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		floor_sp.region_enabled = true
 		floor_sp.region_rect = Rect2(0, 0, house_size.x, house_size.y)
-		floor_sp.modulate = Color(0.88, 0.82, 0.76)
+		floor_sp.modulate = Color(1.0, 0.96, 0.89)
 		floor_sp.z_index = -6
 		add_child(floor_sp)
 	else:
 		var floor_rect := ColorRect.new()
 		floor_rect.position = Vector2(-hw, -hh)
 		floor_rect.size = house_size
-		floor_rect.color = floor_color
+		floor_rect.color = floor_color.lightened(0.12)
 		floor_rect.z_index = -6
 		add_child(floor_rect)
 
@@ -142,23 +143,25 @@ func _build_house() -> void:
 	_roof_node.add_child(ridge)
 
 	_title_label = Label.new()
-	_title_label.position = Vector2(-hw + 8.0, -22.0)
+	var label_y := 94.0 if house_label == "SAFEHOUSE" else -22.0
+	var hint_y := 116.0 if house_label == "SAFEHOUSE" else 1.0
+	_title_label.position = Vector2(-hw + 8.0, label_y)
 	_title_label.custom_minimum_size = Vector2(house_size.x - 16.0, 20.0)
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_label.add_theme_font_size_override("font_size", 15)
 	_title_label.add_theme_color_override("font_color", Color("#F8FAFC"))
 	_title_label.add_theme_color_override("font_outline_color", Color("#080B10"))
-	_title_label.add_theme_constant_override("outline_size", 4)
+	_title_label.add_theme_constant_override("outline_size", 5)
 	_roof_node.add_child(_title_label)
 
 	_hint_label = Label.new()
-	_hint_label.position = Vector2(-hw + 8.0, 1.0)
+	_hint_label.position = Vector2(-hw + 8.0, hint_y)
 	_hint_label.custom_minimum_size = Vector2(house_size.x - 16.0, 19.0)
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_label.add_theme_font_size_override("font_size", 13)
 	_hint_label.add_theme_color_override("font_color", Color("#FDE68A"))
 	_hint_label.add_theme_color_override("font_outline_color", Color("#080B10"))
-	_hint_label.add_theme_constant_override("outline_size", 4)
+	_hint_label.add_theme_constant_override("outline_size", 5)
 	_roof_node.add_child(_hint_label)
 	_refresh_house_labels()
 
@@ -248,12 +251,34 @@ func _house_accent_color() -> Color:
 		_: return Color("#FFB86B")
 
 func _add_doorway_highlight(house_half_height: float) -> void:
+	if house_label != "POLICE POST":
+		var glow := ColorRect.new()
+		glow.name = "DoorwayGlow"
+		glow.position = Vector2(-31.0, house_half_height - 10.0)
+		glow.size = Vector2(62.0, 16.0)
+		var accent := _house_accent_color()
+		glow.color = Color(accent.r, accent.g, accent.b, 0.18)
+		glow.z_index = -4
+		add_child(glow)
+
 	var highlight := ColorRect.new()
+	highlight.name = "DoorwayThreshold"
 	highlight.position = Vector2(-24.0, house_half_height - 5.0)
 	highlight.size = Vector2(48.0, 7.0)
 	highlight.color = Color(_house_accent_color().r, _house_accent_color().g, _house_accent_color().b, 0.62)
 	highlight.z_index = -3
 	add_child(highlight)
+
+	if house_label != "POLICE POST":
+		var threshold_light := PointLight2D.new()
+		threshold_light.name = "DoorwayLight"
+		threshold_light.texture = UITheme.radial_light_texture()
+		threshold_light.color = _house_accent_color()
+		threshold_light.energy = 0.45
+		threshold_light.texture_scale = 0.8
+		threshold_light.position = Vector2(0.0, house_half_height - 16.0)
+		threshold_light.z_index = -1
+		add_child(threshold_light)
 
 func _add_thematic_props(hw: float, hh: float) -> void:
 	match house_label:
@@ -302,18 +327,85 @@ func _add_thematic_props(hw: float, hh: float) -> void:
 			neon.position = Vector2(0, -hh + 30)
 			add_child(neon)
 		"HARDWARE":
-			_add_rect_prop(Vector2(-hw + 31, -hh + 34), Vector2(65, 16), Color("#475569"))
-			_add_rect_prop(Vector2(-hw + 31, -hh + 55), Vector2(65, 16), Color("#64748B"))
-			for stripe_x in [-hw + 38.0, -hw + 52.0, -hw + 66.0, -hw + 80.0]:
-				var stripe := ColorRect.new()
-				stripe.position = Vector2(stripe_x, -hh + 35)
-				stripe.size = Vector2(6, 12)
-				stripe.color = Color("#FBBF24")
-				stripe.z_index = -2
-				add_child(stripe)
-			_add_rect_prop(Vector2(hw - 65, hh - 52), Vector2(34, 30), Color("#8B5E34"))
-			_add_rect_prop(Vector2(hw - 28, hh - 45), Vector2(22, 38), Color("#94A3B8"))
-			_add_rect_prop(Vector2(hw - 29, hh - 52), Vector2(24, 8), Color("#CBD5E1"))
+			_add_hardware_shelf(Vector2(-hw + 31, -hh + 34))
+			_add_hardware_shelf(Vector2(-hw + 31, -hh + 55))
+			_add_hardware_crate(Vector2(hw - 65, hh - 52))
+			_add_hardware_anvil(Vector2(hw - 28, hh - 45))
+
+func _add_hardware_shelf(prop_position: Vector2) -> void:
+	var shelf := ColorRect.new()
+	shelf.position = prop_position
+	shelf.size = Vector2(65, 16)
+	shelf.color = Color("#263746")
+	shelf.z_index = -3
+	add_child(shelf)
+
+	var top_rail := ColorRect.new()
+	top_rail.position = prop_position + Vector2(0, 1)
+	top_rail.size = Vector2(65, 2)
+	top_rail.color = Color("#647B88")
+	top_rail.z_index = -2
+	add_child(top_rail)
+
+	for stripe_index in range(4):
+		var stripe := Polygon2D.new()
+		stripe.polygon = PackedVector2Array([
+			Vector2(0, 0), Vector2(5, 0), Vector2(-1, 11), Vector2(-6, 11)
+		])
+		stripe.position = prop_position + Vector2(12 + stripe_index * 13, 4)
+		stripe.color = Color("#D6A53D")
+		stripe.z_index = -1
+		add_child(stripe)
+
+func _add_hardware_crate(prop_position: Vector2) -> void:
+	var body := ColorRect.new()
+	body.position = prop_position
+	body.size = Vector2(34, 30)
+	body.color = Color("#563E2B")
+	body.z_index = -3
+	add_child(body)
+
+	var slat := ColorRect.new()
+	slat.position = prop_position + Vector2(3, 5)
+	slat.size = Vector2(28, 3)
+	slat.color = Color("#846342")
+	slat.z_index = -2
+	add_child(slat)
+	var cross := Polygon2D.new()
+	cross.polygon = PackedVector2Array([
+		Vector2(-2, 0), Vector2(2, 0), Vector2(25, 21), Vector2(21, 21)
+	])
+	cross.position = prop_position + Vector2(5, 5)
+	cross.color = Color("#755638")
+	cross.z_index = -1
+	add_child(cross)
+	var label_plate := ColorRect.new()
+	label_plate.position = prop_position + Vector2(12, 12)
+	label_plate.size = Vector2(10, 6)
+	label_plate.color = Color("#D6A53D")
+	label_plate.z_index = 0
+	add_child(label_plate)
+
+func _add_hardware_anvil(prop_position: Vector2) -> void:
+	var anvil := Polygon2D.new()
+	anvil.polygon = PackedVector2Array([
+		Vector2(-10, -5), Vector2(-4, -10), Vector2(12, -10), Vector2(17, -6),
+		Vector2(11, 0), Vector2(6, 2), Vector2(8, 15), Vector2(12, 20),
+		Vector2(-12, 20), Vector2(-8, 15), Vector2(-5, 2), Vector2(-15, 0)
+	])
+	anvil.position = prop_position
+	anvil.color = Color("#536471")
+	anvil.z_index = -2
+	add_child(anvil)
+
+	var anvil_edge := Polygon2D.new()
+	anvil_edge.polygon = PackedVector2Array([
+		Vector2(-14, -1), Vector2(-10, -5), Vector2(13, -5), Vector2(9, -1), Vector2(-6, 1)
+	])
+	anvil_edge.position = prop_position + Vector2(0, -5)
+	anvil_edge.color = Color("#A9BAC2")
+	anvil_edge.z_index = -1
+	add_child(anvil_edge)
 
 func _add_rect_prop(prop_position: Vector2, prop_size: Vector2, prop_color: Color) -> void:
 	var prop := ColorRect.new()
@@ -356,9 +448,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		add_child(_barricade)
 		SoundFX.play("shop_buy", 0.06, -6.0)
 		get_viewport().set_input_as_handled()
-	elif event.keycode == KEY_F and house_label == "SAFEHOUSE" and workbench_enabled and player.global_position.distance_to(to_global(_workbench_position)) <= 64.0:
-		emit_signal("workbench_requested")
-		get_viewport().set_input_as_handled()
+	elif house_label == "SAFEHOUSE" and workbench_enabled:
+		if event.keycode == KEY_F and player.global_position.distance_to(to_global(_workbench_position)) <= 64.0:
+			emit_signal("workbench_requested")
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_C and is_player_inside():
+			emit_signal("craft_requested")
+			get_viewport().set_input_as_handled()
 
 func _add_wall(center: Vector2, sz: Vector2) -> void:
 	var body := StaticBody2D.new()

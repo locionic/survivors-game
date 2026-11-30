@@ -7,10 +7,16 @@ signal return_lobby_pressed
 signal retry_pressed
 signal bim_pressed
 signal aim_mode_toggled
+signal weapon_drop_requested(slot_index: int)
 
 var hp_bar: ProgressBar
 var hp_lbl: Label
 var xp_bar: ProgressBar
+var noise_bar: ProgressBar
+var noise_state_lbl: Label
+var noise_value_lbl: Label
+var noise_label: Label
+var _noise_fill: StyleBoxFlat
 var lv_lbl: Label
 var wave_lbl: Label
 var timer_lbl: Label
@@ -28,7 +34,6 @@ var _radio_icon_contact: String = ""
 var mute_btn: Button
 var aim_btn: Button
 var aim_mouse_mode: bool = true
-var shop_btn: Button
 var pause_btn: Button
 var bim_btn: Button
 var dash_bar: ProgressBar
@@ -84,7 +89,7 @@ func _build_ui() -> void:
 	var top_margin := MarginContainer.new()
 	top_margin.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top_margin.add_theme_constant_override("margin_left", 16)
-	top_margin.add_theme_constant_override("margin_right", 16)
+	top_margin.add_theme_constant_override("margin_right", 10)
 	top_margin.add_theme_constant_override("margin_top", 10)
 	top_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_margin)
@@ -150,6 +155,38 @@ func _build_ui() -> void:
 	xp_bar.add_theme_stylebox_override("background", xp_track)
 	xp_hb.add_child(xp_bar)
 
+	var noise_hb := HBoxContainer.new()
+	noise_hb.add_theme_constant_override("separation", 6)
+	bars_vb.add_child(noise_hb)
+	noise_label = Label.new()
+	noise_label.text = GameData.t("NOISE", "TIẾNG ĐỘNG")
+	noise_label.custom_minimum_size = Vector2(58, 0)
+	noise_label.add_theme_font_size_override("font_size", 10)
+	noise_label.add_theme_color_override("font_color", UITheme.MUTED)
+	noise_hb.add_child(noise_label)
+	noise_bar = ProgressBar.new()
+	noise_bar.custom_minimum_size = Vector2(126, 8)
+	noise_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	noise_bar.max_value = 100.0
+	noise_bar.show_percentage = false
+	_noise_fill = StyleBoxFlat.new()
+	_noise_fill.bg_color = UITheme.GREEN
+	_noise_fill.set_corner_radius_all(3)
+	noise_bar.add_theme_stylebox_override("fill", _noise_fill)
+	noise_hb.add_child(noise_bar)
+	noise_value_lbl = Label.new()
+	noise_value_lbl.custom_minimum_size = Vector2(32, 0)
+	noise_value_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	noise_value_lbl.add_theme_font_size_override("font_size", 9)
+	noise_value_lbl.add_theme_color_override("font_color", UITheme.TEXT)
+	noise_hb.add_child(noise_value_lbl)
+	noise_state_lbl = Label.new()
+	noise_state_lbl.custom_minimum_size = Vector2(46, 0)
+	noise_state_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	noise_state_lbl.add_theme_font_size_override("font_size", 10)
+	noise_hb.add_child(noise_state_lbl)
+	update_noise(GameData.noiseRating)
+
 	var objective_panel := PanelContainer.new()
 	objective_panel.custom_minimum_size = Vector2(280, 25)
 	var objective_style := StyleBoxFlat.new()
@@ -205,23 +242,35 @@ func _build_ui() -> void:
 
 	# Right: Scrap, Kills, Mute, Pause
 	var right_hb := HBoxContainer.new()
-	right_hb.add_theme_constant_override("separation", 6)
-	top_hb.add_child(right_hb)
+	right_hb.name = "CombatHeaderControls"
+	right_hb.custom_minimum_size = Vector2(270, 40)
+	right_hb.alignment = BoxContainer.ALIGNMENT_END
+	right_hb.add_theme_constant_override("separation", 2)
+	right_hb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	right_hb.offset_left = -545
+	right_hb.offset_right = -275
+	right_hb.offset_top = 48
+	right_hb.offset_bottom = 84
+	root.add_child(right_hb)
 
 	gold_lbl = Label.new()
-	gold_lbl.add_theme_font_size_override("font_size", 14)
+	gold_lbl.custom_minimum_size = Vector2(112, 0)
+	gold_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	gold_lbl.add_theme_font_size_override("font_size", 12)
 	gold_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 	if UITheme.bold_font():
 		gold_lbl.add_theme_font_override("font", UITheme.bold_font())
 	right_hb.add_child(gold_lbl)
 
 	kills_lbl = Label.new()
-	kills_lbl.add_theme_font_size_override("font_size", 14)
+	kills_lbl.custom_minimum_size = Vector2(92, 0)
+	kills_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	kills_lbl.add_theme_font_size_override("font_size", 12)
 	kills_lbl.add_theme_color_override("font_color", Color("#E2E8F0"))
 	right_hb.add_child(kills_lbl)
 
 	combo_box = VBoxContainer.new()
-	combo_box.custom_minimum_size = Vector2(50, 35)
+	combo_box.custom_minimum_size = Vector2(52, 35)
 	combo_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	combo_box.add_theme_constant_override("separation", 0)
 	combo_box.visible = false
@@ -250,41 +299,53 @@ func _build_ui() -> void:
 	combo_box.add_child(combo_bar)
 
 	aim_btn = Button.new()
-	aim_btn.custom_minimum_size = Vector2(82, 36)
+	aim_btn.name = "AimModeButton"
+	aim_btn.custom_minimum_size = Vector2(98, 36)
+	aim_btn.add_theme_font_size_override("font_size", 10)
 	UITheme.style_button(aim_btn, UITheme.CARD_BG, UITheme.CYAN, UITheme.TEXT)
+	_style_header_button(aim_btn)
 	aim_btn.pressed.connect(func(): emit_signal("aim_mode_toggled"))
-	right_hb.add_child(aim_btn)
+	_position_header_button(aim_btn, 98, 166)
+	root.add_child(aim_btn)
 
 	mute_btn = Button.new()
-	mute_btn.custom_minimum_size = Vector2(58, 36)
+	mute_btn.name = "MuteButton"
+	mute_btn.custom_minimum_size = Vector2(76, 36)
+	mute_btn.add_theme_font_size_override("font_size", 10)
 	UITheme.style_button(mute_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
+	_style_header_button(mute_btn)
 	mute_btn.pressed.connect(func():
 		SoundFX.toggle_mute()
 		_refresh_static_labels()
 	)
-	right_hb.add_child(mute_btn)
+	_position_header_button(mute_btn, 76, 84)
+	root.add_child(mute_btn)
 
 	pause_btn = Button.new()
-	pause_btn.custom_minimum_size = Vector2(66, 36)
+	pause_btn.name = "PauseButton"
+	pause_btn.custom_minimum_size = Vector2(68, 36)
+	pause_btn.add_theme_font_size_override("font_size", 10)
 	UITheme.style_button(pause_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
+	_style_header_button(pause_btn)
 	pause_btn.pressed.connect(func(): emit_signal("pause_pressed"))
-	right_hb.add_child(pause_btn)
+	_position_header_button(pause_btn, 68, 10)
+	root.add_child(pause_btn)
 
 	# Compact six-slot weapon bar, independent of the action controls.
 	gun_slots_box = HBoxContainer.new()
 	gun_slots_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	gun_slots_box.offset_left = -150
 	gun_slots_box.offset_right = 150
-	gun_slots_box.offset_top = -62
-	gun_slots_box.offset_bottom = -14
+	gun_slots_box.offset_top = -72
+	gun_slots_box.offset_bottom = -24
 	gun_slots_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	gun_slots_box.add_theme_constant_override("separation", 6)
-	gun_slots_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gun_slots_box.mouse_filter = Control.MOUSE_FILTER_PASS
 	root.add_child(gun_slots_box)
 	for slot_idx in range(GameData.MAX_WEAPON_SLOTS):
 		var slot_panel := PanelContainer.new()
 		slot_panel.custom_minimum_size = Vector2(44, 44)
-		slot_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 		slot_panel.add_theme_stylebox_override("panel", _weapon_slot_style(UITheme.BORDER))
 		gun_slots_box.add_child(slot_panel)
 
@@ -344,6 +405,11 @@ func _build_ui() -> void:
 			"panel": slot_panel, "icon": weapon_icon, "overlay": cooldown_overlay,
 			"index": index_lbl, "tier": tier_lbl, "empty": empty_lbl
 		})
+		slot_panel.gui_input.connect(func(event: InputEvent):
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+				emit_signal("weapon_drop_requested", slot_idx)
+				slot_panel.accept_event()
+		)
 
 	bim_btn = Button.new()
 	bim_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -507,13 +573,30 @@ func _build_ui() -> void:
 	_refresh_static_labels()
 
 func _refresh_static_labels() -> void:
-	if shop_btn:
-		shop_btn.visible = false
+	if is_instance_valid(noise_label):
+		noise_label.text = GameData.t("NOISE", "TIẾNG ĐỘNG")
 	mute_btn.text = GameData.t("MUTED", "TẮT ÂM") if SoundFX.is_muted else GameData.t("SFX ON", "ÂM BẬT")
 	aim_btn.text = GameData.t("AIM: MOUSE", "NGẮM: CHUỘT") if aim_mouse_mode else GameData.t("AIM: AUTO", "NGẮM: TỰ ĐỘNG")
+	aim_btn.tooltip_text = GameData.t("Aim mode: Mouse", "Chế độ ngắm: Chuột") if aim_mouse_mode else GameData.t("Aim mode: Auto", "Chế độ ngắm: Tự động")
 	pause_btn.text = GameData.t("RESUME", "TIẾP TỤC") if get_tree().paused else GameData.t("PAUSE", "TẠM DỪNG")
 	retry_btn.text = GameData.t("PLAY AGAIN", "CHƠI LẠI")
 	lobby_btn.text = GameData.t("MAIN LOBBY", "VỀ SẢNH")
+
+func _style_header_button(button: Button) -> void:
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var style := button.get_theme_stylebox(state) as StyleBoxFlat
+		if style:
+			style.content_margin_left = 4
+			style.content_margin_right = 4
+			style.content_margin_top = 3
+			style.content_margin_bottom = 3
+
+func _position_header_button(button: Button, width: float, right_offset: float) -> void:
+	button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	button.offset_left = -(right_offset + width)
+	button.offset_right = -right_offset
+	button.offset_top = 10
+	button.offset_bottom = 46
 
 func update_hp(cur: float, max_hp: float) -> void:
 	hp_bar.max_value = max_hp
@@ -601,10 +684,26 @@ func _draw_nav_arrows() -> void:
 		])
 		_nav_overlay.draw_colored_polygon(pts, col)
 		if UITheme.bold_font():
-			_nav_overlay.draw_string(UITheme.bold_font(), edge_pos + Vector2(-24, 20), lbl_txt, HORIZONTAL_ALIGNMENT_CENTER, 48, 10, col)
+			_nav_overlay.draw_string(UITheme.bold_font(), edge_pos + Vector2(-75, 20), lbl_txt, HORIZONTAL_ALIGNMENT_CENTER, 150, 10, col)
 
 func update_kills(k: int) -> void:
 	kills_lbl.text = GameData.t("KILLS: %d", "HẠ: %d") % k
+
+func update_noise(rating: float) -> void:
+	if not is_instance_valid(noise_bar) or not is_instance_valid(noise_state_lbl):
+		return
+	noise_bar.value = clampf(rating, 0.0, 100.0)
+	noise_value_lbl.text = "%d%%" % int(round(noise_bar.value))
+	var state_color := UITheme.GREEN
+	if rating >= 75.0:
+		state_color = UITheme.CRIMSON
+		var pulse := 0.7 + 0.3 * sin(float(Time.get_ticks_msec()) * 0.008)
+		state_color.a = pulse
+	elif rating >= 35.0:
+		state_color = UITheme.AMBER
+	_noise_fill.bg_color = state_color
+	noise_state_lbl.text = GameData.t("SWARM", "BẦY ĐÀN") if rating >= 75.0 else (GameData.t("ALERT", "CẢNH GIÁC") if rating >= 35.0 else GameData.t("QUIET", "YÊN LẶNG"))
+	noise_state_lbl.add_theme_color_override("font_color", state_color)
 
 func update_combo(combo: int, time_left: float = 0.0) -> void:
 	combo_box.visible = combo >= 3
@@ -649,7 +748,7 @@ func _weapon_slot_style(border: Color) -> StyleBoxFlat:
 	return style
 
 func update_gold(rg: int) -> void:
-	gold_lbl.text = GameData.t("SCRAP: %d", "PHẾ LIỆU: %d") % rg
+	gold_lbl.text = GameData.t("SCRAP: %d", "PHẾ: %d") % rg
 
 func update_extraction(time_left: float, inside: bool) -> void:
 	wave_lbl.text = GameData.t("EXTRACTION LZ ACTIVE", "ĐIỂM GIẢI CỨU ĐANG MỞ")
@@ -663,7 +762,7 @@ func update_extraction(time_left: float, inside: bool) -> void:
 func update_bim(bim_id: String, charges: int, max_charges: int) -> void:
 	if not bim_btn:
 		return
-	var bdata: Dictionary = GameData.BIMS.get(bim_id, GameData.BIMS["cracker"])
+	var bdata: Dictionary = GameData.BIMS.get(bim_id, GameData.BIMS["molotov"])
 	var bname := GameData.t(bdata["name_en"], bdata["name_vi"])
 	bim_btn.text = "%s [E]\n%d / %d" % [bname, charges, max_charges]
 	bim_btn.disabled = charges <= 0

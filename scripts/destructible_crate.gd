@@ -133,30 +133,37 @@ func _drop_loot() -> void:
 		"police":
 			var guns := ["shotgun", "rifle", "smg"]
 			_spawn_pickup("weapon", 1.0, {"weapon_id": guns[randi() % guns.size()], "tier": 1}, Vector2(-12, 0))
+			_spawn_pickup("material", 1.0, {"material_id": "gun_parts"}, Vector2(randf_range(-22, 22), randf_range(-12, 12)))
 			if randf() < 0.65:
 				_spawn_pickup("gear", 1.0, {"gear": GameData.SHOP_ITEMS[1 if randf() < 0.5 else 3]}, Vector2(14, 6))
 		"clinic":
 			_spawn_pickup("food", 35.0, {}, Vector2(-10, 0))
+			_spawn_pickup("material", 1.0, {"material_id": "med_chemicals"}, Vector2(randf_range(-22, 22), randf_range(-12, 12)))
 			if randf() < 0.6:
 				_spawn_pickup("gear", 1.0, {"gear": GameData.SHOP_ITEMS[6 if randf() < 0.5 else 0]}, Vector2(12, 4))
 		"hardware":
-			var heavy := ["flamer", "rpg"]
-			_spawn_pickup("bim", 1.0, {"bim_id": ["cracker", "timer", "homing", "blaze"][randi() % 4], "bim_upgrade": randf() < 0.35}, Vector2(-12, 0))
+			var heavy := ["shotgun", "rifle", "crossbow"]
+			_spawn_pickup("material", 1.0, {"material_id": "gun_parts"}, Vector2(randf_range(-24, 24), randf_range(-18, 18)))
+			_spawn_pickup("material", 1.0, {"material_id": "gunpowder"}, Vector2(randf_range(-24, 24), randf_range(-18, 18)))
+			_spawn_pickup("bim", 1.0, {"bim_id": ["molotov", "nail_bomb", "firecracker"][randi() % 3], "bim_upgrade": randf() < 0.35}, Vector2(-20, 0))
 			if randf() < 0.55:
-				_spawn_pickup("weapon", 1.0, {"weapon_id": heavy[randi() % heavy.size()], "tier": 1}, Vector2(14, 0))
+				_spawn_pickup("weapon", 1.0, {"weapon_id": heavy[randi() % heavy.size()], "tier": 1}, Vector2(24, 0))
 		"diner":
 			_spawn_pickup("food", 35.0, {}, Vector2(-10, 0))
+			_spawn_pickup("material", 1.0, {"material_id": "food_rations"}, Vector2(randf_range(-22, 22), randf_range(-12, 12)))
 			if randf() < 0.6:
 				_spawn_pickup("gear", 1.0, {"gear": GameData.SHOP_ITEMS[4]}, Vector2(12, 6))
 		"safehouse":
 			_spawn_pickup("food", 30.0, {}, Vector2(-12, 0))
+			if randf() < 0.5:
+				_spawn_pickup("material", 1.0, {"material_id": "gun_parts"})
 			for _i in range(3):
 				_spawn_pickup("gold", 8.0, {}, Vector2(randf_range(-16, 16), randf_range(-16, 16)))
 		"airdrop":
 			var all_guns := GameData.WEAPONS.keys()
 			_spawn_pickup("weapon", 1.0, {"weapon_id": all_guns[randi() % all_guns.size()], "tier": 2}, Vector2(-14, 0))
 			_spawn_pickup("gear", 1.0, {"gear": GameData.SHOP_ITEMS[randi() % GameData.SHOP_ITEMS.size()]}, Vector2(16, 4))
-			_spawn_pickup("bim", 1.0, {"bim_id": ["homing", "timer", "blaze"][randi() % 3], "bim_upgrade": true}, Vector2(0, 16))
+			_spawn_pickup("bim", 1.0, {"bim_id": ["molotov", "nail_bomb", "firecracker"][randi() % 3], "bim_upgrade": true}, Vector2(0, 16))
 		_:
 			var roll := randf()
 			if roll < 0.42:
@@ -164,10 +171,12 @@ func _drop_loot() -> void:
 			elif roll < 0.72:
 				for _i in range(3):
 					_spawn_pickup("gold", 6.0, {}, Vector2(randf_range(-16, 16), randf_range(-16, 16)))
-			elif roll < 0.84:
+			elif roll < 0.78:
 				var wkeys := GameData.WEAPONS.keys()
 				_spawn_pickup("weapon", 1.0, {"weapon_id": wkeys[randi() % wkeys.size()], "tier": 1})
-			elif roll < 0.93:
+			elif roll < 0.83:
+				_spawn_pickup("material", 1.0, {"material_id": ["gun_parts", "gunpowder", "med_chemicals", "food_rations"][randi() % 4]})
+			elif roll < 0.88:
 				_spawn_pickup("bim", 1.0, {"bim_id": GameData.equipped_bim, "bim_upgrade": false})
 			else:
 				_spawn_pickup("magnet", 1.0)

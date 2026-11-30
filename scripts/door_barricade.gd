@@ -2,6 +2,7 @@ class_name DoorBarricade
 extends StaticBody2D
 
 var hp: float = 120.0
+var shootable: bool = false
 var _visual: Polygon2D
 
 func _ready() -> void:

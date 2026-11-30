@@ -9,6 +9,8 @@ signal locale_changed(new_locale: String)
 signal arsenal_updated(weapons: Array)
 signal stats_updated
 signal bim_updated(bim_id: String, charges: int, max_charges: int)
+signal materials_updated(materials: Dictionary)
+signal noise_updated(noise_rating: float)
 
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 6
@@ -47,63 +49,6 @@ const CAMP_NPCS: Array[Dictionary] = [
 		"reward_badge_2_en": "+10 Heal",
 		"reward_badge_2_vi": "+10 Hồi Máu",
 		"goal": 10
-	},
-	{
-		"id": "ren",
-		"name": "Kuro (Demo)",
-		"role_en": "BIM Explosives Specialist",
-		"role_vi": "Chuyên Gia Bom BIM",
-		"quote_en": "\"Hold doorways inside houses when the horde closes in, then drop a BIM ([E] / Right-Click) right in the chokepoint.\"",
-		"quote_vi": "\"Chặn cửa nhà khi bầy zombie tràn tới, rồi ném bom BIM ([E] / Chuột Phải) ngay trước lối vào!\"",
-		"quest_en": "Detonate 5 Tactical BIMs",
-		"quest_vi": "Kích Nổ 5 Bom BIM",
-		"short_quest_en": "Tactical BIMs",
-		"short_quest_vi": "Bom BIM",
-		"reward_en": "Reward: +50 Scrap & +1 Max BIM Charge",
-		"reward_vi": "Thưởng: +50 Phế Liệu & +1 Bom BIM Tối Đa",
-		"reward_badge_1_en": "+50 Scrap",
-		"reward_badge_1_vi": "+50 Phế",
-		"reward_badge_2_en": "+1 Max BIM",
-		"reward_badge_2_vi": "+1 BIM Tối Đa",
-		"goal": 5
-	},
-	{
-		"id": "cole",
-		"name": "Ash (Merc)",
-		"role_en": "Quarantine Gunrunner",
-		"role_vi": "Lính Đánh Thuê",
-		"quote_en": "\"Every gunshot echoes down the block. Keep 6 barrels loaded and merge duplicate guns in the armory.\"",
-		"quote_vi": "\"Mỗi phát súng đều vang vọng cả khu phố. Hãy giữ 6 khẩu súng và ghép cấp trong kho vũ khí.\"",
-		"quest_en": "Eliminate 60 Infected",
-		"quest_vi": "Tiêu Diệt 60 Zombie",
-		"short_quest_en": "Infected Kills",
-		"short_quest_vi": "Zombie Hạ",
-		"reward_en": "Reward: +60 Scrap & +1 Firepower Lv",
-		"reward_vi": "Thưởng: +60 Phế Liệu & +1 Cấp Hỏa Lực",
-		"reward_badge_1_en": "+60 Scrap",
-		"reward_badge_1_vi": "+60 Phế",
-		"reward_badge_2_en": "+1 Firepower",
-		"reward_badge_2_vi": "+1 Hỏa Lực",
-		"goal": 60
-	},
-	{
-		"id": "lin",
-		"name": "Dr. Vance",
-		"role_en": "Field Bio-Officer",
-		"role_vi": "Bác Sĩ Dã Chiến",
-		"quote_en": "\"Extraction chopper can't land until Wave 10 is cleared. Make it past Wave 5 to lock the beacon.\"",
-		"quote_vi": "\"Trực thăng chỉ hạ cánh khi dọn sạch Đợt 10. Hãy sống sót qua Đợt 5 để khóa tọa độ.\"",
-		"quest_en": "Survive to Wave 5",
-		"quest_vi": "Sống Sót Đến Đợt 5",
-		"short_quest_en": "Reach Wave 5",
-		"short_quest_vi": "Đến Đợt 5",
-		"reward_en": "Reward: +80 Scrap & +1 Max HP Lv",
-		"reward_vi": "Thưởng: +80 Phế Liệu & +1 Cấp Máu Tối Đa",
-		"reward_badge_1_en": "+80 Scrap",
-		"reward_badge_1_vi": "+80 Phế",
-		"reward_badge_2_en": "+1 Max HP",
-		"reward_badge_2_vi": "+1 Máu Tối Đa",
-		"goal": 5
 	}
 ]
 
@@ -126,21 +71,33 @@ var run_gold: int = 0
 var run_kills: int = 0
 var run_time: float = 0.0
 var current_wave: int = 1
-var equipped_bim: String = "cracker"
+var run_materials: Dictionary = {
+	"gun_parts": 0,
+	"gunpowder": 0,
+	"med_chemicals": 0,
+	"food_rations": 0
+}
+var noiseRating: float = 0.0
+var noiseDecayPause: float = 0.0
+var rescued_survivors: Dictionary = {"vance": false, "ash": false, "kuro": false}
+var equipped_bim: String = "molotov"
 var bim_charges: int = 3
 var bim_max_charges: int = 3
 
 const BIMS: Dictionary = {
-	"cracker": {"id": "cracker", "name_en": "Cracker BIM", "name_vi": "Bom Cracker BIM", "desc_en": "Instant-impact explosive grenade.", "desc_vi": "Bom nổ ngay khi chạm đất.", "damage": 90.0, "radius": 120.0, "price": 32},
-	"timer": {"id": "timer", "name_en": "Timer BIM", "name_vi": "Bom Hẹn Giờ BIM", "desc_en": "1.35s countdown bomb with huge blast.", "desc_vi": "Bom hẹn giờ 1.35s nổ cực rộng.", "damage": 145.0, "radius": 165.0, "price": 40},
-	"homing": {"id": "homing", "name_en": "Homing BIM", "name_vi": "Bom Tự Tìm BIM", "desc_en": "Seeker drone bomb that chases zombies.", "desc_vi": "Bom tự động đuổi theo zombie.", "damage": 115.0, "radius": 125.0, "price": 48},
-	"blaze": {"id": "blaze", "name_en": "Blaze BIM", "name_vi": "Bom Lửa Blaze BIM", "desc_en": "Leaves a burning napalm fire zone.", "desc_vi": "Để lại vùng lửa cháy 3 giây.", "damage": 80.0, "radius": 130.0, "price": 44}
+	"molotov": {"id": "molotov", "name_en": "Molotov Cocktail", "name_vi": "Chai Xăng Molotov", "desc_en": "Ignites a lingering fire; moderate noise.", "desc_vi": "Tạo vùng cháy kéo dài; tiếng động vừa.", "damage": 38.0, "radius": 130.0, "noise_rating": 8, "price": 32},
+	"nail_bomb": {"id": "nail_bomb", "name_en": "Nail Bomb", "name_vi": "Bom Đinh", "desc_en": "Loud shrapnel blast that wounds walkers.", "desc_vi": "Nổ mảnh đinh gây thương tích; tiếng nổ lớn.", "damage": 145.0, "radius": 165.0, "noise_rating": 28, "price": 40},
+	"firecracker": {"id": "firecracker", "name_en": "Firecracker Decoy", "name_vi": "Pháo Dụ Zombie", "desc_en": "Silent throw; attracts walkers for four seconds.", "desc_vi": "Ném im lặng; dụ zombie trong bốn giây.", "damage": 0.0, "radius": 165.0, "noise_rating": 0, "price": 25}
 }
 
 # Player's active Brotato-style gun loadout: [{ "id": "pistol", "tier": 1 }]
 var equipped_weapons: Array[Dictionary] = []
 var run_bonuses: Dictionary = {
 	"damage_mult": 1.0,
+	"reload_mult": 1.0,
+	"melee_mult": 1.0,
+	"throwable_mult": 1.0,
+	"scrap_mult": 1.0,
 	"fire_rate_mult": 1.0,
 	"speed_mult": 1.0,
 	"max_hp_bonus": 0.0,
@@ -202,13 +159,14 @@ const OPERATORS: Dictionary = {
 const WEAPONS: Dictionary = {
 	"pistol": {
 		"id": "pistol",
-		"name_en": "Tactical Pistol",
-		"name_vi": "Súng Lục Tác Chiến",
+		"name_en": "9mm Pistol",
+		"name_vi": "Súng Lục 9mm",
 		"desc_en": "Accurate semi-auto sidearm with high crit.",
 		"desc_vi": "Súng lục chính xác cao, tỷ lệ chí mạng tốt.",
 		"texture": "res://assets/textures/gun_pistol.png",
 		"price": 30,
 		"damage": 20.0,
+		"noise_rating": 3,
 		"cooldown": 0.55,
 		"mag_size": 12,
 		"reload_time": 1.0,
@@ -230,6 +188,7 @@ const WEAPONS: Dictionary = {
 		"texture": "res://assets/textures/gun_smg.png",
 		"price": 38,
 		"damage": 11.0,
+		"noise_rating": 4,
 		"cooldown": 0.20,
 		"mag_size": 28,
 		"reload_time": 1.2,
@@ -244,13 +203,14 @@ const WEAPONS: Dictionary = {
 	},
 	"shotgun": {
 		"id": "shotgun",
-		"name_en": "Riot Shotgun",
-		"name_vi": "Súng Shotgun",
+		"name_en": "Pump Shotgun",
+		"name_vi": "Súng Shotgun Bơm",
 		"desc_en": "5-pellet buckshot blast that knocks back hordes.",
 		"desc_vi": "Bắn 5 viên đạn chùm đẩy lùi cả bầy zombie.",
 		"texture": "res://assets/textures/gun_shotgun.png",
 		"price": 45,
 		"damage": 14.0,
+		"noise_rating": 24,
 		"cooldown": 0.92,
 		"mag_size": 6,
 		"reload_time": 1.4,
@@ -265,13 +225,14 @@ const WEAPONS: Dictionary = {
 	},
 	"rifle": {
 		"id": "rifle",
-		"name_en": "M4 Assault Rifle",
-		"name_vi": "Súng Trường M4",
+		"name_en": "Hunting Rifle",
+		"name_vi": "Súng Trường Săn",
 		"desc_en": "High-caliber piercing rounds with long range.",
 		"desc_vi": "Đạn xuyên phá tầm xa sát thương ổn định.",
 		"texture": "res://assets/textures/gun_rifle.png",
 		"price": 50,
 		"damage": 24.0,
+		"noise_rating": 30,
 		"cooldown": 0.36,
 		"mag_size": 24,
 		"reload_time": 1.3,
@@ -293,6 +254,7 @@ const WEAPONS: Dictionary = {
 		"texture": "res://assets/textures/gun_flamer.png",
 		"price": 52,
 		"damage": 13.0,
+		"noise_rating": 20,
 		"cooldown": 0.16,
 		"mag_size": 40,
 		"reload_time": 1.5,
@@ -314,6 +276,7 @@ const WEAPONS: Dictionary = {
 		"texture": "res://assets/textures/gun_rpg.png",
 		"price": 65,
 		"damage": 58.0,
+		"noise_rating": 35,
 		"cooldown": 1.35,
 		"mag_size": 2,
 		"reload_time": 2.0,
@@ -325,6 +288,38 @@ const WEAPONS: Dictionary = {
 		"explosion_radius": 110.0,
 		"bullet_color": Color("#EF4444"),
 		"sfx": "explosion"
+	},
+	"knife": {
+		"id": "knife", "name_en": "Combat Knife", "name_vi": "Dao Chiến Đấu",
+		"desc_en": "Fast, silent close-range stab.", "desc_vi": "Đâm cận chiến nhanh và im lặng.",
+		"texture": "res://assets/textures/combat_machete.png", "price": 28, "mode": "melee",
+		"damage": 26.0, "noise_rating": 0, "cooldown": 0.34, "mag_size": 999, "reload_time": 0.1,
+		"range": 62.0, "melee_arc": 45.0, "speed": 0.0, "pellets": 1, "spread_deg": 0.0,
+		"pierce": 1, "explosion_radius": 0.0, "bullet_color": Color("#E2E8F0"), "sfx": "hit"
+	},
+	"machete": {
+		"id": "machete", "name_en": "Machete", "name_vi": "Mã Tấu",
+		"desc_en": "Silent 120-degree cleave with knockback.", "desc_vi": "Chém im lặng 120 độ, đẩy lùi zombie.",
+		"texture": "res://assets/textures/combat_machete.png", "price": 42, "mode": "melee",
+		"damage": 48.0, "noise_rating": 0, "cooldown": 0.82, "mag_size": 999, "reload_time": 0.1,
+		"range": 84.0, "melee_arc": 120.0, "speed": 0.0, "pellets": 1, "spread_deg": 0.0,
+		"pierce": 1, "explosion_radius": 0.0, "bullet_color": Color("#CBD5E1"), "sfx": "hit"
+	},
+	"fire_axe": {
+		"id": "fire_axe", "name_en": "Fire Axe", "name_vi": "Rìu Cứu Hỏa",
+		"desc_en": "Heavy silent cleave with a powerful stagger.", "desc_vi": "Chém nặng im lặng, làm choáng mạnh.",
+		"texture": "res://assets/textures/axe.png", "price": 54, "mode": "melee",
+		"damage": 82.0, "noise_rating": 0, "cooldown": 1.15, "mag_size": 999, "reload_time": 0.1,
+		"range": 92.0, "melee_arc": 105.0, "speed": 0.0, "pellets": 1, "spread_deg": 0.0,
+		"pierce": 1, "explosion_radius": 0.0, "bullet_color": Color("#F59E0B"), "sfx": "hit"
+	},
+	"crossbow": {
+		"id": "crossbow", "name_en": "Hunting Crossbow", "name_vi": "Nỏ Săn",
+		"desc_en": "Silent piercing bolt with high critical damage.", "desc_vi": "Nỏ im lặng, xuyên phá và chí mạng cao.",
+		"texture": "res://assets/textures/gun_rifle.png", "price": 62, "mode": "ranged",
+		"damage": 42.0, "noise_rating": 0, "cooldown": 1.0, "mag_size": 1, "reload_time": 1.6,
+		"range": 520.0, "pellets": 1, "spread_deg": 0.5, "speed": 900.0, "pierce": 4,
+		"explosion_radius": 0.0, "bullet_color": Color("#E2E8F0"), "sfx": "hit", "crit_bonus": 0.3
 	}
 }
 
@@ -362,16 +357,26 @@ func start_new_run() -> void:
 	current_wave = 1
 	scavenged_crates = 0
 	scavenged_levels = 0
+	run_materials = {"gun_parts": 0, "gunpowder": 0, "med_chemicals": 0, "food_rations": 0}
+	noiseRating = 0.0
+	noiseDecayPause = 0.0
+	rescued_survivors = {"vance": false, "ash": false, "kuro": false}
 
 	var op := get_operator_data()
-	equipped_bim = "cracker"
-	bim_max_charges = 3 + (1 if quest_claimed.get("ren", false) else 0)
+	equipped_bim = "molotov"
+	bim_max_charges = 3
 	bim_charges = bim_max_charges
 	equipped_weapons.clear()
 	equipped_weapons.append({"id": op["starter_weapon"], "tier": 1})
 
 	run_bonuses = {
 		"damage_mult": float(op["damage_mult"]) + float(meta_upgrades["damage"]) * 0.10,
+		"firearm_damage_mult": 1.0,
+		"reload_mult": 1.0,
+		"melee_mult": 1.0,
+		"throwable_mult": 1.0,
+		"scrap_mult": 1.0,
+		"hp_regen_inside": 0.0,
 		"fire_rate_mult": float(op["fire_rate_mult"]),
 		"speed_mult": float(op["speed_mult"]) + float(meta_upgrades["speed"]) * 0.08,
 		"max_hp_bonus": float(op["hp_bonus"]) + float(meta_upgrades["hp"]) * 20.0,
@@ -385,6 +390,8 @@ func start_new_run() -> void:
 	emit_signal("run_started")
 	emit_signal("arsenal_updated", equipped_weapons)
 	emit_signal("bim_updated", equipped_bim, bim_charges, bim_max_charges)
+	emit_signal("materials_updated", run_materials)
+	emit_signal("noise_updated", noiseRating)
 	emit_signal("gold_updated", total_gold, run_gold)
 	emit_signal("stats_updated")
 
@@ -412,9 +419,72 @@ func end_run(victory: bool) -> void:
 
 func add_gold(amount: int) -> void:
 	var mult := 1.0 + float(meta_upgrades["greed"]) * 0.15
+	mult *= float(run_bonuses.get("scrap_mult", 1.0))
 	var gained := maxi(1, int(round(float(amount) * mult)))
 	run_gold += gained
 	emit_signal("gold_updated", total_gold, run_gold)
+
+func set_noise(value: float) -> void:
+	var next_rating := clampf(value, 0.0, 100.0)
+	if is_equal_approx(noiseRating, next_rating):
+		return
+	noiseRating = next_rating
+	emit_signal("noise_updated", noiseRating)
+
+func add_noise(amount: float) -> void:
+	if amount > 0.0:
+		set_noise(noiseRating + amount)
+		noiseDecayPause = 0.8
+
+func tick_noise(delta: float) -> void:
+	if noiseDecayPause > 0.0:
+		noiseDecayPause = maxf(0.0, noiseDecayPause - delta)
+	else:
+		set_noise(noiseRating - 6.0 * delta)
+
+func rescue_survivor(survivor_id: String) -> bool:
+	if not rescued_survivors.has(survivor_id) or bool(rescued_survivors[survivor_id]):
+		return false
+	rescued_survivors[survivor_id] = true
+	match survivor_id:
+		"vance":
+			run_bonuses["hp_regen_inside"] = float(run_bonuses.get("hp_regen_inside", 0.0)) + 2.0
+			run_bonuses["heal_mult"] = float(run_bonuses.get("heal_mult", 1.0)) + 0.25
+		"ash":
+			run_bonuses["reload_mult"] = float(run_bonuses.get("reload_mult", 1.0)) * 1.2
+			run_bonuses["firearm_damage_mult"] = float(run_bonuses.get("firearm_damage_mult", 1.0)) * 1.15
+		"kuro":
+			run_bonuses["melee_mult"] = float(run_bonuses.get("melee_mult", 1.0)) * 1.3
+			run_bonuses["throwable_mult"] = float(run_bonuses.get("throwable_mult", 1.0)) * 1.3
+			run_bonuses["scrap_mult"] = float(run_bonuses.get("scrap_mult", 1.0)) * 1.2
+	emit_signal("stats_updated")
+	return true
+
+func add_craft_material(material_id: String, amount: int = 1) -> void:
+	if amount <= 0 or not run_materials.has(material_id):
+		return
+	run_materials[material_id] = int(run_materials[material_id]) + amount
+	emit_signal("materials_updated", run_materials)
+
+func has_craft_materials(costs: Dictionary) -> bool:
+	for material_id in costs:
+		if int(run_materials.get(material_id, 0)) < int(costs[material_id]):
+			return false
+	return true
+
+func consume_craft_materials(costs: Dictionary) -> bool:
+	if not has_craft_materials(costs):
+		return false
+	for material_id in costs:
+		run_materials[material_id] = int(run_materials[material_id]) - int(costs[material_id])
+	emit_signal("materials_updated", run_materials)
+	return true
+
+func _merge_parts_cost(tier: int) -> int:
+	return 0 if tier < 2 else tier
+
+func _has_merge_parts(tier: int) -> bool:
+	return int(run_materials.get("gun_parts", 0)) >= _merge_parts_cost(tier)
 
 func buy_weapon(weapon_id: String, price: int, tier: int = 1) -> bool:
 	if run_gold < price:
@@ -422,8 +492,9 @@ func buy_weapon(weapon_id: String, price: int, tier: int = 1) -> bool:
 	# Matching shop drops merge immediately instead of consuming another slot.
 	if tier < MAX_WEAPON_TIER:
 		for i in range(equipped_weapons.size()):
-			if equipped_weapons[i]["id"] == weapon_id and int(equipped_weapons[i]["tier"]) == tier:
+			if equipped_weapons[i]["id"] == weapon_id and int(equipped_weapons[i]["tier"]) == tier and _has_merge_parts(tier):
 				run_gold -= price
+				consume_craft_materials({"gun_parts": _merge_parts_cost(tier)})
 				equipped_weapons[i]["tier"] = tier + 1
 				emit_signal("arsenal_updated", equipped_weapons)
 				emit_signal("gold_updated", total_gold, run_gold)
@@ -443,7 +514,7 @@ func can_merge_weapon(weapon_id: String, tier: int) -> bool:
 	for w in equipped_weapons:
 		if w["id"] == weapon_id and w["tier"] == tier:
 			count += 1
-	return count >= 2
+	return count >= 2 and _has_merge_parts(tier)
 
 func merge_weapons(weapon_id: String, tier: int) -> bool:
 	if not can_merge_weapon(weapon_id, tier):
@@ -458,6 +529,8 @@ func merge_weapons(weapon_id: String, tier: int) -> bool:
 				second_idx = i
 				break
 	if second_idx == -1:
+		return false
+	if not consume_craft_materials({"gun_parts": _merge_parts_cost(tier)}):
 		return false
 	equipped_weapons[first_idx]["tier"] = tier + 1
 	equipped_weapons.remove_at(second_idx)
@@ -476,28 +549,132 @@ func sell_weapon(index: int) -> int:
 	emit_signal("gold_updated", total_gold, run_gold)
 	return refund
 
+func drop_weapon(index: int) -> Dictionary:
+	if index < 0 or index >= equipped_weapons.size():
+		return {}
+	var weapon: Dictionary = equipped_weapons[index].duplicate(true)
+	equipped_weapons.remove_at(index)
+	emit_signal("arsenal_updated", equipped_weapons)
+	return weapon
+
+func salvage_weapon(index: int) -> int:
+	if index < 0 or index >= equipped_weapons.size():
+		return 0
+	var weapon: Dictionary = equipped_weapons[index]
+	var base_price := int(WEAPONS.get(weapon.get("id", ""), {}).get("price", 30))
+	var tier := int(weapon.get("tier", 1))
+	var refund := int(round(float(base_price) * pow(1.6, tier - 1) * 0.45))
+	equipped_weapons.remove_at(index)
+	run_gold += refund
+	emit_signal("arsenal_updated", equipped_weapons)
+	emit_signal("gold_updated", total_gold, run_gold)
+	return refund
+
 func loot_weapon_would_full(weapon_id: String, tier: int = 1) -> bool:
 	if equipped_weapons.size() < MAX_WEAPON_SLOTS:
 		return false
 	if tier < MAX_WEAPON_TIER:
 		for w in equipped_weapons:
-			if w["id"] == weapon_id and int(w["tier"]) == tier:
+			if w["id"] == weapon_id and int(w["tier"]) == tier and _has_merge_parts(tier):
 				return false
 	return true
 
-func loot_weapon(weapon_id: String, tier: int = 1) -> int:
-	# Returns 1 = equipped, 2 = auto-merged, 0 = full with no match
-	if equipped_weapons.size() < MAX_WEAPON_SLOTS:
-		equipped_weapons.append({"id": weapon_id, "tier": tier})
-		emit_signal("arsenal_updated", equipped_weapons)
-		return 1
+func loot_weapon(weapon_id: String, tier: int = 1, modifier: String = "") -> int:
+	# Returns 1 = equipped, 2 = auto-merged, 0 = full with no match.
 	if tier < MAX_WEAPON_TIER:
 		for i in range(equipped_weapons.size()):
-			if equipped_weapons[i]["id"] == weapon_id and int(equipped_weapons[i]["tier"]) == tier:
+			if equipped_weapons[i]["id"] == weapon_id and int(equipped_weapons[i]["tier"]) == tier and _has_merge_parts(tier):
+				if _merge_parts_cost(tier) > 0:
+					consume_craft_materials({"gun_parts": _merge_parts_cost(tier)})
 				equipped_weapons[i]["tier"] = tier + 1
+				if not modifier.is_empty():
+					equipped_weapons[i]["modifier"] = modifier
 				emit_signal("arsenal_updated", equipped_weapons)
 				return 2
+	if equipped_weapons.size() < MAX_WEAPON_SLOTS:
+		var new_weapon := {"id": weapon_id, "tier": tier}
+		if not modifier.is_empty():
+			new_weapon["modifier"] = modifier
+		equipped_weapons.append(new_weapon)
+		emit_signal("arsenal_updated", equipped_weapons)
+		return 1
 	return 0
+
+func can_craft_weapon() -> bool:
+	if run_gold < 40 or not has_craft_materials({"gun_parts": 2, "gunpowder": 1}):
+		return false
+	if equipped_weapons.size() < MAX_WEAPON_SLOTS:
+		return true
+	for weapon in equipped_weapons:
+		var tier := int(weapon.get("tier", 1))
+		if tier < MAX_WEAPON_TIER and int(run_materials.get("gun_parts", 0)) >= 2 + _merge_parts_cost(tier):
+			return true
+	return false
+
+func craft_random_weapon() -> Dictionary:
+	if not can_craft_weapon():
+		return {}
+	var weapon_id := ""
+	var tier := 1
+	if equipped_weapons.size() >= MAX_WEAPON_SLOTS:
+		var mergeable: Array[Dictionary] = []
+		for weapon in equipped_weapons:
+			var owned_tier := int(weapon.get("tier", 1))
+			if owned_tier < MAX_WEAPON_TIER and int(run_materials.get("gun_parts", 0)) >= 2 + _merge_parts_cost(owned_tier):
+				mergeable.append(weapon)
+		if mergeable.is_empty():
+			return {}
+		var selected: Dictionary = mergeable[randi() % mergeable.size()]
+		weapon_id = str(selected["id"])
+		tier = int(selected["tier"])
+	else:
+		var keys := WEAPONS.keys()
+		weapon_id = str(keys[randi() % keys.size()])
+	var modifiers := ["incendiary", "piercing", "chain_shock", "crit_boost"]
+	var modifier: String = modifiers[randi() % modifiers.size()]
+	var result := loot_weapon(weapon_id, tier, modifier)
+	if result == 0:
+		return {}
+	consume_craft_materials({"gun_parts": 2, "gunpowder": 1})
+	run_gold -= 40
+	emit_signal("gold_updated", total_gold, run_gold)
+	return {"id": weapon_id, "tier": tier, "modifier": modifier, "result": result}
+
+func can_craft_gadget() -> bool:
+	return run_gold >= 25 and has_craft_materials({"gunpowder": 2})
+
+func craft_gadget() -> bool:
+	if not can_craft_gadget():
+		return false
+	var gadgets := ["molotov", "nail_bomb", "firecracker"]
+	equipped_bim = gadgets[randi() % gadgets.size()]
+	bim_max_charges += 1
+	bim_charges = mini(bim_max_charges, bim_charges + 2)
+	consume_craft_materials({"gunpowder": 2})
+	run_gold -= 25
+	emit_signal("gold_updated", total_gold, run_gold)
+	emit_signal("bim_updated", equipped_bim, bim_charges, bim_max_charges)
+	return true
+
+func can_craft_stim() -> bool:
+	return run_gold >= 20 and has_craft_materials({"med_chemicals": 1, "food_rations": 1})
+
+func craft_survival_stim() -> bool:
+	if not can_craft_stim():
+		return false
+	consume_craft_materials({"med_chemicals": 1, "food_rations": 1})
+	run_gold -= 20
+	run_bonuses["max_hp_bonus"] = float(run_bonuses.get("max_hp_bonus", 0.0)) + 15.0
+	run_bonuses["speed_mult"] = float(run_bonuses.get("speed_mult", 1.0)) + 0.08
+	run_bonuses["hp_regen"] = float(run_bonuses.get("hp_regen", 0.0)) + 1.0
+	var player := get_tree().get_first_node_in_group("player")
+	if is_instance_valid(player) and player.has_method("refresh_stats"):
+		player.refresh_stats()
+		if player.has_method("heal"):
+			player.heal(25.0)
+	emit_signal("gold_updated", total_gold, run_gold)
+	emit_signal("stats_updated")
+	return true
 
 func swap_lowest_weapon(weapon_id: String, tier: int = 1) -> int:
 	if not loot_weapon_would_full(weapon_id, tier) or equipped_weapons.is_empty():

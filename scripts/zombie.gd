@@ -80,11 +80,19 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 
-	var move_target: Vector2 = _get_steered_target(player)
+	var decoy := _nearest_noise_decoy()
+	var chase_target := decoy if is_instance_valid(decoy) else player
+	var move_target: Vector2 = _get_steered_target(chase_target)
 	var to_target: Vector2 = move_target - global_position
 	var to_p: Vector2 = player.global_position - global_position
 	var dist: float = to_p.length()
 	var dir: Vector2 = to_target.normalized() if to_target.length() > 1.0 else Vector2.ZERO
+	var aggro_radius := 460.0 * (1.25 if GameData.noiseRating > 50.0 else 1.0)
+	if not is_instance_valid(decoy) and dist > aggro_radius:
+		velocity = knockback
+		knockback = knockback.move_toward(Vector2.ZERO, 600.0 * delta)
+		move_and_slide()
+		return
 
 	if is_boss:
 		_process_boss_attacks(delta, player, to_p, dist)
@@ -131,6 +139,18 @@ func _physics_process(delta: float) -> void:
 		_dmg_cd = 0.5
 		if player.has_method("take_damage"):
 			player.take_damage(contact_dmg)
+
+func _nearest_noise_decoy() -> Node2D:
+	var nearest: Node2D
+	var nearest_distance := 560.0 * 560.0
+	for decoy in get_tree().get_nodes_in_group("noise_decoys"):
+		if not is_instance_valid(decoy):
+			continue
+		var distance := global_position.distance_squared_to(decoy.global_position)
+		if distance < nearest_distance:
+			nearest = decoy
+			nearest_distance = distance
+	return nearest
 
 func _get_steered_target(player: Node2D) -> Vector2:
 	for h in get_tree().get_nodes_in_group("houses"):
@@ -359,6 +379,14 @@ func _die() -> void:
 			g.setup("gold", float(gold_drop))
 			g.global_position = global_position + Vector2(10, 6)
 			scene.call_deferred("add_child", g)
+
+		if is_boss or kind == "bloater" or kind == "spitter":
+			if randf() < (0.65 if is_boss else 0.28):
+				var material := PICKUP_SCENE.instantiate() as Pickup
+				var material_ids := ["gun_parts", "gunpowder", "med_chemicals", "food_rations"]
+				material.setup("material", 1.0, {"material_id": material_ids[randi() % material_ids.size()]})
+				material.global_position = global_position + Vector2(randf_range(-18, 18), randf_range(-12, 12))
+				scene.call_deferred("add_child", material)
 
 		# Food / Medkit drop!
 		if is_boss or randf() < 0.08:

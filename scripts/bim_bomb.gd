@@ -1,9 +1,9 @@
 class_name BimBomb
 extends Node2D
 
-## Btooom!-inspired tactical BIM explosive: Cracker (impact), Timer (countdown), Homing (seeker), Blaze (napalm).
+## Grounded throwables: Molotov fire zone, nail-bomb shrapnel, and a silent firecracker decoy.
 
-var bim_type: String = "cracker" # "cracker", "timer", "homing", "blaze"
+var bim_type: String = "molotov"
 var target_pos: Vector2 = Vector2.ZERO
 var start_pos: Vector2 = Vector2.ZERO
 var damage: float = 85.0
@@ -14,43 +14,22 @@ var _flight_dur: float = 0.36
 var _landed: bool = false
 var _fuse: float = 1.4
 var _detonated: bool = false
-var _homing_vel: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
 	z_index = 8
 	start_pos = global_position
-	if bim_type == "cracker":
+	if bim_type == "firecracker":
 		_flight_dur = 0.30
 		_fuse = 0.0
-	elif bim_type == "timer":
+	elif bim_type == "nail_bomb":
 		_flight_dur = 0.34
-		_fuse = 1.35
-	elif bim_type == "homing":
-		_flight_dur = 0.12
-		_fuse = 2.6
-		_homing_vel = (target_pos - start_pos).normalized() * 320.0
-	elif bim_type == "blaze":
+		_fuse = 0.25
+	elif bim_type == "molotov":
 		_flight_dur = 0.34
 		_fuse = 0.0
 
 func _physics_process(delta: float) -> void:
 	if _detonated:
-		return
-
-	if bim_type == "homing":
-		_fuse -= delta
-		var target := _find_nearest_zombie()
-		if is_instance_valid(target):
-			var desired := (target.global_position - global_position).normalized() * 380.0
-			_homing_vel = _homing_vel.lerp(desired, 7.5 * delta)
-			if global_position.distance_to(target.global_position) < 26.0:
-				_detonate()
-				return
-		global_position += _homing_vel * delta
-		rotation += 8.0 * delta
-		if _fuse <= 0.0:
-			_detonate()
-		queue_redraw()
 		return
 
 	if not _landed:
@@ -59,7 +38,7 @@ func _physics_process(delta: float) -> void:
 			_flight_t = 1.0
 			_landed = true
 			global_position = target_pos
-			if bim_type == "cracker" or bim_type == "blaze":
+			if bim_type == "firecracker" or bim_type == "molotov":
 				_detonate()
 				return
 		else:
@@ -72,29 +51,18 @@ func _physics_process(delta: float) -> void:
 			_detonate()
 	queue_redraw()
 
-func _find_nearest_zombie() -> Node2D:
-	var best: Node2D = null
-	var best_d2 := 520.0 * 520.0
-	for z in get_tree().get_nodes_in_group("zombies"):
-		if is_instance_valid(z) and not z.get("is_dead"):
-			var d2 := global_position.distance_squared_to(z.global_position)
-			if d2 < best_d2:
-				best_d2 = d2
-				best = z
-	return best
-
 func _draw() -> void:
 	var led_col := Color("#FACC15")
 	match bim_type:
-		"timer": led_col = Color("#EF4444")
-		"homing": led_col = Color("#38BDF8")
-		"blaze": led_col = Color("#F97316")
+		"nail_bomb": led_col = Color("#EF4444")
+		"firecracker": led_col = Color("#FACC15")
+		"molotov": led_col = Color("#F97316")
 
 	# Blast radius indicator on landing / timer
-	if _landed and bim_type == "timer":
+	if _landed and bim_type == "nail_bomb":
 		var pulse := 0.25 + 0.2 * absf(sin(_fuse * 14.0))
 		draw_arc(Vector2.ZERO, blast_radius, 0.0, TAU, 36, Color(1.0, 0.25, 0.25, pulse), 2.5)
-	elif not _landed and bim_type != "homing":
+	elif not _landed:
 		# Landing target ring
 		var local_target := to_local(target_pos)
 		draw_arc(local_target, 20.0, 0.0, TAU, 20, Color(led_col.r, led_col.g, led_col.b, 0.45), 2.0)
@@ -108,9 +76,14 @@ func _detonate() -> void:
 	if _detonated:
 		return
 	_detonated = true
-	SoundFX.play("explosion", 0.08, 0.0)
+	if bim_type != "firecracker":
+		SoundFX.play("explosion", 0.08, 0.0)
 
 	var scene := get_tree().current_scene
+	if bim_type == "firecracker":
+		_spawn_firecracker_decoy(scene)
+		queue_free()
+		return
 	if scene and scene.has_method("add_screen_shake"):
 		scene.add_screen_shake(9.0)
 
@@ -120,6 +93,8 @@ func _detonate() -> void:
 		if is_instance_valid(z) and z.global_position.distance_to(global_position) <= blast_radius:
 			if z.has_method("take_damage"):
 				z.take_damage(damage, global_position, true)
+				if bim_type == "nail_bomb":
+					_apply_bleed(z, scene)
 
 	for c in get_tree().get_nodes_in_group("crates"):
 		if is_instance_valid(c) and c.global_position.distance_to(global_position) <= blast_radius:
@@ -136,7 +111,7 @@ func _detonate() -> void:
 			var a := (TAU / 24.0) * float(i)
 			pts.append(Vector2.from_angle(a) * blast_radius)
 		ring.polygon = pts
-		ring.color = Color(1.0, 0.45, 0.12, 0.55) if bim_type != "homing" else Color(0.22, 0.74, 0.97, 0.55)
+		ring.color = Color(1.0, 0.45, 0.12, 0.55)
 		ring.global_position = global_position
 		ring.scale = Vector2(0.2, 0.2)
 		ring.z_index = 9
@@ -146,10 +121,38 @@ func _detonate() -> void:
 		tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.25)
 		tw.tween_callback(ring.queue_free)
 
-		if bim_type == "blaze":
+		if bim_type == "molotov":
 			_spawn_napalm_zone(scene)
 
 	queue_free()
+
+func _spawn_firecracker_decoy(scene: Node) -> void:
+	if not is_instance_valid(scene):
+		return
+	var decoy := Node2D.new()
+	decoy.name = "FirecrackerDecoy"
+	decoy.global_position = global_position
+	decoy.add_to_group("noise_decoys")
+	var ring := Polygon2D.new()
+	var points := PackedVector2Array()
+	for i in range(20):
+		points.append(Vector2.from_angle(TAU * float(i) / 20.0) * 13.0)
+	ring.polygon = points
+	ring.color = Color("#FACC15")
+	decoy.add_child(ring)
+	scene.add_child(decoy)
+	var pulse := decoy.create_tween().set_loops(8)
+	pulse.tween_property(ring, "scale", Vector2(1.4, 1.4), 0.25)
+	pulse.tween_property(ring, "scale", Vector2(0.8, 0.8), 0.25)
+	scene.get_tree().create_timer(4.0).timeout.connect(decoy.queue_free)
+
+func _apply_bleed(zombie: Node, scene: Node) -> void:
+	for tick in range(3):
+		var timer := scene.get_tree().create_timer(0.65 * float(tick + 1))
+		timer.timeout.connect(func():
+			if is_instance_valid(zombie) and zombie.has_method("take_damage"):
+				zombie.take_damage(damage * 0.12, global_position, false)
+		)
 
 func _spawn_napalm_zone(scene: Node) -> void:
 	var zone := Node2D.new()

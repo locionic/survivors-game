@@ -22,6 +22,8 @@ var npc_tabs: Array[Button] = []
 var npc_quest_lbl: Label
 var npc_reward_badges: Array[Label] = []
 var npc_claim_btn: Button
+var _claim_pulse_tween: Tween
+var _claim_pulse_active: bool = false
 var camp_header_lbl: Label
 var title_lbl: Label
 var subtitle_lbl: Label
@@ -405,7 +407,7 @@ func _make_compact_panel(bg: Color, border: Color) -> StyleBoxFlat:
 	panel.shadow_size = 0
 	return panel
 
-func _style_meta_card(button: Button, affordable: bool) -> void:
+func _style_meta_card(button: Button) -> void:
 	var normal := UITheme.make_btn(UITheme.CARD_BG, UITheme.BORDER, 7)
 	normal.border_width_bottom = 1
 	normal.content_margin_left = 8
@@ -423,14 +425,6 @@ func _style_meta_card(button: Button, affordable: bool) -> void:
 	button.add_theme_stylebox_override("pressed", hover)
 	button.add_theme_stylebox_override("disabled", normal)
 	button.add_theme_color_override("font_disabled_color", UITheme.MUTED)
-	if affordable:
-		var affordable_style := UITheme.make_btn(UITheme.CARD_BG, Color("#B7791F"), 7)
-		affordable_style.border_width_bottom = 1
-		affordable_style.content_margin_left = 8
-		affordable_style.content_margin_right = 8
-		affordable_style.content_margin_top = 5
-		affordable_style.content_margin_bottom = 5
-		button.add_theme_stylebox_override("normal", affordable_style)
 
 func _refresh() -> void:
 	title_lbl.text = "Z-SURVIVOR: OUTBREAK"
@@ -528,9 +522,11 @@ func _refresh() -> void:
 		var pips: Array = meta_card["pips"]
 		for i in range(pips.size()):
 			(pips[i] as ColorRect).color = UITheme.AMBER if i < lv else Color("#334155")
-		(meta_card["cost"] as Label).text = GameData.t("MAX", "TỐI ĐA") if lv >= 5 else GameData.t("%d SCRAP", "%d PHẾ") % cost
+		var cost_label: Label = meta_card["cost"]
+		cost_label.text = GameData.t("MAX", "TỐI ĐA") if lv >= 5 else GameData.t("%d SCRAP", "%d PHẾ") % cost
 		m_btn.disabled = lv >= 5 or GameData.total_gold < cost
-		_style_meta_card(m_btn, not m_btn.disabled)
+		cost_label.add_theme_color_override("font_color", UITheme.AMBER if not m_btn.disabled else UITheme.MUTED)
+		_style_meta_card(m_btn)
 
 	if npc_tabs.size() == GameData.CAMP_NPCS.size():
 		for i in range(npc_tabs.size()):
@@ -547,5 +543,24 @@ func _refresh() -> void:
 			var suffix := str(i + 1)
 			badge.text = GameData.t(npc["reward_badge_%s_en" % suffix], npc["reward_badge_%s_vi" % suffix])
 		npc_claim_btn.text = GameData.t("DONE", "ĐÃ NHẬN") if claimed else GameData.t("CLAIM", "NHẬN")
-		npc_claim_btn.disabled = claimed or prog < goal
-		UITheme.style_button(npc_claim_btn, UITheme.GREEN if not npc_claim_btn.disabled else UITheme.CARD_BG, UITheme.GREEN if not npc_claim_btn.disabled else UITheme.BORDER, Color("#052E16") if not npc_claim_btn.disabled else UITheme.MUTED)
+		var claimable := not claimed and prog >= goal
+		npc_claim_btn.disabled = not claimable
+		if claimable:
+			UITheme.style_button(npc_claim_btn, Color("#22C55E"), Color("#FDE047"), Color("#052E16"))
+			_update_claim_button_pulse(true)
+		else:
+			UITheme.style_button(npc_claim_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.MUTED)
+			_update_claim_button_pulse(false)
+
+func _update_claim_button_pulse(enabled: bool) -> void:
+	if _claim_pulse_active == enabled:
+		return
+	_claim_pulse_active = enabled
+	if _claim_pulse_tween and _claim_pulse_tween.is_valid():
+		_claim_pulse_tween.kill()
+	_claim_pulse_tween = null
+	npc_claim_btn.modulate = Color.WHITE
+	if enabled:
+		_claim_pulse_tween = create_tween().set_loops()
+		_claim_pulse_tween.tween_property(npc_claim_btn, "modulate", Color(1.0, 1.16, 0.84), 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_claim_pulse_tween.tween_property(npc_claim_btn, "modulate", Color.WHITE, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)

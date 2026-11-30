@@ -3,14 +3,17 @@ extends Area2D
 
 ## Unified collectible pickup: "xp", "gold" (Scrap), "food", "magnet", "weapon", "gear", "bim".
 
-@export_enum("xp", "gold", "food", "magnet", "weapon", "gear", "bim") var kind: String = "xp"
+@export_enum("xp", "gold", "food", "magnet", "weapon", "gear", "bim", "material") var kind: String = "xp"
 @export var value: float = 10.0
+@export var pickup_lock_time: float = 0.0
 
 var weapon_id: String = "pistol"
 var weapon_tier: int = 1
+var weapon_modifier: String = ""
 var gear_item: Dictionary = {}
-var bim_id: String = "cracker"
+var bim_id: String = "molotov"
 var bim_upgrade: bool = false
+var material_id: String = "gun_parts"
 
 var target_player: Node2D = null
 var pull_speed: float = 140.0
@@ -27,6 +30,7 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	_apply_visual()
 	_bob = randf() * TAU
+	_enforce_pickup_cap()
 
 func setup(p_kind: String, p_val: float = 10.0, extra: Dictionary = {}) -> void:
 	kind = p_kind
@@ -35,12 +39,16 @@ func setup(p_kind: String, p_val: float = 10.0, extra: Dictionary = {}) -> void:
 		weapon_id = str(extra["weapon_id"])
 	if extra.has("tier"):
 		weapon_tier = int(extra["tier"])
+	if extra.has("modifier"):
+		weapon_modifier = str(extra["modifier"])
 	if extra.has("gear"):
 		gear_item = extra["gear"]
 	if extra.has("bim_id"):
 		bim_id = str(extra["bim_id"])
 	if extra.has("bim_upgrade"):
 		bim_upgrade = bool(extra["bim_upgrade"])
+	if extra.has("material_id"):
+		material_id = str(extra["material_id"])
 	if kind == "xp" or kind == "gold":
 		add_to_group("magnetizable")
 	else:
@@ -55,22 +63,25 @@ func _apply_visual() -> void:
 	match kind:
 		"xp":
 			sprite.texture = load("res://assets/textures/bio_vial.png")
-			sprite.scale = Vector2(0.55, 0.55) if sprite.texture.get_width() >= 60 else Vector2(1.2, 1.2)
+			sprite.scale = Vector2(0.6, 0.6)
 		"gold":
 			sprite.texture = load("res://assets/textures/coin.png")
-			sprite.scale = Vector2(1.1, 1.1)
+			sprite.scale = Vector2(0.45, 0.45)
 		"food":
 			var path := "res://assets/textures/food_burger.png" if randf() < 0.6 else "res://assets/textures/medkit_food.png"
 			sprite.texture = load(path)
-			sprite.scale = Vector2(0.55, 0.55) if sprite.texture.get_width() >= 60 else Vector2(1.35, 1.35)
+			sprite.scale = Vector2(0.6, 0.6)
 		"magnet":
 			sprite.texture = load("res://assets/textures/super_magnet.png")
-			sprite.scale = Vector2(1.3, 1.3)
+			sprite.scale = Vector2(0.6, 0.6)
 		"weapon":
 			var wdata: Dictionary = GameData.WEAPONS.get(weapon_id, GameData.WEAPONS["pistol"])
-			if ResourceLoader.exists(wdata["texture"]):
-				sprite.texture = load(wdata["texture"])
-			sprite.scale = Vector2(0.65, 0.65)
+			var weapon_texture: String = str(wdata.get("texture", "res://assets/textures/gun_pistol.png"))
+			sprite.texture = load(weapon_texture) if ResourceLoader.exists(weapon_texture) else load("res://assets/textures/gun_pistol.png")
+			sprite.scale = Vector2(0.6, 0.6)
+		"material":
+			sprite.texture = load("res://assets/textures/tactical_gun.png")
+			sprite.scale = Vector2(0.5, 0.5)
 		"gear":
 			var texture_path := "medkit_food.png"
 			match gear_item.get("stat", ""):
@@ -89,11 +100,12 @@ func _apply_visual() -> void:
 			sprite.texture = load("res://assets/textures/" + texture_path)
 			sprite.scale = Vector2(0.55, 0.55)
 		"bim":
-			sprite.texture = load("res://assets/textures/frag_grenade.png")
-			sprite.scale = Vector2(0.55, 0.55)
+			var throwable_texture := "molotov.png" if bim_id == "molotov" else "frag_grenade.png"
+			sprite.texture = load("res://assets/textures/" + throwable_texture)
+			sprite.scale = Vector2(0.6, 0.6)
 
 func _draw() -> void:
-	if kind == "weapon" or kind == "gear" or kind == "bim":
+	if kind == "weapon" or kind == "gear" or kind == "bim" or kind == "material":
 		var col := UITheme.CYAN
 		if kind == "weapon":
 			col = UITheme.TIER_COLORS[clampi(weapon_tier - 1, 0, 3)]
@@ -107,7 +119,39 @@ func start_pull(p: Node2D) -> void:
 	if kind == "xp" or kind == "gold":
 		target_player = p
 
+func _enforce_pickup_cap() -> void:
+	var pickups := get_tree().get_nodes_in_group("pickups")
+	if pickups.size() <= 40:
+		return
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	var nearest_currency: Pickup
+	var nearest_distance := INF
+	for node in pickups:
+		if node == self or not node is Pickup:
+			continue
+		var candidate := node as Pickup
+		if candidate.kind != "gold" and candidate.kind != "xp":
+			continue
+		var distance := global_position.distance_squared_to(candidate.global_position)
+		if distance < nearest_distance:
+			nearest_currency = candidate
+			nearest_distance = distance
+	if is_instance_valid(nearest_currency) and is_instance_valid(player):
+		nearest_currency.remove_from_group("pickups")
+		nearest_currency.remove_from_group("magnetizable")
+		nearest_currency._collect(player)
+	elif kind == "gold" or kind == "xp":
+		if is_instance_valid(player):
+			remove_from_group("pickups")
+			remove_from_group("magnetizable")
+			_collect(player)
+		else:
+			queue_free()
+	else:
+		queue_free()
+
 func _process(delta: float) -> void:
+	pickup_lock_time = maxf(0.0, pickup_lock_time - delta)
 	_bob += delta * 5.0
 	if is_instance_valid(target_player):
 		pull_speed += 1100.0 * delta
@@ -117,16 +161,31 @@ func _process(delta: float) -> void:
 	elif sprite:
 		sprite.position.y = sin(_bob) * 3.0
 
-	if kind == "weapon" or kind == "gear" or kind == "bim":
+	if kind == "weapon" or kind == "gear" or kind == "bim" or kind == "material":
 		var pl: Node2D = get_tree().get_first_node_in_group("player") as Node2D
 		var near: bool = is_instance_valid(pl) and pl.global_position.distance_to(global_position) < 95.0
-		_update_near_label(near)
+		_update_near_label(near and _is_closest_label_pickup(pl, 95.0))
 		_swap_ready = (
 			kind == "weapon"
 			and is_instance_valid(pl)
 			and pl.global_position.distance_to(global_position) < 42.0
 			and GameData.loot_weapon_would_full(weapon_id, weapon_tier)
 		)
+
+func _is_closest_label_pickup(player: Node2D, max_distance: float) -> bool:
+	var distance := player.global_position.distance_to(global_position)
+	if distance > max_distance:
+		return false
+	for candidate in get_tree().get_nodes_in_group("pickups"):
+		if candidate == self or not candidate is Pickup:
+			continue
+		var other := candidate as Pickup
+		if other.kind != "weapon" and other.kind != "gear" and other.kind != "bim" and other.kind != "material":
+			continue
+		var other_distance := player.global_position.distance_to(other.global_position)
+		if other_distance < distance or (is_equal_approx(other_distance, distance) and other.get_instance_id() < get_instance_id()):
+			return false
+	return true
 
 func _update_near_label(show: bool) -> void:
 	if not show:
@@ -157,9 +216,22 @@ func _update_near_label(show: bool) -> void:
 		_near_lbl.text = GameData.t(gear_item.get("name_en", "GEAR"), gear_item.get("name_vi", "TRANG BỊ"))
 		_near_lbl.add_theme_color_override("font_color", UITheme.CYAN)
 	elif kind == "bim":
-		var bdata: Dictionary = GameData.BIMS.get(bim_id, GameData.BIMS["cracker"])
+		var bdata: Dictionary = GameData.BIMS.get(bim_id, GameData.BIMS["molotov"])
 		_near_lbl.text = GameData.t(bdata["name_en"], bdata["name_vi"])
 		_near_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
+	elif kind == "material":
+		_near_lbl.text = _material_name(material_id)
+		_near_lbl.add_theme_color_override("font_color", UITheme.GREEN)
+
+func _material_name(id: String) -> String:
+	var names := {
+		"gun_parts": ["GUN PARTS", "LINH KIỆN SÚNG"],
+		"gunpowder": ["GUNPOWDER", "THUỐC SÚNG"],
+		"med_chemicals": ["MED CHEMICALS", "HÓA CHẤT Y TẾ"],
+		"food_rations": ["FOOD RATIONS", "KHẨU PHẦN ĂN"]
+	}
+	var localized: Array = names.get(id, ["MATERIAL", "VẬT LIỆU"])
+	return GameData.t(str(localized[0]), str(localized[1]))
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _swap_ready and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F:
@@ -177,6 +249,8 @@ func _on_body_entered(body: Node2D) -> void:
 		_collect(body)
 
 func _collect(player: Node2D) -> void:
+	if pickup_lock_time > 0.0:
+		return
 	match kind:
 		"xp":
 			SoundFX.play("gem", 0.12, -8.0)
@@ -199,7 +273,7 @@ func _collect(player: Node2D) -> void:
 					p.start_pull(player)
 			FloatingText.spawn(global_position, "MAGNET!", UITheme.CYAN, 15)
 		"weapon":
-			var res := GameData.loot_weapon(weapon_id, weapon_tier)
+			var res := GameData.loot_weapon(weapon_id, weapon_tier, weapon_modifier)
 			var wdata: Dictionary = GameData.WEAPONS.get(weapon_id, GameData.WEAPONS["pistol"])
 			var wname := GameData.t(wdata["name_en"], wdata["name_vi"])
 			if res == 1:
@@ -225,5 +299,8 @@ func _collect(player: Node2D) -> void:
 				GameData.bim_charges = mini(GameData.bim_max_charges, GameData.bim_charges + 1)
 			GameData.emit_signal("bim_updated", GameData.equipped_bim, GameData.bim_charges, GameData.bim_max_charges)
 			SoundFX.play("powerup", 0.08, -2.0)
-			FloatingText.spawn(global_position, "+1 BIM", UITheme.CRIMSON, 15)
+			FloatingText.spawn(global_position, GameData.t("+1 THROWABLE", "+1 VẬT NÉM"), UITheme.CRIMSON, 15)
+		"material":
+			GameData.add_craft_material(material_id, maxi(1, int(value)))
+			FloatingText.spawn(global_position, "+%d %s" % [maxi(1, int(value)), _material_name(material_id)], UITheme.GREEN, 14)
 	queue_free()

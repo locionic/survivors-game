@@ -35,7 +35,9 @@ var _gun_slots: Array[Dictionary] = [] # { "id": String, "tier": int, "sprite": 
 
 const BULLET_SCENE: PackedScene = preload("res://scenes/bullet.tscn")
 const BIM_SCENE: PackedScene = preload("res://scenes/bim_bomb.tscn")
+const PICKUP_SCENE: PackedScene = preload("res://scenes/pickup.tscn")
 var _bim_regen_t: float = 0.0
+var _hp_regen_t: float = 0.0
 var _radar_t: float = 1.0
 var _dash_ghost_t: float = 0.0
 static var _hit_shader: Shader = null
@@ -158,12 +160,14 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 		_gun_slots.append({
 			"id": w["id"],
 			"tier": int(w.get("tier", 1)),
+			"modifier": str(w.get("modifier", "")),
 			"sprite": sp,
 			"cd": randf_range(0.05, 0.2),
 			"recoil": 0.0,
 			"mag_size": int(wdata.get("mag_size", 12)),
 			"ammo": int(wdata.get("mag_size", 12)),
 			"reload_time": float(wdata.get("reload_time", 1.0)),
+			"base_reload_time": float(wdata.get("reload_time", 1.0)),
 			"reload_timer": 0.0
 		})
 
@@ -172,6 +176,17 @@ func _physics_process(delta: float) -> void:
 		return
 	invuln_timer = maxf(0.0, invuln_timer - delta)
 	dash_cd = maxf(0.0, dash_cd - delta)
+	_hp_regen_t += delta
+	if _hp_regen_t >= 1.0:
+		_hp_regen_t -= 1.0
+		var regen := float(GameData.run_bonuses.get("hp_regen", 0.0))
+		if float(GameData.run_bonuses.get("hp_regen_inside", 0.0)) > 0.0:
+			for house in get_tree().get_nodes_in_group("houses"):
+				if house.has_method("is_player_inside") and house.is_player_inside():
+					regen += float(GameData.run_bonuses["hp_regen_inside"])
+					break
+		if regen > 0.0:
+			heal(regen)
 
 	# Movement input (Keyboard + Virtual Joystick)
 	var move_vec := Input.get_vector("move_left", "move_right", "move_up", "move_down")
@@ -265,15 +280,17 @@ func throw_bim(aim_world_pos: Vector2 = Vector2.INF) -> void:
 		if delta_p.length() > 280.0:
 			target_pos = global_position + delta_p.normalized() * 280.0
 
-	var bdata: Dictionary = GameData.BIMS.get(GameData.equipped_bim, GameData.BIMS["cracker"])
+	var bdata: Dictionary = GameData.BIMS.get(GameData.equipped_bim, GameData.BIMS["molotov"])
 	var bim: BimBomb = BIM_SCENE.instantiate() as BimBomb
 	bim.bim_type = GameData.equipped_bim
-	bim.damage = float(bdata["damage"]) * float(GameData.run_bonuses.get("damage_mult", 1.0))
+	bim.damage = float(bdata["damage"]) * float(GameData.run_bonuses.get("throwable_mult", 1.0))
 	bim.blast_radius = float(bdata["radius"])
 	bim.global_position = global_position
 	bim.target_pos = target_pos
 	get_tree().current_scene.add_child(bim)
-	SoundFX.play("powerup", 0.15, -4.0)
+	GameData.add_noise(float(bdata.get("noise_rating", 0.0)))
+	if GameData.equipped_bim != "firecracker":
+		SoundFX.play("powerup", 0.15, -4.0)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not GameData.is_run_active or get_tree().paused:
@@ -379,6 +396,7 @@ func _process_weapons(delta: float) -> void:
 func _start_reload(slot: Dictionary) -> void:
 	if int(slot["ammo"]) >= int(slot["mag_size"]) or float(slot["reload_timer"]) > 0.0:
 		return
+	slot["reload_time"] = float(slot.get("base_reload_time", slot["reload_time"])) / maxf(0.1, float(GameData.run_bonuses.get("reload_mult", 1.0)))
 	slot["reload_timer"] = float(slot["reload_time"])
 
 func _reload_all() -> void:
@@ -407,11 +425,18 @@ func _find_nearest_target(zombies: Array, crates: Array, max_range: float) -> No
 	return best
 
 func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Vector2) -> void:
-	SoundFX.play(wdata["sfx"], 0.12, -7.0)
 	slot["recoil"] = 9.0
 	slot["ammo"] = maxi(0, int(slot["ammo"]) - 1)
 
 	var wid: String = slot["id"]
+	var modifier := str(slot.get("modifier", ""))
+	var melee_mult := float(GameData.run_bonuses.get("melee_mult", 1.0))
+	if str(wdata.get("mode", "")) == "melee":
+		_swing_melee(wdata, muzzle_pos, dir, melee_mult)
+		return
+	if float(wdata.get("noise_rating", 0.0)) > 0.0:
+		GameData.add_noise(float(wdata["noise_rating"]))
+		SoundFX.play(wdata["sfx"], 0.12, -7.0)
 	if wid == "shotgun" or wid == "rpg":
 		var arena := get_tree().current_scene
 		if arena and arena.has_method("add_screen_shake"):
@@ -422,10 +447,11 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 		_spawn_shell_casing(muzzle_pos, dir)
 
 	var tier_mult := pow(1.45, float(slot["tier"] - 1))
-	var dmg := float(wdata["damage"]) * tier_mult * float(GameData.run_bonuses.get("damage_mult", 1.0))
+	var modifier_damage := 1.15 if modifier == "crit_boost" else 1.0
+	var dmg := float(wdata["damage"]) * tier_mult * float(GameData.run_bonuses.get("damage_mult", 1.0)) * float(GameData.run_bonuses.get("firearm_damage_mult", 1.0)) * modifier_damage
 	var pellets := int(wdata["pellets"]) + int(GameData.run_bonuses.get("extra_projectiles", 0))
 	var spread := deg_to_rad(float(wdata["spread_deg"]))
-	var crit_chance := float(GameData.run_bonuses.get("crit_chance", 0.05))
+	var crit_chance := float(GameData.run_bonuses.get("crit_chance", 0.05)) + float(wdata.get("crit_bonus", 0.0)) + (0.15 if modifier == "crit_boost" else 0.0)
 	var lifesteal := float(GameData.run_bonuses.get("lifesteal", 0.0))
 
 	for p_idx in range(pellets):
@@ -436,9 +462,10 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 		b.direction = b_dir
 		b.speed = float(wdata["speed"])
 		b.damage = dmg * (1.75 if is_crit else 1.0)
-		b.pierce = int(wdata["pierce"])
+		b.pierce = int(wdata["pierce"]) + (2 if modifier == "piercing" else 0)
 		b.is_crit = is_crit
-		b.is_flame = (wid == "flamer")
+		b.is_flame = wid == "flamer" or modifier == "incendiary"
+		b.chain_shock = modifier == "chain_shock"
 		b.explosion_radius = float(wdata["explosion_radius"])
 		b.lifesteal = lifesteal
 		b.knockback_force = 260.0 if wid == "shotgun" else 140.0
@@ -446,6 +473,62 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 		b.global_position = barrel_tip
 		b.rotation = b_dir.angle()
 		get_tree().current_scene.add_child(b)
+
+func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, damage_mult: float) -> void:
+	var radius := float(wdata.get("range", 72.0))
+	var half_arc := deg_to_rad(float(wdata.get("melee_arc", 70.0)) * 0.5)
+	var is_axe := str(wdata.get("id", "")) == "fire_axe"
+	var arena := get_tree().current_scene
+	if arena and arena.has_method("add_screen_shake") and is_axe:
+		arena.add_screen_shake(2.0)
+	_spawn_slash_arc(direction, radius, half_arc, Color(wdata.get("bullet_color", Color.WHITE)))
+	for zombie in get_tree().get_nodes_in_group("zombies"):
+		if not is_instance_valid(zombie) or zombie.get("is_dead"):
+			continue
+		var offset: Vector2 = zombie.global_position - global_position
+		if offset.length() > radius or absf(wrapf(offset.angle() - direction.angle(), -PI, PI)) > half_arc:
+			continue
+		var damage := float(wdata["damage"]) * damage_mult * float(GameData.run_bonuses.get("damage_mult", 1.0))
+		if zombie.has_method("take_damage"):
+			zombie.take_damage(damage, global_position, randf() < 0.12, 340.0 if is_axe else (220.0 if str(wdata["id"]) == "machete" else 100.0))
+	for barricade in get_tree().get_nodes_in_group("barricades"):
+		if is_instance_valid(barricade) and barricade.global_position.distance_to(global_position) <= radius and barricade.has_method("take_damage"):
+			barricade.take_damage(float(wdata["damage"]) * damage_mult)
+	SoundFX.play("hit", 0.06, -6.0)
+
+func _spawn_slash_arc(direction: Vector2, radius: float, half_arc: float, color: Color) -> void:
+	var arc := Node2D.new()
+	arc.global_position = global_position
+	arc.rotation = direction.angle()
+	arc.z_index = 9
+	var fan := Polygon2D.new()
+	var points := PackedVector2Array([Vector2.ZERO])
+	for i in range(13):
+		var angle := -half_arc + (2.0 * half_arc * float(i) / 12.0)
+		points.append(Vector2.from_angle(angle) * radius)
+	fan.polygon = points
+	fan.color = Color(color.r, color.g, color.b, 0.42)
+	arc.add_child(fan)
+	get_tree().current_scene.add_child(arc)
+	var tween := arc.create_tween()
+	tween.tween_property(arc, "scale", Vector2(1.16, 1.16), 0.13)
+	tween.parallel().tween_property(arc, "modulate:a", 0.0, 0.17)
+	tween.tween_callback(arc.queue_free)
+
+func drop_weapon_slot(index: int) -> void:
+	var dropped := GameData.drop_weapon(index)
+	if dropped.is_empty():
+		return
+	var pickup: Pickup = PICKUP_SCENE.instantiate() as Pickup
+	pickup.setup("weapon", 1.0, {
+		"weapon_id": str(dropped["id"]),
+		"tier": int(dropped.get("tier", 1)),
+		"modifier": str(dropped.get("modifier", ""))
+	})
+	pickup.pickup_lock_time = 1.5
+	pickup.global_position = global_position + _facing * 28.0
+	get_tree().current_scene.add_child(pickup)
+	FloatingText.spawn(global_position, "WEAPON DROPPED", UITheme.AMBER, 13)
 
 func _spawn_muzzle_flash(pos: Vector2, dir: Vector2, col: Color) -> void:
 	var flash := Polygon2D.new()

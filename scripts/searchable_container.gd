@@ -96,7 +96,8 @@ func _process(delta: float) -> void:
 			player.set_searching(false)
 			_searched = true
 			_progress = 0.0
-			_prompt.set_prompt(GameData.t("EMPTY", "ĐÃ LỤC SOÁT"), UITheme.MUTED)
+			_prompt.visible = false
+			queue_redraw()
 			_grant_supplies()
 	else:
 		player.set_searching(false)

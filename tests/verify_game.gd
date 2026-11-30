@@ -236,6 +236,40 @@ func _ready() -> void:
 	assert(GameData.t("NO AMMO", "HẾT ĐẠN") == "HẾT ĐẠN", "Ammo prompts should localize")
 	GameData.locale = "en"
 
+	arena.hud.update_clock(1, 14.5, false)
+	assert("DAY 1 • 14:30" in arena.hud.wave_lbl.text, "Day clock should format daytime label")
+	arena.hud.update_clock(1, 22.25, true)
+	assert("NIGHT 1 • 22:15" in arena.hud.wave_lbl.text, "Night clock should format nighttime label")
+
+	var house: HouseBuilding = null
+	for ch in arena.world_layer.get_children():
+		if ch is HouseBuilding and ch.house_label != "SAFEHOUSE":
+			house = ch
+			break
+	assert(house != null, "Non-safehouse building should exist")
+	var was_open := house.door_open
+	house.toggle_door()
+	assert(house.door_open != was_open, "toggle_door should open/close building door")
+	house.toggle_door()
+
+	var grab_z := Zombie.new()
+	grab_z.global_position = arena.player.global_position + Vector2(16, 0)
+	arena.world_layer.add_child(grab_z)
+	grab_z.is_grabbing = true
+	arena.player.stamina = arena.player.max_stamina
+	arena.player._perform_shove()
+	assert(not grab_z.is_grabbing, "Shove should break zombie grab")
+	grab_z.queue_free()
+
+	var fc := BimBomb.new()
+	fc.bim_type = "firecracker"
+	fc.global_position = arena.player.global_position + Vector2(40, 0)
+	fc.target_pos = fc.global_position
+	arena.world_layer.add_child(fc)
+	fc._spawn_firecracker_decoy(arena.world_layer)
+	assert(get_tree().get_nodes_in_group("decoys").size() >= 1, "Firecracker should spawn decoy in decoys group")
+	fc.queue_free()
+
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")
 	GameData.total_containers_searched = int(saved_objective_counts[0])
 	GameData.total_survivors_rescued = int(saved_objective_counts[1])

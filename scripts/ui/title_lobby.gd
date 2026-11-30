@@ -91,13 +91,14 @@ func _build_ui() -> void:
 	title_box.add_child(subtitle_lbl)
 
 	best_lbl = Label.new()
-	best_lbl.add_theme_font_size_override("font_size", 14)
+	best_lbl.add_theme_font_size_override("font_size", 12)
 	best_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+	best_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	best_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	top.add_child(best_lbl)
 
 	gold_lbl = Label.new()
-	gold_lbl.add_theme_font_size_override("font_size", 18)
+	gold_lbl.add_theme_font_size_override("font_size", 15)
 	gold_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 	if UITheme.bold_font():
 		gold_lbl.add_theme_font_override("font", UITheme.bold_font())
@@ -199,7 +200,7 @@ func _build_ui() -> void:
 	info_vb.add_child(op_stats_lbl)
 
 	op_weapon_lbl = Label.new()
-	op_weapon_lbl.add_theme_font_size_override("font_size", 13)
+	op_weapon_lbl.add_theme_font_size_override("font_size", 12)
 	op_weapon_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 	op_weapon_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_vb.add_child(op_weapon_lbl)
@@ -254,7 +255,7 @@ func _build_ui() -> void:
 	meta_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_vb.add_child(meta_grid)
 
-	for stat_key in ["damage", "hp", "speed", "magnet", "armor", "greed"]:
+	for stat_key in ["ammo_scavenge", "hp", "speed", "stamina", "armor", "greed"]:
 		var m_btn := Button.new()
 		m_btn.custom_minimum_size = Vector2(0, 62)
 		m_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -319,7 +320,7 @@ func _build_ui() -> void:
 	for i in range(GameData.CAMP_NPCS.size()):
 		var nb := Button.new()
 		nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nb.text = GameData.CAMP_NPCS[i]["name"]
+		nb.text = GameData.t(GameData.CAMP_NPCS[i]["name"], GameData.CAMP_NPCS[i]["name_vi"])
 		nb.custom_minimum_size = Vector2(0, 28)
 		nb.add_theme_font_size_override("font_size", 12)
 		var idx := i
@@ -347,7 +348,7 @@ func _build_ui() -> void:
 	npc_quest_lbl.add_theme_color_override("font_color", UITheme.CYAN)
 	q_hb.add_child(npc_quest_lbl)
 
-	for _i in range(2):
+	for _i in range(3):
 		var badge_pill := PanelContainer.new()
 		var badge_style := StyleBoxFlat.new()
 		badge_style.bg_color = Color("#10251D")
@@ -429,10 +430,13 @@ func _style_meta_card(button: Button) -> void:
 func _refresh() -> void:
 	title_lbl.text = "Z-SURVIVOR: OUTBREAK"
 	subtitle_lbl.text = GameData.t(
-		"HOLD 6 GUNS • SMASH CRATES FOR FOOD • SURVIVE 10 WAVES",
-		"CẦM 6 KHẨU SÚNG • ĐẬP THÙNG TÌM THỨC ĂN • SỐNG SÓT 10 ĐỢT"
+		"1 MELEE + 1 GUN • SCAVENGE TO SURVIVE • ENDURE 10 NIGHTS",
+		"1 CẬN CHIẾN + 1 SÚNG • LỤC SOÁT ĐỂ SINH TỒN • TRỤ 10 ĐÊM"
 	)
-	best_lbl.text = GameData.t("BEST WAVE: %d | SCORE: %d", "ĐỢT CAO NHẤT: %d | ĐIỂM: %d") % [GameData.best_wave, GameData.high_score]
+	best_lbl.text = GameData.t(
+		"BEST NIGHT: %d | RESCUED: %d",
+		"ĐÊM CAO NHẤT: %d | ĐÃ CỨU: %d"
+	) % [GameData.best_wave, GameData.total_survivors_rescued]
 	gold_lbl.text = GameData.t("SCRAP: %d", "PHẾ LIỆU: %d") % GameData.total_gold
 	lang_btn.text = "EN / VI" if GameData.locale == "en" else "VI / EN"
 	if story_btn:
@@ -466,22 +470,20 @@ func _refresh() -> void:
 	if ResourceLoader.exists(op["texture"]):
 		op_portrait.texture = load(op["texture"])
 	op_role_lbl.text = GameData.t(op["role_en"], op["role_vi"])
-	var stat_tags: Array[String] = []
-	if float(op["hp_bonus"]) > 0.0:
-		stat_tags.append("+%d %s" % [int(op["hp_bonus"]), GameData.t("HP", "MÁU")])
-	if int(op["armor"]) > 0:
-		stat_tags.append("+%d %s" % [int(op["armor"]), GameData.t("Armor", "Giáp")])
-	if float(op["damage_mult"]) > 1.0:
-		stat_tags.append("+%d%% %s" % [int(round((float(op["damage_mult"]) - 1.0) * 100.0)), GameData.t("DMG", "ST")])
-	if float(op["speed_mult"]) != 1.0:
-		stat_tags.append("%s%d%%" % ["+" if float(op["speed_mult"]) > 1.0 else "", int(round((float(op["speed_mult"]) - 1.0) * 100.0))] + GameData.t(" SPEED", " TỐC"))
-	if float(op["fire_rate_mult"]) != 1.0:
-		stat_tags.append("%s%d%% %s" % ["+" if float(op["fire_rate_mult"]) > 1.0 else "", int(round((float(op["fire_rate_mult"]) - 1.0) * 100.0)), GameData.t("RATE", "T.BẮN")])
-	if float(op["crit"]) > 0.05:
-		stat_tags.append("+%d%% %s" % [int(round(float(op["crit"]) * 100.0)), GameData.t("CRIT", "CHÍ MẠNG")])
-	op_stats_lbl.text = " • ".join(stat_tags)
+	op_stats_lbl.text = GameData.t(op["desc_en"], op["desc_vi"])
+	op_stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	op_stats_lbl.custom_minimum_size.y = 34.0
+	var melee_data: Dictionary = GameData.WEAPONS[op["starter_melee"]]
 	var weapon_data: Dictionary = GameData.WEAPONS[op["starter_weapon"]]
-	op_weapon_lbl.text = GameData.t("Weapon: %s", "Vũ khí: %s") % GameData.t(weapon_data["name_en"], weapon_data["name_vi"])
+	op_weapon_lbl.text = GameData.t(
+		"Melee: %s • Gun: %s (%d/%d)",
+		"Cận chiến: %s • Súng: %s (%d/%d)"
+	) % [
+		GameData.t(melee_data["name_en"], melee_data["name_vi"]),
+		GameData.t(weapon_data["name_en"], weapon_data["name_vi"]),
+		int(op["starting_ammo"]),
+		int(op["starting_reserve"])
+	]
 
 	var diff_names := [
 		GameData.t("RECRUIT\nStandard", "TÂN BINH\nTiêu chuẩn"),
@@ -506,10 +508,10 @@ func _refresh() -> void:
 				style.content_margin_right = 4
 
 	var meta_labels := {
-		"damage": GameData.t("Firepower +10%", "Hỏa Lực +10%"),
+		"ammo_scavenge": GameData.t("Ammo Scavenge +15%", "Đạn Lục Soát +15%"),
 		"hp": GameData.t("Max HP +20", "Máu Tối Đa +20"),
 		"speed": GameData.t("Move Speed +8%", "Tốc Chạy +8%"),
-		"magnet": GameData.t("Pickup Radius +25%", "Hút Đồ +25%"),
+		"stamina": GameData.t("Max Stamina +20", "Thể Lực Tối Đa +20"),
 		"armor": GameData.t("Armor +1", "Giáp +1"),
 		"greed": GameData.t("Scrap Gain +15%", "Phế Liệu Rơi +15%")
 	}
@@ -531,6 +533,7 @@ func _refresh() -> void:
 	if npc_tabs.size() == GameData.CAMP_NPCS.size():
 		for i in range(npc_tabs.size()):
 			var sel := (i == selected_npc_idx)
+			npc_tabs[i].text = GameData.t(GameData.CAMP_NPCS[i]["name"], GameData.CAMP_NPCS[i]["name_vi"])
 			UITheme.style_button(npc_tabs[i], Color("#1E293B") if sel else UITheme.CARD_BG, UITheme.AMBER if sel else UITheme.BORDER, UITheme.AMBER if sel else UITheme.TEXT)
 		var npc: Dictionary = GameData.CAMP_NPCS[selected_npc_idx]
 		var nid: String = npc["id"]
@@ -542,6 +545,7 @@ func _refresh() -> void:
 			var badge: Label = npc_reward_badges[i]
 			var suffix := str(i + 1)
 			badge.text = GameData.t(npc["reward_badge_%s_en" % suffix], npc["reward_badge_%s_vi" % suffix])
+			badge.get_parent().visible = not badge.text.is_empty()
 		npc_claim_btn.text = GameData.t("DONE", "ĐÃ NHẬN") if claimed else GameData.t("CLAIM", "NHẬN")
 		var claimable := not claimed and prog >= goal
 		npc_claim_btn.disabled = not claimable

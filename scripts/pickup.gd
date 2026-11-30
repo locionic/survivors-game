@@ -289,7 +289,7 @@ func _collect(player: Node2D) -> void:
 			FloatingText.spawn(global_position, "+%d SCRAP" % int(value), UITheme.AMBER, 13)
 		"food":
 			SoundFX.play("powerup", 0.05, -2.0)
-			var heal_val := value + (10.0 if GameData.quest_claimed.get("maya", false) else 0.0)
+			var heal_val := value
 			if player.has_method("heal"):
 				player.heal(heal_val)
 			if player.has_method("restore_stamina"):

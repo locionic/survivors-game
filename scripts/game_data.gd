@@ -24,32 +24,89 @@ var high_score: int = 0
 var best_wave: int = 0
 var intro_seen: bool = false
 var total_crates_broken: int = 0
+var total_containers_searched: int = 0
+var total_barricades_built: int = 0
+var total_survivors_rescued: int = 0
 var total_bims_thrown: int = 0
 var total_kills: int = 0
-var quest_claimed: Dictionary = {"maya": false, "ren": false, "cole": false, "lin": false}
-var active_radio_contact: String = "maya"
+var quest_claimed: Dictionary = {
+	"vanguard_radio": false, "broadcast": false, "shelter": false,
+	"maya": false,
+	"ren": false, "cole": false, "lin": false
+}
+var active_radio_contact: String = "vanguard_radio"
 var scavenged_crates: int = 0
 var scavenged_levels: int = 0
 
 const CAMP_NPCS: Array[Dictionary] = [
 	{
-		"id": "maya",
+		"id": "vanguard_radio",
 		"name": "Vanguard Radio",
+		"name_vi": "Radio Tiên Phong",
 		"role_en": "Encrypted Extraction Frequency",
 		"role_vi": "Tần Số Giải Cứu",
-		"quote_en": "\"...static... Sector 7 survivor, we read you. Scavenge supply crates in the ruined houses for beacon parts and rations.\"",
-		"quote_vi": "\"...rè... Người sống sót Khu 7, hãy lục soát các ngôi nhà bỏ hoang tìm linh kiện phát tín hiệu và lương thực.\"",
-		"quest_en": "Scavenge 10 Supply Crates",
-		"quest_vi": "Đập 10 Thùng Tiếp Tế",
-		"short_quest_en": "Supply Crates",
-		"short_quest_vi": "Thùng Tiếp Tế",
-		"reward_en": "Reward: +40 Scrap & +10 Food Heal",
-		"reward_vi": "Thưởng: +40 Phế Liệu & +10 Hồi Máu",
+		"quote_en": "\"...static... Search abandoned containers for ammunition and medical supplies.\"",
+		"quote_vi": "\"...rè... Hãy lục soát các thùng đồ bỏ hoang để tìm đạn và vật tư y tế.\"",
+		"quest_en": "Search Containers",
+		"quest_vi": "Lục Soát Thùng Đồ",
+		"short_quest_en": "SEARCH CONTAINERS",
+		"short_quest_vi": "LỤC SOÁT THÙNG",
+		"reward_en": "Reward: +40 Scrap, +6 Ammo & +1 Bandage",
+		"reward_vi": "Thưởng: +40 Phế Liệu, +6 Đạn & +1 Băng Gạc",
 		"reward_badge_1_en": "+40 Scrap",
 		"reward_badge_1_vi": "+40 Phế",
-		"reward_badge_2_en": "+10 Heal",
-		"reward_badge_2_vi": "+10 Hồi Máu",
-		"goal": 10
+		"reward_badge_2_en": "+6 Ammo",
+		"reward_badge_2_vi": "+6 Đạn",
+		"reward_badge_3_en": "+1 Bandage",
+		"reward_badge_3_vi": "+1 Băng",
+		"goal": 12,
+		"progress_key": "containers"
+	},
+	{
+		"id": "broadcast",
+		"name": "Survivor Broadcast",
+		"name_vi": "Phát Thanh Người Sống Sót",
+		"role_en": "Rescue Distress Frequency",
+		"role_vi": "Tần Số Cầu Cứu",
+		"quote_en": "\"Three survivors are trapped nearby. Bring them home to the Safehouse.\"",
+		"quote_vi": "\"Ba người sống sót đang mắc kẹt gần đây. Hãy đưa họ về Nhà An Toàn.\"",
+		"quest_en": "Rescue Survivors",
+		"quest_vi": "Giải Cứu Người Sống Sót",
+		"short_quest_en": "RESCUE SURVIVORS",
+		"short_quest_vi": "GIẢI CỨU",
+		"reward_en": "Reward: +50 Scrap & +5 Wood Planks",
+		"reward_vi": "Thưởng: +50 Phế Liệu & +5 Ván Gỗ",
+		"reward_badge_1_en": "+50 Scrap",
+		"reward_badge_1_vi": "+50 Phế",
+		"reward_badge_2_en": "+5 Planks",
+		"reward_badge_2_vi": "+5 Ván",
+		"reward_badge_3_en": "",
+		"reward_badge_3_vi": "",
+		"goal": 3,
+		"progress_key": "rescues"
+	},
+	{
+		"id": "shelter",
+		"name": "Shelter Network",
+		"name_vi": "Mạng Lưới Nơi Trú Ẩn",
+		"role_en": "Safehouse Defense Network",
+		"role_vi": "Mạng Lưới Phòng Thủ",
+		"quote_en": "\"Reinforce the shelter entrances before the next horde arrives.\"",
+		"quote_vi": "\"Gia cố lối vào nơi trú ẩn trước khi bầy xác sống tiếp theo kéo đến.\"",
+		"quest_en": "Build Barricades",
+		"quest_vi": "Dựng Chướng Ngại",
+		"short_quest_en": "BUILD BARRICADES",
+		"short_quest_vi": "DỰNG CHẮN",
+		"reward_en": "Reward: +50 Scrap & +5 Wood Planks",
+		"reward_vi": "Thưởng: +50 Phế Liệu & +5 Ván Gỗ",
+		"reward_badge_1_en": "+50 Scrap",
+		"reward_badge_1_vi": "+50 Phế",
+		"reward_badge_2_en": "+5 Planks",
+		"reward_badge_2_vi": "+5 Ván",
+		"reward_badge_3_en": "",
+		"reward_badge_3_vi": "",
+		"goal": 6,
+		"progress_key": "barricades"
 	}
 ]
 
@@ -58,10 +115,10 @@ var danger_level: int = 0 # 0: Recruit, 1: Veteran, 2: Apocalypse
 
 # Permanent meta-upgrades bought in Lobby Shop
 var meta_upgrades: Dictionary = {
-	"damage": 0,
+	"ammo_scavenge": 0,
 	"hp": 0,
 	"speed": 0,
-	"magnet": 0,
+	"stamina": 0,
 	"armor": 0,
 	"greed": 0
 }
@@ -82,6 +139,10 @@ var run_materials: Dictionary = {
 var ammo_reserve: Dictionary = {"9mm": 0, "shells": 0, "rifle": 0, "bolts": 0}
 var bandage_count: int = 1
 var starting_firearm: String = "pistol"
+var starting_magazine_rounds: int = 12
+var pending_start_ammo: Dictionary = {}
+var pending_start_bandages: int = 0
+var pending_start_planks: int = 0
 var noiseRating: float = 0.0
 var noiseDecayPause: float = 0.0
 var rescued_survivors: Dictionary = {"vance": false, "ash": false, "kuro": false}
@@ -99,10 +160,16 @@ const BIMS: Dictionary = {
 var equipped_weapons: Array[Dictionary] = []
 var run_bonuses: Dictionary = {
 	"damage_mult": 1.0,
+	"firearm_damage_mult": 1.0,
+	"fire_damage_mult": 1.0,
 	"reload_mult": 1.0,
 	"melee_mult": 1.0,
 	"throwable_mult": 1.0,
 	"scrap_mult": 1.0,
+	"ammo_scavenge_mult": 1.0,
+	"max_stamina_bonus": 0.0,
+	"search_speed_mult": 1.0,
+	"bleed_resist": 0.0,
 	"fire_rate_mult": 1.0,
 	"speed_mult": 1.0,
 	"max_hp_bonus": 0.0,
@@ -120,44 +187,53 @@ const OPERATORS: Dictionary = {
 		"name": "Cpl. Miller (SWAT)",
 		"role_en": "Ballistic Vanguard",
 		"role_vi": "Đặc Nhiệm SWAT",
-		"desc_en": "+25 Max HP, +2 Armor, +15% Gun Damage\nStarts with Tactical Pistol",
-		"desc_vi": "+25 Máu, +2 Giáp, +15% Sát Thương Súng\nKhởi đầu: Súng Lục Tác Chiến",
+		"desc_en": "+25 HP • +1 Armor • +15% Gun DMG",
+		"desc_vi": "+25 Máu • +1 Giáp • +15% ST Súng",
 		"texture": "res://assets/textures/hero_survivor.png",
-		"starter_weapon": "pistol",
-		"hp_bonus": 25.0, "armor": 2, "damage_mult": 1.15, "speed_mult": 1.0, "fire_rate_mult": 1.0, "crit": 0.05
+		"starter_melee": "baton", "starter_weapon": "shotgun", "starting_ammo": 6, "starting_reserve": 12,
+		"hp_bonus": 25.0, "armor": 1, "damage_mult": 1.0, "firearm_damage_mult": 1.15,
+		"speed_mult": 1.0, "max_stamina_bonus": 0.0, "search_speed_mult": 1.0,
+		"melee_mult": 1.0, "fire_damage_mult": 1.0, "starting_bandages": 0, "heal_mult": 1.0, "bleed_resist": 0.0
 	},
 	"scout": {
 		"id": "scout",
 		"name": "Ghost (Recon)",
 		"role_en": "High-Speed Flanker",
 		"role_vi": "Trinh Sát Cơ Động",
-		"desc_en": "+25% Move Speed, +25% Fire Rate\nStarts with Tactical SMG",
-		"desc_vi": "+25% Tốc Chạy, +25% Tốc Bắn\nKhởi đầu: Tiểu Liên SMG",
+		"desc_en": "+20% Speed • +25% Stamina • -20% Search Time",
+		"desc_vi": "+20% Tốc Độ • +25% Thể Lực • -20% Thời Gian Lục Soát",
 		"texture": "res://assets/textures/hero_ranger.png",
-		"starter_weapon": "smg",
-		"hp_bonus": 0.0, "armor": 0, "damage_mult": 1.0, "speed_mult": 1.25, "fire_rate_mult": 1.25, "crit": 0.12
+		"starter_melee": "knife", "starter_weapon": "pistol", "starting_ammo": 12, "starting_reserve": 18,
+		"hp_bonus": 0.0, "armor": 0, "damage_mult": 1.0, "firearm_damage_mult": 1.0,
+		"speed_mult": 1.2, "max_stamina_bonus": 25.0, "search_speed_mult": 1.2,
+		"melee_mult": 1.0, "fire_damage_mult": 1.0, "starting_bandages": 0, "heal_mult": 1.0, "bleed_resist": 0.0
 	},
 	"pyro": {
 		"id": "pyro",
 		"name": "Blaze (Heavy)",
 		"role_en": "Demolition & Burn",
 		"role_vi": "Chuyên Gia Hỏa Lực",
-		"desc_en": "+30% Damage, Heavy Crowd Control\nStarts with Riot Shotgun",
-		"desc_vi": "+30% Sát Thương, Càn Quét Đám Đông\nKhởi đầu: Súng Shotgun",
+		"desc_en": "+20% Melee DMG • +1 Molotov • +15% Fire DMG",
+		"desc_vi": "+20% ST Cận Chiến • +1 Molotov • +15% ST Lửa",
 		"texture": "res://assets/textures/hero_pyro.png",
-		"starter_weapon": "shotgun",
-		"hp_bonus": 15.0, "armor": 1, "damage_mult": 1.30, "speed_mult": 0.95, "fire_rate_mult": 0.95, "crit": 0.05
+		"starter_melee": "fire_axe", "starter_weapon": "sawed_off", "starting_ammo": 4, "starting_reserve": 10,
+		"hp_bonus": 0.0, "armor": 0, "damage_mult": 1.0, "firearm_damage_mult": 1.0,
+		"speed_mult": 1.0, "max_stamina_bonus": 0.0, "search_speed_mult": 1.0,
+		"melee_mult": 1.2, "fire_damage_mult": 1.15, "starting_bandages": 0, "heal_mult": 1.0, "bleed_resist": 0.0,
+		"starting_bim_charges": 1
 	},
 	"medic": {
 		"id": "medic",
 		"name": "Dr. Hayes (Medic)",
 		"role_en": "Combat Bio-Medic",
 		"role_vi": "Bác Sĩ Quân Y",
-		"desc_en": "+5% Lifesteal, +40% Pickup Magnet\nStarts with Assault Rifle",
-		"desc_vi": "+5% Hút Máu, +40% Tầm Hút Đồ\nKhởi đầu: Súng Trường M4",
+		"desc_en": "+2 Bandages • +30% Healing • Bleed Resist",
+		"desc_vi": "+2 Băng Gạc • +30% Hồi Máu • Kháng Chảy Máu",
 		"texture": "res://assets/textures/hero_knight.png",
-		"starter_weapon": "rifle",
-		"hp_bonus": 10.0, "armor": 1, "damage_mult": 1.05, "speed_mult": 1.08, "fire_rate_mult": 1.05, "crit": 0.08
+		"starter_melee": "machete", "starter_weapon": "pistol", "starting_ammo": 10, "starting_reserve": 15,
+		"hp_bonus": 0.0, "armor": 0, "damage_mult": 1.0, "firearm_damage_mult": 1.0,
+		"speed_mult": 1.0, "max_stamina_bonus": 0.0, "search_speed_mult": 1.0,
+		"melee_mult": 1.0, "fire_damage_mult": 1.0, "starting_bandages": 2, "heal_mult": 1.3, "bleed_resist": 0.6
 	}
 }
 
@@ -294,6 +370,52 @@ const WEAPONS: Dictionary = {
 		"bullet_color": Color("#EF4444"),
 		"sfx": "explosion"
 	},
+	"sawed_off": {
+		"id": "sawed_off",
+		"name_en": "Sawed-Off Shotgun",
+		"name_vi": "Shotgun Cưa Ngắn",
+		"desc_en": "Close-range buckshot with heavy recoil.",
+		"desc_vi": "Đạn chùm tầm gần, độ giật mạnh.",
+		"texture": "res://assets/textures/gun_shotgun.png",
+		"price": 42,
+		"damage": 12.0,
+		"noise_rating": 26,
+		"cooldown": 0.78,
+		"mag_size": 4,
+		"reload_time": 1.15,
+		"range": 250.0,
+		"pellets": 7,
+		"spread_deg": 38.0,
+		"speed": 560.0,
+		"pierce": 1,
+		"explosion_radius": 0.0,
+		"bullet_color": Color("#F97316"),
+		"sfx": "shotgun"
+	},
+	"baton": {
+		"id": "baton",
+		"name_en": "Tactical Baton",
+		"name_vi": "Gậy Chiến Thuật",
+		"desc_en": "Durable silent blunt weapon.",
+		"desc_vi": "Vũ khí cùn bền, gần như im lặng.",
+		"texture": "res://assets/textures/combat_machete.png",
+		"price": 30,
+		"mode": "melee",
+		"damage": 34.0,
+		"noise_rating": 0,
+		"cooldown": 0.52,
+		"mag_size": 999,
+		"reload_time": 0.1,
+		"range": 72.0,
+		"melee_arc": 75.0,
+		"speed": 0.0,
+		"pellets": 1,
+		"spread_deg": 0.0,
+		"pierce": 1,
+		"explosion_radius": 0.0,
+		"bullet_color": Color("#94A3B8"),
+		"sfx": "hit"
+	},
 	"knife": {
 		"id": "knife", "name_en": "Combat Knife", "name_vi": "Dao Chiến Đấu",
 		"desc_en": "Fast, silent close-range stab.", "desc_vi": "Đâm cận chiến nhanh và im lặng.",
@@ -362,7 +484,10 @@ func start_new_run() -> void:
 	current_wave = 1
 	scavenged_crates = 0
 	scavenged_levels = 0
-	run_materials = {"gun_parts": 0, "gunpowder": 0, "med_chemicals": 0, "food_rations": 0, "wood_planks": 0}
+	run_materials = {
+		"gun_parts": 0, "gunpowder": 0, "med_chemicals": 0, "food_rations": 0,
+		"wood_planks": pending_start_planks
+	}
 	ammo_reserve = {"9mm": 0, "shells": 0, "rifle": 0, "bolts": 0}
 	bandage_count = 1
 	noiseRating = 0.0
@@ -371,31 +496,47 @@ func start_new_run() -> void:
 
 	var op := get_operator_data()
 	starting_firearm = str(op["starter_weapon"])
+	starting_magazine_rounds = int(op["starting_ammo"])
+	bandage_count += int(op["starting_bandages"]) + pending_start_bandages
+	var ammo_type := ammo_type_for_weapon(starting_firearm)
+	for pending_type in pending_start_ammo:
+		if ammo_reserve.has(pending_type):
+			ammo_reserve[pending_type] = int(ammo_reserve[pending_type]) + int(pending_start_ammo[pending_type])
+	ammo_reserve[ammo_type] = int(ammo_reserve[ammo_type]) + int(op["starting_reserve"])
 	equipped_bim = "molotov"
-	bim_max_charges = 3
+	bim_max_charges = 3 + int(op.get("starting_bim_charges", 0))
 	bim_charges = bim_max_charges
 	equipped_weapons.clear()
-	equipped_weapons.append({"id": "knife", "tier": 1})
+	equipped_weapons.append({"id": op["starter_melee"], "tier": 1})
 	equipped_weapons.append({"id": op["starter_weapon"], "tier": 1})
 
 	run_bonuses = {
-		"damage_mult": float(op["damage_mult"]) + float(meta_upgrades["damage"]) * 0.10,
-		"firearm_damage_mult": 1.0,
+		"damage_mult": 1.0,
+		"firearm_damage_mult": float(op["firearm_damage_mult"]),
 		"reload_mult": 1.0,
-		"melee_mult": 1.0,
+		"melee_mult": float(op["melee_mult"]),
 		"throwable_mult": 1.0,
+		"fire_damage_mult": float(op["fire_damage_mult"]),
 		"scrap_mult": 1.0,
+		"ammo_scavenge_mult": 1.0 + float(meta_upgrades["ammo_scavenge"]) * 0.15,
+		"max_stamina_bonus": float(op["max_stamina_bonus"]) + float(meta_upgrades["stamina"]) * 20.0,
+		"search_speed_mult": float(op["search_speed_mult"]),
+		"bleed_resist": float(op["bleed_resist"]),
 		"hp_regen_inside": 0.0,
-		"fire_rate_mult": float(op["fire_rate_mult"]),
+		"fire_rate_mult": 1.0,
 		"speed_mult": float(op["speed_mult"]) + float(meta_upgrades["speed"]) * 0.08,
 		"max_hp_bonus": float(op["hp_bonus"]) + float(meta_upgrades["hp"]) * 20.0,
 		"armor_bonus": int(op["armor"]) + int(meta_upgrades["armor"]),
-		"crit_chance": float(op["crit"]),
-		"heal_mult": 1.0,
-		"lifesteal": 0.05 if selected_operator == "medic" else 0.0,
-		"magnet_mult": (1.4 if selected_operator == "medic" else 1.0) + float(meta_upgrades["magnet"]) * 0.25,
+		"crit_chance": 0.05,
+		"heal_mult": float(op["heal_mult"]),
+		"lifesteal": 0.0,
+		"magnet_mult": 1.0,
 		"extra_projectiles": 0
 	}
+	pending_start_ammo.clear()
+	pending_start_bandages = 0
+	pending_start_planks = 0
+	save_game()
 	emit_signal("run_started")
 	emit_signal("arsenal_updated", equipped_weapons)
 	emit_signal("bim_updated", equipped_bim, bim_charges, bim_max_charges)
@@ -456,6 +597,7 @@ func rescue_survivor(survivor_id: String) -> bool:
 	if not rescued_survivors.has(survivor_id) or bool(rescued_survivors[survivor_id]):
 		return false
 	rescued_survivors[survivor_id] = true
+	total_survivors_rescued += 1
 	match survivor_id:
 		"vance":
 			run_bonuses["hp_regen_inside"] = float(run_bonuses.get("hp_regen_inside", 0.0)) + 2.0
@@ -467,8 +609,17 @@ func rescue_survivor(survivor_id: String) -> bool:
 			run_bonuses["melee_mult"] = float(run_bonuses.get("melee_mult", 1.0)) * 1.3
 			run_bonuses["throwable_mult"] = float(run_bonuses.get("throwable_mult", 1.0)) * 1.3
 			run_bonuses["scrap_mult"] = float(run_bonuses.get("scrap_mult", 1.0)) * 1.2
+	save_game()
 	emit_signal("stats_updated")
 	return true
+
+func record_container_searched() -> void:
+	total_containers_searched += 1
+	save_game()
+
+func record_barricade_built() -> void:
+	total_barricades_built += 1
+	save_game()
 
 func add_craft_material(material_id: String, amount: int = 1) -> void:
 	if amount <= 0 or not run_materials.has(material_id):
@@ -482,7 +633,7 @@ func ammo_type_for_weapon(weapon_id: String) -> String:
 	match weapon_id:
 		"pistol", "smg":
 			return "9mm"
-		"shotgun":
+		"shotgun", "sawed_off":
 			return "shells"
 		"rifle":
 			return "rifle"
@@ -825,10 +976,9 @@ func buy_meta_upgrade(stat_key: String) -> bool:
 
 func get_quest_progress(npc_id: String) -> int:
 	match npc_id:
-		"maya": return total_crates_broken
-		"ren": return total_bims_thrown
-		"cole": return total_kills
-		"lin": return best_wave
+		"vanguard_radio": return total_containers_searched
+		"broadcast": return total_survivors_rescued
+		"shelter": return total_barricades_built
 	return 0
 
 func claim_npc_quest(npc_id: String) -> bool:
@@ -840,16 +990,14 @@ func claim_npc_quest(npc_id: String) -> bool:
 				return false
 			quest_claimed[npc_id] = true
 			match npc_id:
-				"maya":
+				"vanguard_radio":
 					total_gold += 40
-				"ren":
+					var ammo_type := ammo_type_for_weapon(str(get_operator_data()["starter_weapon"]))
+					pending_start_ammo[ammo_type] = int(pending_start_ammo.get(ammo_type, 0)) + 6
+					pending_start_bandages += 1
+				"broadcast", "shelter":
 					total_gold += 50
-				"cole":
-					total_gold += 60
-					meta_upgrades["damage"] = mini(5, int(meta_upgrades["damage"]) + 1)
-				"lin":
-					total_gold += 80
-					meta_upgrades["hp"] = mini(5, int(meta_upgrades["hp"]) + 1)
+					pending_start_planks += 5
 			save_game()
 			emit_signal("gold_updated", total_gold, run_gold)
 			return true
@@ -863,6 +1011,9 @@ func save_game() -> void:
 	cfg.set_value("meta", "best_wave", best_wave)
 	cfg.set_value("meta", "intro_seen", intro_seen)
 	cfg.set_value("meta", "total_crates_broken", total_crates_broken)
+	cfg.set_value("meta", "total_containers_searched", total_containers_searched)
+	cfg.set_value("meta", "total_barricades_built", total_barricades_built)
+	cfg.set_value("meta", "total_survivors_rescued", total_survivors_rescued)
 	cfg.set_value("meta", "total_bims_thrown", total_bims_thrown)
 	cfg.set_value("meta", "total_kills", total_kills)
 	cfg.set_value("meta", "selected_operator", selected_operator)
@@ -871,6 +1022,9 @@ func save_game() -> void:
 		cfg.set_value("upgrades", k, meta_upgrades[k])
 	for qk in quest_claimed.keys():
 		cfg.set_value("quests", qk, quest_claimed[qk])
+	cfg.set_value("rewards", "pending_start_ammo", pending_start_ammo)
+	cfg.set_value("rewards", "pending_start_bandages", pending_start_bandages)
+	cfg.set_value("rewards", "pending_start_planks", pending_start_planks)
 	cfg.save(SAVE_PATH)
 
 func load_save() -> void:
@@ -883,13 +1037,22 @@ func load_save() -> void:
 	best_wave = int(cfg.get_value("meta", "best_wave", 0))
 	intro_seen = bool(cfg.get_value("meta", "intro_seen", false))
 	total_crates_broken = int(cfg.get_value("meta", "total_crates_broken", 0))
+	total_containers_searched = int(cfg.get_value("meta", "total_containers_searched", 0))
+	total_barricades_built = int(cfg.get_value("meta", "total_barricades_built", 0))
+	total_survivors_rescued = int(cfg.get_value("meta", "total_survivors_rescued", 0))
 	total_bims_thrown = int(cfg.get_value("meta", "total_bims_thrown", 0))
 	total_kills = int(cfg.get_value("meta", "total_kills", 0))
 	selected_operator = str(cfg.get_value("meta", "selected_operator", "swat"))
 	if not OPERATORS.has(selected_operator):
 		selected_operator = "swat"
 	danger_level = clampi(int(cfg.get_value("meta", "danger_level", 0)), 0, 2)
-	for k in meta_upgrades.keys():
+	meta_upgrades["ammo_scavenge"] = int(cfg.get_value("upgrades", "ammo_scavenge", cfg.get_value("upgrades", "damage", 0)))
+	meta_upgrades["stamina"] = int(cfg.get_value("upgrades", "stamina", cfg.get_value("upgrades", "magnet", 0)))
+	for k in ["hp", "speed", "armor", "greed"]:
 		meta_upgrades[k] = int(cfg.get_value("upgrades", k, 0))
 	for qk in quest_claimed.keys():
 		quest_claimed[qk] = bool(cfg.get_value("quests", qk, false))
+	var saved_pending_ammo: Variant = cfg.get_value("rewards", "pending_start_ammo", {})
+	pending_start_ammo = saved_pending_ammo if saved_pending_ammo is Dictionary else {}
+	pending_start_bandages = int(cfg.get_value("rewards", "pending_start_bandages", 0))
+	pending_start_planks = int(cfg.get_value("rewards", "pending_start_planks", 0))

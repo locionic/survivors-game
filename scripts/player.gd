@@ -16,6 +16,7 @@ var base_max_hp: float = 100.0
 var max_hp: float = 100.0
 var hp: float = 100.0
 var base_speed: float = 155.0
+var base_max_stamina: float = 100.0
 var max_stamina: float = 100.0
 var stamina: float = 100.0
 var melee_durability: float = 100.0
@@ -140,12 +141,19 @@ func apply_operator() -> void:
 
 func refresh_stats() -> void:
 	var old_max := max_hp
+	var old_max_stamina := max_stamina
 	max_hp = base_max_hp + float(GameData.run_bonuses.get("max_hp_bonus", 0.0))
 	if max_hp > old_max:
 		hp = minf(max_hp, hp + (max_hp - old_max))
 	else:
 		hp = minf(hp, max_hp)
 	emit_signal("hp_changed", hp, max_hp)
+	max_stamina = base_max_stamina + float(GameData.run_bonuses.get("max_stamina_bonus", 0.0))
+	if max_stamina > old_max_stamina:
+		stamina = minf(max_stamina, stamina + max_stamina - old_max_stamina)
+	else:
+		stamina = minf(stamina, max_stamina)
+	emit_signal("stamina_changed", stamina, max_stamina)
 
 	if magnet_area:
 		var shape := magnet_area.get_node_or_null("CollisionShape2D")
@@ -179,7 +187,7 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 		var old_slot: Dictionary = old_slots.get(str(w["id"]), {})
 		var mag_size := int(wdata.get("mag_size", 12))
 		var is_melee := str(wdata.get("mode", "ranged")) == "melee"
-		var ammo := int(old_slot.get("ammo", mag_size if str(w["id"]) == GameData.starting_firearm else 0))
+		var ammo := int(old_slot.get("ammo", GameData.starting_magazine_rounds if str(w["id"]) == GameData.starting_firearm else 0))
 		_gun_slots.append({
 			"id": w["id"],
 			"tier": int(w.get("tier", 1)),
@@ -315,7 +323,8 @@ func throw_bim(aim_world_pos: Vector2 = Vector2.INF) -> void:
 	var bdata: Dictionary = GameData.BIMS.get(GameData.equipped_bim, GameData.BIMS["molotov"])
 	var bim: BimBomb = BIM_SCENE.instantiate() as BimBomb
 	bim.bim_type = GameData.equipped_bim
-	bim.damage = float(bdata["damage"]) * float(GameData.run_bonuses.get("throwable_mult", 1.0))
+	var fire_bonus := float(GameData.run_bonuses.get("fire_damage_mult", 1.0)) if GameData.equipped_bim == "molotov" else 1.0
+	bim.damage = float(bdata["damage"]) * float(GameData.run_bonuses.get("throwable_mult", 1.0)) * fire_bonus
 	bim.blast_radius = float(bdata["radius"])
 	bim.global_position = global_position
 	bim.target_pos = target_pos
@@ -524,10 +533,10 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 	if float(wdata.get("noise_rating", 0.0)) > 0.0:
 		GameData.add_noise(float(wdata["noise_rating"]))
 		SoundFX.play(wdata["sfx"], 0.12, -7.0)
-	if wid == "shotgun" or wid == "rpg":
+	if wid == "shotgun" or wid == "sawed_off" or wid == "rpg":
 		var arena := get_tree().current_scene
 		if arena and arena.has_method("add_screen_shake"):
-			arena.add_screen_shake(2.2 if wid == "shotgun" else 3.4)
+			arena.add_screen_shake(2.2 if wid == "shotgun" else (2.6 if wid == "sawed_off" else 3.4))
 	var barrel_tip := muzzle_pos + dir * 16.0
 	_spawn_muzzle_flash(barrel_tip, dir, wdata["bullet_color"])
 	if wid != "flamer" and wid != "rpg":
@@ -536,6 +545,8 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 	var tier_mult := pow(1.45, float(slot["tier"] - 1))
 	var modifier_damage := 1.15 if modifier == "crit_boost" else 1.0
 	var dmg := float(wdata["damage"]) * tier_mult * float(GameData.run_bonuses.get("damage_mult", 1.0)) * float(GameData.run_bonuses.get("firearm_damage_mult", 1.0)) * modifier_damage
+	if wid == "flamer" or modifier == "incendiary":
+		dmg *= float(GameData.run_bonuses.get("fire_damage_mult", 1.0))
 	var pellets := int(wdata["pellets"]) + int(GameData.run_bonuses.get("extra_projectiles", 0))
 	var spread := deg_to_rad(float(wdata["spread_deg"]))
 	var crit_chance := float(GameData.run_bonuses.get("crit_chance", 0.05)) + float(wdata.get("crit_bonus", 0.0)) + (0.15 if modifier == "crit_boost" else 0.0)
@@ -555,7 +566,7 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 		b.chain_shock = modifier == "chain_shock"
 		b.explosion_radius = float(wdata["explosion_radius"])
 		b.lifesteal = lifesteal
-		b.knockback_force = 260.0 if wid == "shotgun" else 140.0
+		b.knockback_force = 260.0 if wid == "shotgun" or wid == "sawed_off" else 140.0
 		b.bullet_color = wdata["bullet_color"]
 		b.global_position = barrel_tip
 		b.rotation = b_dir.angle()
@@ -660,7 +671,8 @@ func take_damage(amount: float, can_bleed: bool = true) -> void:
 	hp = maxf(0.0, hp - final_dmg)
 	invuln_timer = 0.35
 	is_searching = false
-	if can_bleed and bleeding_time <= 0.0 and randf() < 0.22:
+	var bleed_chance := 0.22 * (1.0 - clampf(float(GameData.run_bonuses.get("bleed_resist", 0.0)), 0.0, 1.0))
+	if can_bleed and bleeding_time <= 0.0 and randf() < bleed_chance:
 		bleeding_time = 8.0
 		FloatingText.spawn(global_position + Vector2(0, -44), GameData.t("BLEEDING", "ĐANG CHẢY MÁU"), UITheme.CRIMSON, 15)
 	_emit_survival_state()

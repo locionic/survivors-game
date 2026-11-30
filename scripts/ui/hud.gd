@@ -820,7 +820,7 @@ func update_radio_objective() -> void:
 	if _radio_icon_contact != npc["id"]:
 		_radio_icon_contact = npc["id"]
 		var icon_paths := {
-			"maya": "res://assets/textures/loot_crate.png",
+			"vanguard_radio": "res://assets/textures/loot_crate.png",
 			"ren": "res://assets/textures/frag_grenade.png",
 			"cole": "res://assets/textures/zombie_walker.png",
 			"lin": "res://assets/textures/airdrop_crate.png"

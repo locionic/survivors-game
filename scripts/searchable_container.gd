@@ -94,7 +94,8 @@ func _process(delta: float) -> void:
 		if _progress > 0.0 and not player.is_searching:
 			_progress = 0.0
 		player.set_searching(true)
-		_progress = minf(1.0, _progress + delta / SEARCH_TIME)
+		var search_speed := float(GameData.run_bonuses.get("search_speed_mult", 1.0))
+		_progress = minf(1.0, _progress + delta * search_speed / SEARCH_TIME)
 		_prompt.text = GameData.t("SEARCHING...", "ĐANG LỤC SOÁT...")
 		_prompt.add_theme_color_override("font_color", UITheme.CYAN)
 		queue_redraw()
@@ -128,10 +129,11 @@ func _label_fits_viewport() -> bool:
 	return get_viewport().get_visible_rect().encloses(Rect2(screen_pos, _prompt.size))
 
 func _grant_supplies() -> void:
+	GameData.record_container_searched()
 	match loot_theme:
 		"police":
 			var ammo_type := _ammo_type_for_current_firearm()
-			var rounds := randi_range(5, 10) if ammo_type != "shells" else randi_range(2, 5)
+			var rounds := _scavenge_rounds(randi_range(5, 10) if ammo_type != "shells" else randi_range(2, 5))
 			GameData.add_ammo(ammo_type, rounds)
 			if randf() < 0.18:
 				GameData.add_wood_planks(1)
@@ -157,16 +159,21 @@ func _grant_supplies() -> void:
 		"car":
 			if randf() < 0.5:
 				var ammo_type := _ammo_type_for_current_firearm()
-				GameData.add_ammo(ammo_type, randi_range(3, 6))
+				GameData.add_ammo(ammo_type, _scavenge_rounds(randi_range(3, 6)))
 				_show_find(GameData.t("%s AMMO" % ammo_type.to_upper(), "ĐẠN %s" % ammo_type.to_upper()))
 			else:
 				GameData.add_gold(12)
 				_show_find(GameData.t("+12 SCRAP", "+12 PHẾ LIỆU"))
 		_:
-			GameData.add_ammo("9mm", 6)
+			var ammo_type := _ammo_type_for_current_firearm()
+			GameData.add_ammo(ammo_type, _scavenge_rounds(6))
 			GameData.add_wood_planks(1)
 			_show_find(GameData.t("AMMO + WOOD PLANKS", "ĐẠN + VÁN GỖ"))
 	SoundFX.play("shop_buy", 0.06, -7.0)
+
+func _scavenge_rounds(rounds: int) -> int:
+	var multiplier := float(GameData.run_bonuses.get("ammo_scavenge_mult", 1.0))
+	return maxi(1, int(round(float(rounds) * multiplier)))
 
 func _ammo_type_for_current_firearm() -> String:
 	var player := get_tree().get_first_node_in_group("player") as Player

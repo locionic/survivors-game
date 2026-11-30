@@ -362,7 +362,12 @@ func _start_run() -> void:
 	hud.update_gold(GameData.run_gold)
 	hud.update_guns(GameData.equipped_weapons)
 	hud.update_survival_resources()
-	hud.update_survival_state(false, int(GameData.WEAPONS[GameData.starting_firearm]["mag_size"]), 0, player.melee_durability)
+	hud.update_survival_state(
+		false,
+		int(player._gun_slots[1].get("ammo", GameData.starting_magazine_rounds)),
+		int(GameData.ammo_reserve.get(str(player._gun_slots[1].get("ammo_type", "")), 0)),
+		player.melee_durability
+	)
 	hud.set_active_weapon_slot(0)
 	hud.update_radio_objective()
 

@@ -502,6 +502,7 @@ func _process(delta: float) -> void:
 					_barricade = BARRICADE_SCRIPT.new() as StaticBody2D
 					_barricade.position = Vector2(0.0, house_size.y * 0.5 - 8.0)
 					add_child(_barricade)
+					GameData.record_barricade_built()
 					_barricade_build_progress = 0.0
 					SoundFX.play("shop_buy", 0.06, -6.0)
 					FloatingText.spawn(door_position, GameData.t("BARRICADE BUILT", "ĐÃ DỰNG BARRICADE"), UITheme.AMBER, 14)

@@ -747,6 +747,9 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 				edge_pos.y = 152.0
 			else:
 				edge_pos.x = 258.0
+		# Keep off-screen arrows clear of top-center Survival Clock (x=295..585, y < 88)
+		if edge_pos.x >= 295.0 and edge_pos.x <= 585.0 and edge_pos.y < 88.0:
+			edge_pos.y = 92.0
 		positions.append(edge_pos)
 		if absf(dir.x) >= absf(dir.y):
 			sides.append("left" if dir.x < 0.0 else "right")
@@ -756,10 +759,7 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 	for side in ["left", "right", "top", "bottom"]:
 		var group: Array[int] = []
 		for i in range(_nav_markers.size()):
-			var marker: Dictionary = _nav_markers[i]
-			var label := str(marker.get("label", ""))
-			var is_rescue := str(marker.get("kind", "")) == "rescue" or label.begins_with("RESCUE:") or label.begins_with("GIẢI CỨU:")
-			if is_rescue and sides[i] == side:
+			if sides[i] == side:
 				group.append(i)
 		group.sort_custom(func(a: int, b: int) -> bool:
 			if is_equal_approx(positions[a].y, positions[b].y):

@@ -7,3 +7,5 @@
 .ci_userdata/
 build/
 .env
+.env.local
+tools/ai_dev/out/

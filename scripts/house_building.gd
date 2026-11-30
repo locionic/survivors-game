@@ -619,7 +619,16 @@ func _update_world_label_visibility() -> void:
 
 func _world_label_fits_viewport(label: Control) -> bool:
 	var label_rect := Rect2(label.get_global_transform_with_canvas().origin, label.size)
-	return get_viewport().get_visible_rect().encloses(label_rect)
+	if not get_viewport().get_visible_rect().encloses(label_rect):
+		return false
+	# Hide world-space building signage when it scrolls behind top HUD panels
+	if Rect2(0.0, 0.0, 250.0, 145.0).intersects(label_rect):
+		return false
+	if Rect2(295.0, 0.0, 290.0, 88.0).intersects(label_rect):
+		return false
+	if Rect2(660.0, 0.0, 300.0, 92.0).intersects(label_rect):
+		return false
+	return true
 
 func get_interior_rect() -> Rect2:
 	return Rect2(global_position - house_size * 0.5, house_size)

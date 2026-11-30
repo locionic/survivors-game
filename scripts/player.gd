@@ -10,6 +10,7 @@ signal xp_changed(cur: float, req: float, lvl: int)
 signal leveled_up(new_lvl: int)
 signal aim_mode_changed(mouse_aim: bool)
 signal died
+signal active_weapon_changed(slot_index: int)
 signal weapon_status_changed(slots: Array)
 
 var base_max_hp: float = 100.0
@@ -49,7 +50,8 @@ var _shadow_node: Polygon2D
 var _personal_light: PointLight2D
 var _flashlight: PointLight2D
 var _aim_mode_mouse: bool = true
-var _reload_bar: ProgressBar
+var _reload_bar: Control
+var _reload_fill_rect: ColorRect
 
 var _gun_slots: Array[Dictionary] = [] # { "id": String, "tier": int, "sprite": Sprite2D, "cd": float, "recoil": float }
 
@@ -124,7 +126,7 @@ func _update_flashlight(delta: float) -> void:
 	var is_reloading := not firearm.is_empty() and float(firearm.get("reload_timer", 0.0)) > 0.0
 	if is_instance_valid(weapon_rig):
 		var aiming_left := _aim_direction.x < 0.0
-		var reload_tilt := (0.42 if not aiming_left else -0.42) if is_reloading else 0.0
+		var reload_tilt := (0.24 if not aiming_left else -0.24) if is_reloading else 0.0
 		var reload_dip := sin(float(Time.get_ticks_msec()) * 0.015) * 2.5 if is_reloading else 0.0
 		weapon_rig.rotation = _aim_direction.angle() + _melee_swing_offset + _gun_recoil_tilt * (-1.0 if aiming_left else 1.0) + reload_tilt
 		weapon_rig.position = -_aim_direction * _gun_recoil_offset + Vector2(0.0, reload_dip)
@@ -134,22 +136,19 @@ func _update_flashlight(delta: float) -> void:
 				sp.flip_v = aiming_left
 
 func _create_reload_bar() -> void:
-	_reload_bar = ProgressBar.new()
-	_reload_bar.position = Vector2(-20.0, -37.0)
-	_reload_bar.size = Vector2(40.0, 5.0)
-	_reload_bar.custom_minimum_size = Vector2(40.0, 5.0)
-	_reload_bar.max_value = 1.0
-	_reload_bar.show_percentage = false
+	_reload_bar = Control.new()
+	_reload_bar.position = Vector2(-20.0, -34.0)
+	_reload_bar.size = Vector2(40.0, 4.0)
 	_reload_bar.visible = false
 	_reload_bar.z_index = 12
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = UITheme.AMBER
-	fill.set_corner_radius_all(2)
-	_reload_bar.add_theme_stylebox_override("fill", fill)
-	var background := StyleBoxFlat.new()
-	background.bg_color = Color(0.02, 0.03, 0.04, 0.8)
-	background.set_corner_radius_all(2)
-	_reload_bar.add_theme_stylebox_override("background", background)
+	var bg := ColorRect.new()
+	bg.size = Vector2(40.0, 4.0)
+	bg.color = Color(0.02, 0.03, 0.04, 0.85)
+	_reload_bar.add_child(bg)
+	_reload_fill_rect = ColorRect.new()
+	_reload_fill_rect.size = Vector2(0.0, 4.0)
+	_reload_fill_rect.color = UITheme.AMBER
+	_reload_bar.add_child(_reload_fill_rect)
 	add_child(_reload_bar)
 
 func toggle_aim_mode() -> void:
@@ -205,9 +204,9 @@ func refresh_stats() -> void:
 			shape.shape.radius = 125.0 * float(GameData.run_bonuses.get("magnet_mult", 1.0))
 
 func _weapon_target_length(weapon_id: String) -> float:
-	if weapon_id == "knife" or weapon_id == "pistol":
+	if weapon_id == "knife" or weapon_id == "pistol" or weapon_id == "baton":
 		return 15.0
-	return 22.0
+	return 19.0
 
 func _normalized_weapon_scale(tex: Texture2D, weapon_id: String) -> Vector2:
 	var tex_size := tex.get_size() if tex else Vector2(16.0, 16.0)
@@ -238,9 +237,9 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 			sp.texture = load(wdata["texture"])
 		sp.scale = _normalized_weapon_scale(sp.texture, str(w["id"]))
 		var tex_size := sp.texture.get_size() if sp.texture else Vector2(16.0, 16.0)
-		sp.offset = Vector2(tex_size.x * 0.2, 0.0)
+		sp.offset = Vector2(tex_size.x * 0.16, 0.0)
 		sp.modulate = Color.WHITE
-		sp.position = Vector2(8.0, 2.0)
+		sp.position = Vector2(7.0, -2.0)
 		weapon_rig.add_child(sp)
 		var old_slot: Dictionary = old_slots.get(str(w["id"]), {})
 		var mag_size := int(wdata.get("mag_size", 12))
@@ -496,7 +495,9 @@ func _process_weapons(delta: float) -> void:
 	var firearm := _firearm_slot()
 	if is_instance_valid(_reload_bar) and not firearm.is_empty():
 		_reload_bar.visible = float(firearm["reload_timer"]) > 0.0
-		_reload_bar.value = 1.0 - float(firearm["reload_timer"]) / maxf(0.01, float(firearm["reload_time"]))
+		if is_instance_valid(_reload_fill_rect):
+			var ratio := clampf(1.0 - float(firearm["reload_timer"]) / maxf(0.01, float(firearm["reload_time"])), 0.0, 1.0)
+			_reload_fill_rect.size.x = 40.0 * ratio
 	var status: Array[Dictionary] = []
 	for slot in _gun_slots:
 		status.append({
@@ -584,6 +585,7 @@ func select_weapon_slot(slot_index: int) -> void:
 		return
 	selected_weapon_slot = slot_index
 	_update_weapon_visibility()
+	emit_signal("active_weapon_changed", slot_index)
 	_emit_survival_state()
 
 func _update_weapon_visibility() -> void:
@@ -737,7 +739,7 @@ func _spawn_slash_arc(direction: Vector2, radius: float, half_arc: float, color:
 		var angle := -half_arc + (2.0 * half_arc * float(i) / 12.0)
 		points.append(Vector2.from_angle(angle) * arc_radius)
 	fan.polygon = points
-	fan.color = Color(color.r, color.g, color.b, 0.34)
+	fan.color = Color(color.r, color.g, color.b, 0.56)
 	arc.add_child(fan)
 	get_tree().current_scene.add_child(arc)
 	arc.scale = Vector2(0.92, 0.92)
@@ -819,7 +821,7 @@ func _perform_shove() -> void:
 	var arena := get_tree().current_scene
 	if broke_grab and arena and arena.has_method("trigger_hitstop"):
 		arena.trigger_hitstop(0.038)
-	FloatingText.spawn(global_position + Vector2(0, -28), GameData.t("SHOVE!", "ĐẨY LÙI!"), UITheme.CYAN, 14)
+	FloatingText.spawn(global_position + Vector2(0, -42), GameData.t("SHOVE!", "ĐẨY LÙI!"), UITheme.CYAN, 14)
 
 func _spawn_shove_arc(direction: Vector2) -> void:
 	var scene := get_tree().current_scene

@@ -292,12 +292,14 @@ func _ready() -> void:
 
 	game_hud.update_nav_markers([
 		{"dir": Vector2(-0.8, -0.6).normalized(), "color": UITheme.AMBER, "label": "RESCUE: ASH", "kind": "rescue"},
+		{"dir": Vector2(0.0, -1.0), "color": UITheme.AMBER, "label": "RESCUE: ASH", "kind": "rescue"},
 		{"dir": Vector2(-0.7, -0.7).normalized(), "color": UITheme.AMBER, "label": "RESCUE: KURO", "kind": "rescue"},
 		{"dir": Vector2(-0.9, 0.4).normalized(), "color": UITheme.AMBER, "label": "RESCUE: DR. VANCE", "kind": "rescue"}
 	])
 	var nav_pts: Array[Vector2] = game_hud._get_nav_marker_positions(Vector2(960, 540))
 	for pt in nav_pts:
 		assert(not (pt.x < 250.0 and pt.y < 145.0), "Rescue arrow must stay outside top-left HUD safe box")
+		assert(not (pt.x >= 295.0 and pt.x <= 585.0 and pt.y < 88.0), "Rescue arrow must stay clear of top-center Survival Clock")
 		assert(pt.y <= hud_heal_rect.position.y - 16.0, "Rescue arrow must stay >=16px above bottom loadout bar")
 
 	arena.hud.update_survival_state(false, 0, 12, 100.0)

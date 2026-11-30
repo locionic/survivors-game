@@ -8,7 +8,13 @@ func spawn(world_pos: Vector2, text_val: String, color: Color = Color.WHITE, fon
 	var lbl := Label.new()
 	lbl.text = text_val
 	lbl.z_index = 900
-	lbl.global_position = world_pos + Vector2(randf_range(-12, 12), -10)
+	var pos := world_pos + Vector2(randf_range(-12, 12), -10)
+	var cam := get_viewport().get_camera_2d()
+	if is_instance_valid(cam):
+		var c := cam.global_position
+		pos.x = clampf(pos.x, c.x - 420.0, c.x + 360.0)
+		pos.y = clampf(pos.y, c.y - 220.0, c.y + 220.0)
+	lbl.global_position = pos
 	lbl.add_theme_font_size_override("font_size", font_size)
 	lbl.add_theme_color_override("font_color", color)
 	lbl.add_theme_color_override("font_outline_color", Color.BLACK)

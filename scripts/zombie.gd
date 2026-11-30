@@ -340,7 +340,7 @@ func apply_shove(from_pos: Vector2) -> void:
 	stagger_t = 0.90
 	var push := (global_position - from_pos).normalized() * (90.0 if is_boss else 260.0)
 	knockback += push
-	FloatingText.spawn(global_position + Vector2(0, -18), GameData.t("STAGGER", "CHOÁNG"), UITheme.CYAN, 11)
+	FloatingText.spawn(global_position + Vector2(22, -26), GameData.t("STAGGER", "CHOÁNG"), UITheme.CYAN, 11)
 
 func _nearest_noise_decoy() -> Node2D:
 	var nearest: Node2D = null

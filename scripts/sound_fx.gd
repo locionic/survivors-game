@@ -7,6 +7,10 @@ var _is_boss_bgm: bool = false
 var _sfx: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _bgm_player: AudioStreamPlayer = null
+var _bgm_alt_player: AudioStreamPlayer = null
+var _bgm_streams: Dictionary = {}
+var _active_bgm_key: String = ""
+var _bgm_fade_tween: Tween = null
 
 const SFX_PATHS: Dictionary = {
 	"gunshot": "res://assets/audio/gunshot.wav",
@@ -38,16 +42,31 @@ func _ready() -> void:
 		p.bus = "Master"
 		add_child(p)
 		_pool.append(p)
+	var fallback_bgm: AudioStream = load("res://assets/audio/bgm.ogg") if ResourceLoader.exists("res://assets/audio/bgm.ogg") else null
+	_bgm_streams["day"] = load("res://assets/audio/bgm_day.ogg") if ResourceLoader.exists("res://assets/audio/bgm_day.ogg") else fallback_bgm
+	_bgm_streams["night"] = load("res://assets/audio/bgm_night.ogg") if ResourceLoader.exists("res://assets/audio/bgm_night.ogg") else fallback_bgm
+	_bgm_streams["boss"] = load("res://assets/audio/boss_bgm.ogg") if ResourceLoader.exists("res://assets/audio/boss_bgm.ogg") else fallback_bgm
+
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.volume_db = -14.0
 	_bgm_player.finished.connect(func():
-		if not is_muted and not DisplayServer.get_name() == "headless":
+		if not is_muted and DisplayServer.get_name() != "headless" and _bgm_player.stream:
 			_bgm_player.play()
 	)
 	add_child(_bgm_player)
-	if ResourceLoader.exists("res://assets/audio/bgm.ogg"):
-		_bgm_player.stream = load("res://assets/audio/bgm.ogg")
-		if not DisplayServer.get_name() == "headless":
+
+	_bgm_alt_player = AudioStreamPlayer.new()
+	_bgm_alt_player.volume_db = -60.0
+	_bgm_alt_player.finished.connect(func():
+		if not is_muted and DisplayServer.get_name() != "headless" and _bgm_alt_player.stream:
+			_bgm_alt_player.play()
+	)
+	add_child(_bgm_alt_player)
+
+	if _bgm_streams.get("day"):
+		_active_bgm_key = "day"
+		_bgm_player.stream = _bgm_streams["day"]
+		if DisplayServer.get_name() != "headless":
 			_bgm_player.play()
 
 func play(cue: String, pitch_jitter: float = 0.08, vol_db: float = -4.0) -> void:
@@ -62,12 +81,45 @@ func play(cue: String, pitch_jitter: float = 0.08, vol_db: float = -4.0) -> void
 			p.play()
 			return
 
+func set_day_night_bgm(is_night: bool) -> void:
+	if _is_boss_bgm or is_muted or DisplayServer.get_name() == "headless":
+		return
+	var target_key := "night" if is_night else "day"
+	if target_key == _active_bgm_key:
+		return
+	var next_stream: AudioStream = _bgm_streams.get(target_key)
+	if not next_stream:
+		return
+	_active_bgm_key = target_key
+	if _bgm_player.stream == next_stream:
+		return
+	if _bgm_fade_tween and _bgm_fade_tween.is_valid():
+		_bgm_fade_tween.kill()
+	_bgm_alt_player.stream = next_stream
+	_bgm_alt_player.volume_db = -42.0
+	_bgm_alt_player.play()
+	_bgm_fade_tween = create_tween()
+	_bgm_fade_tween.tween_property(_bgm_player, "volume_db", -42.0, 1.2)
+	_bgm_fade_tween.parallel().tween_property(_bgm_alt_player, "volume_db", -14.0, 1.2)
+	_bgm_fade_tween.tween_callback(func():
+		_bgm_player.stop()
+		var prev := _bgm_player
+		_bgm_player = _bgm_alt_player
+		_bgm_alt_player = prev
+	)
+
 func play_boss_bgm() -> void:
 	if is_muted or DisplayServer.get_name() == "headless":
 		return
-	if ResourceLoader.exists("res://assets/audio/boss_bgm.ogg"):
+	var boss_stream: AudioStream = _bgm_streams.get("boss")
+	if boss_stream:
 		_is_boss_bgm = true
-		_bgm_player.stream = load("res://assets/audio/boss_bgm.ogg")
+		_active_bgm_key = "boss"
+		if _bgm_fade_tween and _bgm_fade_tween.is_valid():
+			_bgm_fade_tween.kill()
+		_bgm_alt_player.stop()
+		_bgm_player.volume_db = -14.0
+		_bgm_player.stream = boss_stream
 		_bgm_player.play()
 
 func stop_boss_bgm() -> void:
@@ -76,12 +128,18 @@ func stop_boss_bgm() -> void:
 	_is_boss_bgm = false
 	if is_muted or DisplayServer.get_name() == "headless":
 		return
-	if ResourceLoader.exists("res://assets/audio/bgm.ogg"):
-		_bgm_player.stream = load("res://assets/audio/bgm.ogg")
+	var target_key := "night" if GameData.is_night_time() else "day"
+	var stream: AudioStream = _bgm_streams.get(target_key)
+	if stream:
+		_active_bgm_key = target_key
+		_bgm_player.volume_db = -14.0
+		_bgm_player.stream = stream
 		_bgm_player.play()
 
 func toggle_mute() -> bool:
 	is_muted = not is_muted
 	if _bgm_player:
 		_bgm_player.stream_paused = is_muted
+	if _bgm_alt_player:
+		_bgm_alt_player.stream_paused = is_muted
 	return is_muted

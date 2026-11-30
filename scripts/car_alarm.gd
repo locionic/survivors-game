@@ -9,20 +9,20 @@ var alarm_timer: float = 0.0
 var lure_radius: float = 420.0
 var _pulse_t: float = 0.0
 var _beep_t: float = 0.0
-var _headlights: Array[ColorRect] = []
+var _headlights: Array[Polygon2D] = []
 
 func _ready() -> void:
 	add_to_group("cars")
 	add_to_group("car_alarms")
 	collision_layer = 2
 	collision_mask = 0
-	for side_y in [-12.0, 8.0]:
-		var hl := ColorRect.new()
-		hl.position = Vector2(36.0, side_y)
-		hl.size = Vector2(7.0, 5.0)
-		hl.color = Color("#EF4444")
+	for side_y in [-8.0, 8.0]:
+		var hl := Polygon2D.new()
+		hl.position = Vector2(28.0, side_y)
+		hl.polygon = PackedVector2Array([Vector2(0, -3), Vector2(24, -10), Vector2(24, 10), Vector2(0, 3)])
+		hl.color = Color(0.94, 0.27, 0.27, 0.55)
 		hl.visible = false
-		hl.z_index = 15
+		hl.z_index = 4
 		add_child(hl)
 		_headlights.append(hl)
 
@@ -55,7 +55,7 @@ func _process(delta: float) -> void:
 		var hl := _headlights[i]
 		if is_instance_valid(hl):
 			hl.visible = flash_on
-			hl.color = Color("#EF4444") if (int(floorf(_pulse_t * 3.0)) + i) % 2 == 0 else Color("#F59E0B")
+			hl.color = Color(0.94, 0.27, 0.27, 0.55) if (int(floorf(_pulse_t * 3.0)) + i) % 2 == 0 else Color(0.96, 0.62, 0.04, 0.55)
 	queue_redraw()
 	if alarm_timer <= 0.0:
 		alarm_active = false

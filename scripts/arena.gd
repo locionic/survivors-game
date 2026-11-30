@@ -282,6 +282,7 @@ shader_type canvas_item;
 uniform vec2 viewport_size = vec2(960.0, 540.0);
 uniform vec2 player_screen = vec2(480.0, 270.0);
 uniform vec2 flashlight_direction = vec2(1.0, 0.0);
+uniform float fog_max_alpha = 0.42;
 void fragment() {
 	vec2 pixel = UV * viewport_size;
 	vec2 to_pixel = pixel - player_screen;
@@ -291,7 +292,7 @@ void fragment() {
 	float cone_dot = dot(direction, normalize(flashlight_direction));
 	float cone = smoothstep(0.66, 0.82, cone_dot) * (1.0 - smoothstep(360.0, 510.0, distance_to_player));
 	float visible = max(awareness, cone);
-	float darkness = 0.94 * (1.0 - visible);
+	float darkness = fog_max_alpha * (1.0 - visible);
 	COLOR = vec4(vec3(0.012, 0.018, 0.028), darkness);
 }
 """
@@ -377,6 +378,7 @@ func _start_run() -> void:
 	player.survival_state_changed.connect(hud.update_survival_state)
 	player.weapon_status_changed.connect(hud.update_weapon_status)
 	player.died.connect(_on_player_died)
+	player.active_weapon_changed.connect(hud.set_active_weapon_slot)
 	player.aim_mode_changed.connect(hud.update_aim_mode)
 	hud.update_aim_mode(player.is_mouse_aim_enabled())
 
@@ -391,6 +393,8 @@ func _start_run() -> void:
 	second_wind_used = false
 	_spawn_rescue_survivors()
 
+	if is_instance_valid(_canvas_modulate):
+		_canvas_modulate.color = Color(0.96, 0.94, 0.89)
 	hud.visible = true
 	hud.hide_end_screen()
 	hud.update_hp(player.hp, player.max_hp)
@@ -556,6 +560,7 @@ func _process(delta: float) -> void:
 	if GameData.time_of_day >= 24.0:
 		GameData.time_of_day -= 24.0
 	var is_night := GameData.is_night_time()
+	SoundFX.set_day_night_bgm(is_night)
 	if prev_hour < 6.0 and GameData.time_of_day >= 6.0:
 		GameData.day_count += 1
 		var report := GameData.consume_dawn_rations()
@@ -643,6 +648,7 @@ func _update_fog_and_visibility(delta: float) -> void:
 	_fog_material.set_shader_parameter("viewport_size", get_viewport_rect().size)
 	_fog_material.set_shader_parameter("player_screen", player_screen)
 	_fog_material.set_shader_parameter("flashlight_direction", player.get_aim_direction())
+	_fog_material.set_shader_parameter("fog_max_alpha", 0.985 if GameData.is_night_time() else 0.14)
 	_visibility_update_timer -= delta
 	if _visibility_update_timer > 0.0:
 		return

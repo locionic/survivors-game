@@ -37,18 +37,32 @@ var _stuck_side: float = 1.0
 var _door_attack_house: Node2D = null
 var stagger_t: float = 0.0
 var is_grabbing: bool = false
+var _breath_phase: float = randf() * TAU
+var _step_phase: float = randf() * TAU
+var _prev_step_sin: float = 0.0
+var _squash_scale: Vector2 = Vector2.ONE
+var _hit_jitter_t: float = 0.0
+var _attack_telegraph_t: float = 0.0
+var _attack_lunge_t: float = 0.0
+var _shadow_node: Polygon2D
 
+const MAX_CORPSES: int = 25
+static var _corpse_pool: Array[Node2D] = []
 static var _hit_shader: Shader = null
 
 const PICKUP_SCENE: PackedScene = preload("res://scenes/pickup.tscn")
-@onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
+@onready var visual_pivot: Node2D = get_node_or_null("VisualPivot")
+@onready var sprite: Sprite2D = get_node_or_null("VisualPivot/Sprite2D")
 
 func _ready() -> void:
 	add_to_group("zombies")
+	if not sprite:
+		sprite = get_node_or_null("Sprite2D")
 	collision_mask |= 4
 	_visibility_timer = randf_range(0.0, 0.16)
 	_sound_ripple_timer = randf_range(2.0, 5.0)
-	add_child(UITheme.make_ground_shadow(Vector2(16.0, 7.0) * (1.55 if is_boss else 1.0), 8.0, 0.34))
+	_shadow_node = UITheme.make_ground_shadow(Vector2(16.0, 6.5) * (1.55 if is_boss else 1.0), 14.0, 0.42)
+	add_child(_shadow_node)
 	_configure_kind()
 
 func setup(z_kind: String, wave_num: int, danger: int) -> void:
@@ -82,9 +96,19 @@ func _configure_kind() -> void:
 			tex_path = "res://assets/textures/bio_titan.png"
 			scale = Vector2(1.35, 1.35)
 	hp = max_hp
-	if sprite and ResourceLoader.exists(tex_path):
-		sprite.texture = load(tex_path)
-		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if sprite:
+		_apply_optional_sheet(sprite, tex_path)
+
+func _apply_optional_sheet(sp: Sprite2D, base_tex_path: String) -> void:
+	var sheet_path := base_tex_path.replace(".png", "_sheet.png")
+	if ResourceLoader.exists(sheet_path):
+		sp.texture = load(sheet_path)
+		sp.hframes = 4
+		sp.frame = 0
+	elif ResourceLoader.exists(base_tex_path):
+		sp.texture = load(base_tex_path)
+		sp.hframes = 1
+	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
@@ -218,20 +242,98 @@ func _physics_process(delta: float) -> void:
 
 	if sprite and absf(dir.x) > 0.05:
 		sprite.flip_h = dir.x < 0.0
-	if sprite:
-		_anim_t += delta
-		var freq := 13.0 if kind == "runner" else (5.5 if is_boss else 8.5)
-		var s := sin(_anim_t * freq)
-		var base := 0.72 if (sprite.texture and sprite.texture.get_width() >= 60 and not is_boss) else 1.0
-		sprite.position.y = -absf(s) * (4.0 if kind == "runner" else 2.5)
-		sprite.rotation = s * 0.09
-		sprite.scale = Vector2(base * (1.0 + absf(s) * 0.08), base * (1.0 - absf(s) * 0.08))
+	_animate_zombie(delta, dir)
 
 	is_grabbing = (not is_boss and stagger_t <= 0.0 and dist < 28.0 and not is_instance_valid(_cached_decoy))
-	if dist < (42.0 if is_boss else 24.0) and stagger_t <= 0.0 and _dmg_cd <= 0.0:
-		_dmg_cd = 0.5
-		if player.has_method("take_damage"):
-			player.take_damage(contact_dmg)
+	if _attack_telegraph_t > 0.0:
+		_attack_telegraph_t -= delta
+		if _attack_telegraph_t <= 0.0:
+			_attack_lunge_t = 0.10
+			_dmg_cd = 0.5
+			if dist < (46.0 if is_boss else 28.0) and stagger_t <= 0.0 and player.has_method("take_damage"):
+				player.take_damage(contact_dmg)
+	elif dist < (42.0 if is_boss else 26.0) and stagger_t <= 0.0 and _dmg_cd <= 0.0:
+		_attack_telegraph_t = 0.14
+
+func _animate_zombie(delta: float, dir: Vector2) -> void:
+	_anim_t += delta
+	if not sprite:
+		return
+	var base := 0.72 if (sprite.texture and (sprite.texture.get_width() / maxi(1, sprite.hframes)) >= 60 and not is_boss) else 1.0
+	sprite.scale = Vector2(base, base)
+	var spd := velocity.length()
+	_squash_scale = _squash_scale.lerp(Vector2.ONE, clampf(12.0 * delta, 0.0, 1.0))
+	if _hit_jitter_t > 0.0:
+		_hit_jitter_t = maxf(0.0, _hit_jitter_t - delta)
+	if _attack_lunge_t > 0.0:
+		_attack_lunge_t = maxf(0.0, _attack_lunge_t - delta)
+
+	var hop := 0.0
+	var tilt := 0.0
+	var lunge_off := Vector2.ZERO
+	if _attack_telegraph_t > 0.0:
+		lunge_off = -dir * 4.0
+		tilt = -0.14 * signf(dir.x if absf(dir.x) > 0.05 else 1.0)
+	elif _attack_lunge_t > 0.0:
+		lunge_off = dir * 7.0
+		tilt = 0.18 * signf(dir.x if absf(dir.x) > 0.05 else 1.0)
+
+	if spd < 10.0:
+		var breath_amp := 0.05 if kind == "bloater" else 0.025
+		var breath := sin(_anim_t * (2.2 if kind == "bloater" else 2.8) + _breath_phase)
+		if is_instance_valid(visual_pivot):
+			visual_pivot.scale = Vector2(1.0 - breath * breath_amp * 0.6, 1.0 + breath * breath_amp) * _squash_scale
+			visual_pivot.rotation = lerpf(visual_pivot.rotation, tilt, clampf(10.0 * delta, 0.0, 1.0))
+			visual_pivot.position = Vector2(0.0, 16.0) + lunge_off
+		if sprite.hframes == 4:
+			sprite.frame = 0
+	else:
+		var cadence := 14.0 if kind == "runner" else (5.5 if kind == "bloater" else 11.0)
+		_step_phase += delta * maxf(4.5, spd / cadence)
+		var s := sin(_step_phase)
+		if kind == "runner":
+			hop = absf(sin(_step_phase * 1.35)) * 3.5
+			tilt += 0.18 * signf(dir.x if absf(dir.x) > 0.05 else 1.0) + s * 0.05
+			if _prev_step_sin * s <= 0.0:
+				_squash_scale = Vector2(1.08, 0.92)
+				_spawn_runner_dust()
+		elif kind == "bloater":
+			hop = absf(s) * 1.6
+			tilt += sin(_step_phase * 0.7) * 0.11
+			var swell := sin(_anim_t * 3.0 + _breath_phase) * 0.045
+			_squash_scale = Vector2(1.0 - swell, 1.0 + swell)
+		else:
+			# Walker asymmetric limp
+			var limp := absf(s) + 0.35 * maxf(0.0, sin(_step_phase * 2.0))
+			hop = limp * 2.2
+			tilt += 0.10 * signf(dir.x if absf(dir.x) > 0.05 else 1.0) + s * 0.09
+		_prev_step_sin = s
+		if is_instance_valid(visual_pivot):
+			var jitter := Vector2(randf_range(-2.0, 2.0), randf_range(-1.0, 1.0)) if _hit_jitter_t > 0.0 else Vector2.ZERO
+			visual_pivot.position = Vector2(0.0, 16.0 - hop) + lunge_off + jitter
+			visual_pivot.rotation = tilt
+			visual_pivot.scale = _squash_scale
+		if sprite.hframes == 4:
+			sprite.frame = int(floorf(_step_phase / (PI * 0.5))) % 4
+
+	if is_instance_valid(_shadow_node):
+		_shadow_node.scale = Vector2.ONE * clampf(1.0 - hop * 0.04, 0.78, 1.0)
+
+func _spawn_runner_dust() -> void:
+	var scene := get_tree().current_scene
+	if not scene or get_tree().get_nodes_in_group("dust_puffs").size() >= 24:
+		return
+	var puff := Polygon2D.new()
+	puff.add_to_group("dust_puffs")
+	puff.polygon = PackedVector2Array([Vector2(-3, -2), Vector2(0, -3), Vector2(3, -2), Vector2(2, 1), Vector2(-2, 1)])
+	puff.color = Color(0.58, 0.56, 0.52, 0.32)
+	puff.global_position = global_position + Vector2(randf_range(-3.0, 3.0), 14.0)
+	puff.z_index = -3
+	scene.add_child(puff)
+	var tw := puff.create_tween()
+	tw.tween_property(puff, "scale", Vector2(1.5, 1.3), 0.2)
+	tw.parallel().tween_property(puff, "modulate:a", 0.0, 0.2)
+	tw.tween_callback(puff.queue_free)
 
 func apply_shove(from_pos: Vector2) -> void:
 	is_grabbing = false
@@ -444,17 +546,19 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 		var arena := get_tree().current_scene
 		if arena and arena.has_method("spawn_blood_decal"):
 			arena.spawn_blood_decal(global_position, _death_direction)
+	_squash_scale = Vector2(0.86, 1.15)
+	_hit_jitter_t = 0.08
 	if sprite:
 		if _hit_shader == null:
 			_hit_shader = Shader.new()
-			_hit_shader.code = "shader_type canvas_item;\nuniform float flash : hint_range(0.0, 1.0) = 0.0;\nvoid fragment() { vec4 c = texture(TEXTURE, UV); COLOR = vec4(mix(c.rgb, vec3(1.0), flash), c.a); }"
+			_hit_shader.code = "shader_type canvas_item;\nuniform float flash : hint_range(0.0, 1.0) = 0.0;\nvoid fragment() { vec4 c = texture(TEXTURE, UV); COLOR = vec4(mix(c.rgb, vec3(1.0, 0.38, 0.38), flash), c.a); }"
 		if not (sprite.material is ShaderMaterial):
 			var sm := ShaderMaterial.new()
 			sm.shader = _hit_shader
 			sprite.material = sm
 		(sprite.material as ShaderMaterial).set_shader_parameter("flash", 1.0)
 		var tw := create_tween()
-		tw.tween_method(func(v: float): if is_instance_valid(sprite): (sprite.material as ShaderMaterial).set_shader_parameter("flash", v), 1.0, 0.0, 0.10)
+		tw.tween_method(func(v: float): if is_instance_valid(sprite): (sprite.material as ShaderMaterial).set_shader_parameter("flash", v), 1.0, 0.0, 0.06)
 	FloatingText.spawn(global_position + Vector2(0, -14), str(int(round(amount))) + ("!" if is_crit else ""), UITheme.AMBER if is_crit else Color.WHITE, 16 if is_crit else 13)
 	_spawn_hit_sparks(from_pos, is_crit)
 	if hp <= 0.0:
@@ -559,12 +663,26 @@ func _die() -> void:
 	set_physics_process(false)
 	collision_layer = 0
 	collision_mask = 0
+	is_grabbing = false
+	z_index = -2
 	var collision := get_node_or_null("CollisionShape2D")
 	if collision:
 		collision.set_deferred("disabled", true)
-	var tumble_angle := 1.25 if _death_direction.x >= 0.0 else -1.25
+
+	_corpse_pool = _corpse_pool.filter(func(c): return is_instance_valid(c))
+	_corpse_pool.append(self)
+	while _corpse_pool.size() > MAX_CORPSES:
+		var oldest := _corpse_pool.pop_front() as Node2D
+		if is_instance_valid(oldest) and oldest != self:
+			oldest.queue_free()
+
+	var pivot_target: Node2D = visual_pivot if is_instance_valid(visual_pivot) else self
+	var tumble_angle := 1.54 if _death_direction.x >= 0.0 else -1.54
+	var slide_dist := randf_range(10.0, 18.0)
 	var death_tween := create_tween()
-	death_tween.tween_property(self, "rotation", tumble_angle, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	death_tween.parallel().tween_property(self, "global_position", global_position + _death_direction * 18.0, 0.38)
-	death_tween.parallel().tween_property(self, "modulate:a", 0.0, 0.46).set_delay(0.06)
+	death_tween.tween_property(pivot_target, "rotation", tumble_angle, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	death_tween.parallel().tween_property(self, "global_position", global_position + _death_direction * slide_dist, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	death_tween.parallel().tween_property(self, "modulate", Color(0.55, 0.50, 0.50, 0.90), 0.28)
+	death_tween.tween_interval(4.5)
+	death_tween.tween_property(self, "modulate:a", 0.0, 0.8)
 	death_tween.tween_callback(queue_free)

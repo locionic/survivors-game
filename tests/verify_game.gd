@@ -445,6 +445,34 @@ func _ready() -> void:
 	assert("RETRY SAME SEED" in game_hud.retry_btn.text, "Retry button should show RETRY SAME SEED")
 	game_hud.hide_end_screen()
 
+	# Verify VisualPivot transforms, 3-phase melee, shove lunge, zombie death topple, and corpse cap
+	assert(arena.player.visual_pivot != null, "Player should have VisualPivot anchored at feet")
+	arena.player.velocity = Vector2(150.0, 0.0)
+	arena.player._animate_body(0.05, Vector2(1, 0))
+	assert(arena.player.visual_pivot.rotation != 0.0 or arena.player.visual_pivot.position.y != 16.0, "Player VisualPivot should animate during stride")
+	var swing_dir_before: float = arena.player._melee_swing_dir
+	arena.player._play_melee_swing_anim()
+	assert(arena.player._melee_swing_dir == -swing_dir_before, "Melee swing should alternate direction")
+	arena.player._perform_shove()
+	assert(arena.player._lunge_offset.length() > 0.5, "Shove should trigger forward shoulder lunge")
+
+	var anim_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	anim_z.setup("walker", 1, 0)
+	anim_z.global_position = arena.player.global_position + Vector2(90, 0)
+	arena.world_layer.add_child(anim_z)
+	assert(anim_z.visual_pivot != null, "Zombie should have VisualPivot anchored at feet")
+	anim_z.take_damage(anim_z.hp + 10.0, arena.player.global_position)
+	assert(anim_z.is_dead and anim_z.collision_layer == 0, "Dead zombie should disable collisions immediately")
+	await get_tree().create_timer(0.32).timeout
+	assert(absf(anim_z.visual_pivot.rotation) > 1.0, "Dead zombie VisualPivot should topple ~88 degrees")
+	for _ci in range(28):
+		var extra_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+		extra_z.setup("walker", 1, 0)
+		arena.world_layer.add_child(extra_z)
+		extra_z.take_damage(extra_z.hp + 10.0, arena.player.global_position)
+	Zombie._corpse_pool = Zombie._corpse_pool.filter(func(c): return is_instance_valid(c))
+	assert(Zombie._corpse_pool.size() <= Zombie.MAX_CORPSES, "Corpse pool must stay capped at MAX_CORPSES (25)")
+
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")
 	GameData.total_containers_searched = int(saved_objective_counts[0])
 	GameData.total_survivors_rescued = int(saved_objective_counts[1])

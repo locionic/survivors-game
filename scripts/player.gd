@@ -35,6 +35,17 @@ var dash_dir: Vector2 = Vector2.RIGHT
 var _facing: Vector2 = Vector2.RIGHT
 var virtual_joy: Vector2 = Vector2.ZERO
 var _anim_time: float = 0.0
+var _breath_phase: float = randf() * TAU
+var _step_phase: float = 0.0
+var _prev_step_sin: float = 0.0
+var _squash_scale: Vector2 = Vector2.ONE
+var _lunge_offset: Vector2 = Vector2.ZERO
+var _gun_recoil_offset: float = 0.0
+var _gun_recoil_tilt: float = 0.0
+var _melee_swing_dir: float = 1.0
+var _melee_swing_offset: float = 0.0
+var _melee_animating: bool = false
+var _shadow_node: Polygon2D
 var _personal_light: PointLight2D
 var _flashlight: PointLight2D
 var _aim_mode_mouse: bool = true
@@ -52,13 +63,17 @@ var _bleed_tick: float = 0.0
 var _aim_direction: Vector2 = Vector2.RIGHT
 var _dry_fire_lock: float = 0.0
 static var _hit_shader: Shader = null
-@onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
+@onready var visual_pivot: Node2D = get_node_or_null("VisualPivot")
+@onready var sprite: Sprite2D = get_node_or_null("VisualPivot/Sprite2D")
 @onready var magnet_area: Area2D = get_node_or_null("MagnetArea")
 @onready var weapon_rig: Node2D = get_node_or_null("WeaponRig")
 
 func _ready() -> void:
 	add_to_group("player")
-	add_child(UITheme.make_ground_shadow(Vector2(15.0, 7.0), 8.0, 0.36))
+	if not sprite:
+		sprite = get_node_or_null("Sprite2D")
+	_shadow_node = UITheme.make_ground_shadow(Vector2(15.0, 6.5), 14.0, 0.42)
+	add_child(_shadow_node)
 	_aim_mode_mouse = not OS.has_feature("mobile")
 	if magnet_area:
 		magnet_area.area_entered.connect(_on_magnet_entered)
@@ -103,9 +118,16 @@ func _update_flashlight(delta: float) -> void:
 		_flashlight.energy = 0.72 + 0.28 * absf(sin(t_ms * 0.032) * cos(t_ms * 0.019))
 	else:
 		_flashlight.energy = 1.0
+	_gun_recoil_offset = lerpf(_gun_recoil_offset, 0.0, clampf(18.0 * delta, 0.0, 1.0))
+	_gun_recoil_tilt = lerpf(_gun_recoil_tilt, 0.0, clampf(18.0 * delta, 0.0, 1.0))
+	var firearm := _firearm_slot()
+	var is_reloading := not firearm.is_empty() and float(firearm.get("reload_timer", 0.0)) > 0.0
 	if is_instance_valid(weapon_rig):
-		weapon_rig.rotation = _aim_direction.angle()
 		var aiming_left := _aim_direction.x < 0.0
+		var reload_tilt := (0.42 if not aiming_left else -0.42) if is_reloading else 0.0
+		var reload_dip := sin(float(Time.get_ticks_msec()) * 0.015) * 2.5 if is_reloading else 0.0
+		weapon_rig.rotation = _aim_direction.angle() + _melee_swing_offset + _gun_recoil_tilt * (-1.0 if aiming_left else 1.0) + reload_tilt
+		weapon_rig.position = -_aim_direction * _gun_recoil_offset + Vector2(0.0, reload_dip)
 		for slot in _gun_slots:
 			var sp: Sprite2D = slot.get("sprite")
 			if is_instance_valid(sp):
@@ -142,14 +164,24 @@ func get_aim_direction() -> Vector2:
 
 func apply_operator() -> void:
 	var op := GameData.get_operator_data()
-	if sprite and ResourceLoader.exists(op["texture"]):
-		sprite.texture = load(op["texture"])
-		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if sprite:
+		_apply_optional_sheet(sprite, str(op["texture"]))
 	refresh_stats()
 	hp = max_hp
 	emit_signal("hp_changed", hp, max_hp)
 	emit_signal("xp_changed", xp, xp_req, level)
 	_rebuild_weapon_rig(GameData.equipped_weapons)
+
+func _apply_optional_sheet(sp: Sprite2D, base_tex_path: String) -> void:
+	var sheet_path := base_tex_path.replace(".png", "_sheet.png")
+	if ResourceLoader.exists(sheet_path):
+		sp.texture = load(sheet_path)
+		sp.hframes = 4
+		sp.frame = 0
+	elif ResourceLoader.exists(base_tex_path):
+		sp.texture = load(base_tex_path)
+		sp.hframes = 1
+	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 func refresh_stats() -> void:
 	var old_max := max_hp
@@ -276,8 +308,13 @@ func _physics_process(delta: float) -> void:
 
 	if move_vec.length() > 0.05:
 		_facing = move_vec.normalized()
-		if sprite:
-			sprite.flip_h = _facing.x < 0.0
+	if sprite:
+		if _aim_mode_mouse and virtual_joy.length() <= 0.1 and Input.get_connected_joypads().is_empty():
+			var dx := get_global_mouse_position().x - global_position.x
+			if absf(dx) > 6.0:
+				sprite.flip_h = dx < 0.0
+		elif absf(move_vec.x) > 0.05:
+			sprite.flip_h = move_vec.x < 0.0
 
 	if (Input.is_action_just_pressed("dash") or Input.is_action_just_pressed("ui_accept")) and dash_cd <= 0.0:
 		if stamina >= 20.0 and not is_searching:
@@ -389,17 +426,56 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 	_anim_time += delta
 	if not sprite:
 		return
-	var moving := move_vec.length() > 0.05 or dash_timer > 0.0
-	var base := 0.72 if (sprite.texture and sprite.texture.get_width() >= 60) else 1.0
-	if moving:
-		var s := sin(_anim_time * 15.0)
-		sprite.position.y = -absf(s) * 4.5
-		sprite.rotation = s * 0.09
-		sprite.scale = Vector2(base * (1.0 + absf(s) * 0.08), base * (1.0 - absf(s) * 0.08))
+	var base := 0.72 if (sprite.texture and (sprite.texture.get_width() / maxi(1, sprite.hframes)) >= 60) else 1.0
+	sprite.scale = Vector2(base, base)
+	var spd := velocity.length()
+	if spd < 10.0 and move_vec.length() > 0.05:
+		spd = move_vec.length() * base_speed
+	_lunge_offset = _lunge_offset.lerp(Vector2.ZERO, clampf(16.0 * delta, 0.0, 1.0))
+	_squash_scale = _squash_scale.lerp(Vector2.ONE, clampf(14.0 * delta, 0.0, 1.0))
+	var hop := 0.0
+	if spd < 10.0:
+		var breath := sin(_anim_time * 2.6 + _breath_phase)
+		var b_scale := Vector2(1.0 - breath * 0.015, 1.0 + breath * 0.025)
+		if is_instance_valid(visual_pivot):
+			visual_pivot.position = Vector2(0.0, 16.0) + _lunge_offset
+			visual_pivot.rotation = lerpf(visual_pivot.rotation, 0.0, clampf(12.0 * delta, 0.0, 1.0))
+			visual_pivot.scale = b_scale * _squash_scale
+		if sprite.hframes == 4:
+			sprite.frame = 0
 	else:
-		sprite.position.y = sin(_anim_time * 3.5) * 1.5
-		sprite.rotation = lerpf(sprite.rotation, 0.0, 12.0 * delta)
-		sprite.scale = sprite.scale.lerp(Vector2(base, base), 12.0 * delta)
+		_step_phase += delta * maxf(6.0, spd / 15.0)
+		var s := sin(_step_phase)
+		hop = absf(s) * 3.0
+		if _prev_step_sin * s <= 0.0:
+			_squash_scale = Vector2(1.07, 0.93)
+			if spd > base_speed * 1.2:
+				_spawn_dust_puff()
+		_prev_step_sin = s
+		if is_instance_valid(visual_pivot):
+			visual_pivot.position = Vector2(0.0, 16.0 - hop) + _lunge_offset
+			visual_pivot.rotation = s * 0.08
+			visual_pivot.scale = _squash_scale
+		if sprite.hframes == 4:
+			sprite.frame = int(floorf(_step_phase / (PI * 0.5))) % 4
+	if is_instance_valid(_shadow_node):
+		_shadow_node.scale = Vector2.ONE * clampf(1.0 - hop * 0.045, 0.78, 1.0)
+
+func _spawn_dust_puff() -> void:
+	var scene := get_tree().current_scene
+	if not scene or get_tree().get_nodes_in_group("dust_puffs").size() >= 24:
+		return
+	var puff := Polygon2D.new()
+	puff.add_to_group("dust_puffs")
+	puff.polygon = PackedVector2Array([Vector2(-4, -2), Vector2(0, -4), Vector2(4, -2), Vector2(3, 2), Vector2(-3, 2)])
+	puff.color = Color(0.62, 0.60, 0.56, 0.36)
+	puff.global_position = global_position + Vector2(randf_range(-4.0, 4.0), 14.0)
+	puff.z_index = -3
+	scene.add_child(puff)
+	var tw := puff.create_tween()
+	tw.tween_property(puff, "scale", Vector2(1.6, 1.4), 0.22)
+	tw.parallel().tween_property(puff, "modulate:a", 0.0, 0.22)
+	tw.tween_callback(puff.queue_free)
 
 func _process_weapons(delta: float) -> void:
 	if _gun_slots.is_empty():
@@ -561,6 +637,8 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 	if str(wdata.get("mode", "")) == "melee":
 		_swing_melee(wdata, muzzle_pos, dir, melee_mult)
 		return
+	_gun_recoil_offset = 6.0 if (wid == "shotgun" or wid == "sawed_off" or wid == "rpg") else 4.2
+	_gun_recoil_tilt = -0.22 if (wid == "shotgun" or wid == "sawed_off") else -0.15
 	if float(wdata.get("noise_rating", 0.0)) > 0.0:
 		GameData.add_noise(float(wdata["noise_rating"]))
 		SoundFX.play(wdata["sfx"], 0.12, -7.0)
@@ -616,6 +694,7 @@ func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, d
 	var arena := get_tree().current_scene
 	if arena and arena.has_method("add_screen_shake") and is_axe:
 		arena.add_screen_shake(2.0)
+	_play_melee_swing_anim()
 	_spawn_slash_arc(direction, radius, half_arc, Color(wdata.get("bullet_color", Color.WHITE)))
 	for zombie in get_tree().get_nodes_in_group("zombies"):
 		if not is_instance_valid(zombie) or zombie.get("is_dead"):
@@ -635,6 +714,16 @@ func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, d
 			if arena and arena.has_method("spawn_wood_splinters"):
 				arena.spawn_wood_splinters(barricade.global_position, direction, 5)
 	SoundFX.play("hit", 0.06, -6.0)
+
+func _play_melee_swing_anim() -> void:
+	_melee_swing_dir = -_melee_swing_dir
+	var swing_sign := _melee_swing_dir
+	_melee_animating = true
+	var tw := create_tween()
+	tw.tween_property(self, "_melee_swing_offset", -0.55 * swing_sign, 0.045).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "_melee_swing_offset", 1.80 * swing_sign, 0.070).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "_melee_swing_offset", 0.0, 0.140).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func(): _melee_animating = false)
 
 func _spawn_slash_arc(direction: Vector2, radius: float, half_arc: float, color: Color) -> void:
 	var arc := Node2D.new()
@@ -712,6 +801,8 @@ func _perform_shove() -> void:
 	# Tactical Shove: 0 Noise, knocks back & staggers zombies in front, breaks grabs
 	SoundFX.play("hit", 0.12, -4.0)
 	var shove_dir := get_aim_direction()
+	_lunge_offset = shove_dir * 6.0
+	_spawn_shove_arc(shove_dir)
 	var shoved := 0
 	var broke_grab := false
 	for z in get_tree().get_nodes_in_group("zombies"):
@@ -729,6 +820,29 @@ func _perform_shove() -> void:
 	if broke_grab and arena and arena.has_method("trigger_hitstop"):
 		arena.trigger_hitstop(0.038)
 	FloatingText.spawn(global_position + Vector2(0, -28), GameData.t("SHOVE!", "ĐẨY LÙI!"), UITheme.CYAN, 14)
+
+func _spawn_shove_arc(direction: Vector2) -> void:
+	var scene := get_tree().current_scene
+	if not scene:
+		return
+	var arc := Polygon2D.new()
+	var pts := PackedVector2Array()
+	for i in range(9):
+		var a := -0.75 + 1.5 * float(i) / 8.0
+		pts.append(Vector2.from_angle(a) * 34.0)
+	for i in range(8, -1, -1):
+		var a := -0.75 + 1.5 * float(i) / 8.0
+		pts.append(Vector2.from_angle(a) * 24.0)
+	arc.polygon = pts
+	arc.color = Color(0.95, 0.98, 1.0, 0.72)
+	arc.global_position = global_position + direction * 6.0
+	arc.rotation = direction.angle()
+	arc.z_index = 9
+	scene.add_child(arc)
+	var tw := arc.create_tween()
+	tw.tween_property(arc, "scale", Vector2(1.45, 1.25), 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(arc, "modulate:a", 0.0, 0.14)
+	tw.tween_callback(arc.queue_free)
 
 func _spawn_dash_shockwave() -> void:
 	for z in get_tree().get_nodes_in_group("zombies"):

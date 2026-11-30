@@ -15,6 +15,11 @@ var _damage_cooldown: float = 0.0
 var barricade: DoorBarricade
 var prompt: WorldInteractionPrompt
 var portrait: Polygon2D
+var visual_pivot: Node2D
+var _shadow_node: Polygon2D
+var _breath_phase: float = randf() * TAU
+var _step_phase: float = 0.0
+var _anim_t: float = 0.0
 var _follow_offset: Vector2 = Vector2(-24.0, 18.0)
 var _speech_cd: float = 0.0
 var _speech_lbl: Label = null
@@ -34,17 +39,25 @@ func _ready() -> void:
 	barricade.shootable = true
 	add_child(barricade)
 
+	_shadow_node = UITheme.make_ground_shadow(Vector2(13.0, 5.5), 12.0, 0.42)
+	add_child(_shadow_node)
+
+	visual_pivot = Node2D.new()
+	visual_pivot.name = "VisualPivot"
+	visual_pivot.position = Vector2(0.0, 12.0)
+	add_child(visual_pivot)
+
 	portrait = Polygon2D.new()
 	portrait.polygon = PackedVector2Array([
-		Vector2(-9, -15), Vector2(9, -15), Vector2(12, -4),
-		Vector2(8, 12), Vector2(-8, 12), Vector2(-12, -4)
+		Vector2(-9, -27), Vector2(9, -27), Vector2(12, -16),
+		Vector2(8, 0), Vector2(-8, 0), Vector2(-12, -16)
 	])
 	portrait.color = Color("#CBD5E1")
-	add_child(portrait)
+	visual_pivot.add_child(portrait)
 	var head := Polygon2D.new()
-	head.polygon = PackedVector2Array([Vector2(-6, -23), Vector2(6, -23), Vector2(7, -15), Vector2(-7, -15)])
+	head.polygon = PackedVector2Array([Vector2(-6, -35), Vector2(6, -35), Vector2(7, -27), Vector2(-7, -27)])
 	head.color = Color("#D6A878")
-	add_child(head)
+	visual_pivot.add_child(head)
 
 	prompt = WorldInteractionPrompt.new()
 	prompt.position = Vector2(0, -38)
@@ -97,15 +110,20 @@ func get_marker_label() -> String:
 	return GameData.t("SAFEHOUSE", "NHÀ AN TOÀN") if state == STATE_FOLLOWING else get_rescue_label()
 
 func _process(delta: float) -> void:
+	_anim_t += delta
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	if not is_instance_valid(player) or state == STATE_RESCUED:
 		if is_instance_valid(prompt):
 			prompt.set_active(false)
+		_animate_npc(delta, 0.0)
 		return
 	if state == STATE_FOLLOWING:
 		if is_instance_valid(prompt):
 			prompt.set_active(false)
+		var prev_pos := global_position
 		global_position = global_position.lerp(player.global_position + _follow_offset, clampf(delta * 3.5, 0.0, 1.0))
+		var move_spd := global_position.distance_to(prev_pos) / maxf(0.001, delta)
+		_animate_npc(delta, move_spd)
 		_damage_cooldown = maxf(0.0, _damage_cooldown - delta)
 		_speech_cd = maxf(0.0, _speech_cd - delta)
 		for z_node in get_tree().get_nodes_in_group("zombies"):
@@ -130,6 +148,7 @@ func _process(delta: float) -> void:
 
 	var barricade_broken := not is_instance_valid(barricade) or barricade.hp <= 0.0
 	var close := player.global_position.distance_to(global_position) <= 68.0
+	_animate_npc(delta, 0.0)
 	if is_instance_valid(prompt):
 		prompt.set_active(state == STATE_TRAPPED and barricade_broken and close)
 		if prompt.visible:
@@ -184,6 +203,25 @@ func _refresh_prompt() -> void:
 	if not is_instance_valid(prompt) or state != STATE_TRAPPED:
 		return
 	prompt.set_prompt(GameData.t("[F] HELP %s" % survivor_name.to_upper(), "[F] CỨU %s" % survivor_name.to_upper()))
+
+func _animate_npc(delta: float, spd: float) -> void:
+	if not is_instance_valid(visual_pivot):
+		return
+	var hop := 0.0
+	if spd < 10.0:
+		var breath := sin(_anim_t * 2.5 + _breath_phase)
+		visual_pivot.position.y = lerpf(visual_pivot.position.y, 12.0, clampf(10.0 * delta, 0.0, 1.0))
+		visual_pivot.rotation = lerpf(visual_pivot.rotation, 0.0, clampf(10.0 * delta, 0.0, 1.0))
+		visual_pivot.scale = Vector2(1.0 - breath * 0.015, 1.0 + breath * 0.025)
+	else:
+		_step_phase += delta * maxf(6.0, spd / 15.0)
+		var s := sin(_step_phase)
+		hop = absf(s) * 2.8
+		visual_pivot.position.y = 12.0 - hop
+		visual_pivot.rotation = s * 0.07
+		visual_pivot.scale = Vector2.ONE
+	if is_instance_valid(_shadow_node):
+		_shadow_node.scale = Vector2.ONE * clampf(1.0 - hop * 0.045, 0.78, 1.0)
 
 func _draw() -> void:
 	if state == STATE_FOLLOWING:

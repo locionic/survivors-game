@@ -220,13 +220,16 @@ func _build_ui() -> void:
 
 	# Center: Wave + Timer
 	var center_vb := VBoxContainer.new()
-	center_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center_vb.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	center_vb.position = Vector2(296, 8)
+	center_vb.size = Vector2(228, 58)
 	center_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	top_hb.add_child(center_vb)
+	center_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(center_vb)
 
 	wave_lbl = Label.new()
 	wave_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	wave_lbl.add_theme_font_size_override("font_size", 16)
+	wave_lbl.add_theme_font_size_override("font_size", 14)
 	wave_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 	if UITheme.bold_font():
 		wave_lbl.add_theme_font_override("font", UITheme.bold_font())
@@ -243,14 +246,14 @@ func _build_ui() -> void:
 	# Right: Scrap, Kills, Mute, Pause
 	var right_hb := HBoxContainer.new()
 	right_hb.name = "CombatHeaderControls"
-	right_hb.custom_minimum_size = Vector2(270, 40)
+	right_hb.custom_minimum_size = Vector2(270, 36)
 	right_hb.alignment = BoxContainer.ALIGNMENT_END
 	right_hb.add_theme_constant_override("separation", 2)
 	right_hb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	right_hb.offset_left = -545
-	right_hb.offset_right = -275
-	right_hb.offset_top = 48
-	right_hb.offset_bottom = 84
+	right_hb.offset_left = -280
+	right_hb.offset_right = -10
+	right_hb.offset_top = 46
+	right_hb.offset_bottom = 82
 	root.add_child(right_hb)
 
 	gold_lbl = Label.new()
@@ -467,8 +470,8 @@ func _build_ui() -> void:
 	boss_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	boss_panel.offset_left = -220
 	boss_panel.offset_right = 220
-	boss_panel.offset_top = 74
-	boss_panel.offset_bottom = 122
+	boss_panel.offset_top = 84
+	boss_panel.offset_bottom = 132
 	boss_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.CRIMSON, 8, 2))
 	boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(boss_panel)
@@ -670,12 +673,13 @@ func _draw_nav_arrows() -> void:
 	if not _nav_overlay or _nav_markers.is_empty():
 		return
 	var vp := _nav_overlay.get_viewport_rect().size
-	var center := vp * 0.5
-	for m in _nav_markers:
+	var edge_positions := _get_nav_marker_positions(vp)
+	for i in range(_nav_markers.size()):
+		var m := _nav_markers[i]
 		var dir: Vector2 = m["dir"]
 		var col: Color = m["color"]
 		var lbl_txt: String = m["label"]
-		var edge_pos := center + dir * Vector2(vp.x * 0.43, vp.y * 0.39)
+		var edge_pos: Vector2 = edge_positions[i]
 		var perp := Vector2(-dir.y, dir.x)
 		var pts := PackedVector2Array([
 			edge_pos + dir * 13.0,
@@ -685,6 +689,50 @@ func _draw_nav_arrows() -> void:
 		_nav_overlay.draw_colored_polygon(pts, col)
 		if UITheme.bold_font():
 			_nav_overlay.draw_string(UITheme.bold_font(), edge_pos + Vector2(-75, 20), lbl_txt, HORIZONTAL_ALIGNMENT_CENTER, 150, 10, col)
+
+func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
+	var positions: Array[Vector2] = []
+	var sides: Array[String] = []
+	var center := viewport_size * 0.5
+	for marker in _nav_markers:
+		var dir: Vector2 = marker["dir"]
+		var edge_pos := center + dir * Vector2(viewport_size.x * 0.43, viewport_size.y * 0.39)
+		edge_pos.x = clampf(edge_pos.x, 80.0, viewport_size.x - 80.0)
+		edge_pos.y = clampf(edge_pos.y, 36.0, viewport_size.y - 36.0)
+		positions.append(edge_pos)
+		if absf(dir.x) >= absf(dir.y):
+			sides.append("left" if dir.x < 0.0 else "right")
+		else:
+			sides.append("top" if dir.y < 0.0 else "bottom")
+
+	for side in ["left", "right", "top", "bottom"]:
+		var group: Array[int] = []
+		for i in range(_nav_markers.size()):
+			var marker: Dictionary = _nav_markers[i]
+			var label := str(marker.get("label", ""))
+			var is_rescue := str(marker.get("kind", "")) == "rescue" or label.begins_with("RESCUE:") or label.begins_with("GIẢI CỨU:")
+			if is_rescue and sides[i] == side:
+				group.append(i)
+		group.sort_custom(func(a: int, b: int) -> bool:
+			if is_equal_approx(positions[a].y, positions[b].y):
+				return a < b
+			return positions[a].y < positions[b].y
+		)
+		for i in range(1, group.size()):
+			var previous_index: int = group[i - 1]
+			var current_index: int = group[i]
+			var current_position: Vector2 = positions[current_index]
+			var previous_position: Vector2 = positions[previous_index]
+			current_position.y = maxf(current_position.y, previous_position.y + 24.0)
+			positions[current_index] = current_position
+		if not group.is_empty():
+			var overflow := positions[group.back()].y - (viewport_size.y - 36.0)
+			if overflow > 0.0:
+				for index in group:
+					var adjusted_position: Vector2 = positions[index]
+					adjusted_position.y -= overflow
+					positions[index] = adjusted_position
+	return positions
 
 func update_kills(k: int) -> void:
 	kills_lbl.text = GameData.t("KILLS: %d", "HẠ: %d") % k

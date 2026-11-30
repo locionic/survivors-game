@@ -611,7 +611,7 @@ func _sync_boss_and_nav_hud() -> void:
 		if is_instance_valid(survivor) and survivor.is_active_rescue():
 			var sd: Vector2 = survivor.get_marker_position() - cam.global_position
 			if absf(sd.x) > vp_half.x * 0.9 or absf(sd.y) > vp_half.y * 0.9:
-				markers.append({"dir": sd.normalized(), "color": UITheme.AMBER if survivor.get("state") != "following" else UITheme.GREEN, "label": survivor.get_marker_label()})
+				markers.append({"dir": sd.normalized(), "color": UITheme.AMBER if survivor.get("state") != "following" else UITheme.GREEN, "label": survivor.get_marker_label(), "kind": "rescue"})
 	if is_instance_valid(_lz_node):
 		var ld: Vector2 = _lz_node.global_position - cam.global_position
 		if absf(ld.x) > vp_half.x * 0.9 or absf(ld.y) > vp_half.y * 0.9:

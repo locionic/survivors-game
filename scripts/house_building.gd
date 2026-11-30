@@ -147,6 +147,7 @@ func _build_house() -> void:
 	var hint_y := 116.0 if house_label == "SAFEHOUSE" else 1.0
 	_title_label.position = Vector2(-hw + 8.0, label_y)
 	_title_label.custom_minimum_size = Vector2(house_size.x - 16.0, 20.0)
+	_title_label.size = Vector2(house_size.x - 16.0, 20.0)
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_label.add_theme_font_size_override("font_size", 15)
 	_title_label.add_theme_color_override("font_color", Color("#F8FAFC"))
@@ -157,6 +158,7 @@ func _build_house() -> void:
 	_hint_label = Label.new()
 	_hint_label.position = Vector2(-hw + 8.0, hint_y)
 	_hint_label.custom_minimum_size = Vector2(house_size.x - 16.0, 19.0)
+	_hint_label.size = Vector2(house_size.x - 16.0, 19.0)
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_label.add_theme_font_size_override("font_size", 13)
 	_hint_label.add_theme_color_override("font_color", Color("#FDE68A"))
@@ -480,6 +482,7 @@ func _process(delta: float) -> void:
 		var target_a := 0.12 if _player_inside else 0.96
 		_roof_alpha = lerpf(_roof_alpha, target_a, clampf(10.0 * delta, 0.0, 1.0))
 		_roof_node.modulate.a = _roof_alpha
+	_update_world_label_visibility()
 
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	if not is_instance_valid(player):
@@ -497,6 +500,14 @@ func _process(delta: float) -> void:
 		)
 	if _bench_prompt:
 		_bench_prompt.visible = workbench_enabled and player.global_position.distance_to(to_global(_workbench_position)) <= 64.0
+
+func _update_world_label_visibility() -> void:
+	_title_label.visible = _world_label_fits_viewport(_title_label)
+	_hint_label.visible = _world_label_fits_viewport(_hint_label)
+
+func _world_label_fits_viewport(label: Control) -> bool:
+	var label_rect := Rect2(label.get_global_transform_with_canvas().origin, label.size)
+	return get_viewport().get_visible_rect().encloses(label_rect)
 
 func is_player_inside() -> bool:
 	return _player_inside

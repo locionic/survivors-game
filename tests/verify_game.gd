@@ -95,7 +95,10 @@ func _ready() -> void:
 	assert(pause_button.get_global_rect().end.x <= get_viewport().get_visible_rect().size.x - 10.0, "Pause button should keep a 10px right margin")
 	assert(is_equal_approx(pause_button.get_global_rect().end.x, 950.0), "Pause button should remain anchored at x=950")
 	var header_controls: Control = arena.hud.find_child("CombatHeaderControls", true, false)
-	assert(is_equal_approx(header_controls.get_global_rect().end.x, 685.0), "Scrap and kills counter group should end at x=685")
+	assert(is_equal_approx(header_controls.get_global_rect().end.x, 950.0), "Scrap and kills counter row should align to x=950")
+	assert(is_equal_approx(header_controls.get_global_rect().position.y, 46.0), "Counter row should sit below the header buttons")
+	assert(is_equal_approx(arena.hud.wave_lbl.get_global_rect().get_center().x, 410.0), "Wave header should be centered left of the right HUD")
+	assert(not arena.hud.wave_lbl.get_global_rect().intersects(header_controls.get_global_rect()), "Wave title should not collide with the counter row")
 	arena.hud.update_gold(GameData.run_gold)
 	arena.hud.update_kills(0)
 	arena.hud.update_combo(0)
@@ -167,6 +170,17 @@ func _ready() -> void:
 	wp.setup("weapon", 1.0, {"weapon_id": "shotgun", "tier": 1})
 	wp._collect(arena.player)
 	assert(GameData.equipped_weapons.size() >= 2, "Physical weapon drop should auto-equip")
+	var edge_pickup: Pickup = (load("res://scenes/pickup.tscn") as PackedScene).instantiate() as Pickup
+	arena.world_layer.add_child(edge_pickup)
+	edge_pickup.setup("weapon", 1.0, {"weapon_id": "pistol", "tier": 1})
+	var screen_to_world := get_viewport().get_canvas_transform().affine_inverse()
+	edge_pickup.global_position = screen_to_world * Vector2(10.0, 270.0)
+	await get_tree().process_frame
+	assert(not edge_pickup._near_label_fits_viewport(), "Pickup labels should hide when their text would clip beyond the viewport")
+	edge_pickup.global_position = screen_to_world * Vector2(480.0, 270.0)
+	await get_tree().process_frame
+	assert(edge_pickup._near_label_fits_viewport(), "Pickup labels should remain visible when fully inside the viewport")
+	edge_pickup.queue_free()
 
 	var gp: Pickup = (load("res://scenes/pickup.tscn") as PackedScene).instantiate() as Pickup
 	arena.world_layer.add_child(gp)
@@ -222,6 +236,12 @@ func _ready() -> void:
 	assert(safehouse._title_label.position.y >= 90.0, "Safehouse world label should sit below the top HUD")
 	assert(safehouse.find_child("DoorwayThreshold", false, false) != null, "Corner building doorway should have a visible threshold")
 	assert(safehouse.find_child("DoorwayGlow", false, false) != null and safehouse.find_child("DoorwayLight", false, false) != null, "Corner building entrance should have subtle illumination")
+	var saved_title_position: Vector2 = safehouse._title_label.position
+	safehouse._title_label.position.x = -10000.0
+	safehouse._update_world_label_visibility()
+	assert(not safehouse._title_label.visible, "Building labels should hide when their anchor would clip beyond the viewport")
+	safehouse._title_label.position = saved_title_position
+	safehouse._update_world_label_visibility()
 	GameData.toggle_locale()
 	await get_tree().process_frame
 	assert(safehouse._title_label.text == "NHÀ AN TOÀN" and safehouse._hint_label.text == "BÀN CHẾ TẠO & PHẾ LIỆU", "Building labels should update when switching to Vietnamese")
@@ -237,6 +257,17 @@ func _ready() -> void:
 		if marker["label"] == "SAFEHOUSE":
 			safehouse_waypoint_found = true
 	assert(safehouse_waypoint_found, "Off-screen safehouse waypoint should use the full building name")
+	var rescue_markers: Array[Dictionary] = [
+		{"dir": Vector2.RIGHT, "color": UITheme.AMBER, "label": "RESCUE: DR. VANCE", "kind": "rescue"},
+		{"dir": Vector2.RIGHT, "color": UITheme.AMBER, "label": "RESCUE: ASH", "kind": "rescue"},
+		{"dir": Vector2.RIGHT, "color": UITheme.AMBER, "label": "RESCUE: KURO", "kind": "rescue"}
+	]
+	arena.hud.update_nav_markers(rescue_markers)
+	var rescue_positions: Array[Vector2] = arena.hud._get_nav_marker_positions(Vector2(960.0, 540.0))
+	for i in range(1, rescue_positions.size()):
+		assert(rescue_positions[i].y - rescue_positions[i - 1].y >= 24.0, "Rescue waypoint labels should have at least 24px vertical separation")
+	var no_markers: Array[Dictionary] = []
+	arena.hud.update_nav_markers(no_markers)
 	arena.player.global_position = saved_player_position
 	arena.cam.global_position = saved_camera_position
 	var cars := get_tree().get_nodes_in_group("cars")

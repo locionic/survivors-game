@@ -164,7 +164,7 @@ func _process(delta: float) -> void:
 	if kind == "weapon" or kind == "gear" or kind == "bim" or kind == "material":
 		var pl: Node2D = get_tree().get_first_node_in_group("player") as Node2D
 		var near: bool = is_instance_valid(pl) and pl.global_position.distance_to(global_position) < 95.0
-		_update_near_label(near and _is_closest_label_pickup(pl, 95.0))
+		_update_near_label(near and _is_closest_label_pickup(pl, 95.0) and _near_label_fits_viewport())
 		_swap_ready = (
 			kind == "weapon"
 			and is_instance_valid(pl)
@@ -187,6 +187,11 @@ func _is_closest_label_pickup(player: Node2D, max_distance: float) -> bool:
 			return false
 	return true
 
+func _near_label_fits_viewport() -> bool:
+	var label_position := get_global_transform_with_canvas().origin + Vector2(-75.0, -46.0)
+	var label_rect := Rect2(label_position, Vector2(150.0, 20.0))
+	return get_viewport().get_visible_rect().encloses(label_rect)
+
 func _update_near_label(show: bool) -> void:
 	if not show:
 		if _near_lbl:
@@ -195,7 +200,8 @@ func _update_near_label(show: bool) -> void:
 	if not _near_lbl:
 		_near_lbl = Label.new()
 		_near_lbl.position = Vector2(-75, -46)
-		_near_lbl.custom_minimum_size = Vector2(150, 20)
+		_near_lbl.size = Vector2(150, 20)
+		_near_lbl.custom_minimum_size = _near_lbl.size
 		_near_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_near_lbl.add_theme_font_size_override("font_size", 11)
 		_near_lbl.add_theme_color_override("font_outline_color", Color.BLACK)

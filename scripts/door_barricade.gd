@@ -2,8 +2,10 @@ class_name DoorBarricade
 extends StaticBody2D
 
 var hp: float = 120.0
+var max_hp: float = 120.0
 var shootable: bool = false
 var _visual: Polygon2D
+var _hp_bar: ProgressBar
 
 func _ready() -> void:
 	add_to_group("barricades")
@@ -22,6 +24,22 @@ func _ready() -> void:
 	_visual.color = Color("#80502B")
 	_visual.z_index = 2
 	add_child(_visual)
+	_hp_bar = ProgressBar.new()
+	_hp_bar.position = Vector2(-32.0, -20.0)
+	_hp_bar.size = Vector2(64.0, 5.0)
+	_hp_bar.custom_minimum_size = _hp_bar.size
+	_hp_bar.max_value = max_hp
+	_hp_bar.value = hp
+	_hp_bar.show_percentage = false
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = UITheme.GREEN
+	fill.set_corner_radius_all(2)
+	_hp_bar.add_theme_stylebox_override("fill", fill)
+	var background := StyleBoxFlat.new()
+	background.bg_color = Color("#111827")
+	background.set_corner_radius_all(2)
+	_hp_bar.add_theme_stylebox_override("background", background)
+	add_child(_hp_bar)
 	for plank_y in [-5.0, 0.0, 5.0]:
 		var plank := ColorRect.new()
 		plank.position = Vector2(-33.0, plank_y)
@@ -34,6 +52,8 @@ func take_damage(amount: float) -> void:
 	if hp <= 0.0:
 		return
 	hp -= amount
+	if is_instance_valid(_hp_bar):
+		_hp_bar.value = maxf(0.0, hp)
 	SoundFX.play("hit", 0.05, -7.0)
 	if _visual:
 		_visual.modulate = Color(1.7, 0.75, 0.5)

@@ -8,10 +8,16 @@ signal retry_pressed
 signal bim_pressed
 signal aim_mode_toggled
 signal weapon_drop_requested(slot_index: int)
+signal weapon_selected(slot_index: int)
+signal tool_pressed
+signal heal_pressed
 
 var hp_bar: ProgressBar
 var hp_lbl: Label
 var xp_bar: ProgressBar
+var stamina_bar: ProgressBar
+var stamina_lbl: Label
+var bleeding_lbl: Label
 var noise_bar: ProgressBar
 var noise_state_lbl: Label
 var noise_value_lbl: Label
@@ -20,6 +26,7 @@ var _noise_fill: StyleBoxFlat
 var lv_lbl: Label
 var wave_lbl: Label
 var timer_lbl: Label
+var phase_lbl: Label
 var kills_lbl: Label
 var gold_lbl: Label
 var combo_lbl: Label
@@ -28,8 +35,14 @@ var combo_bar: ProgressBar
 var combo_box: VBoxContainer
 var gun_slots_box: HBoxContainer
 var weapon_slot_widgets: Array[Dictionary] = []
+var active_weapon_slot: int = 0
+var tool_slot_lbl: Label
+var heal_slot_lbl: Label
+var tool_slot_panel: PanelContainer
+var heal_slot_panel: PanelContainer
 var radio_objective_icon: TextureRect
 var radio_objective_lbl: Label
+var rescue_lbl: Label
 var _radio_icon_contact: String = ""
 var mute_btn: Button
 var aim_btn: Button
@@ -127,33 +140,32 @@ func _build_ui() -> void:
 		hp_lbl.add_theme_font_override("font", UITheme.bold_font())
 	hp_bar.add_child(hp_lbl)
 
-	var xp_hb := HBoxContainer.new()
-	xp_hb.add_theme_constant_override("separation", 8)
-	bars_vb.add_child(xp_hb)
-
-	lv_lbl = Label.new()
-	lv_lbl.text = "LV 1"
-	lv_lbl.add_theme_font_size_override("font_size", 13)
-	lv_lbl.add_theme_color_override("font_color", UITheme.CYAN)
-	if UITheme.bold_font():
-		lv_lbl.add_theme_font_override("font", UITheme.bold_font())
-	xp_hb.add_child(lv_lbl)
-
-	xp_bar = ProgressBar.new()
-	xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	xp_bar.custom_minimum_size = Vector2(0, 9)
-	xp_bar.show_percentage = false
-	var xp_fill := StyleBoxFlat.new()
-	xp_fill.bg_color = UITheme.CYAN
-	xp_fill.set_corner_radius_all(4)
-	xp_bar.add_theme_stylebox_override("fill", xp_fill)
-	var xp_track := StyleBoxFlat.new()
-	xp_track.bg_color = Color("#0B111B")
-	xp_track.border_color = Color("#64748B")
-	xp_track.set_border_width_all(1)
-	xp_track.set_corner_radius_all(4)
-	xp_bar.add_theme_stylebox_override("background", xp_track)
-	xp_hb.add_child(xp_bar)
+	var stamina_hb := HBoxContainer.new()
+	stamina_hb.add_theme_constant_override("separation", 8)
+	bars_vb.add_child(stamina_hb)
+	stamina_lbl = Label.new()
+	stamina_lbl.text = GameData.t("STAMINA", "THỂ LỰC")
+	stamina_lbl.custom_minimum_size = Vector2(58, 0)
+	stamina_lbl.add_theme_font_size_override("font_size", 10)
+	stamina_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+	stamina_hb.add_child(stamina_lbl)
+	stamina_bar = ProgressBar.new()
+	stamina_bar.custom_minimum_size = Vector2(0, 9)
+	stamina_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stamina_bar.max_value = 100.0
+	stamina_bar.value = 100.0
+	stamina_bar.show_percentage = false
+	var stamina_fill := StyleBoxFlat.new()
+	stamina_fill.bg_color = UITheme.CYAN
+	stamina_fill.set_corner_radius_all(4)
+	stamina_bar.add_theme_stylebox_override("fill", stamina_fill)
+	var stamina_track := StyleBoxFlat.new()
+	stamina_track.bg_color = Color("#0B111B")
+	stamina_track.border_color = Color("#64748B")
+	stamina_track.set_border_width_all(1)
+	stamina_track.set_corner_radius_all(4)
+	stamina_bar.add_theme_stylebox_override("background", stamina_track)
+	stamina_hb.add_child(stamina_bar)
 
 	var noise_hb := HBoxContainer.new()
 	noise_hb.add_theme_constant_override("separation", 6)
@@ -187,6 +199,13 @@ func _build_ui() -> void:
 	noise_hb.add_child(noise_state_lbl)
 	update_noise(GameData.noiseRating)
 
+	bleeding_lbl = Label.new()
+	bleeding_lbl.text = ""
+	bleeding_lbl.add_theme_font_size_override("font_size", 10)
+	bleeding_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
+	bleeding_lbl.visible = false
+	bars_vb.add_child(bleeding_lbl)
+
 	var objective_panel := PanelContainer.new()
 	objective_panel.custom_minimum_size = Vector2(280, 25)
 	var objective_style := StyleBoxFlat.new()
@@ -217,6 +236,11 @@ func _build_ui() -> void:
 	radio_objective_lbl.add_theme_font_size_override("font_size", 12)
 	radio_objective_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 	objective_row.add_child(radio_objective_lbl)
+	rescue_lbl = Label.new()
+	rescue_lbl.add_theme_font_size_override("font_size", 10)
+	rescue_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	rescue_lbl.visible = false
+	bars_vb.add_child(rescue_lbl)
 
 	# Center: Wave + Timer
 	var center_vb := VBoxContainer.new()
@@ -265,41 +289,14 @@ func _build_ui() -> void:
 		gold_lbl.add_theme_font_override("font", UITheme.bold_font())
 	right_hb.add_child(gold_lbl)
 
-	kills_lbl = Label.new()
-	kills_lbl.custom_minimum_size = Vector2(92, 0)
-	kills_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	kills_lbl.add_theme_font_size_override("font_size", 12)
-	kills_lbl.add_theme_color_override("font_color", Color("#E2E8F0"))
-	right_hb.add_child(kills_lbl)
-
-	combo_box = VBoxContainer.new()
-	combo_box.custom_minimum_size = Vector2(52, 35)
-	combo_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	combo_box.add_theme_constant_override("separation", 0)
-	combo_box.visible = false
-	right_hb.add_child(combo_box)
-
-	combo_lbl = Label.new()
-	combo_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	combo_lbl.add_theme_font_size_override("font_size", 16)
-	combo_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	phase_lbl = Label.new()
+	phase_lbl.custom_minimum_size = Vector2(142, 0)
+	phase_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	phase_lbl.add_theme_font_size_override("font_size", 11)
+	phase_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 	if UITheme.bold_font():
-		combo_lbl.add_theme_font_override("font", UITheme.bold_font())
-	combo_box.add_child(combo_lbl)
-
-	combo_sub_lbl = Label.new()
-	combo_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	combo_sub_lbl.add_theme_font_size_override("font_size", 11)
-	combo_sub_lbl.add_theme_color_override("font_color", UITheme.MUTED)
-	combo_box.add_child(combo_sub_lbl)
-
-	combo_bar = ProgressBar.new()
-	combo_bar.custom_minimum_size = Vector2(48, 3)
-	combo_bar.max_value = 3.2
-	combo_bar.show_percentage = false
-	combo_bar.add_theme_stylebox_override("fill", xp_fill)
-	combo_bar.add_theme_stylebox_override("background", bar_bg)
-	combo_box.add_child(combo_bar)
+		phase_lbl.add_theme_font_override("font", UITheme.bold_font())
+	right_hb.add_child(phase_lbl)
 
 	aim_btn = Button.new()
 	aim_btn.name = "AimModeButton"
@@ -334,20 +331,20 @@ func _build_ui() -> void:
 	_position_header_button(pause_btn, 68, 10)
 	root.add_child(pause_btn)
 
-	# Compact six-slot weapon bar, independent of the action controls.
+	# Tactical loadout bar: melee, firearm, throwable, and quick-heal.
 	gun_slots_box = HBoxContainer.new()
 	gun_slots_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	gun_slots_box.offset_left = -150
-	gun_slots_box.offset_right = 150
-	gun_slots_box.offset_top = -72
-	gun_slots_box.offset_bottom = -24
+	gun_slots_box.offset_left = -160
+	gun_slots_box.offset_right = 160
+	gun_slots_box.offset_top = -70
+	gun_slots_box.offset_bottom = -14
 	gun_slots_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	gun_slots_box.add_theme_constant_override("separation", 6)
 	gun_slots_box.mouse_filter = Control.MOUSE_FILTER_PASS
 	root.add_child(gun_slots_box)
-	for slot_idx in range(GameData.MAX_WEAPON_SLOTS):
+	for slot_idx in range(2):
 		var slot_panel := PanelContainer.new()
-		slot_panel.custom_minimum_size = Vector2(44, 44)
+		slot_panel.custom_minimum_size = Vector2(62, 54)
 		slot_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 		slot_panel.add_theme_stylebox_override("panel", _weapon_slot_style(UITheme.BORDER))
 		gun_slots_box.add_child(slot_panel)
@@ -359,10 +356,10 @@ func _build_ui() -> void:
 
 		var weapon_icon := TextureRect.new()
 		weapon_icon.set_anchors_preset(Control.PRESET_FULL_RECT)
-		weapon_icon.offset_left = 6
-		weapon_icon.offset_top = 6
-		weapon_icon.offset_right = -6
-		weapon_icon.offset_bottom = -6
+		weapon_icon.offset_left = 12
+		weapon_icon.offset_top = 4
+		weapon_icon.offset_right = -5
+		weapon_icon.offset_bottom = -12
 		weapon_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		weapon_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		weapon_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -377,16 +374,16 @@ func _build_ui() -> void:
 
 		var index_lbl := Label.new()
 		index_lbl.text = str(slot_idx + 1)
-		index_lbl.position = Vector2(2, 0)
-		index_lbl.add_theme_font_size_override("font_size", 9)
+		index_lbl.position = Vector2(3, 0)
+		index_lbl.add_theme_font_size_override("font_size", 10)
 		index_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
 		index_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot_root.add_child(index_lbl)
 
 		var tier_lbl := Label.new()
 		tier_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-		tier_lbl.offset_left = -18
-		tier_lbl.offset_top = -13
+		tier_lbl.offset_left = -54
+		tier_lbl.offset_top = -14
 		tier_lbl.offset_right = -2
 		tier_lbl.offset_bottom = -1
 		tier_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -398,71 +395,53 @@ func _build_ui() -> void:
 		empty_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
 		empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		empty_lbl.add_theme_font_size_override("font_size", 18)
+		empty_lbl.add_theme_font_size_override("font_size", 11)
 		empty_lbl.add_theme_color_override("font_color", Color("#64748B"))
 		empty_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		empty_lbl.text = "+"
+		empty_lbl.text = GameData.t("MELEE", "CẬN CHIẾN") if slot_idx == 0 else GameData.t("FIREARM", "SÚNG")
 		slot_root.add_child(empty_lbl)
+
+		var durability_bar: ProgressBar = ProgressBar.new() if slot_idx == 0 else null
+		if is_instance_valid(durability_bar):
+			durability_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+			durability_bar.offset_left = 5
+			durability_bar.offset_right = -5
+			durability_bar.offset_top = -5
+			durability_bar.offset_bottom = -2
+			durability_bar.max_value = 100.0
+			durability_bar.value = 100.0
+			durability_bar.show_percentage = false
+			var durability_fill := StyleBoxFlat.new()
+			durability_fill.bg_color = UITheme.GREEN
+			durability_fill.set_corner_radius_all(2)
+			durability_bar.add_theme_stylebox_override("fill", durability_fill)
+			durability_bar.add_theme_stylebox_override("background", bar_bg)
+			slot_root.add_child(durability_bar)
 
 		weapon_slot_widgets.append({
 			"panel": slot_panel, "icon": weapon_icon, "overlay": cooldown_overlay,
-			"index": index_lbl, "tier": tier_lbl, "empty": empty_lbl
+			"index": index_lbl, "tier": tier_lbl, "empty": empty_lbl, "durability": durability_bar
 		})
 		slot_panel.gui_input.connect(func(event: InputEvent):
-			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-				emit_signal("weapon_drop_requested", slot_idx)
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				emit_signal("weapon_selected", slot_idx)
 				slot_panel.accept_event()
 		)
 
-	bim_btn = Button.new()
-	bim_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	bim_btn.offset_left = -184
-	bim_btn.offset_right = -14
-	bim_btn.offset_top = -68
-	bim_btn.offset_bottom = -14
-	bim_btn.custom_minimum_size = Vector2(170, 54)
-	UITheme.style_button(bim_btn, Color("#3B1717"), UITheme.CRIMSON, UITheme.AMBER)
-	bim_btn.pressed.connect(func(): emit_signal("bim_pressed"))
-	root.add_child(bim_btn)
-
-	# Compact Dash Cooldown Badge next to BIM button
-	var dash_box := PanelContainer.new()
-	dash_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	dash_box.offset_left = -138
-	dash_box.offset_right = -14
-	dash_box.offset_top = -124
-	dash_box.offset_bottom = -74
-	dash_box.custom_minimum_size = Vector2(124, 50)
-	dash_box.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.CARD_BG, UITheme.CYAN, 8, 2))
-	dash_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(dash_box)
-
-	var dash_vb := VBoxContainer.new()
-	dash_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	dash_vb.add_theme_constant_override("separation", 4)
-	dash_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dash_box.add_child(dash_vb)
-
-	dash_lbl = Label.new()
-	dash_lbl.text = "DASH: READY"
-	dash_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	dash_lbl.add_theme_font_size_override("font_size", 11)
-	dash_lbl.add_theme_color_override("font_color", UITheme.CYAN)
-	if UITheme.bold_font():
-		dash_lbl.add_theme_font_override("font", UITheme.bold_font())
-	dash_vb.add_child(dash_lbl)
-
-	dash_bar = ProgressBar.new()
-	dash_bar.custom_minimum_size = Vector2(96, 10)
-	dash_bar.show_percentage = false
-	dash_bar.max_value = 1.0
-	dash_bar.value = 1.0
-	var df := StyleBoxFlat.new()
-	df.bg_color = UITheme.CYAN
-	df.set_corner_radius_all(3)
-	dash_bar.add_theme_stylebox_override("fill", df)
-	dash_bar.add_theme_stylebox_override("background", bar_bg)
-	dash_vb.add_child(dash_bar)
+	tool_slot_panel = _make_quick_slot(GameData.t("E  TOOL", "E  DỤNG CỤ"))
+	heal_slot_panel = _make_quick_slot(GameData.t("Q  HEAL", "Q  HỒI MÁU"))
+	gun_slots_box.add_child(tool_slot_panel)
+	gun_slots_box.add_child(heal_slot_panel)
+	tool_slot_lbl = tool_slot_panel.get_node("Label") as Label
+	heal_slot_lbl = heal_slot_panel.get_node("Label") as Label
+	tool_slot_panel.gui_input.connect(func(event: InputEvent):
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			emit_signal("tool_pressed")
+	)
+	heal_slot_panel.gui_input.connect(func(event: InputEvent):
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			emit_signal("heal_pressed")
+	)
 
 	# Top-Center Boss HP Bar
 	boss_panel = PanelContainer.new()
@@ -578,12 +557,15 @@ func _build_ui() -> void:
 func _refresh_static_labels() -> void:
 	if is_instance_valid(noise_label):
 		noise_label.text = GameData.t("NOISE", "TIẾNG ĐỘNG")
+	if is_instance_valid(stamina_lbl):
+		stamina_lbl.text = GameData.t("STAMINA", "THỂ LỰC")
 	mute_btn.text = GameData.t("MUTED", "TẮT ÂM") if SoundFX.is_muted else GameData.t("SFX ON", "ÂM BẬT")
 	aim_btn.text = GameData.t("AIM: MOUSE", "NGẮM: CHUỘT") if aim_mouse_mode else GameData.t("AIM: AUTO", "NGẮM: TỰ ĐỘNG")
 	aim_btn.tooltip_text = GameData.t("Aim mode: Mouse", "Chế độ ngắm: Chuột") if aim_mouse_mode else GameData.t("Aim mode: Auto", "Chế độ ngắm: Tự động")
 	pause_btn.text = GameData.t("RESUME", "TIẾP TỤC") if get_tree().paused else GameData.t("PAUSE", "TẠM DỪNG")
 	retry_btn.text = GameData.t("PLAY AGAIN", "CHƠI LẠI")
 	lobby_btn.text = GameData.t("MAIN LOBBY", "VỀ SẢNH")
+	update_survival_resources()
 
 func _style_header_button(button: Button) -> void:
 	for state in ["normal", "hover", "pressed", "disabled"]:
@@ -614,12 +596,12 @@ func update_aim_mode(mouse_aim: bool) -> void:
 	_refresh_static_labels()
 
 func update_xp(cur: float, req: float, lv: int) -> void:
-	xp_bar.max_value = req
-	xp_bar.value = cur
-	lv_lbl.text = "LV %d" % lv
+	pass
 
 func update_wave(wave_num: int, time_left: float) -> void:
 	wave_lbl.text = GameData.t("WAVE %d / %d", "ĐỢT %d / %d") % [wave_num, GameData.MAX_WAVES]
+	if is_instance_valid(phase_lbl):
+		phase_lbl.text = GameData.t("NIGHT %d", "ĐÊM %d") % wave_num
 	timer_lbl.text = "%ds" % int(ceil(maxf(0.0, time_left)))
 	timer_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 
@@ -627,19 +609,23 @@ func update_phase(phase: String, wave_num: int, time_left: float) -> void:
 	match phase:
 		"scavenge":
 			wave_lbl.text = GameData.t("NIGHT %d — SCAVENGE", "ĐÊM %d — LỤC SOÁT") % wave_num
+			phase_lbl.text = GameData.t("NIGHT %d • SCAVENGE", "ĐÊM %d • LỤC SOÁT") % wave_num
 			timer_lbl.text = GameData.t("SCAVENGE • %ds", "LỤC SOÁT • %ds") % int(ceil(maxf(0.0, time_left)))
 			timer_lbl.add_theme_color_override("font_color", UITheme.CYAN)
 		"horde":
 			wave_lbl.text = GameData.t("NIGHT %d — HORDE NIGHT", "ĐÊM %d — BẦY TRÀN TỚI") % wave_num
+			phase_lbl.text = GameData.t("NIGHT %d • HORDE", "ĐÊM %d • BẦY ĐÀN") % wave_num
 			timer_lbl.text = GameData.t("HORDE • %ds", "BẦY ZOMBIE • %ds") % int(ceil(maxf(0.0, time_left)))
 			timer_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
 		"clear":
 			wave_lbl.text = GameData.t("NIGHT %d — CLEAR THE STRAGGLERS", "ĐÊM %d — DỌN SẠCH ZOMBIE") % wave_num
+			phase_lbl.text = GameData.t("NIGHT %d • CLEAR", "ĐÊM %d • DỌN DẸP") % wave_num
 			timer_lbl.text = GameData.t("%d INFECTED LEFT", "CÒN %d ZOMBIE") % int(time_left)
 			timer_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 
 func update_wave_overtime(wave_num: int) -> void:
 	wave_lbl.text = GameData.t("WAVE %d — OVERTIME", "ĐỢT %d — BÙ GIỜ") % wave_num
+	phase_lbl.text = GameData.t("NIGHT %d • OVERTIME", "ĐÊM %d • BÙ GIỜ") % wave_num
 	timer_lbl.text = GameData.t("DEFEAT THE BOSS!", "HẠ GỤC TRÙM!")
 	timer_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
 
@@ -735,7 +721,8 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 	return positions
 
 func update_kills(k: int) -> void:
-	kills_lbl.text = GameData.t("KILLS: %d", "HẠ: %d") % k
+	if is_instance_valid(kills_lbl):
+		kills_lbl.text = GameData.t("KILLS: %d", "HẠ: %d") % k
 
 func update_noise(rating: float) -> void:
 	if not is_instance_valid(noise_bar) or not is_instance_valid(noise_state_lbl):
@@ -754,13 +741,71 @@ func update_noise(rating: float) -> void:
 	noise_state_lbl.add_theme_color_override("font_color", state_color)
 
 func update_combo(combo: int, time_left: float = 0.0) -> void:
-	combo_box.visible = combo >= 3
-	if combo < 3:
-		return
-	combo_lbl.text = "%dx" % combo
-	combo_lbl.add_theme_color_override("font_color", UITheme.CRIMSON if combo >= 30 else (UITheme.AMBER if combo >= 12 else UITheme.CYAN))
-	combo_sub_lbl.text = GameData.t("COMBO", "LIÊN SÁT")
-	combo_bar.value = clampf(time_left, 0.0, 3.2)
+	pass
+
+func update_stamina(cur: float, max_value: float) -> void:
+	stamina_bar.max_value = max_value
+	stamina_bar.value = cur
+	var style := stamina_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	if style:
+		style.bg_color = UITheme.AMBER if cur < 25.0 else UITheme.CYAN
+
+func update_survival_state(bleeding: bool, ammo: int, reserve: int, durability: float) -> void:
+	bleeding_lbl.visible = bleeding
+	bleeding_lbl.text = GameData.t("[!] BLEEDING • Q: BANDAGE", "[!] CHẢY MÁU • Q: BĂNG GẠC") if bleeding else ""
+	if weapon_slot_widgets.size() >= 2:
+		var firearm_status: Label = weapon_slot_widgets[1]["tier"]
+		firearm_status.text = "%d / %d" % [ammo, reserve]
+		firearm_status.add_theme_color_override("font_color", UITheme.CRIMSON if ammo == 0 else UITheme.TEXT)
+		var durability_bar := weapon_slot_widgets[0]["durability"] as ProgressBar
+		if is_instance_valid(durability_bar):
+			durability_bar.value = clampf(durability, 0.0, 100.0)
+			var fill := durability_bar.get_theme_stylebox("fill") as StyleBoxFlat
+			if fill:
+				fill.bg_color = UITheme.CRIMSON if durability < 25.0 else UITheme.GREEN
+
+func update_survival_resources() -> void:
+	tool_slot_lbl.text = GameData.t("E  TOOL\n%s  x%d", "E  DỤNG CỤ\n%s  x%d") % [
+		GameData.t(GameData.BIMS[GameData.equipped_bim]["name_en"], GameData.BIMS[GameData.equipped_bim]["name_vi"]),
+		GameData.bim_charges
+	]
+	heal_slot_lbl.text = GameData.t("Q  HEAL\nBANDAGE x%d", "Q  HỒI MÁU\nBĂNG GẠC x%d") % GameData.bandage_count
+
+func update_rescue_objective(display_name: String) -> void:
+	rescue_lbl.visible = not display_name.is_empty()
+	rescue_lbl.text = GameData.t("RESCUE: %s", "GIẢI CỨU: %s") % display_name if not display_name.is_empty() else ""
+
+func add_sound_ripple(world_position: Vector2, tint: Color) -> void:
+	var ripple := ColorRect.new()
+	ripple.size = Vector2(112.0, 112.0)
+	ripple.position = get_viewport().get_canvas_transform() * world_position - ripple.size * 0.5
+	ripple.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ripple_shader := Shader.new()
+	ripple_shader.code = """
+shader_type canvas_item;
+uniform vec4 ripple_color : source_color = vec4(1.0, 0.55, 0.18, 0.8);
+uniform float progress = 0.0;
+void fragment() {
+	float radius = progress;
+	float distance_from_center = length((UV - vec2(0.5)) * 2.0);
+	float ring = 1.0 - smoothstep(0.025, 0.065, abs(distance_from_center - radius));
+	float fade = 1.0 - progress;
+	COLOR = vec4(ripple_color.rgb, ripple_color.a * ring * fade);
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = ripple_shader
+	material.set_shader_parameter("ripple_color", tint)
+	ripple.material = material
+	add_child(ripple)
+	var tween := create_tween()
+	tween.tween_method(
+		func(value: float) -> void: material.set_shader_parameter("progress", value),
+		0.04,
+		1.0,
+		0.9
+	)
+	tween.tween_callback(ripple.queue_free)
 
 func update_radio_objective() -> void:
 	if not is_instance_valid(radio_objective_lbl):
@@ -783,6 +828,21 @@ func update_radio_objective() -> void:
 		var icon_path: String = icon_paths.get(npc["id"], "res://assets/textures/loot_crate.png")
 		radio_objective_icon.texture = load(icon_path) if ResourceLoader.exists(icon_path) else null
 
+func _make_quick_slot(title: String) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(62, 54)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.add_theme_stylebox_override("panel", _weapon_slot_style(UITheme.BORDER))
+	var label := Label.new()
+	label.name = "Label"
+	label.text = title
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 10)
+	label.add_theme_color_override("font_color", UITheme.TEXT)
+	panel.add_child(label)
+	return panel
+
 func _weapon_slot_style(border: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.035, 0.05, 0.075, 0.88)
@@ -800,6 +860,7 @@ func update_gold(rg: int) -> void:
 
 func update_extraction(time_left: float, inside: bool) -> void:
 	wave_lbl.text = GameData.t("EXTRACTION LZ ACTIVE", "ĐIỂM GIẢI CỨU ĐANG MỞ")
+	phase_lbl.text = GameData.t("FINAL NIGHT • LZ", "ĐÊM CUỐI • ĐIỂM RÚT")
 	if inside:
 		timer_lbl.text = GameData.t("HOLD LZ: %.1fs", "GIỮ VỊ TRÍ: %.1fs") % maxf(0.0, time_left)
 		timer_lbl.add_theme_color_override("font_color", UITheme.GREEN)
@@ -808,17 +869,16 @@ func update_extraction(time_left: float, inside: bool) -> void:
 		timer_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 
 func update_bim(bim_id: String, charges: int, max_charges: int) -> void:
-	if not bim_btn:
+	if not is_instance_valid(tool_slot_lbl):
 		return
 	var bdata: Dictionary = GameData.BIMS.get(bim_id, GameData.BIMS["molotov"])
 	var bname := GameData.t(bdata["name_en"], bdata["name_vi"])
-	bim_btn.text = "%s [E]\n%d / %d" % [bname, charges, max_charges]
-	bim_btn.disabled = charges <= 0
+	tool_slot_lbl.text = GameData.t("E  TOOL\n%s  %d/%d", "E  DỤNG CỤ\n%s  %d/%d") % [bname, charges, max_charges]
 
 func update_guns(weapons: Array) -> void:
 	for i in range(weapon_slot_widgets.size()):
 		var widget: Dictionary = weapon_slot_widgets[i]
-		var has_weapon := i < weapons.size()
+		var has_weapon: bool = i < weapons.size() and not weapons[i].is_empty()
 		var icon: TextureRect = widget["icon"]
 		var tier_lbl: Label = widget["tier"]
 		var empty_lbl: Label = widget["empty"]
@@ -829,7 +889,7 @@ func update_guns(weapons: Array) -> void:
 			var weapon_id: String = weapon["id"]
 			var tier := int(weapon.get("tier", 1))
 			var weapon_data: Dictionary = GameData.WEAPONS[weapon_id]
-			var border := UITheme.TIER_COLORS[clampi(tier - 1, 0, UITheme.TIER_COLORS.size() - 1)]
+			var border := UITheme.CYAN if i == active_weapon_slot else UITheme.TIER_COLORS[clampi(tier - 1, 0, UITheme.TIER_COLORS.size() - 1)]
 			icon.texture = load(weapon_data["texture"]) if ResourceLoader.exists(weapon_data["texture"]) else null
 			tier_lbl.text = "T%d" % tier
 			tier_lbl.add_theme_color_override("font_color", border)
@@ -841,6 +901,10 @@ func update_guns(weapons: Array) -> void:
 			tier_lbl.visible = false
 			empty_lbl.visible = true
 			(widget["panel"] as PanelContainer).add_theme_stylebox_override("panel", _weapon_slot_style(UITheme.BORDER))
+
+func set_active_weapon_slot(slot_index: int) -> void:
+	active_weapon_slot = slot_index
+	update_guns(GameData.equipped_weapons)
 
 func update_weapon_status(slots: Array) -> void:
 	for i in range(mini(slots.size(), weapon_slot_widgets.size())):

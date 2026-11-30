@@ -1,9 +1,11 @@
 class_name Player
 extends CharacterBody2D
 
-## Survivor player with Brotato-style 6-gun orbiting/aiming rig, dash, XP/leveling, and vitals.
+## Survivor player with a fixed melee/firearm loadout, physical ammunition, and survival vitals.
 
 signal hp_changed(cur: float, max_hp: float)
+signal stamina_changed(cur: float, max_stamina: float)
+signal survival_state_changed(bleeding: bool, ammo: int, reserve: int, durability: float)
 signal xp_changed(cur: float, req: float, lvl: int)
 signal leveled_up(new_lvl: int)
 signal aim_mode_changed(mouse_aim: bool)
@@ -13,7 +15,13 @@ signal weapon_status_changed(slots: Array)
 var base_max_hp: float = 100.0
 var max_hp: float = 100.0
 var hp: float = 100.0
-var base_speed: float = 225.0
+var base_speed: float = 155.0
+var max_stamina: float = 100.0
+var stamina: float = 100.0
+var melee_durability: float = 100.0
+var bleeding_time: float = 0.0
+var is_searching: bool = false
+var selected_weapon_slot: int = 0
 
 var level: int = 1
 var xp: float = 0.0
@@ -38,8 +46,10 @@ const BIM_SCENE: PackedScene = preload("res://scenes/bim_bomb.tscn")
 const PICKUP_SCENE: PackedScene = preload("res://scenes/pickup.tscn")
 var _bim_regen_t: float = 0.0
 var _hp_regen_t: float = 0.0
-var _radar_t: float = 1.0
 var _dash_ghost_t: float = 0.0
+var _bleed_tick: float = 0.0
+var _aim_direction: Vector2 = Vector2.RIGHT
+var _dry_fire_lock: float = 0.0
 static var _hit_shader: Shader = null
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
 @onready var magnet_area: Area2D = get_node_or_null("MagnetArea")
@@ -56,6 +66,7 @@ func _ready() -> void:
 		GameData.stats_updated.connect(refresh_stats)
 	_attach_flashlight()
 	_create_reload_bar()
+	stamina = max_stamina
 	apply_operator()
 
 const HIT_FLASH_CODE: String = "shader_type canvas_item;\nuniform float flash : hint_range(0.0, 1.0) = 0.0;\nvoid fragment() { vec4 c = texture(TEXTURE, UV); COLOR = vec4(mix(c.rgb, vec3(1.0), flash), c.a); }"
@@ -84,6 +95,7 @@ func _update_flashlight(delta: float) -> void:
 		var mouse_dir := get_global_mouse_position() - global_position
 		if mouse_dir.length_squared() > 16.0:
 			aim_dir = mouse_dir.normalized()
+	_aim_direction = aim_dir.normalized()
 	_flashlight.rotation = lerp_angle(_flashlight.rotation, aim_dir.angle(), clampf(10.0 * delta, 0.0, 1.0))
 
 func _create_reload_bar() -> void:
@@ -111,6 +123,9 @@ func toggle_aim_mode() -> void:
 
 func is_mouse_aim_enabled() -> bool:
 	return _aim_mode_mouse
+
+func get_aim_direction() -> Vector2:
+	return _aim_direction
 
 func apply_operator() -> void:
 	var op := GameData.get_operator_data()
@@ -140,42 +155,56 @@ func refresh_stats() -> void:
 func _rebuild_weapon_rig(weapons: Array) -> void:
 	if not weapon_rig:
 		return
+	var old_slots: Dictionary = {}
+	for slot in _gun_slots:
+		old_slots[str(slot["id"])] = slot
 	for c in weapon_rig.get_children():
 		c.queue_free()
 	_gun_slots.clear()
 
-	for i in range(weapons.size()):
+	for i in range(mini(weapons.size(), GameData.MAX_WEAPON_SLOTS)):
 		var w: Dictionary = weapons[i]
+		if w.is_empty():
+			continue
 		var wdata: Dictionary = GameData.WEAPONS.get(w["id"], GameData.WEAPONS["pistol"])
 		var sp := Sprite2D.new()
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		if ResourceLoader.exists(wdata["texture"]):
 			sp.texture = load(wdata["texture"])
 		var tier := int(w.get("tier", 1))
-		var base_sc := 0.46 if (sp.texture and sp.texture.get_width() >= 60) else 1.2
-		var tier_sc := base_sc * (1.0 + 0.08 * float(tier - 1))
-		sp.scale = Vector2(tier_sc, tier_sc)
-		sp.modulate = UITheme.TIER_COLORS[clampi(tier - 1, 0, 3)].lerp(Color.WHITE, 0.48)
+		sp.scale = Vector2(0.8, 0.8)
+		sp.modulate = Color.WHITE
+		sp.position = Vector2(12.0, 5.0)
 		weapon_rig.add_child(sp)
+		var old_slot: Dictionary = old_slots.get(str(w["id"]), {})
+		var mag_size := int(wdata.get("mag_size", 12))
+		var is_melee := str(wdata.get("mode", "ranged")) == "melee"
+		var ammo := int(old_slot.get("ammo", mag_size if str(w["id"]) == GameData.starting_firearm else 0))
 		_gun_slots.append({
 			"id": w["id"],
 			"tier": int(w.get("tier", 1)),
 			"modifier": str(w.get("modifier", "")),
 			"sprite": sp,
-			"cd": randf_range(0.05, 0.2),
+			"cd": 0.0,
 			"recoil": 0.0,
-			"mag_size": int(wdata.get("mag_size", 12)),
-			"ammo": int(wdata.get("mag_size", 12)),
+			"is_melee": is_melee,
+			"durability": float(old_slot.get("durability", 100.0)) if is_melee else 0.0,
+			"ammo_type": GameData.ammo_type_for_weapon(str(w["id"])),
+			"mag_size": mag_size,
+			"ammo": ammo,
 			"reload_time": float(wdata.get("reload_time", 1.0)),
 			"base_reload_time": float(wdata.get("reload_time", 1.0)),
-			"reload_timer": 0.0
+			"reload_timer": 0.0,
+			"reload_amount": 0
 		})
+	_update_weapon_visibility()
 
 func _physics_process(delta: float) -> void:
 	if hp <= 0.0:
 		return
 	invuln_timer = maxf(0.0, invuln_timer - delta)
 	dash_cd = maxf(0.0, dash_cd - delta)
+	_dry_fire_lock = maxf(0.0, _dry_fire_lock - delta)
 	_hp_regen_t += delta
 	if _hp_regen_t >= 1.0:
 		_hp_regen_t -= 1.0
@@ -187,11 +216,29 @@ func _physics_process(delta: float) -> void:
 					break
 		if regen > 0.0:
 			heal(regen)
+	if bleeding_time > 0.0:
+		bleeding_time = maxf(0.0, bleeding_time - delta)
+		_bleed_tick += delta
+		if _bleed_tick >= 1.0:
+			_bleed_tick -= 1.0
+			take_damage(2.0, false)
+	else:
+		_bleed_tick = 0.0
 
 	# Movement input (Keyboard + Virtual Joystick)
 	var move_vec := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if virtual_joy.length() > 0.1:
 		move_vec = virtual_joy
+	if is_searching:
+		move_vec = Vector2.ZERO
+	var sprinting := not is_searching and move_vec.length() > 0.05 and Input.is_key_pressed(KEY_SHIFT) and stamina > 0.0
+	var stamina_before := stamina
+	if sprinting:
+		stamina = maxf(0.0, stamina - 18.0 * delta)
+	else:
+		stamina = minf(max_stamina, stamina + (9.0 if move_vec.length() > 0.05 else 16.0) * delta)
+	if not is_equal_approx(stamina_before, stamina):
+		emit_signal("stamina_changed", stamina, max_stamina)
 
 	if move_vec.length() > 0.05:
 		_facing = move_vec.normalized()
@@ -199,12 +246,14 @@ func _physics_process(delta: float) -> void:
 			sprite.flip_h = _facing.x < 0.0
 
 	if (Input.is_action_just_pressed("dash") or Input.is_action_just_pressed("ui_accept")) and dash_cd <= 0.0:
-		dash_timer = 0.20
-		dash_cd = 1.8
-		invuln_timer = 0.30
-		dash_dir = _facing
-		SoundFX.play("powerup", 0.2, -6.0)
-		_spawn_dash_shockwave()
+		if stamina >= 28.0 and not is_searching:
+			stamina -= 28.0
+			dash_timer = 0.20
+			dash_cd = 1.8
+			invuln_timer = 0.30
+			dash_dir = _facing
+			SoundFX.play("powerup", 0.2, -6.0)
+			emit_signal("stamina_changed", stamina, max_stamina)
 	if dash_timer > 0.0 and sprite and sprite.texture:
 		_dash_ghost_t -= delta
 		if _dash_ghost_t <= 0.0:
@@ -222,6 +271,10 @@ func _physics_process(delta: float) -> void:
 			gtw.tween_callback(ghost.queue_free)
 
 	var spd := base_speed * float(GameData.run_bonuses.get("speed_mult", 1.0))
+	if sprinting:
+		spd *= 1.45
+	elif stamina <= 0.0:
+		spd *= 0.72
 	if dash_timer > 0.0:
 		dash_timer -= delta
 		velocity = dash_dir * spd * 2.5
@@ -232,36 +285,15 @@ func _physics_process(delta: float) -> void:
 	_animate_body(delta, move_vec)
 	_update_flashlight(delta)
 	_process_weapons(delta)
-	_process_bim_and_radar(delta)
+	_process_bim_regen(delta)
 
-func _process_bim_and_radar(delta: float) -> void:
+func _process_bim_regen(delta: float) -> void:
 	if GameData.bim_charges < GameData.bim_max_charges:
 		_bim_regen_t += delta
 		if _bim_regen_t >= 3.8:
 			_bim_regen_t = 0.0
 			GameData.bim_charges += 1
 			GameData.emit_signal("bim_updated", GameData.equipped_bim, GameData.bim_charges, GameData.bim_max_charges)
-	_radar_t -= delta
-	if _radar_t <= 0.0:
-		_radar_t = 6.0
-		_emit_sonar_pulse()
-
-func _emit_sonar_pulse() -> void:
-	var ring := Polygon2D.new()
-	var pts := PackedVector2Array()
-	for i in range(28):
-		var a := (TAU / 28.0) * float(i)
-		pts.append(Vector2.from_angle(a) * 260.0)
-	ring.polygon = pts
-	ring.color = Color(0.13, 0.77, 0.37, 0.14)
-	ring.global_position = global_position
-	ring.scale = Vector2(0.1, 0.1)
-	ring.z_index = -4
-	get_tree().current_scene.add_child(ring)
-	var tw := ring.create_tween()
-	tw.tween_property(ring, "scale", Vector2(1.0, 1.0), 0.75).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.75)
-	tw.tween_callback(ring.queue_free)
 
 func throw_bim(aim_world_pos: Vector2 = Vector2.INF) -> void:
 	if GameData.bim_charges <= 0 or hp <= 0.0:
@@ -296,17 +328,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not GameData.is_run_active or get_tree().paused:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_E:
+		if event.keycode == KEY_1:
+			select_weapon_slot(0)
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_2:
+			select_weapon_slot(1)
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_E:
 			throw_bim(get_global_mouse_position())
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_Q:
+			use_bandage()
+			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_TAB:
 			toggle_aim_mode()
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_R:
 			_reload_all()
 			get_viewport().set_input_as_handled()
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-		throw_bim(get_global_mouse_position())
-
 func _animate_body(delta: float, move_vec: Vector2) -> void:
 	_anim_time += delta
 	if not sprite:
@@ -324,85 +363,133 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 		sprite.scale = sprite.scale.lerp(Vector2(base, base), 12.0 * delta)
 
 func _process_weapons(delta: float) -> void:
-	var n := _gun_slots.size()
-	if n == 0:
+	if _gun_slots.is_empty():
 		if _reload_bar:
 			_reload_bar.visible = false
 		emit_signal("weapon_status_changed", [])
 		return
-	var zombies := get_tree().get_nodes_in_group("zombies")
-	var crates := get_tree().get_nodes_in_group("crates")
-	var fire_mult := float(GameData.run_bonuses.get("fire_rate_mult", 1.0))
-	var reload_visible := false
-	var reload_progress := 0.0
-
-	for i in range(n):
-		var slot: Dictionary = _gun_slots[i]
-		var wdata: Dictionary = GameData.WEAPONS[slot["id"]]
-		var angle_pos := (TAU / float(n)) * float(i)
-		var mount_offset := Vector2(cos(angle_pos), sin(angle_pos)) * 22.0
-
-		var aim_dir := _facing
-		var can_fire := false
-		if _aim_mode_mouse:
-			var cursor_delta := get_global_mouse_position() - (global_position + mount_offset)
-			if cursor_delta.length_squared() > 16.0:
-				aim_dir = cursor_delta.normalized()
-				can_fire = cursor_delta.length() <= float(wdata["range"])
-		else:
-			var target := _find_nearest_target(zombies, crates, float(wdata["range"]))
-			if is_instance_valid(target):
-				aim_dir = (global_position + mount_offset).direction_to(target.global_position)
-				can_fire = true
-
-		slot["recoil"] = maxf(0.0, float(slot["recoil"]) - 35.0 * delta)
-		var sp: Sprite2D = slot["sprite"]
-		if is_instance_valid(sp):
-			sp.position = mount_offset - aim_dir * float(slot["recoil"])
-			sp.rotation = aim_dir.angle()
-			sp.flip_v = aim_dir.x < 0.0
-
-		slot["cd"] = float(slot["cd"]) - delta
+	for slot in _gun_slots:
+		slot["cd"] = maxf(0.0, float(slot["cd"]) - delta)
 		if float(slot["reload_timer"]) > 0.0:
 			slot["reload_timer"] = maxf(0.0, float(slot["reload_timer"]) - delta)
 			if float(slot["reload_timer"]) <= 0.0:
-				slot["ammo"] = int(slot["mag_size"])
-			else:
-				reload_visible = true
-				reload_progress = maxf(reload_progress, 1.0 - float(slot["reload_timer"]) / float(slot["reload_time"]))
-			continue
-		if int(slot["ammo"]) <= 0:
-			_start_reload(slot)
-			reload_visible = true
-			reload_progress = 0.0
-			continue
-		if float(slot["cd"]) <= 0.0 and can_fire:
-			_fire_gun(slot, wdata, global_position + mount_offset, aim_dir)
-			slot["cd"] = maxf(0.08, float(wdata["cooldown"]) / (fire_mult * (1.0 + 0.12 * float(slot["tier"] - 1))))
-	if _reload_bar:
-		_reload_bar.visible = reload_visible
-		_reload_bar.value = reload_progress
+				slot["ammo"] = mini(int(slot["mag_size"]), int(slot["ammo"]) + int(slot["reload_amount"]))
+				slot["reload_amount"] = 0
+
+	if Input.is_action_just_pressed("ui_attack") and not is_searching:
+		_attack_selected_weapon()
+	var firearm := _firearm_slot()
+	if is_instance_valid(_reload_bar) and not firearm.is_empty():
+		_reload_bar.visible = float(firearm["reload_timer"]) > 0.0
+		_reload_bar.value = 1.0 - float(firearm["reload_timer"]) / maxf(0.01, float(firearm["reload_time"]))
 	var status: Array[Dictionary] = []
 	for slot in _gun_slots:
-		var wdata: Dictionary = GameData.WEAPONS[slot["id"]]
 		status.append({
 			"cooldown": maxf(0.0, float(slot["cd"])),
 			"reload": float(slot["reload_timer"]),
 			"reload_time": float(slot["reload_time"]),
-			"fire_time": float(wdata["cooldown"])
+			"fire_time": float(GameData.WEAPONS[slot["id"]]["cooldown"])
 		})
 	emit_signal("weapon_status_changed", status)
+	_emit_survival_state()
+
+func _attack_selected_weapon() -> void:
+	if selected_weapon_slot < 0 or selected_weapon_slot >= _gun_slots.size():
+		return
+	var slot: Dictionary = _gun_slots[selected_weapon_slot]
+	if float(slot["cd"]) > 0.0:
+		return
+	if bool(slot["is_melee"]):
+		var stamina_cost := 18.0 if str(slot["id"]) == "fire_axe" else (12.0 if str(slot["id"]) == "machete" else 8.0)
+		if float(slot["durability"]) <= 0.0:
+			FloatingText.spawn(global_position + Vector2(0, -40), GameData.t("WEAPON BROKEN", "VŨ KHÍ HỎNG"), UITheme.CRIMSON, 14)
+			return
+		if stamina >= stamina_cost:
+			stamina -= stamina_cost
+		var wdata: Dictionary = GameData.WEAPONS[str(slot["id"])]
+		var stamina_mult := 0.45 if stamina <= 0.0 else 1.0
+		_swing_melee(wdata, global_position, _current_aim_direction(), float(GameData.run_bonuses.get("melee_mult", 1.0)) * stamina_mult)
+		slot["durability"] = maxf(0.0, float(slot["durability"]) - (3.0 if str(slot["id"]) == "fire_axe" else 1.0))
+		melee_durability = float(slot["durability"])
+		slot["cd"] = float(wdata["cooldown"])
+		emit_signal("stamina_changed", stamina, max_stamina)
+		_emit_survival_state()
+		return
+
+	if float(slot["reload_timer"]) > 0.0:
+		return
+	if int(slot["ammo"]) <= 0:
+		if _dry_fire_lock <= 0.0:
+			SoundFX.play("click", 0.02, -10.0)
+			FloatingText.spawn(global_position + Vector2(0, -40), GameData.t("NO AMMO", "HẾT ĐẠN"), UITheme.AMBER, 15)
+			_dry_fire_lock = 0.6
+		return
+	var wdata: Dictionary = GameData.WEAPONS[str(slot["id"])]
+	var direction := _current_aim_direction()
+	_fire_gun(slot, wdata, global_position + direction * 13.0, direction)
+	slot["cd"] = float(wdata["cooldown"]) / maxf(0.1, float(GameData.run_bonuses.get("fire_rate_mult", 1.0)))
+
+func _current_aim_direction() -> Vector2:
+	if _aim_mode_mouse and not OS.has_feature("mobile"):
+		var mouse_direction := get_global_mouse_position() - global_position
+		if mouse_direction.length_squared() > 16.0:
+			return mouse_direction.normalized()
+	return _aim_direction if _aim_direction.length_squared() > 0.01 else _facing
 
 func _start_reload(slot: Dictionary) -> void:
-	if int(slot["ammo"]) >= int(slot["mag_size"]) or float(slot["reload_timer"]) > 0.0:
+	if bool(slot.get("is_melee", false)) or int(slot["ammo"]) >= int(slot["mag_size"]) or float(slot["reload_timer"]) > 0.0:
+		return
+	var ammo_type := str(slot["ammo_type"])
+	var available := int(GameData.ammo_reserve.get(ammo_type, 0))
+	var amount := mini(int(slot["mag_size"]) - int(slot["ammo"]), available)
+	if amount <= 0:
+		SoundFX.play("click", 0.02, -10.0)
+		FloatingText.spawn(global_position + Vector2(0, -40), GameData.t("NO AMMO", "HẾT ĐẠN"), UITheme.AMBER, 15)
 		return
 	slot["reload_time"] = float(slot.get("base_reload_time", slot["reload_time"])) / maxf(0.1, float(GameData.run_bonuses.get("reload_mult", 1.0)))
 	slot["reload_timer"] = float(slot["reload_time"])
+	slot["reload_amount"] = amount
+	GameData.ammo_reserve[ammo_type] = available - amount
+	GameData.emit_signal("survival_resources_updated")
+	SoundFX.play("shop_buy", 0.04, -9.0)
 
 func _reload_all() -> void:
+	var firearm := _firearm_slot()
+	if not firearm.is_empty():
+		_start_reload(firearm)
+
+func _firearm_slot() -> Dictionary:
 	for slot in _gun_slots:
-		_start_reload(slot)
-	SoundFX.play("shop_buy", 0.08, -8.0)
+		if not bool(slot.get("is_melee", false)):
+			return slot
+	return {}
+
+func select_weapon_slot(slot_index: int) -> void:
+	if slot_index < 0 or slot_index >= _gun_slots.size():
+		return
+	selected_weapon_slot = slot_index
+	_update_weapon_visibility()
+	_emit_survival_state()
+
+func _update_weapon_visibility() -> void:
+	for i in range(_gun_slots.size()):
+		var weapon_sprite: Sprite2D = _gun_slots[i]["sprite"]
+		weapon_sprite.visible = i == selected_weapon_slot
+
+func set_searching(searching: bool) -> void:
+	is_searching = searching
+	if searching:
+		velocity = Vector2.ZERO
+
+func _emit_survival_state() -> void:
+	var firearm := _firearm_slot()
+	emit_signal(
+		"survival_state_changed",
+		bleeding_time > 0.0,
+		int(firearm.get("ammo", 0)),
+		int(GameData.ammo_reserve.get(str(firearm.get("ammo_type", "")), 0)),
+		melee_durability
+	)
 
 func _find_nearest_target(zombies: Array, crates: Array, max_range: float) -> Node2D:
 	var best: Node2D = null
@@ -565,13 +652,18 @@ func _spawn_dash_shockwave() -> void:
 			if z.has_method("take_damage"):
 				z.take_damage(12.0, global_position, false)
 
-func take_damage(amount: float) -> void:
+func take_damage(amount: float, can_bleed: bool = true) -> void:
 	if invuln_timer > 0.0 or hp <= 0.0:
 		return
 	var armor := int(GameData.run_bonuses.get("armor_bonus", 0))
 	var final_dmg := maxf(1.0, amount - float(armor))
 	hp = maxf(0.0, hp - final_dmg)
 	invuln_timer = 0.35
+	is_searching = false
+	if can_bleed and bleeding_time <= 0.0 and randf() < 0.22:
+		bleeding_time = 8.0
+		FloatingText.spawn(global_position + Vector2(0, -44), GameData.t("BLEEDING", "ĐANG CHẢY MÁU"), UITheme.CRIMSON, 15)
+	_emit_survival_state()
 	SoundFX.play("hurt", 0.1, -3.0)
 	emit_signal("hp_changed", hp, max_hp)
 	if sprite:
@@ -591,6 +683,32 @@ func take_damage(amount: float) -> void:
 func heal(amount: float) -> void:
 	hp = minf(max_hp, hp + amount * float(GameData.run_bonuses.get("heal_mult", 1.0)))
 	emit_signal("hp_changed", hp, max_hp)
+
+func restore_stamina(amount: float) -> void:
+	stamina = minf(max_stamina, stamina + amount)
+	emit_signal("stamina_changed", stamina, max_stamina)
+
+func use_bandage() -> void:
+	if not GameData.consume_bandage():
+		FloatingText.spawn(global_position + Vector2(0, -40), GameData.t("NO BANDAGES", "HẾT BĂNG GẠC"), UITheme.AMBER, 14)
+		return
+	bleeding_time = 0.0
+	_bleed_tick = 0.0
+	heal(18.0)
+	_emit_survival_state()
+	SoundFX.play("powerup", 0.04, -5.0)
+
+func is_world_position_visible(world_position: Vector2) -> bool:
+	var offset := world_position - global_position
+	var distance := offset.length()
+	if distance <= 92.0:
+		return true
+	if distance > 520.0:
+		return false
+	if offset.normalized().dot(_aim_direction) < cos(deg_to_rad(42.0)):
+		return false
+	var query := PhysicsRayQueryParameters2D.create(global_position, world_position, 2, [get_rid()])
+	return get_world_2d().direct_space_state.intersect_ray(query).is_empty()
 
 func gain_xp(amount: float) -> void:
 	xp += amount

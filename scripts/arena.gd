@@ -6,6 +6,7 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 const ZOMBIE_SCENE: PackedScene = preload("res://scenes/zombie.tscn")
 const CRATE_SCENE: PackedScene = preload("res://scenes/destructible_crate.tscn")
 const HOUSE_SCENE: PackedScene = preload("res://scenes/house_building.tscn")
+const SEARCHABLE_CONTAINER_SCRIPT: Script = preload("res://scripts/searchable_container.gd")
 const SCAVENGE_DURATION: float = 15.0
 
 var world_layer: Node2D
@@ -25,9 +26,6 @@ var airdrop_timer: float = 12.0
 var surge_triggered: bool = false
 var shake_strength: float = 0.0
 var boss_spawned_for_wave: int = 0
-var _combo_count: int = 0
-var _combo_timer: float = 0.0
-var _last_kills: int = 0
 var _extraction_active: bool = false
 var _extraction_timer: float = 8.0
 var _lz_node: Node2D = null
@@ -36,6 +34,10 @@ var _light_clock: float = 0.0
 var _houses: Array[HouseBuilding] = []
 var _canvas_modulate: CanvasModulate
 var _rain_particles: CPUParticles2D
+var _fog_overlay: ColorRect
+var _fog_material: ShaderMaterial
+var _visibility_update_timer: float = 0.0
+var _rescue_hud_timer: float = 0.0
 var _hitstop_active: bool = false
 var _noise_horde_triggered: bool = false
 var _house_defs: Array[Dictionary] = [
@@ -84,9 +86,25 @@ func _ready() -> void:
 		if is_instance_valid(player):
 			player.throw_bim()
 	)
+	hud.tool_pressed.connect(func():
+		if is_instance_valid(player):
+			player.throw_bim()
+	)
+	hud.heal_pressed.connect(func():
+		if is_instance_valid(player):
+			player.use_bandage()
+	)
+	hud.weapon_selected.connect(func(slot_index: int):
+		if is_instance_valid(player):
+			player.select_weapon_slot(slot_index)
+			hud.set_active_weapon_slot(slot_index)
+	)
+	GameData.survival_resources_updated.connect(hud.update_survival_resources)
 	hud.retry_pressed.connect(_start_run)
 	hud.return_lobby_pressed.connect(_return_to_lobby)
 	add_child(hud)
+	hud.add_to_group("game_hud")
+	_build_fog_of_war()
 
 	wave_shop = WaveShop.new()
 	wave_shop.wave_continue.connect(_begin_horde_phase)
@@ -222,6 +240,38 @@ func _build_street_background() -> void:
 		sp.z_index = -5
 		props_layer.add_child(sp)
 
+func _build_fog_of_war() -> void:
+	var fog_layer := CanvasLayer.new()
+	fog_layer.layer = 5
+	add_child(fog_layer)
+	_fog_overlay = ColorRect.new()
+	_fog_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fog_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fog_shader := Shader.new()
+	fog_shader.code = """
+shader_type canvas_item;
+uniform vec2 viewport_size = vec2(960.0, 540.0);
+uniform vec2 player_screen = vec2(480.0, 270.0);
+uniform vec2 flashlight_direction = vec2(1.0, 0.0);
+void fragment() {
+	vec2 pixel = UV * viewport_size;
+	vec2 to_pixel = pixel - player_screen;
+	float distance_to_player = length(to_pixel);
+	float awareness = 1.0 - smoothstep(68.0, 100.0, distance_to_player);
+	vec2 direction = normalize(to_pixel);
+	float cone_dot = dot(direction, normalize(flashlight_direction));
+	float cone = smoothstep(0.66, 0.82, cone_dot) * (1.0 - smoothstep(360.0, 510.0, distance_to_player));
+	float visible = max(awareness, cone);
+	float darkness = 0.94 * (1.0 - visible);
+	COLOR = vec4(vec3(0.012, 0.018, 0.028), darkness);
+}
+"""
+	_fog_material = ShaderMaterial.new()
+	_fog_material.shader = fog_shader
+	_fog_overlay.material = _fog_material
+	_fog_overlay.visible = false
+	fog_layer.add_child(_fog_overlay)
+
 func _open_workbench() -> void:
 	if GameData.is_run_active and phase == "scavenge" and not wave_shop.visible:
 		if GameData.has_scavenged_draft():
@@ -260,7 +310,7 @@ func _inside_any_house(pos: Vector2, pad: float = 0.0) -> bool:
 	return false
 
 func _clear_entities() -> void:
-	for grp in ["zombies", "bullets", "pickups", "crates", "airdrops", "barricades"]:
+	for grp in ["zombies", "bullets", "pickups", "crates", "airdrops", "barricades", "searchable_containers"]:
 		for n in get_tree().get_nodes_in_group(grp):
 			n.queue_free()
 	for survivor in get_tree().get_nodes_in_group("survivors"):
@@ -287,27 +337,33 @@ func _start_run() -> void:
 
 	player.hp_changed.connect(hud.update_hp)
 	player.xp_changed.connect(hud.update_xp)
+	player.stamina_changed.connect(hud.update_stamina)
+	player.survival_state_changed.connect(hud.update_survival_state)
 	player.weapon_status_changed.connect(hud.update_weapon_status)
 	player.died.connect(_on_player_died)
 	player.aim_mode_changed.connect(hud.update_aim_mode)
 	hud.update_aim_mode(player.is_mouse_aim_enabled())
 
-	# Spawn themed indoor loot crate inside each house on every run!
+	# Supplies are tucked into themed buildings and vehicle trunks rather than scattered as street drops.
 	for hd in _house_defs:
-		var indoor_crate: DestructibleCrate = CRATE_SCENE.instantiate() as DestructibleCrate
-		indoor_crate.is_barrel = false
-		indoor_crate.loot_theme = hd["theme"]
-		indoor_crate.position = hd["pos"] + Vector2(35, -20)
-		world_layer.add_child(indoor_crate)
+		var container_name := _container_name_for_theme(str(hd["theme"]))
+		_spawn_searchable_container(str(hd["theme"]), container_name, hd["pos"] + Vector2(35, -20))
+	for car in get_tree().get_nodes_in_group("cars"):
+		if is_instance_valid(car):
+			_spawn_searchable_container("car", "CAR TRUNK", car.global_position + Vector2(38, 4))
 	_spawn_rescue_survivors()
 
 	hud.visible = true
 	hud.hide_end_screen()
 	hud.update_hp(player.hp, player.max_hp)
 	hud.update_xp(player.xp, player.xp_req, player.level)
+	hud.update_stamina(player.stamina, player.max_stamina)
 	hud.update_kills(0)
 	hud.update_gold(GameData.run_gold)
 	hud.update_guns(GameData.equipped_weapons)
+	hud.update_survival_resources()
+	hud.update_survival_state(false, int(GameData.WEAPONS[GameData.starting_firearm]["mag_size"]), 0, player.melee_durability)
+	hud.set_active_weapon_slot(0)
 	hud.update_radio_objective()
 
 	boss_spawned_for_wave = 0
@@ -315,7 +371,6 @@ func _start_run() -> void:
 
 func _begin_wave(wave_num: int, announce_survival: bool = false, survived_wave: int = 0) -> void:
 	GameData.current_wave = wave_num
-	_last_kills = GameData.run_kills
 	_spawn_crates_and_barrels(10 + wave_num)
 	_begin_scavenge_phase(announce_survival, survived_wave)
 
@@ -330,21 +385,9 @@ func _begin_scavenge_phase(announce_survival: bool, survived_wave: int = 0) -> v
 	for house in _houses:
 		house.set_workbench_enabled(true)
 
-	var available_houses := _house_defs.duplicate()
-	available_houses.shuffle()
-	var crate_count := randi_range(1, 2)
-	for i in range(crate_count):
-		var definition: Dictionary = available_houses[i]
-		var crate: DestructibleCrate = CRATE_SCENE.instantiate() as DestructibleCrate
-		crate.is_barrel = false
-		crate.loot_theme = definition["theme"]
-		crate.position = definition["pos"] + Vector2(randf_range(-48.0, 48.0), randf_range(-32.0, 24.0))
-		world_layer.add_child(crate)
-		if is_instance_valid(player):
-			FloatingText.spawn(player.global_position + Vector2(0, -48), GameData.t(
-				"FRESH SUPPLIES SPOTTED IN %s!" % definition["label"],
-				"TIẾP TẾ MỚI ĐƯỢC PHÁT HIỆN Ở %s!" % definition["label"]
-			), UITheme.CYAN, 15)
+	if GameData.current_wave > 1 and GameData.current_wave % 2 == 0:
+		var definition: Dictionary = _house_defs[randi() % _house_defs.size()]
+		_spawn_searchable_container(str(definition["theme"]), _container_name_for_theme(str(definition["theme"])), definition["pos"] + Vector2(randf_range(-52.0, 52.0), randf_range(-32.0, 28.0)))
 
 	for _i in range(2):
 		_spawn_zombie("runner", randf_range(360.0, 440.0))
@@ -389,8 +432,8 @@ func _set_phase_environment(horde_night: bool) -> void:
 			_streetlamp_lights[i].energy = 0.32 if horde_night else 0.5
 
 func _spawn_crates_and_barrels(count: int) -> void:
-	var existing := get_tree().get_nodes_in_group("crates").size()
-	var to_spawn := maxi(0, count - existing)
+	var existing := get_tree().get_nodes_in_group("explosive_barrels").size()
+	var to_spawn := maxi(0, int(ceil(float(count) / 5.0)) - existing)
 	var origin := player.global_position if is_instance_valid(player) else Vector2.ZERO
 	for i in range(to_spawn):
 		var spawn_pos := Vector2.ZERO
@@ -405,11 +448,32 @@ func _spawn_crates_and_barrels(count: int) -> void:
 		if not found_position:
 			continue
 		var c: DestructibleCrate = CRATE_SCENE.instantiate()
-		c.is_barrel = (i % 3 == 0)
+		c.is_barrel = true
 		c.global_position = spawn_pos
 		world_layer.add_child(c)
 
+func _container_name_for_theme(theme: String) -> String:
+	match theme:
+		"police":
+			return "POLICE LOCKER"
+		"clinic":
+			return "CLINIC CABINET"
+		"diner":
+			return "DINER COUNTER"
+		"hardware":
+			return "HARDWARE CACHE"
+		_:
+			return "SUPPLY CRATE"
+
+func _spawn_searchable_container(theme: String, container_name: String, spawn_position: Vector2) -> void:
+	var container := SEARCHABLE_CONTAINER_SCRIPT.new() as SearchableContainer
+	container.setup(theme, container_name)
+	container.position = spawn_position
+	world_layer.add_child(container)
+
 func _process(delta: float) -> void:
+	if is_instance_valid(_fog_overlay):
+		_fog_overlay.visible = GameData.is_run_active
 	if not GameData.is_run_active or get_tree().paused:
 		return
 	if not is_instance_valid(player):
@@ -438,23 +502,15 @@ func _process(delta: float) -> void:
 	shake_strength = maxf(0.0, shake_strength - 28.0 * delta)
 	var shake_off := Vector2(randf_range(-shake_strength, shake_strength), randf_range(-shake_strength, shake_strength))
 	cam.global_position = cam.global_position.lerp(player.global_position, clampf(10.0 * delta, 0.0, 1.0)) + shake_off
+	_update_fog_and_visibility(delta)
 
 	# Run clock and HUD
 	GameData.run_time += delta
 	hud.update_kills(GameData.run_kills)
 	hud.update_dash(player.dash_cd, 1.8)
 	hud.update_radio_objective()
+	_update_rescue_hud(delta)
 	_sync_boss_and_nav_hud()
-
-	if GameData.run_kills > _last_kills:
-		_combo_count += (GameData.run_kills - _last_kills)
-		_last_kills = GameData.run_kills
-		_combo_timer = 3.2
-	elif _combo_timer > 0.0:
-		_combo_timer -= delta
-		if _combo_timer <= 0.0:
-			_combo_count = 0
-	hud.update_combo(_combo_count, _combo_timer)
 
 	if _extraction_active:
 		var inside := is_instance_valid(_lz_node) and player.global_position.distance_to(_lz_node.global_position) <= 96.0
@@ -522,6 +578,45 @@ func _process(delta: float) -> void:
 		hud.update_phase("clear", GameData.current_wave, float(remaining))
 		if remaining == 0:
 			_complete_night()
+
+func _update_fog_and_visibility(delta: float) -> void:
+	if not is_instance_valid(_fog_material) or not is_instance_valid(player):
+		return
+	var player_screen := get_viewport().get_canvas_transform() * player.global_position
+	_fog_material.set_shader_parameter("viewport_size", get_viewport_rect().size)
+	_fog_material.set_shader_parameter("player_screen", player_screen)
+	_fog_material.set_shader_parameter("flashlight_direction", player.get_aim_direction())
+	_visibility_update_timer -= delta
+	if _visibility_update_timer > 0.0:
+		return
+	_visibility_update_timer = 0.14
+	for group in ["zombies", "pickups", "searchable_containers"]:
+		for entity in get_tree().get_nodes_in_group(group):
+			if is_instance_valid(entity):
+				entity.visible = player.is_world_position_visible(entity.global_position)
+
+func _update_rescue_hud(delta: float) -> void:
+	_rescue_hud_timer -= delta
+	if _rescue_hud_timer > 0.0:
+		return
+	_rescue_hud_timer = 0.35
+	var nearest_name := ""
+	var nearest_distance := INF
+	for survivor in get_tree().get_nodes_in_group("survivors"):
+		if not is_instance_valid(survivor) or not survivor.is_active_rescue():
+			continue
+		var distance: float = player.global_position.distance_to(survivor.get_marker_position())
+		if distance >= nearest_distance:
+			continue
+		nearest_distance = distance
+		var display_names := {
+			"vance": ["DR. VANCE", "BS. VANCE"],
+			"ash": ["ASH", "ASH"],
+			"kuro": ["KURO", "KURO"]
+		}
+		var localized: Array = display_names.get(survivor.survivor_id, ["SURVIVOR", "NGƯỜI SỐNG SÓT"])
+		nearest_name = GameData.t(str(localized[0]), str(localized[1]))
+	hud.update_rescue_objective(nearest_name)
 
 func _process_airdrop_timer(delta: float) -> void:
 	airdrop_timer -= delta

@@ -179,4 +179,4 @@ func _drop_loot() -> void:
 			elif roll < 0.88:
 				_spawn_pickup("bim", 1.0, {"bim_id": GameData.equipped_bim, "bim_upgrade": false})
 			else:
-				_spawn_pickup("magnet", 1.0)
+				_spawn_pickup("planks", 1.0, {}, Vector2(randf_range(-12, 12), randf_range(-10, 10)))

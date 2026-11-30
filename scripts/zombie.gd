@@ -24,6 +24,8 @@ var _boss_slamming: bool = false
 var _anim_t: float = randf() * TAU
 var _death_direction: Vector2 = Vector2.UP
 var _barricade_attack_cd: float = 0.0
+var _visibility_timer: float = 0.0
+var _sound_ripple_timer: float = 0.0
 
 static var _hit_shader: Shader = null
 
@@ -33,6 +35,8 @@ const PICKUP_SCENE: PackedScene = preload("res://scenes/pickup.tscn")
 func _ready() -> void:
 	add_to_group("zombies")
 	collision_mask |= 4
+	_visibility_timer = randf_range(0.0, 0.16)
+	_sound_ripple_timer = randf_range(2.0, 5.0)
 	add_child(UITheme.make_ground_shadow(Vector2(16.0, 7.0) * (1.55 if is_boss else 1.0), 8.0, 0.34))
 	_configure_kind()
 
@@ -79,6 +83,17 @@ func _physics_process(delta: float) -> void:
 	var player: Node2D = get_tree().get_first_node_in_group("player") as Node2D
 	if not is_instance_valid(player):
 		return
+	_visibility_timer -= delta
+	if _visibility_timer <= 0.0 and player.has_method("is_world_position_visible"):
+		_visibility_timer = 0.16
+		visible = player.is_world_position_visible(global_position)
+	if not visible:
+		_sound_ripple_timer -= delta
+		if _sound_ripple_timer <= 0.0 and global_position.distance_to(player.global_position) < 520.0:
+			_sound_ripple_timer = randf_range(3.0, 6.0)
+			var hud := get_tree().get_first_node_in_group("game_hud")
+			if is_instance_valid(hud) and hud.has_method("add_sound_ripple"):
+				hud.add_sound_ripple(global_position, UITheme.AMBER if kind != "spitter" else UITheme.CRIMSON)
 
 	var decoy := _nearest_noise_decoy()
 	var chase_target := decoy if is_instance_valid(decoy) else player
@@ -367,18 +382,7 @@ func _die() -> void:
 			rtw.parallel().tween_property(ring, "modulate:a", 0.0, 0.22)
 			rtw.tween_callback(ring.queue_free)
 
-		# Always drop XP Bio-Vial
-		var xp := PICKUP_SCENE.instantiate()
-		xp.setup("xp", xp_drop)
-		xp.global_position = global_position
-		scene.call_deferred("add_child", xp)
-
-		# Gold drop
-		if is_boss or randf() < 0.65:
-			var g := PICKUP_SCENE.instantiate()
-			g.setup("gold", float(gold_drop))
-			g.global_position = global_position + Vector2(10, 6)
-			scene.call_deferred("add_child", g)
+		GameData.add_gold(gold_drop)
 
 		if is_boss or kind == "bloater" or kind == "spitter":
 			if randf() < (0.65 if is_boss else 0.28):
@@ -388,12 +392,13 @@ func _die() -> void:
 				material.global_position = global_position + Vector2(randf_range(-18, 18), randf_range(-12, 12))
 				scene.call_deferred("add_child", material)
 
-		# Food / Medkit drop!
-		if is_boss or randf() < 0.08:
-			var f := PICKUP_SCENE.instantiate()
-			f.setup("food", 30.0)
-			f.global_position = global_position + Vector2(-10, -6)
-			scene.call_deferred("add_child", f)
+		if randf() < (0.025 if not is_boss else 0.45):
+			var ammo := PICKUP_SCENE.instantiate() as Pickup
+			var ammo_type: String = ["9mm", "shells", "rifle"][randi() % 3]
+			var amount := randi_range(2, 5) if ammo_type == "shells" else randi_range(4, 8)
+			ammo.setup("ammo", amount, {"ammo_type": ammo_type})
+			ammo.global_position = global_position + Vector2(10, 6)
+			scene.call_deferred("add_child", ammo)
 
 	if kind == "bloater" or is_boss:
 		SoundFX.play("explosion", 0.1, -3.0)

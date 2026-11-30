@@ -23,6 +23,8 @@ var _bench_prompt: Label
 var _title_label: Label
 var _hint_label: Label
 var _barricade: StaticBody2D
+var _barricade_build_progress: float = 0.0
+var _building_barricade: bool = false
 var _workbench_position: Vector2 = Vector2(-55.0, 24.0)
 
 func _ready() -> void:
@@ -167,7 +169,7 @@ func _build_house() -> void:
 	_roof_node.add_child(_hint_label)
 	_refresh_house_labels()
 
-	_door_prompt = _make_prompt("[G] BARRICADE DOOR (15 SCRAP)", Vector2(-120.0, hh + 15.0))
+	_door_prompt = _make_prompt(GameData.t("[HOLD B/F] BARRICADE (3 PLANKS + 15 SCRAP)", "[GIỮ B/F] ĐÓNG VÁN (3 TẤM GỖ + 15 PHẾ LIỆU)"), Vector2(-140.0, hh + 15.0))
 	_door_prompt.visible = false
 	add_child(_door_prompt)
 
@@ -439,18 +441,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	if not is_instance_valid(player):
 		return
-	var door_position := to_global(Vector2(0.0, house_size.y * 0.5))
-	if event.keycode == KEY_G and player.global_position.distance_to(door_position) <= 58.0 and not is_instance_valid(_barricade):
-		if GameData.run_gold < 15:
-			return
-		GameData.run_gold -= 15
-		GameData.emit_signal("gold_updated", GameData.total_gold, GameData.run_gold)
-		_barricade = BARRICADE_SCRIPT.new() as StaticBody2D
-		_barricade.position = Vector2(0.0, house_size.y * 0.5 - 8.0)
-		add_child(_barricade)
-		SoundFX.play("shop_buy", 0.06, -6.0)
-		get_viewport().set_input_as_handled()
-	elif house_label == "SAFEHOUSE" and workbench_enabled:
+	if house_label == "SAFEHOUSE" and workbench_enabled:
 		if event.keycode == KEY_F and player.global_position.distance_to(to_global(_workbench_position)) <= 64.0:
 			emit_signal("workbench_requested")
 			get_viewport().set_input_as_handled()
@@ -495,11 +486,41 @@ func _process(delta: float) -> void:
 		var door_position := to_global(Vector2(0.0, house_size.y * 0.5))
 		_door_prompt.visible = (
 			not is_instance_valid(_barricade)
-			and GameData.run_gold >= 15
 			and player.global_position.distance_to(door_position) <= 58.0
 		)
+		_building_barricade = _door_prompt.visible and (Input.is_key_pressed(KEY_B) or Input.is_key_pressed(KEY_F))
+		if _building_barricade:
+			if GameData.run_gold < 15 or int(GameData.run_materials.get("wood_planks", 0)) < 3:
+				_barricade_build_progress = 0.0
+				_door_prompt.text = GameData.t("NEED 3 PLANKS + 15 SCRAP", "CẦN 3 TẤM GỖ + 15 PHẾ LIỆU")
+			else:
+				_barricade_build_progress = minf(1.0, _barricade_build_progress + delta)
+				_door_prompt.text = GameData.t("BARRICADING... %.0f%%", "ĐANG ĐÓNG VÁN... %.0f%%") % (_barricade_build_progress * 100.0)
+				if is_instance_valid(player) and player.has_method("set_searching"):
+					player.set_searching(true)
+				if _barricade_build_progress >= 1.0 and GameData.consume_barricade_resources():
+					_barricade = BARRICADE_SCRIPT.new() as StaticBody2D
+					_barricade.position = Vector2(0.0, house_size.y * 0.5 - 8.0)
+					add_child(_barricade)
+					_barricade_build_progress = 0.0
+					SoundFX.play("shop_buy", 0.06, -6.0)
+					FloatingText.spawn(door_position, GameData.t("BARRICADE BUILT", "ĐÃ DỰNG BARRICADE"), UITheme.AMBER, 14)
+					if player.has_method("set_searching"):
+						player.set_searching(false)
+		else:
+			_barricade_build_progress = 0.0
+			if player.has_method("set_searching") and bool(player.get("is_searching")) and not Input.is_key_pressed(KEY_F):
+				player.set_searching(false)
+			if _door_prompt.visible:
+				_door_prompt.text = GameData.t("[HOLD B/F] BARRICADE (3 PLANKS + 15 SCRAP)", "[GIỮ B/F] ĐÓNG VÁN (3 TẤM GỖ + 15 PHẾ LIỆU)")
+		queue_redraw()
 	if _bench_prompt:
 		_bench_prompt.visible = workbench_enabled and player.global_position.distance_to(to_global(_workbench_position)) <= 64.0
+
+func _draw() -> void:
+	if _barricade_build_progress > 0.0:
+		var center := Vector2(0.0, house_size.y * 0.5 + 2.0)
+		draw_arc(center, 20.0, -PI * 0.5, -PI * 0.5 + TAU * _barricade_build_progress, 24, UITheme.AMBER, 3.0)
 
 func _update_world_label_visibility() -> void:
 	_title_label.visible = _world_label_fits_viewport(_title_label)

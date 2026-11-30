@@ -11,9 +11,10 @@ signal stats_updated
 signal bim_updated(bim_id: String, charges: int, max_charges: int)
 signal materials_updated(materials: Dictionary)
 signal noise_updated(noise_rating: float)
+signal survival_resources_updated
 
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
-const MAX_WEAPON_SLOTS: int = 6
+const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
 const MAX_WAVES: int = 10
 
@@ -75,8 +76,12 @@ var run_materials: Dictionary = {
 	"gun_parts": 0,
 	"gunpowder": 0,
 	"med_chemicals": 0,
-	"food_rations": 0
+	"food_rations": 0,
+	"wood_planks": 0
 }
+var ammo_reserve: Dictionary = {"9mm": 0, "shells": 0, "rifle": 0, "bolts": 0}
+var bandage_count: int = 1
+var starting_firearm: String = "pistol"
 var noiseRating: float = 0.0
 var noiseDecayPause: float = 0.0
 var rescued_survivors: Dictionary = {"vance": false, "ash": false, "kuro": false}
@@ -90,7 +95,7 @@ const BIMS: Dictionary = {
 	"firecracker": {"id": "firecracker", "name_en": "Firecracker Decoy", "name_vi": "Pháo Dụ Zombie", "desc_en": "Silent throw; attracts walkers for four seconds.", "desc_vi": "Ném im lặng; dụ zombie trong bốn giây.", "damage": 0.0, "radius": 165.0, "noise_rating": 0, "price": 25}
 }
 
-# Player's active Brotato-style gun loadout: [{ "id": "pistol", "tier": 1 }]
+# Fixed tactical loadout: melee at index 0 and firearm at index 1.
 var equipped_weapons: Array[Dictionary] = []
 var run_bonuses: Dictionary = {
 	"damage_mult": 1.0,
@@ -357,16 +362,20 @@ func start_new_run() -> void:
 	current_wave = 1
 	scavenged_crates = 0
 	scavenged_levels = 0
-	run_materials = {"gun_parts": 0, "gunpowder": 0, "med_chemicals": 0, "food_rations": 0}
+	run_materials = {"gun_parts": 0, "gunpowder": 0, "med_chemicals": 0, "food_rations": 0, "wood_planks": 0}
+	ammo_reserve = {"9mm": 0, "shells": 0, "rifle": 0, "bolts": 0}
+	bandage_count = 1
 	noiseRating = 0.0
 	noiseDecayPause = 0.0
 	rescued_survivors = {"vance": false, "ash": false, "kuro": false}
 
 	var op := get_operator_data()
+	starting_firearm = str(op["starter_weapon"])
 	equipped_bim = "molotov"
 	bim_max_charges = 3
 	bim_charges = bim_max_charges
 	equipped_weapons.clear()
+	equipped_weapons.append({"id": "knife", "tier": 1})
 	equipped_weapons.append({"id": op["starter_weapon"], "tier": 1})
 
 	run_bonuses = {
@@ -391,6 +400,7 @@ func start_new_run() -> void:
 	emit_signal("arsenal_updated", equipped_weapons)
 	emit_signal("bim_updated", equipped_bim, bim_charges, bim_max_charges)
 	emit_signal("materials_updated", run_materials)
+	emit_signal("survival_resources_updated")
 	emit_signal("noise_updated", noiseRating)
 	emit_signal("gold_updated", total_gold, run_gold)
 	emit_signal("stats_updated")
@@ -465,6 +475,57 @@ func add_craft_material(material_id: String, amount: int = 1) -> void:
 		return
 	run_materials[material_id] = int(run_materials[material_id]) + amount
 	emit_signal("materials_updated", run_materials)
+	if material_id == "wood_planks":
+		emit_signal("survival_resources_updated")
+
+func ammo_type_for_weapon(weapon_id: String) -> String:
+	match weapon_id:
+		"pistol", "smg":
+			return "9mm"
+		"shotgun":
+			return "shells"
+		"rifle":
+			return "rifle"
+		"crossbow":
+			return "bolts"
+		_:
+			return ""
+
+func add_ammo(ammo_type: String, amount: int) -> void:
+	if amount <= 0 or not ammo_reserve.has(ammo_type):
+		return
+	ammo_reserve[ammo_type] = int(ammo_reserve[ammo_type]) + amount
+	emit_signal("survival_resources_updated")
+
+func add_bandages(amount: int = 1) -> void:
+	if amount <= 0:
+		return
+	bandage_count += amount
+	emit_signal("survival_resources_updated")
+
+func add_wood_planks(amount: int = 1) -> void:
+	if amount <= 0:
+		return
+	run_materials["wood_planks"] = int(run_materials.get("wood_planks", 0)) + amount
+	emit_signal("materials_updated", run_materials)
+	emit_signal("survival_resources_updated")
+
+func consume_bandage() -> bool:
+	if bandage_count <= 0:
+		return false
+	bandage_count -= 1
+	emit_signal("survival_resources_updated")
+	return true
+
+func consume_barricade_resources() -> bool:
+	if run_gold < 15 or int(run_materials.get("wood_planks", 0)) < 3:
+		return false
+	run_gold -= 15
+	run_materials["wood_planks"] = int(run_materials["wood_planks"]) - 3
+	emit_signal("gold_updated", total_gold, run_gold)
+	emit_signal("materials_updated", run_materials)
+	emit_signal("survival_resources_updated")
+	return true
 
 func has_craft_materials(costs: Dictionary) -> bool:
 	for material_id in costs:
@@ -486,23 +547,29 @@ func _merge_parts_cost(tier: int) -> int:
 func _has_merge_parts(tier: int) -> bool:
 	return int(run_materials.get("gun_parts", 0)) >= _merge_parts_cost(tier)
 
+func _loadout_slot_for_weapon(weapon_id: String) -> int:
+	return 0 if str(WEAPONS.get(weapon_id, {}).get("mode", "ranged")) == "melee" else 1
+
+func _loadout_slot_occupied(slot_index: int) -> bool:
+	for weapon in equipped_weapons:
+		if _loadout_slot_for_weapon(str(weapon.get("id", ""))) == slot_index:
+			return true
+	return false
+
 func buy_weapon(weapon_id: String, price: int, tier: int = 1) -> bool:
 	if run_gold < price:
 		return false
-	# Matching shop drops merge immediately instead of consuming another slot.
-	if tier < MAX_WEAPON_TIER:
-		for i in range(equipped_weapons.size()):
-			if equipped_weapons[i]["id"] == weapon_id and int(equipped_weapons[i]["tier"]) == tier and _has_merge_parts(tier):
-				run_gold -= price
-				consume_craft_materials({"gun_parts": _merge_parts_cost(tier)})
-				equipped_weapons[i]["tier"] = tier + 1
-				emit_signal("arsenal_updated", equipped_weapons)
-				emit_signal("gold_updated", total_gold, run_gold)
-				return true
+	var slot_index := _loadout_slot_for_weapon(weapon_id)
+	if slot_index < equipped_weapons.size():
+		run_gold -= price
+		equipped_weapons[slot_index] = {"id": weapon_id, "tier": tier}
+		emit_signal("arsenal_updated", equipped_weapons)
+		emit_signal("gold_updated", total_gold, run_gold)
+		return true
 	if equipped_weapons.size() >= MAX_WEAPON_SLOTS:
 		return false
 	run_gold -= price
-	equipped_weapons.append({"id": weapon_id, "tier": tier})
+	equipped_weapons.insert(slot_index, {"id": weapon_id, "tier": tier})
 	emit_signal("arsenal_updated", equipped_weapons)
 	emit_signal("gold_updated", total_gold, run_gold)
 	return true
@@ -571,31 +638,18 @@ func salvage_weapon(index: int) -> int:
 	return refund
 
 func loot_weapon_would_full(weapon_id: String, tier: int = 1) -> bool:
-	if equipped_weapons.size() < MAX_WEAPON_SLOTS:
-		return false
-	if tier < MAX_WEAPON_TIER:
-		for w in equipped_weapons:
-			if w["id"] == weapon_id and int(w["tier"]) == tier and _has_merge_parts(tier):
-				return false
-	return true
+	return _loadout_slot_occupied(_loadout_slot_for_weapon(weapon_id))
 
 func loot_weapon(weapon_id: String, tier: int = 1, modifier: String = "") -> int:
-	# Returns 1 = equipped, 2 = auto-merged, 0 = full with no match.
-	if tier < MAX_WEAPON_TIER:
-		for i in range(equipped_weapons.size()):
-			if equipped_weapons[i]["id"] == weapon_id and int(equipped_weapons[i]["tier"]) == tier and _has_merge_parts(tier):
-				if _merge_parts_cost(tier) > 0:
-					consume_craft_materials({"gun_parts": _merge_parts_cost(tier)})
-				equipped_weapons[i]["tier"] = tier + 1
-				if not modifier.is_empty():
-					equipped_weapons[i]["modifier"] = modifier
-				emit_signal("arsenal_updated", equipped_weapons)
-				return 2
+	# Returns 1 when the matching loadout slot is free, otherwise 0 for a swap prompt.
+	var slot_index := _loadout_slot_for_weapon(weapon_id)
+	if _loadout_slot_occupied(slot_index):
+		return 0
 	if equipped_weapons.size() < MAX_WEAPON_SLOTS:
 		var new_weapon := {"id": weapon_id, "tier": tier}
 		if not modifier.is_empty():
 			new_weapon["modifier"] = modifier
-		equipped_weapons.append(new_weapon)
+		equipped_weapons.insert(mini(slot_index, equipped_weapons.size()), new_weapon)
 		emit_signal("arsenal_updated", equipped_weapons)
 		return 1
 	return 0
@@ -679,18 +733,15 @@ func craft_survival_stim() -> bool:
 func swap_lowest_weapon(weapon_id: String, tier: int = 1) -> int:
 	if not loot_weapon_would_full(weapon_id, tier) or equipped_weapons.is_empty():
 		return -1
-	var min_idx := 0
-	var min_tier := int(equipped_weapons[0]["tier"])
-	for i in range(1, equipped_weapons.size()):
-		if int(equipped_weapons[i]["tier"]) < min_tier:
-			min_tier = int(equipped_weapons[i]["tier"])
-			min_idx = i
-	var old_weapon: Dictionary = equipped_weapons[min_idx]
+	var slot_index := _loadout_slot_for_weapon(weapon_id)
+	if slot_index >= equipped_weapons.size():
+		return -1
+	var old_weapon: Dictionary = equipped_weapons[slot_index]
 	var old_id: String = old_weapon["id"]
 	var old_tier := int(old_weapon["tier"])
 	var base_price := int(WEAPONS.get(old_id, {}).get("price", 30))
 	var refund := int(float(base_price) * pow(1.6, old_tier - 1) * 0.5)
-	equipped_weapons[min_idx] = {"id": weapon_id, "tier": tier}
+	equipped_weapons[slot_index] = {"id": weapon_id, "tier": tier}
 	run_gold += refund
 	emit_signal("arsenal_updated", equipped_weapons)
 	emit_signal("gold_updated", total_gold, run_gold)

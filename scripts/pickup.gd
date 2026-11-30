@@ -1,9 +1,9 @@
 class_name Pickup
 extends Area2D
 
-## Unified collectible pickup: "xp", "gold" (Scrap), "food", "magnet", "weapon", "gear", "bim".
+## Collectible world item. Combat ammunition and medical supplies remain physical and non-magnetizable.
 
-@export_enum("xp", "gold", "food", "magnet", "weapon", "gear", "bim", "material") var kind: String = "xp"
+@export_enum("xp", "gold", "food", "magnet", "weapon", "gear", "bim", "material", "ammo", "bandage", "planks") var kind: String = "xp"
 @export var value: float = 10.0
 @export var pickup_lock_time: float = 0.0
 
@@ -14,6 +14,7 @@ var gear_item: Dictionary = {}
 var bim_id: String = "molotov"
 var bim_upgrade: bool = false
 var material_id: String = "gun_parts"
+var ammo_type: String = "9mm"
 
 var target_player: Node2D = null
 var pull_speed: float = 140.0
@@ -49,6 +50,8 @@ func setup(p_kind: String, p_val: float = 10.0, extra: Dictionary = {}) -> void:
 		bim_upgrade = bool(extra["bim_upgrade"])
 	if extra.has("material_id"):
 		material_id = str(extra["material_id"])
+	if extra.has("ammo_type"):
+		ammo_type = str(extra["ammo_type"])
 	if kind == "xp" or kind == "gold":
 		add_to_group("magnetizable")
 	else:
@@ -103,9 +106,18 @@ func _apply_visual() -> void:
 			var throwable_texture := "molotov.png" if bim_id == "molotov" else "frag_grenade.png"
 			sprite.texture = load("res://assets/textures/" + throwable_texture)
 			sprite.scale = Vector2(0.6, 0.6)
+		"ammo":
+			sprite.texture = load("res://assets/textures/tactical_gun.png")
+			sprite.scale = Vector2(0.5, 0.5)
+		"bandage":
+			sprite.texture = load("res://assets/textures/medkit_food.png")
+			sprite.scale = Vector2(0.5, 0.5)
+		"planks":
+			sprite.texture = load("res://assets/textures/wood_floor.png")
+			sprite.scale = Vector2(0.42, 0.42)
 
 func _draw() -> void:
-	if kind == "weapon" or kind == "gear" or kind == "bim" or kind == "material":
+	if kind == "weapon" or kind == "gear" or kind == "bim" or kind == "material" or kind == "ammo" or kind == "bandage" or kind == "planks":
 		var col := UITheme.CYAN
 		if kind == "weapon":
 			col = UITheme.TIER_COLORS[clampi(weapon_tier - 1, 0, 3)]
@@ -161,7 +173,7 @@ func _process(delta: float) -> void:
 	elif sprite:
 		sprite.position.y = sin(_bob) * 3.0
 
-	if kind == "weapon" or kind == "gear" or kind == "bim" or kind == "material":
+	if kind == "weapon" or kind == "gear" or kind == "bim" or kind == "material" or kind == "ammo" or kind == "bandage" or kind == "planks":
 		var pl: Node2D = get_tree().get_first_node_in_group("player") as Node2D
 		var near: bool = is_instance_valid(pl) and pl.global_position.distance_to(global_position) < 95.0
 		_update_near_label(near and _is_closest_label_pickup(pl, 95.0) and _near_label_fits_viewport())
@@ -180,7 +192,7 @@ func _is_closest_label_pickup(player: Node2D, max_distance: float) -> bool:
 		if candidate == self or not candidate is Pickup:
 			continue
 		var other := candidate as Pickup
-		if other.kind != "weapon" and other.kind != "gear" and other.kind != "bim" and other.kind != "material":
+		if other.kind != "weapon" and other.kind != "gear" and other.kind != "bim" and other.kind != "material" and other.kind != "ammo" and other.kind != "bandage" and other.kind != "planks":
 			continue
 		var other_distance := player.global_position.distance_to(other.global_position)
 		if other_distance < distance or (is_equal_approx(other_distance, distance) and other.get_instance_id() < get_instance_id()):
@@ -228,6 +240,15 @@ func _update_near_label(show: bool) -> void:
 	elif kind == "material":
 		_near_lbl.text = _material_name(material_id)
 		_near_lbl.add_theme_color_override("font_color", UITheme.GREEN)
+	elif kind == "ammo":
+		_near_lbl.text = GameData.t("%s AMMO x%d" % [ammo_type.to_upper(), int(value)], "ĐẠN %s x%d" % [ammo_type.to_upper(), int(value)])
+		_near_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	elif kind == "bandage":
+		_near_lbl.text = GameData.t("BANDAGE", "BĂNG GẠC")
+		_near_lbl.add_theme_color_override("font_color", UITheme.GREEN)
+	elif kind == "planks":
+		_near_lbl.text = GameData.t("WOOD PLANKS x%d" % int(value), "VÁN GỖ x%d" % int(value))
+		_near_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 
 func _material_name(id: String) -> String:
 	var names := {
@@ -271,6 +292,8 @@ func _collect(player: Node2D) -> void:
 			var heal_val := value + (10.0 if GameData.quest_claimed.get("maya", false) else 0.0)
 			if player.has_method("heal"):
 				player.heal(heal_val)
+			if player.has_method("restore_stamina"):
+				player.restore_stamina(30.0)
 			FloatingText.spawn(global_position, "+%d HP" % int(heal_val), UITheme.GREEN, 16)
 		"magnet":
 			SoundFX.play("powerup", 0.05, -2.0)
@@ -309,4 +332,13 @@ func _collect(player: Node2D) -> void:
 		"material":
 			GameData.add_craft_material(material_id, maxi(1, int(value)))
 			FloatingText.spawn(global_position, "+%d %s" % [maxi(1, int(value)), _material_name(material_id)], UITheme.GREEN, 14)
+		"ammo":
+			GameData.add_ammo(ammo_type, int(value))
+			FloatingText.spawn(global_position, GameData.t("+%d %s AMMO" % [int(value), ammo_type.to_upper()], "+%d ĐẠN %s" % [int(value), ammo_type.to_upper()]), UITheme.AMBER, 14)
+		"bandage":
+			GameData.add_bandages(maxi(1, int(value)))
+			FloatingText.spawn(global_position, GameData.t("+%d BANDAGE" % maxi(1, int(value)), "+%d BĂNG GẠC" % maxi(1, int(value))), UITheme.GREEN, 14)
+		"planks":
+			GameData.add_wood_planks(maxi(1, int(value)))
+			FloatingText.spawn(global_position, GameData.t("+%d WOOD PLANKS" % maxi(1, int(value)), "+%d VÁN GỖ" % maxi(1, int(value))), UITheme.AMBER, 14)
 	queue_free()

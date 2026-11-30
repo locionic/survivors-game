@@ -279,6 +279,15 @@ func _physics_process(delta: float) -> void:
 	_update_flashlight(delta)
 	_process_weapons(delta)
 	_process_bim_regen(delta)
+	queue_redraw()
+
+func _draw() -> void:
+	var firearm := _firearm_slot()
+	if not firearm.is_empty() and float(firearm.get("reload_timer", 0.0)) > 0.0:
+		var total_rt := maxf(0.1, float(firearm.get("reload_time", 1.0)))
+		var pct := clampf(1.0 - float(firearm["reload_timer"]) / total_rt, 0.0, 1.0)
+		draw_rect(Rect2(-18, -32, 36, 5), Color("#0F172A"))
+		draw_rect(Rect2(-17, -31, 34.0 * pct, 3), UITheme.AMBER)
 
 func _process_bim_regen(delta: float) -> void:
 	if GameData.bim_charges < GameData.bim_max_charges:

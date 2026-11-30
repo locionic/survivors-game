@@ -134,7 +134,7 @@ func _ready() -> void:
 	assert(arena.hud.weapon_slot_widgets.size() == 2, "HUD should show two weapon slots")
 	assert(arena.hud.stamina_bar != null and arena.hud.noise_bar != null, "HUD should expose stamina and noise")
 	assert(arena.hud.combo_box == null or not arena.hud.combo_box.visible, "Arcade combo should not be shown")
-	assert(arena.hud.planks_lbl.text.ends_with(str(GameData.run_materials["wood_planks"])), "Resource HUD should show current planks")
+	assert(("PLANKS: %d" % int(GameData.run_materials["wood_planks"])) in arena.hud.planks_lbl.text and "FOOD:" in arena.hud.planks_lbl.text and "SCRAP:" in arena.hud.planks_lbl.text, "Resource HUD should show FOOD, PLANKS, and SCRAP")
 	assert(arena.hud.rescue_lbl.get_parent() == arena.hud.rescue_panel, "Rescue objective should use a matching status pill")
 	arena.hud.update_rescue_objective("ASH")
 	assert(arena.hud.rescue_panel.visible and arena.hud.rescue_lbl.text == "RESCUE: ASH", "Rescue status pill should show the active survivor")
@@ -204,12 +204,12 @@ func _ready() -> void:
 
 	GameData.run_materials["wood_planks"] = 0
 	GameData.add_wood_planks(3)
-	assert(arena.hud.planks_lbl.text.ends_with("3"), "Plank counter should update when supplies are collected")
+	assert("PLANKS: 3" in arena.hud.planks_lbl.text, "Plank counter should update when supplies are collected")
 	var scrap_before := GameData.run_gold
 	assert(GameData.consume_barricade_resources(), "Barricades should consume planks and Scrap")
 	assert(GameData.run_gold == scrap_before - 15, "Barricading should cost 15 Scrap")
 	assert(int(GameData.run_materials["wood_planks"]) == 0, "Barricading should consume three planks")
-	assert(arena.hud.planks_lbl.text.ends_with("0"), "Plank counter should update when barricades consume supplies")
+	assert("PLANKS: 0" in arena.hud.planks_lbl.text, "Plank counter should update when barricades consume supplies")
 
 	GameData.set_noise(0.0)
 	GameData.add_noise(15.0)

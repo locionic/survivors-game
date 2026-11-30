@@ -63,6 +63,7 @@ func _apply_visual() -> void:
 	if not sprite:
 		return
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.modulate = Color(0.80, 0.82, 0.80)
 	match kind:
 		"xp":
 			sprite.texture = load("res://assets/textures/bio_vial.png")
@@ -127,9 +128,8 @@ func _draw() -> void:
 			col = UITheme.TIER_COLORS[clampi(weapon_tier - 1, 0, 3)]
 		elif kind == "bim":
 			col = UITheme.CRIMSON
-		draw_circle(Vector2(0, 6), 16.0, Color(col.r, col.g, col.b, 0.18))
-		draw_arc(Vector2(0, 6), 16.0, 0.0, TAU, 20, Color(col.r, col.g, col.b, 0.65), 1.8)
-		draw_rect(Rect2(-5, -48, 10, 52), Color(col.r, col.g, col.b, 0.16))
+		draw_circle(Vector2(0, 6), 13.0, Color(col.r, col.g, col.b, 0.08))
+		draw_arc(Vector2(0, 6), 13.0, 0.0, TAU, 18, Color(col.r, col.g, col.b, 0.32), 1.2)
 
 func start_pull(p: Node2D) -> void:
 	if kind == "xp" or kind == "gold":

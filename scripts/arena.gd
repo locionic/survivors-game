@@ -586,7 +586,6 @@ func _process(delta: float) -> void:
 	if phase == "scavenge":
 		phase_time_left = maxf(0.0, phase_time_left - delta)
 		wave_time_left = phase_time_left
-		hud.update_phase("scavenge", GameData.current_wave, phase_time_left)
 		spawn_timer -= delta
 		if spawn_timer <= 0.0 and phase_time_left > 0.0:
 			spawn_timer = 7.0 / (1.25 if GameData.noiseRating > 50.0 else 1.0)
@@ -600,7 +599,6 @@ func _process(delta: float) -> void:
 		phase_time_left = maxf(0.0, phase_time_left - delta)
 		wave_time_left = phase_time_left
 		if phase_time_left > 0.0:
-			hud.update_phase("horde", GameData.current_wave, phase_time_left)
 			spawn_timer -= delta
 			if spawn_timer <= 0.0:
 				var noise_spawn_mult := 1.25 if GameData.noiseRating > 50.0 else 1.0
@@ -632,7 +630,6 @@ func _process(delta: float) -> void:
 
 	if phase == "clear":
 		var remaining := get_total_remaining_zombie_count()
-		hud.update_phase("clear", GameData.current_wave, float(remaining))
 		if remaining == 0:
 			_complete_night()
 
@@ -647,7 +644,7 @@ func _update_fog_and_visibility(delta: float) -> void:
 	if _visibility_update_timer > 0.0:
 		return
 	_visibility_update_timer = 0.14
-	for group in ["pickups", "searchable_containers"]:
+	for group in ["pickups", "searchable_containers", "crates"]:
 		for entity in get_tree().get_nodes_in_group(group):
 			if is_instance_valid(entity):
 				var screen_position: Vector2 = get_viewport().get_canvas_transform() * entity.global_position
@@ -788,7 +785,7 @@ func _sync_boss_and_nav_hud() -> void:
 	var markers: Array[Dictionary] = []
 	var vp_half := get_viewport_rect().size * 0.5
 	for a in get_tree().get_nodes_in_group("airdrops"):
-		if is_instance_valid(a) and not a.get("is_broken"):
+		if is_instance_valid(a) and not a.get("is_broken") and player.is_world_position_visible(a.global_position):
 			var d: Vector2 = a.global_position - cam.global_position
 			if absf(d.x) > vp_half.x * 0.9 or absf(d.y) > vp_half.y * 0.9:
 				markers.append({"dir": d.normalized(), "color": UITheme.GREEN, "label": "DROP"})

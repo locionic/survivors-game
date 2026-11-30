@@ -54,6 +54,7 @@ var pause_btn: Button
 var bim_btn: Button
 var dash_bar: ProgressBar
 var dash_lbl: Label
+var reload_hint_lbl: Label
 var boss_panel: PanelContainer
 var boss_bar: ProgressBar
 var boss_lbl: Label
@@ -105,8 +106,8 @@ func _build_ui() -> void:
 	# Top HUD Bar
 	var top_margin := MarginContainer.new()
 	top_margin.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_margin.add_theme_constant_override("margin_left", 16)
-	top_margin.add_theme_constant_override("margin_right", 10)
+	top_margin.add_theme_constant_override("margin_left", 12)
+	top_margin.add_theme_constant_override("margin_right", 12)
 	top_margin.add_theme_constant_override("margin_top", 10)
 	top_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_margin)
@@ -116,14 +117,14 @@ func _build_ui() -> void:
 	top_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_margin.add_child(top_hb)
 
-	# Left: HP + XP bars
+	# Left: HP + Stamina + Noise bars (max width 200px: x = 12 to 212)
 	var bars_vb := VBoxContainer.new()
-	bars_vb.custom_minimum_size = Vector2(280, 0)
-	bars_vb.add_theme_constant_override("separation", 6)
+	bars_vb.custom_minimum_size = Vector2(200, 0)
+	bars_vb.add_theme_constant_override("separation", 5)
 	top_hb.add_child(bars_vb)
 
 	hp_bar = ProgressBar.new()
-	hp_bar.custom_minimum_size = Vector2(280, 22)
+	hp_bar.custom_minimum_size = Vector2(200, 20)
 	hp_bar.show_percentage = false
 	var hp_fill := StyleBoxFlat.new()
 	hp_fill.bg_color = UITheme.CRIMSON
@@ -181,7 +182,7 @@ func _build_ui() -> void:
 	noise_label.add_theme_color_override("font_color", UITheme.MUTED)
 	noise_hb.add_child(noise_label)
 	noise_bar = ProgressBar.new()
-	noise_bar.custom_minimum_size = Vector2(126, 8)
+	noise_bar.custom_minimum_size = Vector2(72, 8)
 	noise_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	noise_bar.max_value = 100.0
 	noise_bar.show_percentage = false
@@ -210,7 +211,7 @@ func _build_ui() -> void:
 	bleeding_lbl.visible = false
 	bars_vb.add_child(bleeding_lbl)
 
-	var objective_panel := _make_status_pill(Vector2(280, 25))
+	var objective_panel := _make_status_pill(Vector2(200, 24))
 	bars_vb.add_child(objective_panel)
 
 	var objective_row := HBoxContainer.new()
@@ -229,7 +230,7 @@ func _build_ui() -> void:
 	radio_objective_lbl.add_theme_font_size_override("font_size", 12)
 	radio_objective_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 	objective_row.add_child(radio_objective_lbl)
-	rescue_panel = _make_status_pill(Vector2(280, 24))
+	rescue_panel = _make_status_pill(Vector2(200, 24))
 	rescue_panel.visible = false
 	bars_vb.add_child(rescue_panel)
 	rescue_lbl = Label.new()
@@ -238,11 +239,11 @@ func _build_ui() -> void:
 	rescue_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rescue_panel.add_child(rescue_lbl)
 
-	# Center: Wave + Timer
+	# Center: 24h Survival Clock centered around x = 440
 	var center_vb := VBoxContainer.new()
 	center_vb.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	center_vb.position = Vector2(296, 8)
-	center_vb.size = Vector2(228, 58)
+	center_vb.position = Vector2(315, 8)
+	center_vb.size = Vector2(250, 58)
 	center_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	center_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(center_vb)
@@ -270,43 +271,31 @@ func _build_ui() -> void:
 	right_hb.alignment = BoxContainer.ALIGNMENT_END
 	right_hb.add_theme_constant_override("separation", 6)
 	right_hb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	right_hb.offset_left = -360
-	right_hb.offset_right = -10
+	right_hb.offset_left = -380
+	right_hb.offset_right = -12
 	right_hb.offset_top = 46
 	right_hb.offset_bottom = 82
 	root.add_child(right_hb)
 
 	planks_lbl = Label.new()
-	planks_lbl.custom_minimum_size = Vector2(145, 0)
+	planks_lbl.custom_minimum_size = Vector2(340, 0)
 	planks_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	planks_lbl.add_theme_font_size_override("font_size", 11)
-	planks_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+	planks_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	if UITheme.bold_font():
+		planks_lbl.add_theme_font_override("font", UITheme.bold_font())
 	right_hb.add_child(planks_lbl)
 
 	resource_separator_lbl = Label.new()
-	resource_separator_lbl.text = "|"
-	resource_separator_lbl.custom_minimum_size = Vector2(12, 0)
-	resource_separator_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	resource_separator_lbl.add_theme_font_size_override("font_size", 11)
-	resource_separator_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+	resource_separator_lbl.visible = false
 	right_hb.add_child(resource_separator_lbl)
 
 	gold_lbl = Label.new()
-	gold_lbl.custom_minimum_size = Vector2(92, 0)
-	gold_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	gold_lbl.add_theme_font_size_override("font_size", 12)
-	gold_lbl.add_theme_color_override("font_color", UITheme.AMBER)
-	if UITheme.bold_font():
-		gold_lbl.add_theme_font_override("font", UITheme.bold_font())
+	gold_lbl.visible = false
 	right_hb.add_child(gold_lbl)
 
 	phase_lbl = Label.new()
-	phase_lbl.custom_minimum_size = Vector2(142, 0)
-	phase_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	phase_lbl.add_theme_font_size_override("font_size", 11)
-	phase_lbl.add_theme_color_override("font_color", UITheme.TEXT)
-	if UITheme.bold_font():
-		phase_lbl.add_theme_font_override("font", UITheme.bold_font())
+	phase_lbl.visible = false
 	right_hb.add_child(phase_lbl)
 
 	aim_btn = Button.new()
@@ -428,6 +417,19 @@ func _build_ui() -> void:
 			durability_bar.add_theme_stylebox_override("fill", durability_fill)
 			durability_bar.add_theme_stylebox_override("background", bar_bg)
 			slot_root.add_child(durability_bar)
+
+		if slot_idx == 1:
+			reload_hint_lbl = Label.new()
+			reload_hint_lbl.text = "[R] RELOAD"
+			reload_hint_lbl.visible = false
+			reload_hint_lbl.position = Vector2(-6, -18)
+			reload_hint_lbl.custom_minimum_size = Vector2(76, 16)
+			reload_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			reload_hint_lbl.add_theme_font_size_override("font_size", 10)
+			reload_hint_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+			reload_hint_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+			reload_hint_lbl.add_theme_constant_override("outline_size", 3)
+			slot_root.add_child(reload_hint_lbl)
 
 		weapon_slot_widgets.append({
 			"panel": slot_panel, "icon": weapon_icon, "overlay": cooldown_overlay,
@@ -638,15 +640,11 @@ func update_clock(day: int, hour_float: float, is_night: bool) -> void:
 	var h := int(floorf(hour_float)) % 24
 	var m := int(floorf((hour_float - floorf(hour_float)) * 60.0)) % 60
 	if is_night:
-		wave_lbl.text = GameData.t("NIGHT %d • %02d:%02d — ENDURE UNTIL DAWN", "ĐÊM %d • %02d:%02d — CẦM CỰ TỚI SÁNG") % [day, h, m]
-		if is_instance_valid(phase_lbl):
-			phase_lbl.text = GameData.t("NIGHT %d • ROAMING HERDS", "ĐÊM %d • BẦY ZOMBIE") % day
+		wave_lbl.text = GameData.t("NIGHT %d • %02d:%02d — SURVIVE UNTIL 06:00", "ĐÊM %d • %02d:%02d — SỐNG TỚI 06:00") % [day, h, m]
 		timer_lbl.text = "%02d:%02d" % [h, m]
 		timer_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
 	else:
-		wave_lbl.text = GameData.t("DAY %d • %02d:%02d", "NGÀY %d • %02d:%02d") % [day, h, m]
-		if is_instance_valid(phase_lbl):
-			phase_lbl.text = GameData.t("DAY %d • SCAVENGE", "NGÀY %d • LỤC SOÁT") % day
+		wave_lbl.text = GameData.t("DAY %d • %02d:%02d — SCAVENGE", "NGÀY %d • %02d:%02d — LỤC SOÁT") % [day, h, m]
 		timer_lbl.text = "%02d:%02d" % [h, m]
 		timer_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 
@@ -671,7 +669,7 @@ func update_dash(cd: float, max_cd: float) -> void:
 	var ratio := clampf(1.0 - cd / maxf(0.01, max_cd), 0.0, 1.0)
 	dash_bar.value = ratio
 	if cd <= 0.01:
-		dash_lbl.text = GameData.t("SHOVE: READY", "ĐẨY: SẴN")
+		dash_lbl.text = GameData.t("[SPACE] SHOVE", "[SPACE] ĐẨY LÙI")
 		dash_lbl.add_theme_color_override("font_color", UITheme.CYAN)
 	else:
 		dash_lbl.text = GameData.t("SHOVE: %.1fs", "ĐẨY: %.1fs") % cd
@@ -712,6 +710,12 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 		var edge_pos := center + dir * Vector2(viewport_size.x * 0.43, viewport_size.y * 0.39)
 		edge_pos.x = clampf(edge_pos.x, 80.0, viewport_size.x - 80.0)
 		edge_pos.y = clampf(edge_pos.y, 36.0, viewport_size.y - 120.0)
+		# Keep off-screen arrows outside top-left HUD safe exclusion box (x < 250, y < 145)
+		if edge_pos.x < 250.0 and edge_pos.y < 145.0:
+			if dir.x < dir.y:
+				edge_pos.y = 152.0
+			else:
+				edge_pos.x = 258.0
 		positions.append(edge_pos)
 		if absf(dir.x) >= absf(dir.y):
 			sides.append("left" if dir.x < 0.0 else "right")
@@ -790,6 +794,11 @@ func update_survival_state(bleeding: bool, ammo: int, reserve: int, durability: 
 		var firearm_status: Label = weapon_slot_widgets[1]["tier"]
 		firearm_status.text = "%d / %d" % [ammo, reserve]
 		firearm_status.add_theme_color_override("font_color", UITheme.CRIMSON if ammo == 0 else UITheme.TEXT)
+		if is_instance_valid(reload_hint_lbl):
+			reload_hint_lbl.visible = (ammo == 0 and reserve > 0)
+			if reload_hint_lbl.visible:
+				reload_hint_lbl.text = GameData.t("[R] RELOAD", "[R] NẠP ĐẠN")
+				reload_hint_lbl.modulate.a = 0.65 + 0.35 * absf(sin(float(Time.get_ticks_msec()) * 0.008))
 		var durability_bar := weapon_slot_widgets[0]["durability"] as ProgressBar
 		if is_instance_valid(durability_bar):
 			durability_bar.value = clampf(durability, 0.0, 100.0)
@@ -797,10 +806,16 @@ func update_survival_state(bleeding: bool, ammo: int, reserve: int, durability: 
 			if fill:
 				fill.bg_color = UITheme.CRIMSON if durability < 25.0 else UITheme.GREEN
 
+func update_gold(rg: int) -> void:
+	update_survival_resources()
+
 func update_survival_resources() -> void:
 	var food := int(GameData.run_materials.get("food_rations", 0))
 	var planks := int(GameData.run_materials.get("wood_planks", 0))
-	planks_lbl.text = GameData.t("FOOD: %d | PLANKS: %d", "THỨC ĂN: %d | VÁN: %d") % [food, planks]
+	planks_lbl.text = GameData.t(
+		"FOOD: %d  •  PLANKS: %d  •  SCRAP: %d",
+		"THỨC ĂN: %d  •  VÁN: %d  •  PHẾ LIỆU: %d"
+	) % [food, planks, GameData.run_gold]
 	tool_slot_lbl.text = GameData.t("E  TOOL\n%s  x%d", "E  DỤNG CỤ\n%s  x%d") % [
 		GameData.t(GameData.BIMS[GameData.equipped_bim]["name_en"], GameData.BIMS[GameData.equipped_bim]["name_vi"]),
 		GameData.bim_charges
@@ -905,9 +920,6 @@ func _weapon_slot_style(border: Color) -> StyleBoxFlat:
 	style.content_margin_top = 1
 	style.content_margin_bottom = 1
 	return style
-
-func update_gold(rg: int) -> void:
-	gold_lbl.text = GameData.t("SCRAP: %d", "PHẾ: %d") % rg
 
 func update_extraction(time_left: float, inside: bool) -> void:
 	wave_lbl.text = GameData.t("EXTRACTION LZ ACTIVE", "ĐIỂM GIẢI CỨU ĐANG MỞ")

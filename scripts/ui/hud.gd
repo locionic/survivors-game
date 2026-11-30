@@ -173,16 +173,16 @@ func _build_ui() -> void:
 	stamina_hb.add_child(stamina_bar)
 
 	var noise_hb := HBoxContainer.new()
-	noise_hb.add_theme_constant_override("separation", 6)
+	noise_hb.add_theme_constant_override("separation", 4)
 	bars_vb.add_child(noise_hb)
 	noise_label = Label.new()
-	noise_label.text = GameData.t("NOISE", "TIẾNG ĐỘNG")
-	noise_label.custom_minimum_size = Vector2(58, 0)
+	noise_label.text = GameData.t("NOISE", "TIẾNG")
+	noise_label.custom_minimum_size = Vector2(44, 0)
 	noise_label.add_theme_font_size_override("font_size", 10)
 	noise_label.add_theme_color_override("font_color", UITheme.MUTED)
 	noise_hb.add_child(noise_label)
 	noise_bar = ProgressBar.new()
-	noise_bar.custom_minimum_size = Vector2(72, 8)
+	noise_bar.custom_minimum_size = Vector2(58, 8)
 	noise_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	noise_bar.max_value = 100.0
 	noise_bar.show_percentage = false
@@ -192,7 +192,7 @@ func _build_ui() -> void:
 	noise_bar.add_theme_stylebox_override("fill", _noise_fill)
 	noise_hb.add_child(noise_bar)
 	noise_value_lbl = Label.new()
-	noise_value_lbl.custom_minimum_size = Vector2(32, 0)
+	noise_value_lbl.custom_minimum_size = Vector2(28, 0)
 	noise_value_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	noise_value_lbl.add_theme_font_size_override("font_size", 9)
 	noise_value_lbl.add_theme_color_override("font_color", UITheme.TEXT)
@@ -227,7 +227,8 @@ func _build_ui() -> void:
 
 	radio_objective_lbl = Label.new()
 	radio_objective_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	radio_objective_lbl.add_theme_font_size_override("font_size", 12)
+	radio_objective_lbl.clip_text = true
+	radio_objective_lbl.add_theme_font_size_override("font_size", 11)
 	radio_objective_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 	objective_row.add_child(radio_objective_lbl)
 	rescue_panel = _make_status_pill(Vector2(200, 24))

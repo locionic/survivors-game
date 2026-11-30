@@ -135,6 +135,15 @@ func _ready() -> void:
 	assert(arena.hud.stamina_bar != null and arena.hud.noise_bar != null, "HUD should expose stamina and noise")
 	assert(arena.hud.combo_box == null or not arena.hud.combo_box.visible, "Arcade combo should not be shown")
 	assert(("PLANKS: %d" % int(GameData.run_materials["wood_planks"])) in arena.hud.planks_lbl.text and "FOOD:" in arena.hud.planks_lbl.text and "SCRAP:" in arena.hud.planks_lbl.text, "Resource HUD should show FOOD, PLANKS, and SCRAP")
+	var hp_rect: Rect2 = arena.hud.hp_bar.get_global_rect()
+	var clock_rect: Rect2 = arena.hud.wave_lbl.get_parent().get_global_rect()
+	var aim_rect: Rect2 = arena.hud.aim_btn.get_global_rect()
+	assert(hp_rect.end.x <= 216.0, "Top-left HUD bars must stay <= x=216 (got %.1f)" % hp_rect.end.x)
+	assert(not hp_rect.intersects(clock_rect) and not clock_rect.intersects(aim_rect), "Top HUD groups must not overlap")
+	var tl_markers: Array[Dictionary] = [{"dir": Vector2(-0.8, -0.6).normalized(), "color": UITheme.AMBER, "label": "RESCUE: ASH", "kind": "rescue"}]
+	arena.hud.update_nav_markers(tl_markers)
+	var tl_pos: Vector2 = arena.hud._get_nav_marker_positions(Vector2(960, 540))[0]
+	assert(not (tl_pos.x < 250.0 and tl_pos.y < 145.0), "Nav arrows must stay outside top-left HUD exclusion box")
 	assert(arena.hud.rescue_lbl.get_parent() == arena.hud.rescue_panel, "Rescue objective should use a matching status pill")
 	arena.hud.update_rescue_objective("ASH")
 	assert(arena.hud.rescue_panel.visible and arena.hud.rescue_lbl.text == "RESCUE: ASH", "Rescue status pill should show the active survivor")

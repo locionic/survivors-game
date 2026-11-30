@@ -183,14 +183,20 @@ func apply_operator() -> void:
 	_rebuild_weapon_rig(GameData.equipped_weapons)
 
 func _apply_survivor_spriteframes(sp: AnimatedSprite2D, op: Dictionary) -> void:
-	var sf_path := "res://assets/textures/chars/survivor/survivor_spriteframes.tres"
+	var sf_path := "res://assets/textures/custom/custom_hero_spriteframes.tres"
+	if not ResourceLoader.exists(sf_path):
+		sf_path = "res://assets/textures/chars/survivor/survivor_spriteframes.tres"
 	if ResourceLoader.exists(sf_path):
 		sp.sprite_frames = load(sf_path) as SpriteFrames
-		sp.scale = Vector2(2.0, 2.0)
-		sp.position = Vector2(0.0, -24.0)
+		var is_custom := sf_path.ends_with("custom_hero_spriteframes.tres")
+		sp.scale = Vector2.ONE if is_custom else Vector2(2.0, 2.0)
+		sp.position = Vector2(0.0, -30.0 if is_custom else -24.0)
 		sp.flip_h = false
-		sp.modulate = Color(op.get("color", Color.WHITE)).lerp(Color.WHITE, 0.78)
-		sp.play("idle_down")
+		sp.modulate = Color(op.get("color", Color.WHITE)).lerp(Color.WHITE, 0.72)
+		sp.play("walk_down" if is_custom else "idle_down")
+		if is_custom:
+			sp.pause()
+			sp.frame = 0
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 func refresh_stats() -> void:
@@ -485,16 +491,28 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 	if sprite.sprite_frames != null:
 		var face_vec := _aim_direction if _aim_direction.length_squared() > 0.01 else _facing
 		var dir_str := _dir_suffix(face_vec)
+		var walk_anim := "walk_%s" % dir_str
+		var moving := spd >= 10.0 and not is_searching
 		var state_name := "idle"
 		if _hurt_anim_t > 0.0:
 			state_name = "hurt"
 		elif _attack_anim_t > 0.0 or _melee_sheet_timer > 0.0:
 			state_name = "attack"
-		elif spd >= 10.0 and not is_searching:
+		elif moving:
 			state_name = "walk"
 		var anim_name := "%s_%s" % [state_name, dir_str]
-		if sprite.sprite_frames.has_animation(anim_name) and sprite.animation != anim_name:
-			sprite.play(anim_name)
+		if sprite.sprite_frames.has_animation(anim_name):
+			if sprite.animation != anim_name or not sprite.is_playing():
+				sprite.play(anim_name)
+		elif sprite.sprite_frames.has_animation(walk_anim):
+			if sprite.animation != walk_anim:
+				sprite.play(walk_anim)
+			if moving or _attack_anim_t > 0.0:
+				if not sprite.is_playing():
+					sprite.play(walk_anim)
+			else:
+				sprite.pause()
+				sprite.frame = 0
 	if is_instance_valid(_shadow_node):
 		_shadow_node.scale = Vector2.ONE * clampf(1.0 - hop * 0.045, 0.78, 1.0)
 

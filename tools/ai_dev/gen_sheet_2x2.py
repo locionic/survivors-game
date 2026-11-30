@@ -103,9 +103,14 @@ ACTION_DESCRIPTIONS: Dict[str, Dict[str, str]] = {
 def build_prompt(target: str, action: str, direction: str) -> str:
     preset = TARGET_PRESETS[target]
     act_desc = ACTION_DESCRIPTIONS[target][action]
+    dir_hints = {
+        "right": "right-facing profile view (facing strictly RIGHT toward the right edge)",
+        "down": "front view facing strictly DOWN toward the viewer/camera",
+        "up": "back view facing strictly UP away from the viewer (showing the back of head, shoulders, and backpack/armor)",
+    }
     if target in CHARACTER_TARGETS:
         dir_clause = (
-            f"All 4 frames MUST face strictly {direction} in identical 3/4 top-down perspective "
+            f"All 4 frames MUST use the exact same {dir_hints[direction]} in identical 3/4 top-down perspective "
             f"(NEVER a turnaround sheet, NEVER mix front, back, and side views). "
         )
     else:

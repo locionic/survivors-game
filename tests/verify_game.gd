@@ -459,17 +459,17 @@ func _ready() -> void:
 	arena.player._perform_shove()
 	assert(arena.player._lunge_offset.length() > 0.5, "Shove should trigger forward shoulder lunge")
 
+	assert(arena.player.sprite.sprite_frames != null and arena.player.sprite.sprite_frames.resource_path.ends_with("custom_hero_spriteframes.tres"), "Player must load custom_hero_spriteframes.tres")
 	var anim_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
 	anim_z.setup("walker", 1, 0)
 	anim_z.global_position = arena.player.global_position + Vector2(90, 0)
 	arena.world_layer.add_child(anim_z)
 	assert(anim_z.visual_pivot != null, "Zombie should have VisualPivot anchored at feet")
+	assert(anim_z.sprite != null and anim_z.sprite.sprite_frames != null and anim_z.sprite.sprite_frames.resource_path.ends_with("custom_zombie_spriteframes.tres"), "Standard zombie must load custom_zombie_spriteframes.tres")
 	anim_z.take_damage(anim_z.hp + 10.0, arena.player.global_position)
 	assert(anim_z.is_dead and anim_z.collision_layer == 0, "Dead zombie should disable collisions immediately")
 	await get_tree().create_timer(0.32).timeout
-	assert(anim_z.sprite != null and anim_z.sprite.animation.begins_with("death_"), "Dead zombie should play directional death animation")
-	assert(not anim_z.sprite.sprite_frames.get_animation_loop(anim_z.sprite.animation), "Zombie death animation must not loop")
-	assert(absf(anim_z.visual_pivot.rotation) < 0.05, "Dead zombie should use death animation instead of rotating static sprite")
+	assert(absf(anim_z.visual_pivot.rotation) > 1.0, "Dead walk-only custom zombie should collapse ~80 degrees")
 	for _ci in range(28):
 		var extra_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
 		extra_z.setup("walker", 1, 0)

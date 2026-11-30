@@ -83,31 +83,31 @@ func setup(z_kind: String, wave_num: int, danger: int) -> void:
 	speed *= 1.0 + float(danger) * 0.12
 
 func _configure_kind() -> void:
-	var sf_id := "walker"
+	var sf_id := "custom_zombie"
+	var tint := Color.WHITE
+	scale = Vector2.ONE
 	match kind:
 		"walker":
 			max_hp = 30.0; speed = 78.0; contact_dmg = 10.0; xp_drop = 10.0; gold_drop = 3
-			sf_id = "walker"
 		"runner":
 			max_hp = 18.0; speed = 148.0; contact_dmg = 8.0; xp_drop = 12.0; gold_drop = 4
-			sf_id = "runner"
+			tint = Color(1.12, 0.78, 0.75)
 		"bloater":
 			max_hp = 68.0; speed = 58.0; contact_dmg = 16.0; xp_drop = 22.0; gold_drop = 7
-			sf_id = "brute"
 			scale = Vector2(1.2, 1.2)
+			tint = Color(0.84, 1.15, 0.78)
 		"spitter":
 			max_hp = 42.0; speed = 68.0; contact_dmg = 12.0; xp_drop = 18.0; gold_drop = 6
-			sf_id = "hazmat"
+			tint = Color(0.78, 1.08, 1.05)
 		"boss":
 			is_boss = true
 			max_hp = 950.0; speed = 92.0; contact_dmg = 24.0; xp_drop = 120.0; gold_drop = 45
 			sf_id = "night_boss"
-			scale = Vector2.ONE
 	hp = max_hp
 	if sprite:
-		_apply_zombie_spriteframes(sprite, sf_id)
+		_apply_zombie_spriteframes(sprite, sf_id, tint)
 
-func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
+func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String, tint: Color = Color.WHITE) -> void:
 	if sf_id == "night_boss":
 		var boss_sf_path := "res://assets/textures/custom/night_boss_spriteframes.tres"
 		if ResourceLoader.exists(boss_sf_path):
@@ -115,16 +115,24 @@ func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
 			sp.scale = Vector2(1.65, 1.65)
 			sp.position = Vector2(0.0, -50.0)
 			sp.flip_h = false
+			sp.modulate = Color.WHITE
 			sp.play("walk_right")
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		return
-	var sf_path := "res://assets/textures/chars/%s/%s_spriteframes.tres" % [sf_id, sf_id]
+	var sf_path := "res://assets/textures/custom/custom_zombie_spriteframes.tres"
+	if not ResourceLoader.exists(sf_path):
+		sf_path = "res://assets/textures/chars/walker/walker_spriteframes.tres"
 	if ResourceLoader.exists(sf_path):
 		sp.sprite_frames = load(sf_path) as SpriteFrames
-		sp.scale = Vector2(2.0, 2.0)
-		sp.position = Vector2(0.0, -24.0)
+		var is_custom := sf_path.ends_with("custom_zombie_spriteframes.tres")
+		sp.scale = Vector2.ONE if is_custom else Vector2(2.0, 2.0)
+		sp.position = Vector2(0.0, -30.0 if is_custom else -24.0)
 		sp.flip_h = false
-		sp.play("idle_down")
+		sp.modulate = tint
+		sp.play("walk_down" if is_custom else "idle_down")
+		if is_custom:
+			sp.pause()
+			sp.frame = 0
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 func _physics_process(delta: float) -> void:
@@ -351,6 +359,7 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 				sprite.play(boss_anim)
 		else:
 			var dir_str := _dir_suffix(_last_dir)
+			var walk_anim := "walk_%s" % dir_str
 			var state_name := "idle"
 			if _hit_sheet_timer > 0.0:
 				state_name = "hurt"
@@ -359,8 +368,18 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 			elif spd >= 10.0:
 				state_name = "walk"
 			var anim_name := "%s_%s" % [state_name, dir_str]
-			if sprite.sprite_frames.has_animation(anim_name) and sprite.animation != anim_name:
-				sprite.play(anim_name)
+			if sprite.sprite_frames.has_animation(anim_name):
+				if sprite.animation != anim_name or not sprite.is_playing():
+					sprite.play(anim_name)
+			elif sprite.sprite_frames.has_animation(walk_anim):
+				if sprite.animation != walk_anim:
+					sprite.play(walk_anim)
+				if spd >= 10.0 or _attack_lunge_t > 0.0 or _attack_anim_t > 0.0:
+					if not sprite.is_playing():
+						sprite.play(walk_anim)
+				else:
+					sprite.pause()
+					sprite.frame = 0
 
 	if is_instance_valid(_shadow_node):
 		_shadow_node.scale = Vector2.ONE * clampf(1.0 - hop * 0.04, 0.78, 1.0)
@@ -731,26 +750,46 @@ func _die() -> void:
 	var pivot_target: Node2D = visual_pivot if is_instance_valid(visual_pivot) else self
 	var slide_dist := randf_range(8.0, 14.0)
 	var death_tween := create_tween()
-	if is_boss:
-		var collapse_angle := 1.48 if _death_direction.x >= 0.0 else -1.48
+	var death_anim := "death_%s" % _dir_suffix(_last_dir)
+	var has_death_anim := sprite != null and sprite.sprite_frames != null and sprite.sprite_frames.has_animation(death_anim)
+	if is_boss or not has_death_anim:
+		var collapse_angle := (1.48 if is_boss else 1.42) * (1.0 if _death_direction.x >= 0.0 else -1.0)
 		if sprite:
 			sprite.pause()
-		_spawn_boss_death_burst()
-		death_tween.tween_property(pivot_target, "rotation", collapse_angle, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		death_tween.parallel().tween_property(self, "global_position", global_position + _death_direction * (slide_dist + 8.0), 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		death_tween.parallel().tween_property(self, "modulate", Color(0.55, 0.50, 0.50, 0.90), 0.34)
+		if is_boss:
+			_spawn_boss_death_burst()
+		else:
+			_spawn_zombie_death_burst()
+		var extra_slide := 8.0 if is_boss else 4.0
+		death_tween.tween_property(pivot_target, "rotation", collapse_angle, 0.34 if is_boss else 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		death_tween.parallel().tween_property(self, "global_position", global_position + _death_direction * (slide_dist + extra_slide), 0.34 if is_boss else 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		death_tween.parallel().tween_property(self, "modulate", Color(0.55, 0.50, 0.50, 0.90), 0.34 if is_boss else 0.28)
 	else:
 		pivot_target.rotation = 0.0
-		if sprite and sprite.sprite_frames != null:
-			var death_anim := "death_%s" % _dir_suffix(_last_dir)
-			if sprite.sprite_frames.has_animation(death_anim):
-				sprite.sprite_frames.set_animation_loop(death_anim, false)
-				sprite.play(death_anim)
+		sprite.sprite_frames.set_animation_loop(death_anim, false)
+		sprite.play(death_anim)
 		death_tween.tween_property(self, "global_position", global_position + _death_direction * slide_dist, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		death_tween.parallel().tween_property(self, "modulate", Color(0.55, 0.50, 0.50, 0.90), 0.28)
 	death_tween.tween_interval(4.5)
 	death_tween.tween_property(self, "modulate:a", 0.0, 0.8)
 	death_tween.tween_callback(queue_free)
+
+func _spawn_zombie_death_burst() -> void:
+	var scene := get_tree().current_scene
+	if not scene:
+		return
+	for _i in range(6):
+		var puff := Polygon2D.new()
+		puff.polygon = PackedVector2Array([Vector2(-3, -2), Vector2(0, -3), Vector2(3, -2), Vector2(2, 2), Vector2(-2, 2)])
+		puff.color = Color("#DC2626") if randf() < 0.65 else Color("#64748B")
+		puff.global_position = global_position + Vector2(randf_range(-6.0, 6.0), randf_range(-10.0, 4.0))
+		puff.z_index = 4
+		scene.add_child(puff)
+		var vel := _death_direction * randf_range(14.0, 38.0) + Vector2(randf_range(-16.0, 16.0), randf_range(-18.0, 8.0))
+		var tw := puff.create_tween()
+		tw.tween_property(puff, "global_position", puff.global_position + vel, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(puff, "modulate:a", 0.0, 0.26)
+		tw.tween_callback(puff.queue_free)
 
 func _spawn_boss_death_burst() -> void:
 	var scene := get_tree().current_scene

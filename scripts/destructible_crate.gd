@@ -139,7 +139,9 @@ func _drop_loot() -> void:
 		"clinic":
 			_spawn_pickup("food", 35.0, {}, Vector2(-10, 0))
 			_spawn_pickup("material", 1.0, {"material_id": "med_chemicals"}, Vector2(randf_range(-22, 22), randf_range(-12, 12)))
-			if randf() < 0.6:
+			if randf() < 0.65:
+				_spawn_pickup("antibiotics", 1.0, {}, Vector2(12, 4))
+			elif randf() < 0.6:
 				_spawn_pickup("gear", 1.0, {"gear": GameData.SHOP_ITEMS[6 if randf() < 0.5 else 0]}, Vector2(12, 4))
 		"hardware":
 			var heavy := ["shotgun", "rifle", "crossbow"]

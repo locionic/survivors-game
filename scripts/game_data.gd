@@ -12,6 +12,8 @@ signal bim_updated(bim_id: String, charges: int, max_charges: int)
 signal materials_updated(materials: Dictionary)
 signal noise_updated(noise_rating: float)
 signal survival_resources_updated
+signal fever_updated(fever_level: float, antibiotics: int)
+signal clock_updated(day: int, hour: float, is_night: bool)
 
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
@@ -146,9 +148,13 @@ var pending_start_planks: int = 0
 var noiseRating: float = 0.0
 var noiseDecayPause: float = 0.0
 var rescued_survivors: Dictionary = {"vance": false, "ash": false, "kuro": false}
+var day_count: int = 1
+var time_of_day: float = 8.0 # 06:00 - 19:00 Day, 19:00 - 06:00 Night
+var fever_level: float = 0.0
+var antibiotics_count: int = 0
 var equipped_bim: String = "molotov"
-var bim_charges: int = 3
-var bim_max_charges: int = 3
+var bim_charges: int = 2
+var bim_max_charges: int = 2
 
 const BIMS: Dictionary = {
 	"molotov": {"id": "molotov", "name_en": "Molotov Cocktail", "name_vi": "Chai Xăng Molotov", "desc_en": "Ignites a lingering fire; moderate noise.", "desc_vi": "Tạo vùng cháy kéo dài; tiếng động vừa.", "damage": 38.0, "radius": 130.0, "noise_rating": 8, "price": 32},
@@ -468,6 +474,45 @@ func _ready() -> void:
 func t(en_text: String, vi_text: String) -> String:
 	return vi_text if locale == "vi" else en_text
 
+func add_fever(amount: float) -> void:
+	fever_level = clampf(fever_level + amount, 0.0, 100.0)
+	emit_signal("fever_updated", fever_level, antibiotics_count)
+
+func add_antibiotics(amount: int = 1) -> void:
+	antibiotics_count = maxi(0, antibiotics_count + amount)
+	emit_signal("fever_updated", fever_level, antibiotics_count)
+
+func use_antibiotics() -> bool:
+	if antibiotics_count <= 0 or fever_level <= 0.0:
+		return false
+	antibiotics_count -= 1
+	fever_level = 0.0
+	emit_signal("fever_updated", fever_level, antibiotics_count)
+	return true
+
+func get_camp_survivor_count() -> int:
+	var count := 1
+	for k in rescued_survivors.keys():
+		if bool(rescued_survivors[k]):
+			count += 1
+	return count
+
+func consume_dawn_rations() -> Dictionary:
+	var survivors := get_camp_survivor_count()
+	var avail := int(run_materials.get("food_rations", 0))
+	var consumed := mini(avail, survivors)
+	run_materials["food_rations"] = avail - consumed
+	var starved := survivors - consumed
+	if starved > 0:
+		run_bonuses["max_hp_bonus"] = float(run_bonuses.get("max_hp_bonus", 0.0)) - 10.0 * float(starved)
+		emit_signal("stats_updated")
+	emit_signal("materials_updated", run_materials)
+	emit_signal("survival_resources_updated")
+	return {"survivors": survivors, "consumed": consumed, "starved": starved}
+
+func is_night_time() -> bool:
+	return time_of_day >= 19.0 or time_of_day < 6.0
+
 func toggle_locale() -> void:
 	locale = "vi" if locale == "en" else "en"
 	save_game()
@@ -485,11 +530,15 @@ func start_new_run() -> void:
 	scavenged_crates = 0
 	scavenged_levels = 0
 	run_materials = {
-		"gun_parts": 0, "gunpowder": 0, "med_chemicals": 0, "food_rations": 0,
+		"gun_parts": 0, "gunpowder": 0, "med_chemicals": 0, "food_rations": 2,
 		"wood_planks": pending_start_planks
 	}
 	ammo_reserve = {"9mm": 0, "shells": 0, "rifle": 0, "bolts": 0}
 	bandage_count = 1
+	day_count = 1
+	time_of_day = 8.0
+	fever_level = 0.0
+	antibiotics_count = 0
 	noiseRating = 0.0
 	noiseDecayPause = 0.0
 	rescued_survivors = {"vance": false, "ash": false, "kuro": false}
@@ -504,7 +553,7 @@ func start_new_run() -> void:
 			ammo_reserve[pending_type] = int(ammo_reserve[pending_type]) + int(pending_start_ammo[pending_type])
 	ammo_reserve[ammo_type] = int(ammo_reserve[ammo_type]) + int(op["starting_reserve"])
 	equipped_bim = "molotov"
-	bim_max_charges = 3 + int(op.get("starting_bim_charges", 0))
+	bim_max_charges = 2 + mini(1, int(op.get("starting_bim_charges", 0)))
 	bim_charges = bim_max_charges
 	equipped_weapons.clear()
 	equipped_weapons.append({"id": op["starter_melee"], "tier": 1})

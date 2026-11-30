@@ -30,6 +30,8 @@ var _target_query_timer: float = 0.0
 var _cached_decoy: Node2D
 var _cached_move_target: Vector2 = Vector2.ZERO
 var _lured_to_decoy: bool = false
+var stagger_t: float = 0.0
+var is_grabbing: bool = false
 
 static var _hit_shader: Shader = null
 
@@ -84,6 +86,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_dmg_cd = maxf(0.0, _dmg_cd - delta)
 	_barricade_attack_cd = maxf(0.0, _barricade_attack_cd - delta)
+	stagger_t = maxf(0.0, stagger_t - delta)
 	var player: Node2D = get_tree().get_first_node_in_group("player") as Node2D
 	if not is_instance_valid(player):
 		return
@@ -138,7 +141,11 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 
-	if is_instance_valid(_cached_decoy) and decoy_dist < 28.0:
+	if stagger_t > 0.0:
+		is_grabbing = false
+		velocity = knockback
+	elif is_instance_valid(_cached_decoy) and decoy_dist < 28.0:
+		is_grabbing = false
 		velocity = knockback
 	elif is_boss:
 		_process_boss_attacks(delta, player, to_p, dist)
@@ -181,10 +188,18 @@ func _physics_process(delta: float) -> void:
 		sprite.rotation = s * 0.09
 		sprite.scale = Vector2(base * (1.0 + absf(s) * 0.08), base * (1.0 - absf(s) * 0.08))
 
-	if dist < (42.0 if is_boss else 24.0) and _dmg_cd <= 0.0:
+	is_grabbing = (not is_boss and stagger_t <= 0.0 and dist < 28.0 and not is_instance_valid(_cached_decoy))
+	if dist < (42.0 if is_boss else 24.0) and stagger_t <= 0.0 and _dmg_cd <= 0.0:
 		_dmg_cd = 0.5
 		if player.has_method("take_damage"):
 			player.take_damage(contact_dmg)
+
+func apply_shove(from_pos: Vector2) -> void:
+	is_grabbing = false
+	stagger_t = 0.90
+	var push := (global_position - from_pos).normalized() * (90.0 if is_boss else 260.0)
+	knockback += push
+	FloatingText.spawn(global_position + Vector2(0, -18), GameData.t("STAGGER", "CHOÁNG"), UITheme.CYAN, 11)
 
 func _nearest_noise_decoy() -> Node2D:
 	var nearest: Node2D = null

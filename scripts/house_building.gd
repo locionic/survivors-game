@@ -28,6 +28,11 @@ var _barricade: StaticBody2D
 var _barricade_build_progress: float = 0.0
 var _building_barricade: bool = false
 var _workbench_position: Vector2 = Vector2(-55.0, 24.0)
+var door_open: bool = false
+var _door_body: StaticBody2D
+var _door_shape: CollisionShape2D
+var _door_leaf: ColorRect
+var _dark_occlusion: ColorRect
 
 func _ready() -> void:
 	add_to_group("houses")
@@ -100,6 +105,7 @@ func _build_house() -> void:
 	var side_w := (house_size.x - door_w) * 0.5
 	_add_wall(Vector2(-hw + side_w * 0.5, hh), Vector2(side_w, wall_t))
 	_add_wall(Vector2(hw - side_w * 0.5, hh), Vector2(side_w, wall_t))
+	_add_interactive_door(Vector2(0.0, hh), door_w, wall_t)
 
 	# Interior Trigger Area for Roof-Fade
 	var area := Area2D.new()
@@ -124,6 +130,12 @@ func _build_house() -> void:
 	_roof_node = Node2D.new()
 	_roof_node.z_index = 12
 	add_child(_roof_node)
+
+	_dark_occlusion = ColorRect.new()
+	_dark_occlusion.position = Vector2(-hw + 8.0, -hh + 8.0)
+	_dark_occlusion.size = house_size - Vector2(16.0, 16.0)
+	_dark_occlusion.color = Color(0.03, 0.04, 0.06, 1.0)
+	_roof_node.add_child(_dark_occlusion)
 
 	if ResourceLoader.exists("res://assets/textures/house_roof.png"):
 		var roof_sp := Sprite2D.new()
@@ -464,12 +476,47 @@ func _make_prompt(text: String, prompt_position: Vector2, width: float = 300.0) 
 func set_workbench_enabled(enabled: bool) -> void:
 	workbench_enabled = enabled
 
+func _add_interactive_door(center: Vector2, door_w: float, wall_t: float) -> void:
+	_door_body = StaticBody2D.new()
+	_door_body.position = center
+	_door_body.collision_layer = 2
+	_door_body.collision_mask = 0
+	_door_shape = CollisionShape2D.new()
+	var sh := RectangleShape2D.new()
+	sh.size = Vector2(door_w, wall_t)
+	_door_shape.shape = sh
+	_door_body.add_child(_door_shape)
+
+	_door_leaf = ColorRect.new()
+	_door_leaf.position = Vector2(-door_w * 0.5, -5.0)
+	_door_leaf.size = Vector2(door_w, 10.0)
+	_door_leaf.pivot_offset = Vector2(0.0, 5.0)
+	_door_leaf.color = Color("#78350F")
+	_door_leaf.z_index = 3
+	_door_body.add_child(_door_leaf)
+	add_child(_door_body)
+
+func toggle_door() -> void:
+	door_open = not door_open
+	if is_instance_valid(_door_shape):
+		_door_shape.set_deferred("disabled", door_open)
+	if is_instance_valid(_door_leaf):
+		var tw := create_tween()
+		tw.tween_property(_door_leaf, "rotation", -PI * 0.48 if door_open else 0.0, 0.16)
+	SoundFX.play("click", 0.08, -4.0)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	if not is_instance_valid(player):
 		return
+	if event.keycode == KEY_F:
+		var door_position := to_global(Vector2(0.0, house_size.y * 0.5))
+		if player.global_position.distance_to(door_position) <= 62.0 and not is_instance_valid(_barricade):
+			toggle_door()
+			get_viewport().set_input_as_handled()
+			return
 	if house_label == "SAFEHOUSE" and workbench_enabled:
 		if event.keycode == KEY_F and player.global_position.distance_to(to_global(_workbench_position)) <= 64.0:
 			emit_signal("workbench_requested")
@@ -499,7 +546,8 @@ func _add_wall(center: Vector2, sz: Vector2) -> void:
 
 func _process(delta: float) -> void:
 	if _roof_node:
-		var target_a := 0.12 if _player_inside else 0.96
+		var revealed := _player_inside or door_open
+		var target_a := 0.06 if revealed else 1.0
 		_roof_alpha = lerpf(_roof_alpha, target_a, clampf(10.0 * delta, 0.0, 1.0))
 		_roof_node.modulate.a = _roof_alpha
 	_update_world_label_visibility()
@@ -515,9 +563,9 @@ func _process(delta: float) -> void:
 		var door_position := to_global(Vector2(0.0, house_size.y * 0.5))
 		_door_prompt.visible = (
 			not is_instance_valid(_barricade)
-			and player.global_position.distance_to(door_position) <= 58.0
+			and player.global_position.distance_to(door_position) <= 62.0
 		)
-		_building_barricade = _door_prompt.visible and (Input.is_key_pressed(KEY_B) or Input.is_key_pressed(KEY_F))
+		_building_barricade = _door_prompt.visible and Input.is_key_pressed(KEY_B)
 		if _building_barricade:
 			if GameData.run_gold < 15 or int(GameData.run_materials.get("wood_planks", 0)) < 3:
 				_barricade_build_progress = 0.0
@@ -542,7 +590,8 @@ func _process(delta: float) -> void:
 			if player.has_method("set_searching") and bool(player.get("is_searching")) and not Input.is_key_pressed(KEY_F):
 				player.set_searching(false)
 			if _door_prompt.visible:
-				_door_prompt.set_prompt(GameData.t("[HOLD B/F] BARRICADE (3 PLANKS + 15 SCRAP)", "[GIỮ B/F] ĐÓNG VÁN (3 TẤM GỖ + 15 PHẾ LIỆU)"))
+				var door_act := GameData.t("[F] CLOSE DOOR", "[F] ĐÓNG CỬA") if door_open else GameData.t("[F] OPEN DOOR", "[F] MỞ CỬA")
+				_door_prompt.set_prompt("%s  |  %s" % [door_act, GameData.t("[HOLD B] BARRICADE (3 PLANKS + 15 SCRAP)", "[GIỮ B] ĐÓNG VÁN (3 GỖ + 15 PHẾ LIỆU)")])
 		queue_redraw()
 	if _bench_prompt:
 		_bench_prompt.visible = workbench_enabled and player.global_position.distance_to(to_global(_workbench_position)) <= 64.0

@@ -254,40 +254,25 @@ func _physics_process(delta: float) -> void:
 			sprite.flip_h = _facing.x < 0.0
 
 	if (Input.is_action_just_pressed("dash") or Input.is_action_just_pressed("ui_accept")) and dash_cd <= 0.0:
-		if stamina >= 28.0 and not is_searching:
-			stamina -= 28.0
-			dash_timer = 0.20
-			dash_cd = 1.8
-			invuln_timer = 0.30
-			dash_dir = _facing
-			SoundFX.play("powerup", 0.2, -6.0)
+		if stamina >= 20.0 and not is_searching:
+			stamina -= 20.0
+			dash_cd = 0.65
+			_perform_shove()
 			emit_signal("stamina_changed", stamina, max_stamina)
-	if dash_timer > 0.0 and sprite and sprite.texture:
-		_dash_ghost_t -= delta
-		if _dash_ghost_t <= 0.0:
-			_dash_ghost_t = 0.04
-			var ghost := Sprite2D.new()
-			ghost.texture = sprite.texture
-			ghost.flip_h = sprite.flip_h
-			ghost.scale = sprite.scale
-			ghost.global_position = global_position
-			ghost.modulate = Color(0.22, 0.74, 0.97, 0.45)
-			ghost.z_index = 1
-			get_tree().current_scene.add_child(ghost)
-			var gtw := ghost.create_tween()
-			gtw.tween_property(ghost, "modulate:a", 0.0, 0.16)
-			gtw.tween_callback(ghost.queue_free)
 
+	var grab_count := _get_grabbing_zombie_count()
 	var spd := base_speed * float(GameData.run_bonuses.get("speed_mult", 1.0))
-	if sprinting:
+	if grab_count > 0:
+		spd *= pow(0.55, mini(grab_count, 3))
+	elif sprinting:
 		spd *= 1.45
 	elif stamina <= 0.0:
 		spd *= 0.72
-	if dash_timer > 0.0:
-		dash_timer -= delta
-		velocity = dash_dir * spd * 2.5
-	else:
-		velocity = move_vec * spd
+	velocity = move_vec * spd
+
+	if GameData.fever_level >= 25.0:
+		hp = maxf(1.0, hp - 1.2 * delta)
+		emit_signal("hp_changed", hp, max_hp)
 
 	move_and_slide()
 	_animate_body(delta, move_vec)
@@ -348,6 +333,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_Q:
 			use_bandage()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_H:
+			if GameData.use_antibiotics():
+				SoundFX.play("powerup", 0.05, -2.0)
+				FloatingText.spawn(global_position + Vector2(0, -34), GameData.t("FEVER CURED!", "ĐÃ KHỎI SỐT!"), UITheme.GREEN, 16)
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_TAB:
 			toggle_aim_mode()
@@ -657,6 +647,29 @@ func _spawn_shell_casing(pos: Vector2, dir: Vector2) -> void:
 	tw.parallel().tween_property(shell, "modulate:a", 0.0, 0.28)
 	tw.tween_callback(shell.queue_free)
 
+func _get_grabbing_zombie_count() -> int:
+	var count := 0
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if is_instance_valid(z) and z.get("is_grabbing"):
+			count += 1
+	return count
+
+func _perform_shove() -> void:
+	# Tactical Shove: 0 Noise, knocks back & staggers zombies in front, breaks grabs
+	SoundFX.play("hit", 0.12, -4.0)
+	var shove_dir := get_aim_direction()
+	var shoved := 0
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if not is_instance_valid(z) or z.get("is_dead"):
+			continue
+		var to_z: Vector2 = z.global_position - global_position
+		var d := to_z.length()
+		if d <= 98.0 and (d < 34.0 or to_z.normalized().dot(shove_dir) > 0.15):
+			if z.has_method("apply_shove"):
+				z.apply_shove(global_position)
+			shoved += 1
+	FloatingText.spawn(global_position + Vector2(0, -28), GameData.t("SHOVE!", "ĐẨY LÙI!"), UITheme.CYAN, 14)
+
 func _spawn_dash_shockwave() -> void:
 	for z in get_tree().get_nodes_in_group("zombies"):
 		if is_instance_valid(z) and z.global_position.distance_to(global_position) < 95.0:
@@ -675,6 +688,9 @@ func take_damage(amount: float, can_bleed: bool = true) -> void:
 	if can_bleed and bleeding_time <= 0.0 and randf() < bleed_chance:
 		bleeding_time = 8.0
 		FloatingText.spawn(global_position + Vector2(0, -44), GameData.t("BLEEDING", "ĐANG CHẢY MÁU"), UITheme.CRIMSON, 15)
+	if can_bleed and randf() < 0.20:
+		GameData.add_fever(22.0)
+		FloatingText.spawn(global_position + Vector2(0, -56), GameData.t("FEVER +22%", "SỐT NHIỄM +22%"), UITheme.AMBER, 13)
 	_emit_survival_state()
 	SoundFX.play("hurt", 0.1, -3.0)
 	emit_signal("hp_changed", hp, max_hp)

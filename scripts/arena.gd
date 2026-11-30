@@ -19,6 +19,7 @@ var cam: Camera2D
 var lobby: TitleLobby
 var hud: GameHUD
 var wave_shop: WaveShop
+var dawn_modal: DawnDilemmaModal
 
 var wave_time_left: float = 25.0
 var phase: String = "scavenge"
@@ -116,6 +117,13 @@ func _ready() -> void:
 	wave_shop = WaveShop.new()
 	wave_shop.wave_continue.connect(_begin_horde_phase)
 	add_child(wave_shop)
+
+	dawn_modal = DawnDilemmaModal.new()
+	dawn_modal.dilemma_resolved.connect(func():
+		if is_instance_valid(player):
+			player.refresh_stats()
+	)
+	add_child(dawn_modal)
 
 func _build_street_background() -> void:
 	# Gritty dusk survival atmosphere (bright enough for crisp sprite readability)
@@ -538,10 +546,25 @@ func _process(delta: float) -> void:
 	cam.global_position = cam.global_position.lerp(player.global_position, clampf(10.0 * delta, 0.0, 1.0)) + shake_off
 	_update_fog_and_visibility(delta)
 
-	# Run clock and HUD
+	# 24-Hour Day/Night Survival Clock
 	GameData.run_time += delta
+	var prev_hour := GameData.time_of_day
+	GameData.time_of_day += delta * 0.28
+	if GameData.time_of_day >= 24.0:
+		GameData.time_of_day -= 24.0
+	var is_night := GameData.is_night_time()
+	if prev_hour < 6.0 and GameData.time_of_day >= 6.0:
+		GameData.day_count += 1
+		var report := GameData.consume_dawn_rations()
+		if DisplayServer.get_name() != "headless" and not dawn_modal.visible:
+			dawn_modal.open_dilemma(report)
+	if is_instance_valid(_canvas_modulate):
+		var target_mod := Color(0.28, 0.32, 0.42) if is_night else Color(0.88, 0.86, 0.80)
+		_canvas_modulate.color = _canvas_modulate.color.lerp(target_mod, clampf(1.5 * delta, 0.0, 1.0))
+
+	hud.update_clock(GameData.day_count, GameData.time_of_day, is_night)
 	hud.update_kills(GameData.run_kills)
-	hud.update_dash(player.dash_cd, 1.8)
+	hud.update_dash(player.dash_cd, 0.65)
 	hud.update_radio_objective()
 	_update_rescue_hud(delta)
 	_sync_boss_and_nav_hud()

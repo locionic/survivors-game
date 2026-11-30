@@ -106,6 +106,10 @@ func _apply_visual() -> void:
 			var throwable_texture := "molotov.png" if bim_id == "molotov" else "frag_grenade.png"
 			sprite.texture = load("res://assets/textures/" + throwable_texture)
 			sprite.scale = Vector2(0.6, 0.6)
+		"antibiotics":
+			sprite.texture = load("res://assets/textures/medkit_food.png")
+			sprite.modulate = Color("#38BDF8")
+			sprite.scale = Vector2(0.55, 0.55)
 		"ammo":
 			sprite.texture = load("res://assets/textures/tactical_gun.png")
 			sprite.scale = Vector2(0.5, 0.5)
@@ -306,13 +310,18 @@ func _collect(player: Node2D) -> void:
 		"bim":
 			if bim_upgrade:
 				GameData.equipped_bim = bim_id
-				GameData.bim_max_charges += 1
+				var cap := 3 if bim_id == "firecracker" else 2
+				GameData.bim_max_charges = mini(cap, GameData.bim_max_charges + 1)
 				GameData.bim_charges = GameData.bim_max_charges
 			else:
 				GameData.bim_charges = mini(GameData.bim_max_charges, GameData.bim_charges + 1)
 			GameData.emit_signal("bim_updated", GameData.equipped_bim, GameData.bim_charges, GameData.bim_max_charges)
 			SoundFX.play("powerup", 0.08, -2.0)
 			FloatingText.spawn(global_position, GameData.t("+1 THROWABLE", "+1 VẬT NÉM"), UITheme.CRIMSON, 15)
+		"antibiotics":
+			GameData.add_antibiotics(1)
+			SoundFX.play("powerup", 0.08, -2.0)
+			FloatingText.spawn(global_position, GameData.t("+1 ANTIBIOTICS [H]", "+1 KHÁNG SINH [H]"), UITheme.CYAN, 15)
 		"material":
 			GameData.add_craft_material(material_id, maxi(1, int(value)))
 			FloatingText.spawn(global_position, "+%d %s" % [maxi(1, int(value)), _material_name(material_id)], UITheme.GREEN, 14)

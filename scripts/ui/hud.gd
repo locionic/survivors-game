@@ -277,7 +277,7 @@ func _build_ui() -> void:
 	root.add_child(right_hb)
 
 	planks_lbl = Label.new()
-	planks_lbl.custom_minimum_size = Vector2(80, 0)
+	planks_lbl.custom_minimum_size = Vector2(145, 0)
 	planks_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	planks_lbl.add_theme_font_size_override("font_size", 11)
 	planks_lbl.add_theme_color_override("font_color", UITheme.CYAN)
@@ -629,10 +629,26 @@ func update_phase(phase: String, wave_num: int, time_left: float) -> void:
 			timer_lbl.text = GameData.t("HORDE • %ds", "BẦY ZOMBIE • %ds") % int(ceil(maxf(0.0, time_left)))
 			timer_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
 		"clear":
-			wave_lbl.text = GameData.t("NIGHT %d — CLEAR THE STRAGGLERS", "ĐÊM %d — DỌN SẠCH ZOMBIE") % wave_num
+			wave_lbl.text = GameData.t("NIGHT %d — STRAGGLERS NEARBY", "ĐÊM %d — ZOMBIE CÒN SÓT") % wave_num
 			phase_lbl.text = GameData.t("NIGHT %d • CLEAR", "ĐÊM %d • DỌN DẸP") % wave_num
-			timer_lbl.text = GameData.t("%d INFECTED LEFT", "CÒN %d ZOMBIE") % int(time_left)
+			timer_lbl.text = GameData.t("SECURE AREA", "GIỮ AN TOÀN")
 			timer_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+
+func update_clock(day: int, hour_float: float, is_night: bool) -> void:
+	var h := int(floorf(hour_float)) % 24
+	var m := int(floorf((hour_float - floorf(hour_float)) * 60.0)) % 60
+	if is_night:
+		wave_lbl.text = GameData.t("NIGHT %d • %02d:%02d — ENDURE UNTIL DAWN", "ĐÊM %d • %02d:%02d — CẦM CỰ TỚI SÁNG") % [day, h, m]
+		if is_instance_valid(phase_lbl):
+			phase_lbl.text = GameData.t("NIGHT %d • ROAMING HERDS", "ĐÊM %d • BẦY ZOMBIE") % day
+		timer_lbl.text = "%02d:%02d" % [h, m]
+		timer_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
+	else:
+		wave_lbl.text = GameData.t("DAY %d • %02d:%02d", "NGÀY %d • %02d:%02d") % [day, h, m]
+		if is_instance_valid(phase_lbl):
+			phase_lbl.text = GameData.t("DAY %d • SCAVENGE", "NGÀY %d • LỤC SOÁT") % day
+		timer_lbl.text = "%02d:%02d" % [h, m]
+		timer_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 
 func update_wave_overtime(wave_num: int) -> void:
 	wave_lbl.text = GameData.t("WAVE %d — OVERTIME", "ĐỢT %d — BÙ GIỜ") % wave_num
@@ -655,10 +671,10 @@ func update_dash(cd: float, max_cd: float) -> void:
 	var ratio := clampf(1.0 - cd / maxf(0.01, max_cd), 0.0, 1.0)
 	dash_bar.value = ratio
 	if cd <= 0.01:
-		dash_lbl.text = GameData.t("DASH: READY", "LƯỚT: SẴN")
+		dash_lbl.text = GameData.t("SHOVE: READY", "ĐẨY: SẴN")
 		dash_lbl.add_theme_color_override("font_color", UITheme.CYAN)
 	else:
-		dash_lbl.text = GameData.t("DASH: %.1fs", "LƯỚT: %.1fs") % cd
+		dash_lbl.text = GameData.t("SHOVE: %.1fs", "ĐẨY: %.1fs") % cd
 		dash_lbl.add_theme_color_override("font_color", UITheme.MUTED)
 
 func update_nav_markers(markers: Array[Dictionary]) -> void:
@@ -762,8 +778,14 @@ func update_stamina(cur: float, max_value: float) -> void:
 		style.bg_color = UITheme.AMBER if cur < 25.0 else UITheme.CYAN
 
 func update_survival_state(bleeding: bool, ammo: int, reserve: int, durability: float) -> void:
-	bleeding_lbl.visible = bleeding
-	bleeding_lbl.text = GameData.t("[!] BLEEDING • Q: BANDAGE", "[!] CHẢY MÁU • Q: BĂNG GẠC") if bleeding else ""
+	var has_fever := GameData.fever_level > 0.0
+	bleeding_lbl.visible = bleeding or has_fever
+	if bleeding and has_fever:
+		bleeding_lbl.text = GameData.t("[!] BLEED [Q] • FEVER %d%% [H:%d]", "[!] CHẢY MÁU [Q] • SỐT %d%% [H:%d]") % [int(GameData.fever_level), GameData.antibiotics_count]
+	elif has_fever:
+		bleeding_lbl.text = GameData.t("[!] FEVER %d%% • H: ANTIBIOTICS (%d)", "[!] SỐT %d%% • H: KHÁNG SINH (%d)") % [int(GameData.fever_level), GameData.antibiotics_count]
+	else:
+		bleeding_lbl.text = GameData.t("[!] BLEEDING • Q: BANDAGE", "[!] CHẢY MÁU • Q: BĂNG GẠC") if bleeding else ""
 	if weapon_slot_widgets.size() >= 2:
 		var firearm_status: Label = weapon_slot_widgets[1]["tier"]
 		firearm_status.text = "%d / %d" % [ammo, reserve]
@@ -776,7 +798,9 @@ func update_survival_state(bleeding: bool, ammo: int, reserve: int, durability: 
 				fill.bg_color = UITheme.CRIMSON if durability < 25.0 else UITheme.GREEN
 
 func update_survival_resources() -> void:
-	planks_lbl.text = GameData.t("PLANKS: %d", "VÁN GỖ: %d") % int(GameData.run_materials.get("wood_planks", 0))
+	var food := int(GameData.run_materials.get("food_rations", 0))
+	var planks := int(GameData.run_materials.get("wood_planks", 0))
+	planks_lbl.text = GameData.t("FOOD: %d | PLANKS: %d", "THỨC ĂN: %d | VÁN: %d") % [food, planks]
 	tool_slot_lbl.text = GameData.t("E  TOOL\n%s  x%d", "E  DỤNG CỤ\n%s  x%d") % [
 		GameData.t(GameData.BIMS[GameData.equipped_bim]["name_en"], GameData.BIMS[GameData.equipped_bim]["name_vi"]),
 		GameData.bim_charges
@@ -918,7 +942,7 @@ func update_guns(weapons: Array) -> void:
 			var weapon_data: Dictionary = GameData.WEAPONS[weapon_id]
 			var border := UITheme.CYAN if i == active_weapon_slot else UITheme.TIER_COLORS[clampi(tier - 1, 0, UITheme.TIER_COLORS.size() - 1)]
 			icon.texture = load(weapon_data["texture"]) if ResourceLoader.exists(weapon_data["texture"]) else null
-			tier_lbl.text = "T%d" % tier
+			tier_lbl.text = GameData.t("MELEE", "CẬN CHIẾN") if str(weapon_data.get("mode", "")) == "melee" else GameData.t("GUN", "SÚNG")
 			tier_lbl.add_theme_color_override("font_color", border)
 			tier_lbl.visible = true
 			empty_lbl.visible = false

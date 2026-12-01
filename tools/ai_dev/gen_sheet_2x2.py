@@ -88,7 +88,8 @@ TARGET_PRESETS: Dict[str, Dict[str, str]] = {
     "hero_survivor": {
         "name": "hero_survivor",
         "desc": (
-            "a masked dark-grey tactical survivor in a compact field jacket, utility vest, and dark boots, "
+            "a masked dark-grey tactical survivor in a compact field jacket, utility vest, dark boots, "
+            "and black tactical gloved empty hands at sides (NO gun, NO rifle, NO baton held in hands), "
             "crisp 1px dark outline, readable 64x64 top-down pixel-art silhouette"
         ),
     },
@@ -96,7 +97,7 @@ TARGET_PRESETS: Dict[str, Dict[str, str]] = {
         "name": "hero_knight",
         "desc": (
             "a heavy dark-steel riot-armor defender with a closed visored helmet, broad shoulder plates, "
-            "reinforced gloves, and dark boots, crisp 1px dark outline"
+            "empty reinforced gauntleted hands at sides (NO shield, NO baton), and dark boots, crisp 1px dark outline"
         ),
     },
     "hero_pyro": {
@@ -109,8 +110,8 @@ TARGET_PRESETS: Dict[str, Dict[str, str]] = {
     "hero_ranger": {
         "name": "hero_ranger",
         "desc": (
-            "an olive-drab tactical hooded cloak, dark scarf mask, compact field pack, and rugged scout boots, "
-            "crisp 1px dark outline"
+            "an olive-drab tactical hooded cloak, dark scarf mask, compact olive-brown field pack, empty gloved hands, "
+            "and rugged scout boots (NO red tank, NO gas mask), crisp 1px dark outline"
         ),
     },
     "zombie_walker": {

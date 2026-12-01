@@ -75,7 +75,7 @@ def _rebuild_strip(cells: List[np.ndarray], medoid_idx: int, sil_deltas: List[fl
 def main() -> None:
     parser = argparse.ArgumentParser(description="Audit and optionally stabilize 64x64 sprite walk strips.")
     parser.add_argument("--apply", action="store_true", help="Rewrite flagged strips with cohesive stride frames.")
-    parser.add_argument("--threshold", type=float, default=0.18, help="Silhouette/color delta threshold (default: 0.18).")
+    parser.add_argument("--threshold", type=float, default=0.62, help="Silhouette/color delta threshold (default: 0.62).")
     args = parser.parse_args()
 
     paths = sorted(glob.glob("assets/textures/custom/*_walk_*.png"))

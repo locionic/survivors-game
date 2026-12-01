@@ -633,7 +633,7 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 		elif sprite.sprite_frames.has_animation(walk_anim):
 			if sprite.animation != walk_anim:
 				sprite.play(walk_anim)
-			if moving or _attack_anim_t > 0.0:
+			if moving:
 				if not sprite.is_playing():
 					sprite.play(walk_anim)
 			else:

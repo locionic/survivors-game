@@ -664,10 +664,10 @@ def _capture_web(args: argparse.Namespace) -> Tuple[Dict[str, Path], Tuple[float
             page.keyboard.down("KeyD")
             page.keyboard.down("KeyW")
             page.wait_for_timeout(550)
+            t_move = page.evaluate("window.__zSurvivorPlayer || null")
             capture_png(paths["02_day_move_aim"], paths["day_gameplay"])
             page.keyboard.up("KeyW")
             page.keyboard.up("KeyD")
-            t_move = page.evaluate("window.__zSurvivorPlayer || null")
             if isinstance(t_move, dict):
                 telemetry["move_aim"] = t_move
                 sp = t_move.get("screen_position")

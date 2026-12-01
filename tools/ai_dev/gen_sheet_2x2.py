@@ -88,7 +88,8 @@ TARGET_PRESETS: Dict[str, Dict[str, str]] = {
     "hero_survivor": {
         "name": "hero_survivor",
         "desc": (
-            "a masked dark-grey tactical survivor in a compact field jacket, utility vest, dark boots, "
+            "a tactical survivor wearing a full-face solid dark-grey ballistic helmet and mask with small dark eye slits "
+            "(NO exposed skin, NO bare eyes or face), compact field jacket, utility vest, dark boots, "
             "and black tactical gloved empty hands at sides (NO gun, NO rifle, NO baton held in hands), "
             "crisp 1px dark outline, readable 64x64 top-down pixel-art silhouette"
         ),

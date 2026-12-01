@@ -522,19 +522,21 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 			if _prev_step_sin * s <= 0.0:
 				_squash_scale = Vector2(1.06, 0.94)
 		elif kind == "runner":
-			hop = maxf(hop, absf(sin(_step_phase * 1.35)) * 1.6)
-			tilt += s * 0.035
+			hop = maxf(hop, absf(sin(_step_phase * 1.35)) * 2.0)
+			tilt += s * deg_to_rad(4.0)
 			if _prev_step_sin * s <= 0.0:
-				_squash_scale = Vector2(1.045, 0.955)
+				_squash_scale = Vector2(1.06, 0.94)
 				_spawn_runner_dust()
 		elif kind == "bloater":
-			hop = maxf(hop, absf(s) * 1.1)
-			tilt += sin(_step_phase * 0.7) * 0.04
+			hop = maxf(hop, absf(s) * 1.2)
+			tilt += sin(_step_phase * 0.7) * deg_to_rad(3.5)
 			var swell := sin(_anim_t * 3.0 + _breath_phase) * 0.03
 			_squash_scale = Vector2(1.0 - swell, 1.0 + swell)
 		else:
-			hop = maxf(hop, absf(s) * 1.3)
-			tilt += s * 0.03
+			hop = maxf(hop, absf(s) * 1.8)
+			tilt += s * deg_to_rad(4.0)
+			if _prev_step_sin * s <= 0.0:
+				_squash_scale = Vector2(1.06, 0.94)
 		_prev_step_sin = s
 		if is_instance_valid(visual_pivot):
 			var jitter := Vector2(randf_range(-2.0, 2.0), randf_range(-1.0, 1.0)) if _hit_jitter_t > 0.0 else Vector2.ZERO

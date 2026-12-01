@@ -160,6 +160,9 @@ func _process(delta: float) -> void:
 
 	var barricade_broken := not is_instance_valid(barricade) or barricade.hp <= 0.0
 	var close := player.global_position.distance_to(global_position) <= 68.0
+	var arena := get_tree().current_scene if get_tree() else null
+	if is_instance_valid(arena) and arena.has_method("is_world_point_visible_to_player"):
+		visible = arena.is_world_point_visible_to_player(global_position)
 	_animate_npc(delta, 0.0)
 	if is_instance_valid(prompt):
 		prompt.set_active(state == STATE_TRAPPED and barricade_broken and close)

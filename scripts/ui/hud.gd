@@ -726,43 +726,57 @@ func _draw_nav_arrows() -> void:
 		var m := _nav_markers[i]
 		var dir: Vector2 = m["dir"]
 		var col: Color = m["color"]
-		var lbl_txt: String = m["label"]
+		var lbl_txt: String = str(m["label"])
+		if m.has("dist_m"):
+			lbl_txt = "%s %dm" % [lbl_txt, int(m["dist_m"])]
 		var edge_pos: Vector2 = edge_positions[i]
 		var perp := Vector2(-dir.y, dir.x)
 		var pts := PackedVector2Array([
-			edge_pos + dir * 13.0,
-			edge_pos - dir * 7.0 + perp * 8.0,
-			edge_pos - dir * 7.0 - perp * 8.0
+			edge_pos + dir * 12.0,
+			edge_pos - dir * 6.0 + perp * 7.0,
+			edge_pos - dir * 6.0 - perp * 7.0
 		])
 		_nav_overlay.draw_colored_polygon(pts, col)
 		if UITheme.bold_font():
-			_nav_overlay.draw_string(UITheme.bold_font(), edge_pos + Vector2(-75, 20), lbl_txt, HORIZONTAL_ALIGNMENT_CENTER, 150, 10, col)
+			var label_x := clampf(edge_pos.x - 75.0, 8.0, vp.x - 158.0)
+			var label_y := edge_pos.y + (18.0 if edge_pos.y < vp.y - 120.0 else -14.0)
+			_nav_overlay.draw_string(UITheme.bold_font(), Vector2(label_x, label_y), lbl_txt, HORIZONTAL_ALIGNMENT_CENTER, 150, 10, col)
 
 func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 	var positions: Array[Vector2] = []
 	var sides: Array[String] = []
+	var margin_l := 36.0
+	var margin_r := 36.0
+	var margin_t := 86.0
+	var margin_b := 120.0
 	var center := viewport_size * 0.5
+	var min_x := margin_l
+	var max_x := viewport_size.x - margin_r
+	var min_y := margin_t
+	var max_y := viewport_size.y - margin_b
 	for marker in _nav_markers:
-		var dir: Vector2 = marker["dir"]
-		var is_rescue := str(marker.get("kind", "")) == "rescue" or str(marker.get("label", "")).begins_with("RESCUE:") or str(marker.get("label", "")).begins_with("GIẢI CỨU:")
-		var scale_xy := Vector2(viewport_size.x * 0.47, viewport_size.y * 0.44) if is_rescue else Vector2(viewport_size.x * 0.43, viewport_size.y * 0.39)
-		var edge_pos := center + dir * scale_xy
-		edge_pos.x = clampf(edge_pos.x, 76.0 if is_rescue else 80.0, viewport_size.x - (76.0 if is_rescue else 80.0))
-		edge_pos.y = clampf(edge_pos.y, 34.0 if is_rescue else 36.0, viewport_size.y - 120.0)
-		# Keep off-screen arrows outside top-left HUD safe exclusion box (x < 250, y < 145)
+		var raw_dir: Vector2 = marker["dir"]
+		var dir := raw_dir.normalized() if raw_dir.length_squared() > 0.0001 else Vector2.RIGHT
+		var tx := ((max_x - center.x) / dir.x) if dir.x > 0.0001 else (((min_x - center.x) / dir.x) if dir.x < -0.0001 else 1e9)
+		var ty := ((max_y - center.y) / dir.y) if dir.y > 0.0001 else (((min_y - center.y) / dir.y) if dir.y < -0.0001 else 1e9)
+		var t := minf(tx, ty)
+		var edge_pos := center + dir * t
+		edge_pos.x = clampf(edge_pos.x, min_x, max_x)
+		edge_pos.y = clampf(edge_pos.y, min_y, max_y)
+		# Keep off-screen arrows outside top-left HUD safe box (x < 250, y < 145)
 		if edge_pos.x < 250.0 and edge_pos.y < 145.0:
-			if dir.x < dir.y:
-				edge_pos.y = 152.0
+			if absf(dir.x) >= absf(dir.y):
+				edge_pos = Vector2(min_x, 152.0)
 			else:
-				edge_pos.x = 258.0
+				edge_pos = Vector2(258.0, min_y)
 		# Keep off-screen arrows clear of top-center Survival Clock (x=295..585, y < 88)
 		if edge_pos.x >= 295.0 and edge_pos.x <= 585.0 and edge_pos.y < 88.0:
-			edge_pos.y = 92.0
+			edge_pos.x = 278.0 if edge_pos.x < 440.0 else 602.0
 		if boss_panel and boss_panel.visible:
 			var boss_rect := boss_panel.get_global_rect()
-			var marker_label_rect := Rect2(edge_pos + Vector2(-75.0, 4.0), Vector2(150.0, 16.0))
-			if boss_rect.intersects(marker_label_rect) or boss_rect.has_point(edge_pos):
-				edge_pos.y = minf(boss_rect.end.y + 18.0, viewport_size.y - 120.0)
+			if boss_rect.grow(16.0).has_point(edge_pos):
+				edge_pos.x = (boss_rect.position.x - 24.0) if edge_pos.x < center.x else (boss_rect.end.x + 24.0)
+				edge_pos.x = clampf(edge_pos.x, min_x, max_x)
 		positions.append(edge_pos)
 		if absf(dir.x) >= absf(dir.y):
 			sides.append("left" if dir.x < 0.0 else "right")
@@ -784,17 +798,11 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 			var current_index: int = group[i]
 			var current_position: Vector2 = positions[current_index]
 			var previous_position: Vector2 = positions[previous_index]
-			current_position.y = maxf(current_position.y, previous_position.y + 24.0)
+			if side in ["left", "right"]:
+				current_position.y = clampf(maxf(current_position.y, previous_position.y + 26.0), min_y, max_y)
+			else:
+				current_position.x = clampf(maxf(current_position.x, previous_position.x + 110.0), min_x, max_x)
 			positions[current_index] = current_position
-		if not group.is_empty():
-			var overflow := positions[group.back()].y - (viewport_size.y - 120.0)
-			if overflow > 0.0:
-				for index in group:
-					var adjusted_position: Vector2 = positions[index]
-					adjusted_position.y = maxf(36.0, adjusted_position.y - overflow)
-					if adjusted_position.x < 250.0 and adjusted_position.y < 145.0:
-						adjusted_position.x = 258.0
-					positions[index] = adjusted_position
 	return positions
 
 func update_kills(k: int) -> void:
@@ -891,6 +899,25 @@ func _make_status_pill(minimum_size: Vector2) -> PanelContainer:
 	return panel
 
 func add_sound_ripple(world_position: Vector2, tint: Color) -> void:
+	## Spawns acoustic disturbance rings on world_layer beneath Fog of War so dark/hotbar areas never leak glow.
+	var arena := get_tree().current_scene if get_tree() else null
+	var world_layer: Node2D = arena.get("world_layer") as Node2D if is_instance_valid(arena) else null
+	if is_instance_valid(world_layer):
+		var ring := Polygon2D.new()
+		var pts := PackedVector2Array()
+		for i in range(24):
+			pts.append(Vector2.from_angle((TAU / 24.0) * float(i)) * 54.0)
+		ring.polygon = pts
+		ring.color = Color(tint.r, tint.g, tint.b, 0.36)
+		ring.global_position = world_position
+		ring.scale = Vector2(0.15, 0.15)
+		ring.z_index = 4
+		world_layer.add_child(ring)
+		var tw := ring.create_tween()
+		tw.tween_property(ring, "scale", Vector2(1.0, 1.0), 0.75).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.75)
+		tw.tween_callback(ring.queue_free)
+		return
 	var ripple := ColorRect.new()
 	ripple.size = Vector2(112.0, 112.0)
 	ripple.position = get_viewport().get_canvas_transform() * world_position - ripple.size * 0.5

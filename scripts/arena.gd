@@ -405,7 +405,8 @@ void fragment() {
 	float awareness = 1.0 - smoothstep(aura_inner, aura_outer, distance_to_player);
 	vec2 direction = distance_to_player > 0.001 ? (to_pixel / distance_to_player) : normalize(flashlight_direction);
 	float cone_dot = dot(direction, normalize(flashlight_direction));
-	float cone = smoothstep(cone_cos_outer, cone_cos_inner, cone_dot) * (1.0 - smoothstep(cone_range * 0.70, cone_range, distance_to_player));
+	float cone_base = smoothstep(14.0, 88.0, distance_to_player);
+	float cone = cone_base * smoothstep(cone_cos_outer - 0.04, cone_cos_inner, cone_dot) * (1.0 - smoothstep(cone_range * 0.70, cone_range, distance_to_player));
 	float visible = max(awareness, cone);
 	for (int i = 0; i < 8; i++) {
 		if (i < barrel_count) {
@@ -414,7 +415,7 @@ void fragment() {
 		}
 	}
 	float darkness = fog_max_alpha * (1.0 - clamp(visible, 0.0, 1.0));
-	COLOR = vec4(vec3(0.012, 0.018, 0.028), darkness);
+	COLOR = vec4(vec3(0.024, 0.035, 0.063), darkness);
 }
 """
 	_fog_material = ShaderMaterial.new()
@@ -885,13 +886,13 @@ func _update_fog_and_visibility(delta: float) -> void:
 	if not is_instance_valid(_fog_material) or not is_instance_valid(player):
 		return
 	var xform := get_viewport().get_canvas_transform()
-	var player_screen := xform * player.global_position
+	var player_screen := xform * (player.global_position + Vector2(0.0, -14.0))
 	var is_night := GameData.is_night_time()
 	var cone_range := SIGHT_CONE_RANGE_NIGHT if is_night else SIGHT_CONE_RANGE_DAY
 	_fog_material.set_shader_parameter("viewport_size", get_viewport_rect().size)
 	_fog_material.set_shader_parameter("player_screen", player_screen)
 	_fog_material.set_shader_parameter("flashlight_direction", player.get_aim_direction())
-	_fog_material.set_shader_parameter("fog_max_alpha", 0.88 if is_night else 0.06)
+	_fog_material.set_shader_parameter("fog_max_alpha", 0.92 if is_night else 0.06)
 	_fog_material.set_shader_parameter("cone_range", cone_range)
 	var vp_rect := Rect2(Vector2.ZERO, get_viewport_rect().size).grow(180.0)
 	var barrel_screens := PackedVector2Array()
@@ -1058,32 +1059,52 @@ func _sync_boss_and_nav_hud() -> void:
 
 	var markers: Array[Dictionary] = []
 	var vp_half := get_viewport_rect().size * 0.5
-	for a in get_tree().get_nodes_in_group("airdrops"):
-		if is_instance_valid(a) and not a.get("is_broken") and player.is_world_position_visible(a.global_position):
-			var d: Vector2 = a.global_position - cam.global_position
-			if absf(d.x) > vp_half.x * 0.9 or absf(d.y) > vp_half.y * 0.9:
-				markers.append({"dir": d.normalized(), "color": UITheme.GREEN, "label": "DROP"})
-	var nearest_house: Node2D = null
-	var best_hd := 1e9
-	for h in get_tree().get_nodes_in_group("houses"):
-		if is_instance_valid(h):
-			var dist := player.global_position.distance_to(h.global_position)
-			if dist < best_hd:
-				best_hd = dist
-				nearest_house = h
-	if is_instance_valid(nearest_house):
-		var hd: Vector2 = nearest_house.global_position - cam.global_position
-		if absf(hd.x) > vp_half.x * 0.9 or absf(hd.y) > vp_half.y * 0.9:
-			markers.append({"dir": hd.normalized(), "color": UITheme.CYAN, "label": str(nearest_house.get("house_label"))})
+	var primary_added := false
+	if is_instance_valid(_lz_node):
+		var ld: Vector2 = _lz_node.global_position - cam.global_position
+		if absf(ld.x) > vp_half.x * 0.9 or absf(ld.y) > vp_half.y * 0.9:
+			markers.append({"dir": ld.normalized(), "color": UITheme.GREEN, "label": "EXTRACT", "dist_m": int(round(ld.length() / 24.0))})
+			primary_added = true
+	if not primary_added:
+		for a in get_tree().get_nodes_in_group("airdrops"):
+			if is_instance_valid(a) and not a.get("is_broken") and is_world_point_visible_to_player(a.global_position):
+				var d: Vector2 = a.global_position - cam.global_position
+				if absf(d.x) > vp_half.x * 0.9 or absf(d.y) > vp_half.y * 0.9:
+					markers.append({"dir": d.normalized(), "color": UITheme.GREEN, "label": "DROP", "dist_m": int(round(d.length() / 24.0))})
+					primary_added = true
+					break
+	if not primary_added:
+		var nearest_house: Node2D = null
+		var best_hd := 1e9
+		for h in get_tree().get_nodes_in_group("houses"):
+			if is_instance_valid(h):
+				var dist := player.global_position.distance_to(h.global_position)
+				if dist < best_hd:
+					best_hd = dist
+					nearest_house = h
+		if is_instance_valid(nearest_house):
+			var hd: Vector2 = nearest_house.global_position - cam.global_position
+			if absf(hd.x) > vp_half.x * 0.9 or absf(hd.y) > vp_half.y * 0.9:
+				markers.append({"dir": hd.normalized(), "color": UITheme.CYAN, "label": str(nearest_house.get("house_label")), "dist_m": int(round(hd.length() / 24.0))})
+	var nearest_survivor: Node = null
+	var nearest_sd := 1e9
 	for survivor in get_tree().get_nodes_in_group("survivors"):
 		if is_instance_valid(survivor) and survivor.is_active_rescue():
 			var sd: Vector2 = survivor.get_marker_position() - cam.global_position
 			if absf(sd.x) > vp_half.x * 0.9 or absf(sd.y) > vp_half.y * 0.9:
-				markers.append({"dir": sd.normalized(), "color": UITheme.AMBER if survivor.get("state") != SurvivorRescue.STATE_FOLLOWING else UITheme.GREEN, "label": survivor.get_marker_label(), "kind": "rescue"})
-	if is_instance_valid(_lz_node):
-		var ld: Vector2 = _lz_node.global_position - cam.global_position
-		if absf(ld.x) > vp_half.x * 0.9 or absf(ld.y) > vp_half.y * 0.9:
-			markers.append({"dir": ld.normalized(), "color": UITheme.GREEN, "label": "EXTRACT"})
+				var d_len := sd.length()
+				if d_len < nearest_sd:
+					nearest_sd = d_len
+					nearest_survivor = survivor
+	if is_instance_valid(nearest_survivor):
+		var sd: Vector2 = nearest_survivor.get_marker_position() - cam.global_position
+		markers.append({
+			"dir": sd.normalized(),
+			"color": UITheme.AMBER if nearest_survivor.get("state") != SurvivorRescue.STATE_FOLLOWING else UITheme.GREEN,
+			"label": nearest_survivor.get_marker_label(),
+			"kind": "rescue",
+			"dist_m": int(round(sd.length() / 24.0))
+		})
 	hud.update_nav_markers(markers)
 
 func _spawn_supply_airdrop() -> void:

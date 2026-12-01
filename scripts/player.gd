@@ -110,13 +110,15 @@ const HIT_FLASH_CODE: String = "shader_type canvas_item;\nuniform float flash : 
 
 func _attach_flashlight() -> void:
 	_personal_light = PointLight2D.new()
+	_personal_light.position = Vector2(0.0, -14.0)
 	_personal_light.energy = 0.78
 	_personal_light.color = Color("#FDE68A")
 	_personal_light.texture = UITheme.radial_light_texture()
-	_personal_light.texture_scale = 1.65
+	_personal_light.texture_scale = 1.75
 	add_child(_personal_light)
 
 	_flashlight = PointLight2D.new()
+	_flashlight.position = Vector2(0.0, -14.0)
 	_flashlight.energy = 1.12
 	_flashlight.color = Color("#FFF1C2")
 	_flashlight.texture = UITheme.cone_light_texture()
@@ -129,11 +131,12 @@ func _update_flashlight(delta: float) -> void:
 	var movement_aim := not _aim_mode_mouse or OS.has_feature("mobile") or virtual_joy.length() > 0.1 or not Input.get_connected_joypads().is_empty()
 	var aim_dir := _facing
 	if not movement_aim:
-		var mouse_dir := get_global_mouse_position() - global_position
+		var beam_origin := global_position + Vector2(0.0, -14.0)
+		var mouse_dir := get_global_mouse_position() - beam_origin
 		if mouse_dir.length_squared() > 16.0:
 			aim_dir = mouse_dir.normalized()
 	_aim_direction = aim_dir.normalized()
-	_flashlight.rotation = lerp_angle(_flashlight.rotation, _aim_direction.angle(), clampf(14.0 * delta, 0.0, 1.0))
+	_flashlight.rotation = lerp_angle(_flashlight.rotation, _aim_direction.angle(), clampf(24.0 * delta, 0.0, 1.0))
 	var is_night := GameData.is_night_time()
 	var target_cone_scale := (420.0 / 128.0) if is_night else (460.0 / 128.0)
 	_flashlight.texture_scale = lerpf(_flashlight.texture_scale, target_cone_scale, clampf(10.0 * delta, 0.0, 1.0))
@@ -413,8 +416,8 @@ func _physics_process(delta: float) -> void:
 			var col := get_slide_collision(ci).get_collider()
 			if is_instance_valid(col) and col.has_method("trigger_alarm"):
 				col.trigger_alarm()
-	_animate_body(delta, move_vec)
 	_update_flashlight(delta)
+	_animate_body(delta, move_vec)
 	_process_weapons(delta)
 	_process_bim_regen(delta)
 	queue_redraw()
@@ -594,18 +597,20 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 	else:
 		_step_phase += delta * maxf(5.5, spd / 13.5)
 		var s := sin(_step_phase)
-		hop = absf(s) * (0.9 if stealth_active else 1.5)
+		hop = absf(s) * (1.2 if stealth_active else 2.0)
 		if _prev_step_sin * s <= 0.0:
-			_squash_scale = Vector2(1.045, 0.955)
+			_squash_scale = Vector2(1.06, 0.94)
 			if is_sprinting_now and not stealth_active and spd > base_speed * 1.15:
 				_spawn_dust_puff()
 		_prev_step_sin = s
+		var lean_dir := clampf(velocity.x / maxf(1.0, base_speed), -1.0, 1.0)
 		if is_instance_valid(visual_pivot):
 			visual_pivot.position = Vector2(0.0, 16.0 + stance_y - hop) + _lunge_offset
-			visual_pivot.rotation = s * deg_to_rad(3.0) * (0.5 if stealth_active else 1.0)
+			visual_pivot.rotation = (s * deg_to_rad(3.0) + lean_dir * deg_to_rad(4.0)) * (0.5 if stealth_active else 1.0)
 			visual_pivot.scale = stance_scale * _squash_scale
 	if sprite.sprite_frames != null:
-		var face_vec := _aim_direction if _aim_direction.length_squared() > 0.01 else _facing
+		var use_aim_facing := is_mouse_aim_enabled() and virtual_joy.length() <= 0.1 and Input.get_connected_joypads().is_empty()
+		var face_vec := _aim_direction if (use_aim_facing and _aim_direction.length_squared() > 0.01) else (_facing if _facing.length_squared() > 0.01 else _aim_direction)
 		var dir_str := _resolve_facing_dir_str(face_vec, delta)
 		var walk_anim := "walk_%s" % dir_str
 		var state_name := "idle"
@@ -615,7 +620,12 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 			state_name = "attack"
 		elif moving:
 			state_name = "walk"
-		sprite.speed_scale = clampf(spd / maxf(1.0, base_speed), 0.55, 1.55) if (moving and state_name == "walk") else 1.0
+		var backpedaling := moving and state_name == "walk" and velocity.length_squared() > 100.0 and velocity.normalized().dot(_aim_direction.normalized()) < -0.25
+		if moving and state_name == "walk":
+			var walk_rate := clampf(spd / maxf(1.0, base_speed), 0.60, 1.50)
+			sprite.speed_scale = -walk_rate * 0.85 if backpedaling else walk_rate
+		else:
+			sprite.speed_scale = 1.0
 		var anim_name := "%s_%s" % [state_name, dir_str]
 		if sprite.sprite_frames.has_animation(anim_name):
 			if sprite.animation != anim_name or not sprite.is_playing():

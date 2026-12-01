@@ -656,6 +656,46 @@ func _ready() -> void:
 			switches += 1
 	assert(switches <= 1, "Diagonal AnimatedSprite2D movement must progress smoothly without rapid direction flicker (anims=%s)" % [diag_anims])
 
+	# Verify AIM: MOUSE locks sprite facing to aim vector and backpedaling reverses walk playback
+	arena.player._aim_mode_mouse = true
+	arena.player._dir_switch_hold = 0.0
+	arena.player.global_position = Vector2(0.0, 0.0)
+	arena.player.velocity = Vector2(-130.0, 0.0) # moving left while aiming right -> backpedaling
+	arena.player._aim_direction = Vector2.RIGHT
+	arena.player._facing_dir_str = "right"
+	arena.player._animate_body(0.05, Vector2.LEFT)
+	assert(arena.player.sprite.animation.ends_with("_right"), "AIM: MOUSE facing must follow aim vector even while moving left (got %s)" % arena.player.sprite.animation)
+	assert(arena.player.sprite.speed_scale < 0.0, "Moving opposite aim vector must trigger reverse walk playback (speed_scale=%.2f)" % arena.player.sprite.speed_scale)
+	arena.player.velocity = Vector2(130.0, 0.0)
+	arena.player._animate_body(0.05, Vector2.RIGHT)
+	assert(arena.player.sprite.speed_scale > 0.0, "Moving forward with aim vector must restore positive walk playback")
+
+	# Verify off-screen nav markers stay clamped to outer viewport perimeter (never inside center 60%x50% box)
+	var center_box := Rect2(960.0 * 0.2, 540.0 * 0.25, 960.0 * 0.6, 540.0 * 0.5)
+	game_hud.update_nav_markers([
+		{"dir": Vector2(1.0, 0.2).normalized(), "color": UITheme.CYAN, "label": "SAFEHOUSE", "dist_m": 42},
+		{"dir": Vector2(0.7, 0.7).normalized(), "color": UITheme.AMBER, "label": "RESCUE: ASH", "kind": "rescue", "dist_m": 65},
+		{"dir": Vector2(-0.8, 0.5).normalized(), "color": UITheme.AMBER, "label": "RESCUE: KURO", "kind": "rescue", "dist_m": 80},
+		{"dir": Vector2(0.0, 1.0), "color": UITheme.GREEN, "label": "EXTRACT", "dist_m": 95}
+	])
+	for pt in game_hud._get_nav_marker_positions(Vector2(960.0, 540.0)):
+		assert(not center_box.has_point(pt), "Off-screen marker must clamp to viewport perimeter, never center zone (pt=%s)" % pt)
+		assert(pt.y <= hud_heal_rect.position.y - 16.0, "Edge marker must stay above bottom hotbar (pt=%s, heal_top=%.1f)" % [pt, hud_heal_rect.position.y])
+
+	# Verify street_tile.png wraps seamlessly without dark border seams
+	var street_tex := load("res://assets/textures/street_tile.png") as Texture2D
+	assert(street_tex != null, "street_tile.png should load cleanly")
+	var st_img := street_tex.get_image()
+	var st_w := st_img.get_width()
+	var st_h := st_img.get_height()
+	var h_seam_sum := 0.0
+	for sy in range(st_h):
+		h_seam_sum += absf(st_img.get_pixel(0, sy).get_luminance() - st_img.get_pixel(st_w - 1, sy).get_luminance())
+	var v_seam_sum := 0.0
+	for sx in range(st_w):
+		v_seam_sum += absf(st_img.get_pixel(sx, 0).get_luminance() - st_img.get_pixel(sx, st_h - 1).get_luminance())
+	assert((h_seam_sum / float(st_h)) < 0.04 and (v_seam_sum / float(st_w)) < 0.04, "street_tile.png border seam must wrap smoothly")
+
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")
 	GameData.total_containers_searched = int(saved_objective_counts[0])
 	GameData.total_survivors_rescued = int(saved_objective_counts[1])

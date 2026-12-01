@@ -32,6 +32,7 @@ var build_stamp_lbl: Label
 var op_header_lbl: Label
 var meta_header_lbl: Label
 var diff_header_lbl: Label
+var armory_panel: PanelContainer
 
 func _ready() -> void:
 	layer = 20
@@ -56,19 +57,19 @@ func _build_ui() -> void:
 		bg_tex.texture = load("res://assets/textures/lobby_bg.webp")
 		bg_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		bg_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		bg_tex.modulate = Color(1, 1, 1, 0.42)
+		bg_tex.modulate = Color(1, 1, 1, 0.54)
 		root.add_child(bg_tex)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 18)
 	margin.add_theme_constant_override("margin_right", 18)
-	margin.add_theme_constant_override("margin_top", 12)
-	margin.add_theme_constant_override("margin_bottom", 12)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_bottom", 6)
 	root.add_child(margin)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
+	vbox.add_theme_constant_override("separation", 6)
 	margin.add_child(vbox)
 
 	# Top Bar
@@ -108,7 +109,8 @@ func _build_ui() -> void:
 	top.add_child(gold_lbl)
 
 	lang_btn = Button.new()
-	lang_btn.custom_minimum_size = Vector2(88, 38)
+	lang_btn.custom_minimum_size = Vector2(84, 32)
+	lang_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UITheme.style_button(lang_btn, UITheme.CARD_BG, UITheme.CYAN, UITheme.CYAN)
 	lang_btn.pressed.connect(func():
 		SoundFX.play("click")
@@ -117,7 +119,8 @@ func _build_ui() -> void:
 	top.add_child(lang_btn)
 
 	story_btn = Button.new()
-	story_btn.custom_minimum_size = Vector2(88, 38)
+	story_btn.custom_minimum_size = Vector2(84, 32)
+	story_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UITheme.style_button(story_btn, UITheme.CARD_BG, UITheme.AMBER, UITheme.AMBER)
 	story_btn.pressed.connect(func():
 		if story_modal:
@@ -135,7 +138,7 @@ func _build_ui() -> void:
 	var left_panel := PanelContainer.new()
 	left_panel.name = "LobbyOperatorPanel"
 	left_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_panel.add_theme_stylebox_override("panel", UITheme.make_panel())
+	left_panel.add_theme_stylebox_override("panel", _make_lobby_panel())
 	body.add_child(left_panel)
 
 	var left_vb := VBoxContainer.new()
@@ -171,18 +174,45 @@ func _build_ui() -> void:
 		op_buttons[op_id] = btn
 
 	var info_box := PanelContainer.new()
-	info_box.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER))
+	info_box.add_theme_stylebox_override("panel", _make_compact_panel(Color(0.085, 0.118, 0.175, 0.84), UITheme.BORDER))
 	left_vb.add_child(info_box)
 
 	var preview_row := HBoxContainer.new()
-	preview_row.add_theme_constant_override("separation", 10)
+	preview_row.add_theme_constant_override("separation", 12)
 	info_box.add_child(preview_row)
 
+	var portrait_badge := PanelContainer.new()
+	portrait_badge.custom_minimum_size = Vector2(92, 92)
+	portrait_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var badge_sb := StyleBoxFlat.new()
+	badge_sb.bg_color = Color("#202835")
+	badge_sb.border_color = Color("#3B4961")
+	badge_sb.set_border_width_all(1)
+	badge_sb.set_corner_radius_all(8)
+	badge_sb.set_content_margin_all(4)
+	portrait_badge.add_theme_stylebox_override("panel", badge_sb)
+	preview_row.add_child(portrait_badge)
+
+	var portrait_stack := Control.new()
+	portrait_stack.custom_minimum_size = Vector2(84, 84)
+	portrait_badge.add_child(portrait_stack)
+
+	var portrait_glow := TextureRect.new()
+	portrait_glow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	portrait_glow.texture = UITheme.radial_light_texture()
+	portrait_glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait_glow.stretch_mode = TextureRect.STRETCH_SCALE
+	portrait_glow.modulate = Color(0.55, 0.72, 0.92, 0.36)
+	portrait_stack.add_child(portrait_glow)
+
 	op_portrait = TextureRect.new()
-	op_portrait.custom_minimum_size = Vector2(84, 84)
+	op_portrait.custom_minimum_size = Vector2(80, 80)
+	op_portrait.size = Vector2(80, 80)
+	op_portrait.position = Vector2(2, 2)
+	op_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	op_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	op_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	preview_row.add_child(op_portrait)
+	portrait_stack.add_child(op_portrait)
 
 	var info_vb := VBoxContainer.new()
 	info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -233,15 +263,15 @@ func _build_ui() -> void:
 		diff_buttons.append(d_btn)
 
 	# Right Panel: Permanent Armory Meta-Upgrades
-	var right_panel := PanelContainer.new()
-	right_panel.name = "LobbyArmoryPanel"
-	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_panel.add_theme_stylebox_override("panel", UITheme.make_panel())
-	body.add_child(right_panel)
+	armory_panel = PanelContainer.new()
+	armory_panel.name = "LobbyArmoryPanel"
+	armory_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	armory_panel.add_theme_stylebox_override("panel", _make_lobby_panel())
+	body.add_child(armory_panel)
 
 	var right_vb := VBoxContainer.new()
 	right_vb.add_theme_constant_override("separation", 7)
-	right_panel.add_child(right_vb)
+	armory_panel.add_child(right_vb)
 
 	meta_header_lbl = Label.new()
 	meta_header_lbl.add_theme_font_size_override("font_size", 16)
@@ -336,7 +366,7 @@ func _build_ui() -> void:
 
 	var camp_box := PanelContainer.new()
 	camp_box.name = "RadioContactPanel"
-	camp_box.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER))
+	camp_box.add_theme_stylebox_override("panel", _make_compact_panel(Color(0.085, 0.118, 0.175, 0.84), UITheme.BORDER))
 	right_vb.add_child(camp_box)
 
 	var q_hb := HBoxContainer.new()
@@ -390,7 +420,7 @@ func _build_ui() -> void:
 	vbox.add_child(cta_row)
 
 	deploy_btn = Button.new()
-	deploy_btn.custom_minimum_size = Vector2(0, 48)
+	deploy_btn.custom_minimum_size = Vector2(0, 44)
 	deploy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	deploy_btn.size_flags_stretch_ratio = 1.4
 	deploy_btn.add_theme_font_size_override("font_size", 20)
@@ -404,7 +434,7 @@ func _build_ui() -> void:
 	cta_row.add_child(deploy_btn)
 
 	daily_btn = Button.new()
-	daily_btn.custom_minimum_size = Vector2(260, 48)
+	daily_btn.custom_minimum_size = Vector2(260, 44)
 	daily_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	daily_btn.add_theme_font_size_override("font_size", 15)
 	UITheme.style_button(daily_btn, Color("#271A0C"), UITheme.AMBER, UITheme.AMBER)
@@ -417,15 +447,18 @@ func _build_ui() -> void:
 	cta_row.add_child(daily_btn)
 
 	build_stamp_lbl = Label.new()
-	build_stamp_lbl.position = Vector2(700.0, 68.0)
-	build_stamp_lbl.size = Vector2(242.0, 12.0)
+	build_stamp_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	build_stamp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	build_stamp_lbl.add_theme_font_size_override("font_size", 8)
-	build_stamp_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
-	root.add_child(build_stamp_lbl)
+	build_stamp_lbl.add_theme_font_size_override("font_size", 10)
+	build_stamp_lbl.add_theme_color_override("font_color", Color("#8b95a5"))
+	vbox.add_child(build_stamp_lbl)
 
 func _on_locale_changed(_loc: String) -> void:
 	_refresh()
+
+func _make_lobby_panel() -> StyleBoxFlat:
+	## Translucent main lobby container allowing quarantine street art to show behind crisp 1px borders.
+	return UITheme.make_panel(Color(0.067, 0.094, 0.145, 0.82), UITheme.BORDER, 10, 1)
 
 func _make_compact_panel(bg: Color, border: Color) -> StyleBoxFlat:
 	var panel := UITheme.make_panel(bg, border, 8, 1)

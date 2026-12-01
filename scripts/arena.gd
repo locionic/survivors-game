@@ -484,6 +484,8 @@ func _clear_entities() -> void:
 
 func _start_run() -> void:
 	get_tree().paused = false
+	if is_instance_valid(hud):
+		hud.set_pause_menu_visible(false)
 	_clear_entities()
 	GameData.start_new_run()
 	if OS.has_feature("web"):
@@ -1246,10 +1248,11 @@ func trigger_hitstop(duration: float = 0.03) -> void:
 	timer.timeout.connect(func(): Engine.time_scale = previous_scale)
 
 func _toggle_pause() -> void:
-	if not GameData.is_run_active or wave_shop.visible:
+	if not GameData.is_run_active or wave_shop.visible or (is_instance_valid(dawn_modal) and dawn_modal.visible):
 		return
-	get_tree().paused = not get_tree().paused
-	hud._refresh_static_labels()
+	var next_paused := not get_tree().paused
+	get_tree().paused = next_paused
+	hud.set_pause_menu_visible(next_paused)
 
 func _on_player_died() -> void:
 	var loc_en := "THE STREETS"
@@ -1301,7 +1304,9 @@ func _on_victory() -> void:
 
 func _return_to_lobby() -> void:
 	get_tree().paused = false
+	GameData.is_run_active = false
 	_clear_entities()
+	hud.set_pause_menu_visible(false)
 	hud.hide_end_screen()
 	hud.visible = false
 	lobby.visible = true

@@ -697,6 +697,15 @@ func _ready() -> void:
 		v_seam_sum += absf(st_img.get_pixel(sx, 0).get_luminance() - st_img.get_pixel(sx, st_h - 1).get_luminance())
 	assert((h_seam_sum / float(st_h)) < 0.04 and (v_seam_sum / float(st_w)) < 0.04, "street_tile.png border seam must wrap smoothly")
 
+	# Verify pause menu opens and Return to Lobby exits run cleanly
+	assert(not game_hud.pause_overlay.visible, "Pause overlay should start hidden during active run")
+	game_hud.pause_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert(get_tree().paused and game_hud.pause_overlay.visible and game_hud.pause_lobby_btn.visible, "Pause should freeze tree and show Pause Menu with Main Lobby button")
+	game_hud.pause_lobby_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert(not get_tree().paused and not GameData.is_run_active and not game_hud.pause_overlay.visible and not game_hud.visible and arena.lobby.visible, "Main Lobby from Pause Menu should unpause and return to lobby")
+
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")
 	GameData.total_containers_searched = int(saved_objective_counts[0])
 	GameData.total_survivors_rescued = int(saved_objective_counts[1])

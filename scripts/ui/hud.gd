@@ -72,6 +72,13 @@ var second_wind_btn: Button
 var retry_btn: Button
 var lobby_btn: Button
 
+var pause_overlay: PanelContainer
+var pause_title_lbl: Label
+var pause_subtitle_lbl: Label
+var pause_resume_btn: Button
+var pause_restart_btn: Button
+var pause_lobby_btn: Button
+
 var joy_base: Control
 var joy_knob: ColorRect
 var joy_active: bool = false
@@ -586,6 +593,55 @@ func _build_ui() -> void:
 	lobby_btn.pressed.connect(func(): emit_signal("return_lobby_pressed"))
 	end_hb.add_child(lobby_btn)
 
+	# Pause Menu Overlay
+	pause_overlay = PanelContainer.new()
+	pause_overlay.visible = false
+	pause_overlay.custom_minimum_size = Vector2(360, 250)
+	pause_overlay.set_anchors_preset(Control.PRESET_CENTER)
+	pause_overlay.offset_left = -180
+	pause_overlay.offset_right = 180
+	pause_overlay.offset_top = -125
+	pause_overlay.offset_bottom = 125
+	pause_overlay.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 12, 3))
+	root.add_child(pause_overlay)
+
+	var pause_vb := VBoxContainer.new()
+	pause_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	pause_vb.add_theme_constant_override("separation", 10)
+	pause_overlay.add_child(pause_vb)
+
+	pause_title_lbl = Label.new()
+	pause_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_title_lbl.add_theme_font_size_override("font_size", 24)
+	pause_title_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	if UITheme.bold_font():
+		pause_title_lbl.add_theme_font_override("font", UITheme.bold_font())
+	pause_vb.add_child(pause_title_lbl)
+
+	pause_subtitle_lbl = Label.new()
+	pause_subtitle_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_subtitle_lbl.add_theme_font_size_override("font_size", 12)
+	pause_subtitle_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+	pause_vb.add_child(pause_subtitle_lbl)
+
+	pause_resume_btn = Button.new()
+	pause_resume_btn.custom_minimum_size = Vector2(240, 40)
+	UITheme.style_button(pause_resume_btn, UITheme.GREEN, Color("#15803D"), Color("#052E16"))
+	pause_resume_btn.pressed.connect(func(): emit_signal("pause_pressed"))
+	pause_vb.add_child(pause_resume_btn)
+
+	pause_restart_btn = Button.new()
+	pause_restart_btn.custom_minimum_size = Vector2(240, 38)
+	UITheme.style_button(pause_restart_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
+	pause_restart_btn.pressed.connect(func(): emit_signal("retry_pressed"))
+	pause_vb.add_child(pause_restart_btn)
+
+	pause_lobby_btn = Button.new()
+	pause_lobby_btn.custom_minimum_size = Vector2(240, 38)
+	UITheme.style_button(pause_lobby_btn, Color("#1E293B"), UITheme.CRIMSON, UITheme.TEXT)
+	pause_lobby_btn.pressed.connect(func(): emit_signal("return_lobby_pressed"))
+	pause_vb.add_child(pause_lobby_btn)
+
 	# Virtual Joystick Visual (Touch/Mouse Drag)
 	joy_base = Control.new()
 	joy_base.visible = false
@@ -619,6 +675,16 @@ func _refresh_static_labels() -> void:
 	pause_btn.text = GameData.t("RESUME", "TIẾP TỤC") if get_tree().paused else GameData.t("PAUSE", "TẠM DỪNG")
 	retry_btn.text = GameData.t("PLAY AGAIN", "CHƠI LẠI")
 	lobby_btn.text = GameData.t("MAIN LOBBY", "VỀ SẢNH")
+	if is_instance_valid(pause_title_lbl):
+		pause_title_lbl.text = GameData.t("PAUSED", "TẠM DỪNG")
+	if is_instance_valid(pause_subtitle_lbl):
+		pause_subtitle_lbl.text = GameData.t("SURVIVOR RUN ON HOLD", "LƯỢT CHƠI ĐANG TẠM DỪNG")
+	if is_instance_valid(pause_resume_btn):
+		pause_resume_btn.text = GameData.t("RESUME", "TIẾP TỤC")
+	if is_instance_valid(pause_restart_btn):
+		pause_restart_btn.text = GameData.t("RESTART RUN", "CHƠI LẠI")
+	if is_instance_valid(pause_lobby_btn):
+		pause_lobby_btn.text = GameData.t("MAIN LOBBY", "VỀ SẢNH")
 	update_survival_resources()
 
 func _style_header_button(button: Button) -> void:
@@ -1076,6 +1142,8 @@ func update_weapon_status(slots: Array) -> void:
 		overlay.offset_bottom = 0.0
 
 func show_end_screen(victory: bool, can_second_wind: bool = false) -> void:
+	if is_instance_valid(pause_overlay):
+		pause_overlay.visible = false
 	end_overlay.visible = true
 	if is_instance_valid(end_seed_lbl):
 		if GameData.is_daily_outbreak:
@@ -1105,6 +1173,13 @@ func show_end_screen(victory: bool, can_second_wind: bool = false) -> void:
 
 func hide_end_screen() -> void:
 	end_overlay.visible = false
+	if is_instance_valid(pause_overlay):
+		pause_overlay.visible = false
+
+func set_pause_menu_visible(show_pause: bool) -> void:
+	if is_instance_valid(pause_overlay):
+		pause_overlay.visible = show_pause and (not is_instance_valid(end_overlay) or not end_overlay.visible)
+	_refresh_static_labels()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:

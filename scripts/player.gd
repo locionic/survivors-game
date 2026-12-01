@@ -134,6 +134,7 @@ func _update_flashlight(delta: float) -> void:
 	var is_reloading := not firearm.is_empty() and float(firearm.get("reload_timer", 0.0)) > 0.0
 	if is_instance_valid(weapon_rig):
 		var aiming_left := _aim_direction.x < 0.0
+		weapon_rig.z_index = -1 if _aim_direction.y < -0.25 else 1
 		var reload_tilt := (0.24 if not aiming_left else -0.24) if is_reloading else 0.0
 		var reload_dip := sin(float(Time.get_ticks_msec()) * 0.015) * 2.5 if is_reloading else 0.0
 		var walk_bob := absf(sin(_step_phase)) * 2.0 if velocity.length() >= 10.0 else 0.0
@@ -184,19 +185,15 @@ func apply_operator() -> void:
 
 func _apply_survivor_spriteframes(sp: AnimatedSprite2D, op: Dictionary) -> void:
 	var sf_path := "res://assets/textures/custom/custom_hero_spriteframes.tres"
-	if not ResourceLoader.exists(sf_path):
-		sf_path = "res://assets/textures/chars/survivor/survivor_spriteframes.tres"
 	if ResourceLoader.exists(sf_path):
 		sp.sprite_frames = load(sf_path) as SpriteFrames
-		var is_custom := sf_path.ends_with("custom_hero_spriteframes.tres")
-		sp.scale = Vector2.ONE if is_custom else Vector2(2.0, 2.0)
-		sp.position = Vector2(0.0, -30.0 if is_custom else -24.0)
+		sp.scale = Vector2.ONE
+		sp.position = Vector2(0.0, -30.0)
 		sp.flip_h = false
 		sp.modulate = Color(op.get("color", Color.WHITE)).lerp(Color.WHITE, 0.72)
-		sp.play("walk_down" if is_custom else "idle_down")
-		if is_custom:
-			sp.pause()
-			sp.frame = 0
+		sp.play("walk_down")
+		sp.pause()
+		sp.frame = 0
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 func refresh_stats() -> void:

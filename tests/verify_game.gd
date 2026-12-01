@@ -130,6 +130,11 @@ func _ready() -> void:
 	assert(GameData.equipped_weapons.size() == 2, "Loadout should contain exactly two weapons")
 	assert(GameData.WEAPONS[GameData.equipped_weapons[0]["id"]].get("mode", "ranged") == "melee", "Slot 1 should be melee")
 	assert(GameData.WEAPONS[GameData.equipped_weapons[1]["id"]].get("mode", "ranged") != "melee", "Slot 2 should be a firearm")
+	arena.player._aim_mode_mouse = false
+	for facing in [Vector2.UP, Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN]:
+		arena.player._facing = facing
+		arena.player._update_flashlight(0.016)
+		assert(arena.player.weapon_rig.z_index == (-1 if facing == Vector2.UP else 1), "Weapon rig should pass behind the 64px body only when facing up")
 	assert(arena.hud.weapon_slot_widgets.size() == 2, "HUD should show two weapon slots")
 	assert(arena.hud.stamina_bar != null and arena.hud.noise_bar != null, "HUD should expose stamina and noise")
 	assert(arena.hud.combo_box == null or not arena.hud.combo_box.visible, "Arcade combo should not be shown")
@@ -198,6 +203,17 @@ func _ready() -> void:
 	assert(arena._fog_overlay.visible, "Fog overlay should activate during a run")
 	assert(get_tree().get_nodes_in_group("searchable_containers").size() >= 5, "Buildings should contain searchable loot")
 	assert(get_tree().get_nodes_in_group("survivors").size() == 3, "Three live survivor rescues should spawn")
+	assert(get_tree().get_nodes_in_group("burning_barrels").size() == 3, "The arena should contain three burning barrels")
+	for barrel in get_tree().get_nodes_in_group("burning_barrels"):
+		var fire_glow := (barrel as Node2D).get_node("FireGlow") as PointLight2D
+		assert(fire_glow.energy <= 0.5, "Barrel light should preserve crisp night fog without washing the floor")
+	assert(ResourceLoader.exists("res://assets/textures/custom/custom_hero_spriteframes.tres"), "The 64px custom hero sheet should be available")
+	for survivor_node in get_tree().get_nodes_in_group("survivors"):
+		var rescue_npc := survivor_node as SurvivorRescue
+		assert(is_instance_valid(rescue_npc.anim_sprite) and rescue_npc.anim_sprite.sprite_frames == load("res://assets/textures/custom/custom_hero_spriteframes.tres"), "Rescue NPCs should share the 64px custom cast sheet")
+		assert(rescue_npc.anim_sprite.scale == Vector2.ONE, "Rescue NPCs should match player sprite scale")
+	assert(SoundFX.SFX_VARIANT_PATHS.has("gunshot") and not SoundFX.SFX_PATHS.has("gunshot"), "Gunfire should use the compact OGG sound pool")
+	assert(SoundFX.SFX_VARIANT_PATHS.has("zombie_groan") and not SoundFX.SFX_PATHS.has("zombie_groan"), "Zombie voices should use the compact OGG sound pool")
 
 	var clinic: SearchableContainer = SearchableContainer.new()
 	clinic.setup("clinic", "CLINIC CABINET")

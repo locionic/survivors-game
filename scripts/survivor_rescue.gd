@@ -49,20 +49,22 @@ func _ready() -> void:
 	visual_pivot.position = Vector2(0.0, 12.0)
 	add_child(visual_pivot)
 
-	var sf_path := "res://assets/textures/chars/survivor/survivor_spriteframes.tres"
+	var sf_path := "res://assets/textures/custom/custom_hero_spriteframes.tres"
 	if ResourceLoader.exists(sf_path):
 		anim_sprite = AnimatedSprite2D.new()
 		anim_sprite.sprite_frames = load(sf_path) as SpriteFrames
 		anim_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		anim_sprite.scale = Vector2(2.0, 2.0)
-		anim_sprite.position = Vector2(0.0, -24.0)
+		anim_sprite.scale = Vector2.ONE
+		anim_sprite.position = Vector2(0.0, -30.0)
 		var tints := {
 			"vance": Color("#BAE6FD"),
 			"ash": Color("#FDE68A"),
 			"kuro": Color("#CBD5E1"),
 		}
 		anim_sprite.modulate = tints.get(survivor_id, Color.WHITE)
-		anim_sprite.play("idle_down")
+		anim_sprite.play("walk_down")
+		anim_sprite.pause()
+		anim_sprite.frame = 0
 		visual_pivot.add_child(anim_sprite)
 	else:
 		portrait = Polygon2D.new()
@@ -244,8 +246,14 @@ func _animate_npc(delta: float, spd: float) -> void:
 	if is_instance_valid(anim_sprite) and anim_sprite.sprite_frames != null:
 		var dir_str := "right" if absf(_last_dir.x) > absf(_last_dir.y) and _last_dir.x >= 0.0 else ("left" if absf(_last_dir.x) > absf(_last_dir.y) else ("down" if _last_dir.y >= 0.0 else "up"))
 		var anim_name := "%s_%s" % ["walk" if spd >= 10.0 else "idle", dir_str]
-		if anim_sprite.sprite_frames.has_animation(anim_name) and anim_sprite.animation != anim_name:
-			anim_sprite.play(anim_name)
+		if anim_sprite.sprite_frames.has_animation(anim_name):
+			if anim_sprite.animation != anim_name:
+				anim_sprite.play(anim_name)
+			if spd >= 10.0 and not anim_sprite.is_playing():
+				anim_sprite.play(anim_name)
+			elif spd < 10.0 and anim_sprite.is_playing():
+				anim_sprite.pause()
+				anim_sprite.frame = 0
 	if is_instance_valid(_shadow_node):
 		_shadow_node.scale = Vector2.ONE * clampf(1.0 - hop * 0.045, 0.78, 1.0)
 

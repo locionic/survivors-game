@@ -109,6 +109,7 @@ def _write_reports(report: Dict[str, Any]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run 960x540 Playwright + Gemini visual QA.")
     parser.add_argument("--skip-export", action="store_true", help="Reuse existing build/web export.")
+    parser.add_argument("--skip-qa", action="store_true", help="Capture screenshots and check browser errors without contacting Gemini.")
     parser.add_argument("--deep", action="store_true", help="Use gemini-4-neon-medium instead of gemini-4-hydrogen.")
     parser.add_argument("--dry-run", action="store_true", help="Validate CLI args and environment without running.")
     args = parser.parse_args()
@@ -120,6 +121,7 @@ def main() -> int:
                 {
                     "dry_run": True,
                     "skip_export": args.skip_export,
+                    "skip_qa": args.skip_qa,
                     "model": model,
                     "export_script": str(REPO_ROOT / "export_web.sh"),
                     "out_dir": str(OUT_DIR),
@@ -128,15 +130,6 @@ def main() -> int:
             )
         )
         return 0
-
-    try:
-        health = tailscale_apis.check_health(timeout=5.0)
-    except Exception as exc:
-        print(f"[qa_visual] Tailscale AI host unavailable: {exc}", file=sys.stderr)
-        return 2
-    if not health.get("services", {}).get("free_gemini", {}).get("ok"):
-        print(f"[qa_visual] Free-Gemini-API (:8001) unreachable: {health}", file=sys.stderr)
-        return 2
 
     try:
         from playwright.sync_api import sync_playwright
@@ -194,18 +187,26 @@ def main() -> int:
                     "--use-angle=swiftshader",
                 ],
             )
-            context = browser.new_context(
-                viewport={"width": 960, "height": 540},
-                record_video_dir=str(raw_video_dir),
-                record_video_size={"width": 960, "height": 540},
-            )
+            context_options: Dict[str, Any] = {"viewport": {"width": 960, "height": 540}}
+            if not args.skip_qa:
+                context_options["record_video_dir"] = str(raw_video_dir)
+                context_options["record_video_size"] = {"width": 960, "height": 540}
+            context = browser.new_context(**context_options)
             page = context.new_page()
             cdp = context.new_cdp_session(page)
+            browser_errors: List[str] = []
+            page.on(
+                "console",
+                lambda message: browser_errors.append(f"console.error: {message.text}")
+                if message.type == "error"
+                else None,
+            )
+            page.on("pageerror", lambda error: browser_errors.append(f"pageerror: {error}"))
 
             def snap(out_png: Path) -> None:
                 import base64
-                res = cdp.send("Page.captureScreenshot", {"format": "png"})
-                out_png.write_bytes(base64.b64decode(res["data"]))
+                result = cdp.send("Page.captureScreenshot", {"format": "png"})
+                out_png.write_bytes(base64.b64decode(result["data"]))
 
             page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded")
             page.wait_for_selector("canvas", timeout=30000)
@@ -217,31 +218,39 @@ def main() -> int:
             page.wait_for_timeout(2000)
             snap(day_png)
 
-            # ~12s gameplay exercise: 4-way walk, up/down aim deadzone, 3x melee, firearm + reload, shove + kill
-            for key in ("KeyW", "KeyD", "KeyS", "KeyA"):
-                page.keyboard.down(key)
-                page.wait_for_timeout(550)
-                page.keyboard.up(key)
-            for aim_y in (110, 430, 110, 430):
-                page.mouse.move(480, aim_y)
-                page.wait_for_timeout(220)
-            page.mouse.move(620, 270)
-            for aim_pt in ((620, 270), (480, 390), (340, 270)):
-                page.mouse.move(aim_pt[0], aim_pt[1])
-                page.mouse.click(aim_pt[0], aim_pt[1])
-                page.wait_for_timeout(480)
-            page.keyboard.press("Digit2")
-            page.wait_for_timeout(200)
-            for aim_pt in ((640, 270), (640, 270), (480, 400), (320, 270)):
-                page.mouse.move(aim_pt[0], aim_pt[1])
-                page.mouse.click(aim_pt[0], aim_pt[1])
-                page.wait_for_timeout(720)
-            page.keyboard.press("KeyR")
-            page.wait_for_timeout(300)
-            page.keyboard.press("KeyE")
-            page.wait_for_timeout(300)
-            page.keyboard.press("Space")
-            page.wait_for_timeout(1500)
+            if args.skip_qa:
+                page.goto(f"http://127.0.0.1:{port}/index.html?qa_night=1", wait_until="domcontentloaded")
+                page.wait_for_selector("canvas", timeout=30000)
+                page.wait_for_timeout(2500)
+                page.mouse.click(340, 504)
+                page.mouse.move(750, 270)
+                page.wait_for_timeout(2000)
+            else:
+                # Exercise directional movement, melee, firearm, reload, throwable, and dash.
+                for key in ("KeyW", "KeyD", "KeyS", "KeyA"):
+                    page.keyboard.down(key)
+                    page.wait_for_timeout(550)
+                    page.keyboard.up(key)
+                for aim_y in (110, 430, 110, 430):
+                    page.mouse.move(480, aim_y)
+                    page.wait_for_timeout(220)
+                page.mouse.move(620, 270)
+                for aim_pt in ((620, 270), (480, 390), (340, 270)):
+                    page.mouse.move(aim_pt[0], aim_pt[1])
+                    page.mouse.click(aim_pt[0], aim_pt[1])
+                    page.wait_for_timeout(480)
+                page.keyboard.press("Digit2")
+                page.wait_for_timeout(200)
+                for aim_pt in ((640, 270), (640, 270), (480, 400), (320, 270)):
+                    page.mouse.move(aim_pt[0], aim_pt[1])
+                    page.mouse.click(aim_pt[0], aim_pt[1])
+                    page.wait_for_timeout(720)
+                page.keyboard.press("KeyR")
+                page.wait_for_timeout(300)
+                page.keyboard.press("KeyE")
+                page.wait_for_timeout(300)
+                page.keyboard.press("Space")
+                page.wait_for_timeout(10000)
             snap(night_png)
 
             video = page.video
@@ -251,6 +260,25 @@ def main() -> int:
                 webm_path = Path(video.path())
     finally:
         server.shutdown()
+
+    if browser_errors:
+        print("[qa_visual] Browser errors detected:", file=sys.stderr)
+        for error in browser_errors:
+            print(f"  {error}", file=sys.stderr)
+        return 1
+
+    if args.skip_qa:
+        print(f"[qa_visual] Browser check passed; screenshots saved in {OUT_DIR}")
+        return 0
+
+    try:
+        health = tailscale_apis.check_health(timeout=5.0)
+    except Exception as exc:
+        print(f"[qa_visual] Tailscale AI host unavailable: {exc}", file=sys.stderr)
+        return 2
+    if not health.get("services", {}).get("free_gemini", {}).get("ok"):
+        print(f"[qa_visual] Free-Gemini-API (:8001) unreachable: {health}", file=sys.stderr)
+        return 2
 
     mp4_path = OUT_DIR / "qa_gameplay.mp4"
     media_files: List[Path] = [lobby_png, day_png, night_png]

@@ -294,7 +294,10 @@ func _spawn_burning_barrels() -> void:
 		glow.texture = UITheme.radial_light_texture()
 		glow.texture_scale = 1.6
 		glow.color = Color("#FF7A18")
-		glow.energy = 0.85
+		glow.energy = 0.48
+		glow.blend_mode = Light2D.BLEND_MODE_ADD
+		glow.range_z_min = 0
+		glow.range_z_max = 0
 		glow.position = Vector2(0.0, -28.0)
 		node.add_child(glow)
 		props_layer.add_child(node)
@@ -405,6 +408,8 @@ func _start_run() -> void:
 	get_tree().paused = false
 	_clear_entities()
 	GameData.start_new_run()
+	if OS.has_feature("web") and bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_night') === '1'")):
+		GameData.time_of_day = 19.0
 	_noise_horde_triggered = false
 
 	player = PLAYER_SCENE.instantiate()
@@ -704,7 +709,7 @@ func _update_fog_and_visibility(delta: float) -> void:
 					var glow := entity.get_node_or_null("FireGlow") as PointLight2D
 					if is_instance_valid(glow):
 						var t_sec := float(Time.get_ticks_msec()) * 0.009
-						glow.energy = 0.72 + 0.24 * absf(sin(t_sec + entity.position.x * 0.03))
+						glow.energy = 0.38 + 0.12 * absf(sin(t_sec + entity.position.x * 0.03))
 
 func _update_rescue_hud(delta: float) -> void:
 	_rescue_hud_timer -= delta

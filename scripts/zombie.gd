@@ -120,19 +120,15 @@ func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String, tint: Color
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		return
 	var sf_path := "res://assets/textures/custom/custom_zombie_spriteframes.tres"
-	if not ResourceLoader.exists(sf_path):
-		sf_path = "res://assets/textures/chars/walker/walker_spriteframes.tres"
 	if ResourceLoader.exists(sf_path):
 		sp.sprite_frames = load(sf_path) as SpriteFrames
-		var is_custom := sf_path.ends_with("custom_zombie_spriteframes.tres")
-		sp.scale = Vector2.ONE if is_custom else Vector2(2.0, 2.0)
-		sp.position = Vector2(0.0, -30.0 if is_custom else -24.0)
+		sp.scale = Vector2.ONE
+		sp.position = Vector2(0.0, -30.0)
 		sp.flip_h = false
 		sp.modulate = tint
-		sp.play("walk_down" if is_custom else "idle_down")
-		if is_custom:
-			sp.pause()
-			sp.frame = 0
+		sp.play("walk_down")
+		sp.pause()
+		sp.frame = 0
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 func _physics_process(delta: float) -> void:

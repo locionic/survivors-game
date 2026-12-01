@@ -14,11 +14,8 @@ var _active_bgm_key: String = ""
 var _bgm_fade_tween: Tween = null
 
 const SFX_PATHS: Dictionary = {
-	"gunshot": "res://assets/audio/gunshot.wav",
 	"shotgun": "res://assets/audio/shotgun.wav",
 	"explosion": "res://assets/audio/explosion.wav",
-	"hit": "res://assets/audio/zombie_hit.wav",
-	"zombie_hit": "res://assets/audio/zombie_hit.wav",
 	"hurt": "res://assets/audio/hurt.wav",
 	"coin": "res://assets/audio/coin.wav",
 	"gem": "res://assets/audio/gem.wav",
@@ -26,7 +23,6 @@ const SFX_PATHS: Dictionary = {
 	"powerup": "res://assets/audio/powerup.wav",
 	"fanfare": "res://assets/audio/fanfare.wav",
 	"boss_alarm": "res://assets/audio/boss_alarm.wav",
-	"zombie_groan": "res://assets/audio/zombie_groan.wav",
 	"click": "res://assets/audio/ui_click.wav",
 	"shop_buy": "res://assets/audio/ui_buy.wav",
 	"deny": "res://assets/audio/ui_deny.wav",
@@ -114,7 +110,7 @@ func _ready() -> void:
 	var day_bgm: AudioStream = load("res://assets/audio/bgm_day.ogg") if ResourceLoader.exists("res://assets/audio/bgm_day.ogg") else null
 	_bgm_streams["day"] = day_bgm
 	_bgm_streams["night"] = load("res://assets/audio/bgm_night.ogg") if ResourceLoader.exists("res://assets/audio/bgm_night.ogg") else day_bgm
-	_bgm_streams["boss"] = load("res://assets/audio/boss_bgm.ogg") if ResourceLoader.exists("res://assets/audio/boss_bgm.ogg") else _bgm_streams["night"]
+	_bgm_streams["boss"] = _bgm_streams["night"]
 
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.volume_db = -14.0

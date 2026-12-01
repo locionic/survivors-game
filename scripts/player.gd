@@ -111,18 +111,18 @@ const HIT_FLASH_CODE: String = "shader_type canvas_item;\nuniform float flash : 
 func _attach_flashlight() -> void:
 	_personal_light = PointLight2D.new()
 	_personal_light.position = Vector2(0.0, -14.0)
-	_personal_light.energy = 0.78
+	_personal_light.energy = 0.42
 	_personal_light.color = Color("#FDE68A")
 	_personal_light.texture = UITheme.radial_light_texture()
-	_personal_light.texture_scale = 1.75
+	_personal_light.texture_scale = 1.62
 	add_child(_personal_light)
 
 	_flashlight = PointLight2D.new()
 	_flashlight.position = Vector2(0.0, -14.0)
-	_flashlight.energy = 1.12
+	_flashlight.energy = 0.88
 	_flashlight.color = Color("#FFF1C2")
 	_flashlight.texture = UITheme.cone_light_texture()
-	_flashlight.texture_scale = 3.59
+	_flashlight.texture_scale = 3.90
 	add_child(_flashlight)
 
 func _update_flashlight(delta: float) -> void:
@@ -138,16 +138,16 @@ func _update_flashlight(delta: float) -> void:
 	_aim_direction = aim_dir.normalized()
 	_flashlight.rotation = lerp_angle(_flashlight.rotation, _aim_direction.angle(), clampf(24.0 * delta, 0.0, 1.0))
 	var is_night := GameData.is_night_time()
-	var target_cone_scale := (420.0 / 128.0) if is_night else (460.0 / 128.0)
+	var target_cone_scale := (420.0 / (128.0 * 0.92)) if is_night else (460.0 / (128.0 * 0.92))
 	_flashlight.texture_scale = lerpf(_flashlight.texture_scale, target_cone_scale, clampf(10.0 * delta, 0.0, 1.0))
-	var base_energy := 1.18 if is_night else 0.12
+	var base_energy := 0.88 if is_night else 0.08
 	if hp < max_hp * 0.30 and is_night:
 		var t_ms := float(Time.get_ticks_msec())
 		_flashlight.energy = base_energy * (0.72 + 0.28 * absf(sin(t_ms * 0.032) * cos(t_ms * 0.019)))
 	else:
 		_flashlight.energy = base_energy
 	if is_instance_valid(_personal_light):
-		_personal_light.energy = 0.78 if is_night else 0.14
+		_personal_light.energy = 0.42 if is_night else 0.08
 	_gun_recoil_offset = lerpf(_gun_recoil_offset, 0.0, clampf(18.0 * delta, 0.0, 1.0))
 	_gun_recoil_tilt = lerpf(_gun_recoil_tilt, 0.0, clampf(18.0 * delta, 0.0, 1.0))
 	var firearm := _firearm_slot()

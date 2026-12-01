@@ -278,8 +278,17 @@ func _physics_process(delta: float) -> void:
 		else:
 			_target_visible = on_screen
 	_vis_alpha = move_toward(_vis_alpha, 1.0 if _target_visible else 0.0, delta / 0.12)
-	modulate.a = _vis_alpha
-	visible = _vis_alpha > 0.01
+	if _vis_alpha <= 0.02 and not _target_visible:
+		_vis_alpha = 0.0
+		modulate.a = 0.0
+		visible = false
+	else:
+		modulate.a = _vis_alpha
+		visible = _vis_alpha > 0.02
+	if is_instance_valid(sprite):
+		sprite.visible = visible
+	if is_instance_valid(_shadow_node):
+		_shadow_node.visible = visible
 	if not visible:
 		_sound_ripple_timer -= delta
 		if _sound_ripple_timer <= 0.0 and global_position.distance_to(player.global_position) < 520.0:

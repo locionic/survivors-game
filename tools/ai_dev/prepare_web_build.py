@@ -40,8 +40,12 @@ def main() -> int:
         raise SystemExit("Could not locate GODOT_CONFIG in build/web/index.html")
     config_start = match.end()
     config, config_end = json.JSONDecoder().raw_decode(html, config_start)
+    pck_size = PCK_PATH.stat().st_size
+    pck_versioned = f"index.pck?v={short_sha}"
+    config["mainPack"] = pck_versioned
     file_sizes = config.setdefault("fileSizes", {})
-    file_sizes["index.pck"] = PCK_PATH.stat().st_size
+    file_sizes["index.pck"] = pck_size
+    file_sizes[pck_versioned] = pck_size
     wasm_path = WEB_DIR / "index.wasm"
     if wasm_path.is_file():
         file_sizes["index.wasm"] = wasm_path.stat().st_size

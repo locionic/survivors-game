@@ -157,7 +157,7 @@ func _build_street_background() -> void:
 		road_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		road_sp.region_enabled = true
 		road_sp.region_rect = Rect2(0, 0, 3600, 3600)
-		road_sp.modulate = Color(0.75, 0.78, 0.85)
+		road_sp.modulate = Color(1.04, 1.06, 1.12)
 		road_sp.z_index = -10
 		world_layer.add_child(road_sp)
 	else:
@@ -762,7 +762,7 @@ func _process(delta: float) -> void:
 		if DisplayServer.get_name() != "headless" and not dawn_modal.visible:
 			dawn_modal.open_dilemma(report)
 	if is_instance_valid(_canvas_modulate):
-		var target_mod := Color(0.24, 0.27, 0.38) if is_night else Color(0.96, 0.94, 0.89)
+		var target_mod := Color(0.24, 0.27, 0.38) if is_night else Color(1.18, 1.16, 1.10)
 		_canvas_modulate.color = _canvas_modulate.color.lerp(target_mod, clampf(1.5 * delta, 0.0, 1.0))
 
 	hud.update_clock(GameData.day_count, GameData.time_of_day, is_night)
@@ -888,11 +888,16 @@ func _update_fog_and_visibility(delta: float) -> void:
 	var xform := get_viewport().get_canvas_transform()
 	var player_screen := xform * (player.global_position + Vector2(0.0, -14.0))
 	var is_night := GameData.is_night_time()
+	var dusk_fog := 0.0
+	if is_night:
+		dusk_fog = 0.92
+	elif GameData.time_of_day >= 17.0:
+		dusk_fog = lerpf(0.0, 0.45, clampf((GameData.time_of_day - 17.0) / 2.0, 0.0, 1.0))
 	var cone_range := SIGHT_CONE_RANGE_NIGHT if is_night else SIGHT_CONE_RANGE_DAY
 	_fog_material.set_shader_parameter("viewport_size", get_viewport_rect().size)
 	_fog_material.set_shader_parameter("player_screen", player_screen)
 	_fog_material.set_shader_parameter("flashlight_direction", player.get_aim_direction())
-	_fog_material.set_shader_parameter("fog_max_alpha", 0.92 if is_night else 0.06)
+	_fog_material.set_shader_parameter("fog_max_alpha", dusk_fog)
 	_fog_material.set_shader_parameter("cone_range", cone_range)
 	var vp_rect := Rect2(Vector2.ZERO, get_viewport_rect().size).grow(180.0)
 	var barrel_screens := PackedVector2Array()

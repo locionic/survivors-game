@@ -180,7 +180,7 @@ func _ready() -> void:
 	assert(arena.hud.weapon_slot_widgets.size() == 2, "HUD should show two weapon slots")
 	assert(arena.hud.stamina_bar != null and arena.hud.noise_bar != null, "HUD should expose stamina and noise")
 	assert(arena.hud.combo_box == null or not arena.hud.combo_box.visible, "Arcade combo should not be shown")
-	assert(("PLANKS: %d" % int(GameData.run_materials["wood_planks"])) in arena.hud.planks_lbl.text and "FOOD:" in arena.hud.planks_lbl.text and "SCRAP:" in arena.hud.planks_lbl.text, "Resource HUD should show FOOD, PLANKS, and SCRAP")
+	assert(("WOOD %d" % int(GameData.run_materials["wood_planks"])) in arena.hud.planks_lbl.text and "FOOD" in arena.hud.planks_lbl.text and "SCRAP" in arena.hud.planks_lbl.text, "Resource HUD should show FOOD, WOOD, and SCRAP")
 	var hp_rect: Rect2 = arena.hud.hp_bar.get_global_rect()
 	var clock_rect: Rect2 = arena.hud.wave_lbl.get_parent().get_global_rect()
 	var aim_rect: Rect2 = arena.hud.aim_btn.get_global_rect()
@@ -270,12 +270,12 @@ func _ready() -> void:
 
 	GameData.run_materials["wood_planks"] = 0
 	GameData.add_wood_planks(3)
-	assert("PLANKS: 3" in arena.hud.planks_lbl.text, "Plank counter should update when supplies are collected")
+	assert("WOOD 3" in arena.hud.planks_lbl.text, "Plank counter should update when supplies are collected")
 	var scrap_before := GameData.run_gold
 	assert(GameData.consume_barricade_resources(), "Barricades should consume planks and Scrap")
 	assert(GameData.run_gold == scrap_before - 15, "Barricading should cost 15 Scrap")
 	assert(int(GameData.run_materials["wood_planks"]) == 0, "Barricading should consume three planks")
-	assert("PLANKS: 0" in arena.hud.planks_lbl.text, "Plank counter should update when barricades consume supplies")
+	assert("WOOD 0" in arena.hud.planks_lbl.text, "Plank counter should update when barricades consume supplies")
 
 	GameData.set_noise(0.0)
 	GameData.add_noise(15.0)
@@ -344,8 +344,9 @@ func _ready() -> void:
 	assert(hud_stam_rect.end.x <= 212.0, "Stamina bar must stay within x<=212")
 	assert(hud_noise_rect.end.x <= 220.0, "Noise row must not collide with center clock")
 	assert(hud_clock_rect.position.x > hud_hp_rect.end.x + 20.0 and hud_clock_rect.end.x < hud_aim_rect.position.x, "Clock must sit cleanly between left bars and right buttons")
-	assert(hud_res_rect.end.x <= 948.0, "Resource row must right-align within x<=948")
-	assert("FOOD:" in game_hud.planks_lbl.text and "PLANKS:" in game_hud.planks_lbl.text and "SCRAP:" in game_hud.planks_lbl.text, "Resource row must show FOOD, PLANKS, SCRAP")
+	assert(hud_res_rect.end.x <= 944.0, "Resource row must right-align with >=16px margin (end.x=%.1f)" % hud_res_rect.end.x)
+	assert("FOOD" in game_hud.planks_lbl.text and "WOOD" in game_hud.planks_lbl.text and "SCRAP" in game_hud.planks_lbl.text, "Resource row must show FOOD, WOOD, SCRAP")
+	assert(not game_hud.timer_lbl.visible, "Redundant second clock underneath header banner should be hidden")
 	assert(not ("NIGHT" in game_hud.planks_lbl.text), "Resource row must not repeat NIGHT label")
 
 	game_hud.update_nav_markers([

@@ -40,8 +40,8 @@ static func radial_light_texture() -> Texture2D:
 	if _radial_light:
 		return _radial_light
 	var gradient := Gradient.new()
-	gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.72), Color(1, 1, 1, 0)])
-	gradient.offsets = PackedFloat32Array([0.0, 0.38, 1.0])
+	gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.65), Color(1, 1, 1, 0.24), Color(1, 1, 1, 0.03), Color(1, 1, 1, 0)])
+	gradient.offsets = PackedFloat32Array([0.0, 0.25, 0.58, 0.90, 1.0])
 	var texture := GradientTexture2D.new()
 	texture.width = 256
 	texture.height = 256
@@ -57,18 +57,21 @@ static func cone_light_texture() -> Texture2D:
 		return _cone_light
 	var image := Image.create(256, 256, false, Image.FORMAT_RGBA8)
 	var center := Vector2(128.0, 128.0)
-	var outer_half_angle := deg_to_rad(42.0)
-	var edge_band := deg_to_rad(9.0)
+	var inner_half := deg_to_rad(28.0)
+	var outer_half := deg_to_rad(42.0)
 	for y in range(256):
 		for x in range(256):
 			var offset := Vector2(float(x), float(y)) - center
 			var distance := offset.length() / 128.0
 			var angle := absf(offset.angle())
-			if offset.x <= 0.0 or distance >= 1.0 or angle >= outer_half_angle:
+			if offset.x <= 0.0 or distance >= 0.92 or angle >= outer_half:
 				continue
-			var edge_alpha := clampf((outer_half_angle - angle) / edge_band, 0.0, 1.0)
-			var range_alpha := pow(1.0 - distance, 0.92)
-			image.set_pixel(x, y, Color(1.0, 1.0, 1.0, edge_alpha * range_alpha))
+			var ang_t := clampf((angle - inner_half) / maxf(0.001, outer_half - inner_half), 0.0, 1.0)
+			var edge_alpha := 1.0 - ang_t * ang_t * (3.0 - 2.0 * ang_t)
+			var dist_t := clampf((distance - 0.14) / 0.78, 0.0, 1.0)
+			var range_alpha := 1.0 - dist_t * dist_t * (3.0 - 2.0 * dist_t)
+			var apex_blend := clampf((distance - 0.02) / 0.10, 0.0, 1.0)
+			image.set_pixel(x, y, Color(1.0, 1.0, 1.0, edge_alpha * range_alpha * apex_blend))
 	_cone_light = ImageTexture.create_from_image(image)
 	return _cone_light
 

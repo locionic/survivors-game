@@ -187,7 +187,7 @@ func _build_ui() -> void:
 	noise_label.add_theme_color_override("font_color", UITheme.MUTED)
 	noise_hb.add_child(noise_label)
 	noise_bar = ProgressBar.new()
-	noise_bar.custom_minimum_size = Vector2(58, 8)
+	noise_bar.custom_minimum_size = Vector2(46, 8)
 	noise_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	noise_bar.max_value = 100.0
 	noise_bar.show_percentage = false
@@ -197,16 +197,19 @@ func _build_ui() -> void:
 	noise_bar.add_theme_stylebox_override("fill", _noise_fill)
 	noise_hb.add_child(noise_bar)
 	noise_value_lbl = Label.new()
-	noise_value_lbl.custom_minimum_size = Vector2(28, 0)
+	noise_value_lbl.custom_minimum_size = Vector2(26, 0)
 	noise_value_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	noise_value_lbl.add_theme_font_size_override("font_size", 9)
 	noise_value_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 	noise_hb.add_child(noise_value_lbl)
 	noise_state_lbl = Label.new()
-	noise_state_lbl.custom_minimum_size = Vector2(46, 0)
+	noise_state_lbl.custom_minimum_size = Vector2(44, 0)
 	noise_state_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	noise_state_lbl.add_theme_font_size_override("font_size", 10)
 	noise_hb.add_child(noise_state_lbl)
+	var noise_pad := Control.new()
+	noise_pad.custom_minimum_size = Vector2(6, 0)
+	noise_hb.add_child(noise_pad)
 	update_noise(GameData.noiseRating)
 
 	stealth_badge_lbl = Label.new()
@@ -252,26 +255,27 @@ func _build_ui() -> void:
 	rescue_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rescue_panel.add_child(rescue_lbl)
 
-	# Center: 24h Survival Clock centered around x = 440
+	# Center: 24h Survival Clock centered around x = 445
 	var center_vb := VBoxContainer.new()
 	center_vb.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	center_vb.position = Vector2(315, 8)
-	center_vb.size = Vector2(250, 58)
+	center_vb.position = Vector2(295, 8)
+	center_vb.size = Vector2(300, 34)
 	center_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	center_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(center_vb)
 
 	wave_lbl = Label.new()
 	wave_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	wave_lbl.add_theme_font_size_override("font_size", 14)
+	wave_lbl.add_theme_font_size_override("font_size", 15)
 	wave_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 	if UITheme.bold_font():
 		wave_lbl.add_theme_font_override("font", UITheme.bold_font())
 	center_vb.add_child(wave_lbl)
 
 	timer_lbl = Label.new()
+	timer_lbl.visible = false
 	timer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	timer_lbl.add_theme_font_size_override("font_size", 24)
+	timer_lbl.add_theme_font_size_override("font_size", 18)
 	timer_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 	if UITheme.bold_font():
 		timer_lbl.add_theme_font_override("font", UITheme.bold_font())
@@ -280,18 +284,18 @@ func _build_ui() -> void:
 	# Right: Scrap, Kills, Mute, Pause
 	var right_hb := HBoxContainer.new()
 	right_hb.name = "CombatHeaderControls"
-	right_hb.custom_minimum_size = Vector2(350, 36)
+	right_hb.custom_minimum_size = Vector2(320, 32)
 	right_hb.alignment = BoxContainer.ALIGNMENT_END
 	right_hb.add_theme_constant_override("separation", 6)
 	right_hb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	right_hb.offset_left = -380
-	right_hb.offset_right = -12
-	right_hb.offset_top = 46
-	right_hb.offset_bottom = 82
+	right_hb.offset_left = -356
+	right_hb.offset_right = -16
+	right_hb.offset_top = 48
+	right_hb.offset_bottom = 80
 	root.add_child(right_hb)
 
 	planks_lbl = Label.new()
-	planks_lbl.custom_minimum_size = Vector2(340, 0)
+	planks_lbl.custom_minimum_size = Vector2(300, 0)
 	planks_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	planks_lbl.add_theme_font_size_override("font_size", 11)
 	planks_lbl.add_theme_color_override("font_color", UITheme.AMBER)
@@ -676,14 +680,14 @@ func update_phase(phase: String, wave_num: int, time_left: float) -> void:
 func update_clock(day: int, hour_float: float, is_night: bool) -> void:
 	var h := int(floorf(hour_float)) % 24
 	var m := int(floorf((hour_float - floorf(hour_float)) * 60.0)) % 60
+	if is_instance_valid(timer_lbl):
+		timer_lbl.visible = false
 	if is_night:
 		wave_lbl.text = GameData.t("NIGHT %d • %02d:%02d — SURVIVE UNTIL 06:00", "ĐÊM %d • %02d:%02d — SỐNG TỚI 06:00") % [day, h, m]
-		timer_lbl.text = "%02d:%02d" % [h, m]
-		timer_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
+		wave_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
 	else:
 		wave_lbl.text = GameData.t("DAY %d • %02d:%02d — SCAVENGE", "NGÀY %d • %02d:%02d — LỤC SOÁT") % [day, h, m]
-		timer_lbl.text = "%02d:%02d" % [h, m]
-		timer_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+		wave_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 
 func update_wave_overtime(wave_num: int) -> void:
 	wave_lbl.text = GameData.t("WAVE %d — OVERTIME", "ĐỢT %d — BÙ GIỜ") % wave_num
@@ -738,16 +742,23 @@ func _draw_nav_arrows() -> void:
 		])
 		_nav_overlay.draw_colored_polygon(pts, col)
 		if UITheme.bold_font():
-			var label_x := clampf(edge_pos.x - 75.0, 8.0, vp.x - 158.0)
-			var label_y := edge_pos.y + (18.0 if edge_pos.y < vp.y - 120.0 else -14.0)
-			_nav_overlay.draw_string(UITheme.bold_font(), Vector2(label_x, label_y), lbl_txt, HORIZONTAL_ALIGNMENT_CENTER, 150, 10, col)
+			var font := UITheme.bold_font()
+			var txt_size := font.get_string_size(lbl_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
+			var pill_w := clampf(txt_size.x + 14.0, 64.0, 168.0)
+			var pill_h := 16.0
+			var label_x := clampf(edge_pos.x - pill_w * 0.5, 8.0, vp.x - pill_w - 8.0)
+			var label_y := edge_pos.y + (10.0 if edge_pos.y < vp.y - 120.0 else -26.0)
+			var pill_rect := Rect2(Vector2(label_x, label_y), Vector2(pill_w, pill_h))
+			_nav_overlay.draw_rect(pill_rect, Color(0.043, 0.063, 0.094, 0.85), true)
+			_nav_overlay.draw_rect(pill_rect, Color(col.r, col.g, col.b, 0.65), false, 1.0)
+			_nav_overlay.draw_string(font, Vector2(label_x, label_y + 12.0), lbl_txt, HORIZONTAL_ALIGNMENT_CENTER, pill_w, 10, col)
 
 func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 	var positions: Array[Vector2] = []
 	var sides: Array[String] = []
 	var margin_l := 36.0
 	var margin_r := 36.0
-	var margin_t := 86.0
+	var margin_t := 58.0
 	var margin_b := 120.0
 	var center := viewport_size * 0.5
 	var min_x := margin_l
@@ -870,8 +881,8 @@ func update_survival_resources() -> void:
 	var food := int(GameData.run_materials.get("food_rations", 0))
 	var planks := int(GameData.run_materials.get("wood_planks", 0))
 	planks_lbl.text = GameData.t(
-		"FOOD: %d  •  PLANKS: %d  •  SCRAP: %d",
-		"THỨC ĂN: %d  •  VÁN: %d  •  PHẾ LIỆU: %d"
+		"FOOD %d · WOOD %d · SCRAP %d",
+		"ĐỒ ĂN %d · GỖ %d · PHẾ %d"
 	) % [food, planks, GameData.run_gold]
 	tool_slot_lbl.text = GameData.t("E  TOOL\n%s  x%d", "E  DỤNG CỤ\n%s  x%d") % [
 		GameData.t(GameData.BIMS[GameData.equipped_bim]["name_en"], GameData.BIMS[GameData.equipped_bim]["name_vi"]),

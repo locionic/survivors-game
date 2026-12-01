@@ -147,31 +147,51 @@ def _make_combat_crop(day_png: Path, player_position: Tuple[float, float]) -> Pa
 
 
 def _make_montage(captures: Dict[str, Path]) -> Path:
-    panel_size = (480, 270)
+    """Assemble either the 6-frame action storyboard (3x2) or 4-panel fallback montage (960x540)."""
     montage = Image.new("RGB", (960, 540), (13, 17, 22))
     draw = ImageDraw.Draw(montage)
     font = ImageFont.load_default()
-    slots = [
-        ("LOBBY", "lobby"),
-        ("DAY GAMEPLAY", "day_gameplay"),
-        ("NIGHT GAMEPLAY", "night_gameplay"),
-        ("PLAYER 2X CROP", "combat_crop"),
+    six_slots = [
+        ("01 LOBBY", "01_lobby"),
+        ("02 MOVE + AIM", "02_day_move_aim"),
+        ("03 BACKPEDAL + ATK", "03_day_backpedal_attack"),
+        ("04 STEALTH CROUCH", "04_stealth_crouch"),
+        ("05 NIGHT BEAM", "05_night_beam"),
+        ("06 NIGHT COMBAT", "06_night_combat"),
     ]
-    for index, (label, key) in enumerate(slots):
-        x = (index % 2) * panel_size[0]
-        y = (index // 2) * panel_size[1]
-        with Image.open(captures[key]) as opened:
-            image = opened.convert("RGB")
-        if key == "combat_crop":
-            image.thumbnail((270, 270), Image.Resampling.NEAREST)
-            paste_x = x + (panel_size[0] - image.width) // 2
-            paste_y = y + (panel_size[1] - image.height) // 2
-        else:
-            image = image.resize(panel_size, Image.Resampling.LANCZOS)
-            paste_x, paste_y = x, y
-        montage.paste(image, (paste_x, paste_y))
-        draw.rounded_rectangle((x + 8, y + 8, x + 8 + len(label) * 7 + 18, y + 32), radius=4, fill=(5, 9, 14))
-        draw.text((x + 16, y + 13), label, font=font, fill=(255, 215, 120), stroke_width=1, stroke_fill=(5, 9, 14))
+    if all(key in captures for _, key in six_slots):
+        panel_size = (320, 270)
+        for index, (label, key) in enumerate(six_slots):
+            x = (index % 3) * panel_size[0]
+            y = (index // 3) * panel_size[1]
+            with Image.open(captures[key]) as opened:
+                image = opened.convert("RGB").resize(panel_size, Image.Resampling.LANCZOS)
+            montage.paste(image, (x, y))
+            draw.rounded_rectangle((x + 6, y + 6, x + 6 + len(label) * 6 + 14, y + 26), radius=4, fill=(5, 9, 14))
+            draw.text((x + 12, y + 10), label, font=font, fill=(255, 215, 120), stroke_width=1, stroke_fill=(5, 9, 14))
+    else:
+        panel_size = (480, 270)
+        slots = [
+            ("LOBBY", "lobby"),
+            ("DAY GAMEPLAY", "day_gameplay"),
+            ("NIGHT GAMEPLAY", "night_gameplay"),
+            ("PLAYER 2X CROP", "combat_crop"),
+        ]
+        for index, (label, key) in enumerate(slots):
+            x = (index % 2) * panel_size[0]
+            y = (index // 2) * panel_size[1]
+            with Image.open(captures[key]) as opened:
+                image = opened.convert("RGB")
+            if key == "combat_crop":
+                image.thumbnail((270, 270), Image.Resampling.NEAREST)
+                paste_x = x + (panel_size[0] - image.width) // 2
+                paste_y = y + (panel_size[1] - image.height) // 2
+            else:
+                image = image.resize(panel_size, Image.Resampling.LANCZOS)
+                paste_x, paste_y = x, y
+            montage.paste(image, (paste_x, paste_y))
+            draw.rounded_rectangle((x + 8, y + 8, x + 8 + len(label) * 7 + 18, y + 32), radius=4, fill=(5, 9, 14))
+            draw.text((x + 16, y + 13), label, font=font, fill=(255, 215, 120), stroke_width=1, stroke_fill=(5, 9, 14))
     output = OUT_DIR / "qa_montage.jpg"
     _save_jpeg_under_budget(montage, output, MONTAGE_MAX_BYTES)
     return output
@@ -564,6 +584,7 @@ def _run_dry_run() -> int:
 
 
 def _capture_web(args: argparse.Namespace) -> Tuple[Dict[str, Path], Tuple[float, float], List[str]]:
+    """Run an interactive Playwright playtest bot against build/web and capture a 6-frame storyboard."""
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
@@ -576,9 +597,16 @@ def _capture_web(args: argparse.Namespace) -> Tuple[Dict[str, Path], Tuple[float
         "lobby": OUT_DIR / "lobby.png",
         "day_gameplay": OUT_DIR / "day_gameplay.png",
         "night_gameplay": OUT_DIR / "night_gameplay.png",
+        "01_lobby": OUT_DIR / "01_lobby.png",
+        "02_day_move_aim": OUT_DIR / "02_day_move_aim.png",
+        "03_day_backpedal_attack": OUT_DIR / "03_day_backpedal_attack.png",
+        "04_stealth_crouch": OUT_DIR / "04_stealth_crouch.png",
+        "05_night_beam": OUT_DIR / "05_night_beam.png",
+        "06_night_combat": OUT_DIR / "06_night_combat.png",
     }
     server, port = _start_web_server(web_dir)
     capture_stage = "Chromium startup"
+    telemetry: Dict[str, Any] = {}
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(
@@ -594,9 +622,12 @@ def _capture_web(args: argparse.Namespace) -> Tuple[Dict[str, Path], Tuple[float
             page = browser.new_page(viewport={"width": 960, "height": 540})
             cdp = page.context.new_cdp_session(page)
 
-            def capture_png(path: Path) -> None:
+            def capture_png(path: Path, alias: Optional[Path] = None) -> None:
                 data = cdp.send("Page.captureScreenshot", {"format": "png"})
-                path.write_bytes(base64.b64decode(data["data"]))
+                raw = base64.b64decode(data["data"])
+                path.write_bytes(raw)
+                if alias is not None:
+                    alias.write_bytes(raw)
 
             def on_console(message: Any) -> None:
                 lowered = message.text.lower()
@@ -614,16 +645,53 @@ def _capture_web(args: argparse.Namespace) -> Tuple[Dict[str, Path], Tuple[float
                 if request.url.split("?", 1)[0].lower().endswith((".pck", ".wasm"))
                 else None,
             )
-            capture_stage = "lobby load/build stamp"
+
+            capture_stage = "01_lobby interactive operator check"
             page.goto(f"http://127.0.0.1:{port}/index.html?qa_visual=1", wait_until="domcontentloaded")
             page.wait_for_selector("canvas", timeout=30000)
             page.wait_for_timeout(1600)
-            capture_png(paths["lobby"])
+            # Switch through PYRO then back to SWAT on lobby
+            page.mouse.click(120, 292)
+            page.wait_for_timeout(200)
+            page.mouse.click(120, 245)
+            page.wait_for_timeout(200)
+            capture_png(paths["01_lobby"], paths["lobby"])
 
-            capture_stage = "day gameplay capture"
-            page.mouse.click(340, 504)
-            page.wait_for_timeout(1800)
-            capture_png(paths["day_gameplay"])
+            capture_stage = "02_day_move_aim playtest"
+            page.mouse.click(340, 492)
+            page.wait_for_timeout(1100)
+            page.mouse.move(760, 310)
+            page.keyboard.down("KeyD")
+            page.keyboard.down("KeyW")
+            page.wait_for_timeout(550)
+            capture_png(paths["02_day_move_aim"], paths["day_gameplay"])
+            page.keyboard.up("KeyW")
+            page.keyboard.up("KeyD")
+            t_move = page.evaluate("window.__zSurvivorPlayer || null")
+            if isinstance(t_move, dict):
+                telemetry["move_aim"] = t_move
+                sp = t_move.get("screen_position")
+                if isinstance(sp, list) and len(sp) == 2:
+                    player_position = (float(sp[0]), float(sp[1]))
+
+            capture_stage = "03_day_backpedal_attack playtest"
+            page.mouse.move(760, 270)
+            page.keyboard.down("KeyA")
+            page.wait_for_timeout(350)
+            page.mouse.down()
+            page.wait_for_timeout(120)
+            capture_png(paths["03_day_backpedal_attack"])
+            page.mouse.up()
+            page.keyboard.up("KeyA")
+
+            capture_stage = "04_stealth_crouch playtest"
+            page.keyboard.press("KeyC")
+            page.wait_for_timeout(180)
+            page.keyboard.down("KeyD")
+            page.wait_for_timeout(380)
+            capture_png(paths["04_stealth_crouch"])
+            page.keyboard.up("KeyD")
+            page.keyboard.press("KeyC")
 
             page.close()
             page = browser.new_page(viewport={"width": 960, "height": 540})
@@ -636,14 +704,31 @@ def _capture_web(args: argparse.Namespace) -> Tuple[Dict[str, Path], Tuple[float
                 if request.url.split("?", 1)[0].lower().endswith((".pck", ".wasm"))
                 else None,
             )
-            capture_stage = "night gameplay capture"
+
+            capture_stage = "05_night_beam sweep"
             page.goto(f"http://127.0.0.1:{port}/index.html?qa_night=1&qa_visual=1", wait_until="domcontentloaded")
             page.wait_for_selector("canvas", timeout=30000)
-            page.wait_for_timeout(1800)
-            page.mouse.click(340, 504)
+            page.wait_for_timeout(1600)
+            page.mouse.click(340, 492)
+            page.wait_for_timeout(1200)
             page.mouse.move(750, 270)
-            page.wait_for_timeout(2200)
-            capture_png(paths["night_gameplay"])
+            page.wait_for_timeout(250)
+            page.mouse.move(740, 340)
+            page.wait_for_timeout(550)
+            capture_png(paths["05_night_beam"], paths["night_gameplay"])
+
+            capture_stage = "06_night_combat firearm + strafe"
+            page.keyboard.press("Digit2")
+            page.wait_for_timeout(120)
+            page.keyboard.down("KeyW")
+            page.keyboard.down("KeyD")
+            page.mouse.move(760, 295)
+            page.wait_for_timeout(280)
+            page.mouse.click(760, 295)
+            page.wait_for_timeout(80)
+            capture_png(paths["06_night_combat"])
+            page.keyboard.up("KeyD")
+            page.keyboard.up("KeyW")
             browser.close()
     except Exception as exc:
         errors.append(f"{capture_stage} failed: {exc}")
@@ -651,6 +736,8 @@ def _capture_web(args: argparse.Namespace) -> Tuple[Dict[str, Path], Tuple[float
         server.shutdown()
         server.server_close()
 
+    if telemetry:
+        print(f"[qa_visual] Telemetry: {json.dumps(telemetry)}")
     for screen, path in paths.items():
         if not path.is_file():
             errors.append(f"Missing capture: {screen}")

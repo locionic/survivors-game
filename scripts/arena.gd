@@ -52,6 +52,8 @@ var _zombie_spatial_timer: float = 0.0
 var _rescue_hud_timer: float = 0.0
 var _hitstop_active: bool = false
 var _noise_horde_triggered: bool = false
+var _qa_visual_mode: bool = false
+var _qa_visual_state_timer: float = 0.0
 var _house_defs: Array[Dictionary] = [
 	{"pos": Vector2(-340, -260), "size": Vector2(280, 220), "label": "SAFEHOUSE", "hint": "WORKBENCH & SCRAP", "theme": "safehouse", "roof": Color("#2B2523")},
 	{"pos": Vector2(380, -240), "size": Vector2(260, 200), "label": "CLINIC", "hint": "MEDKITS & STIMS", "theme": "clinic", "roof": Color("#242B30")},
@@ -61,6 +63,10 @@ var _house_defs: Array[Dictionary] = [
 ]
 
 func _ready() -> void:
+	if OS.has_feature("web"):
+		_qa_visual_mode = bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_visual') === '1'"))
+		if _qa_visual_mode:
+			Engine.max_fps = 30
 	world_layer = Node2D.new()
 	world_layer.name = "WorldLayer"
 	add_child(world_layer)
@@ -141,6 +147,7 @@ func _build_street_background() -> void:
 	if ResourceLoader.exists("res://assets/textures/street_tile.png"):
 		var road_sp := Sprite2D.new()
 		road_sp.texture = load("res://assets/textures/street_tile.png")
+		road_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		road_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		road_sp.region_enabled = true
 		road_sp.region_rect = Rect2(0, 0, 3600, 3600)
@@ -158,18 +165,34 @@ func _build_street_background() -> void:
 	# Road grid & dashed lane lines
 	for x in range(-1600, 1601, 320):
 		var lane := ColorRect.new()
-		lane.position = Vector2(x - 4, -1800)
-		lane.size = Vector2(8, 3600)
-		lane.color = Color("#1E2430")
+		lane.position = Vector2(x - 1, -1800)
+		lane.size = Vector2(2, 3600)
+		lane.color = Color("#10161B", 0.62)
 		lane.z_index = -9
 		world_layer.add_child(lane)
 	for y in range(-1600, 1601, 320):
 		var cross := ColorRect.new()
-		cross.position = Vector2(-1800, y - 4)
-		cross.size = Vector2(3600, 8)
-		cross.color = Color("#1E2430")
+		cross.position = Vector2(-1800, y - 1)
+		cross.size = Vector2(3600, 2)
+		cross.color = Color("#10161B", 0.62)
 		cross.z_index = -9
 		world_layer.add_child(cross)
+	for x in range(-1280, 1281, 640):
+		for y in range(-1740, 1741, 128):
+			var dash := ColorRect.new()
+			dash.position = Vector2(x - 2.0, float(y))
+			dash.size = Vector2(4.0, 34.0)
+			dash.color = Color("#B5A87A", 0.22)
+			dash.z_index = -8
+			world_layer.add_child(dash)
+	for y in range(-1280, 1281, 640):
+		for x in range(-1740, 1741, 128):
+			var dash := ColorRect.new()
+			dash.position = Vector2(float(x), y - 2.0)
+			dash.size = Vector2(34.0, 4.0)
+			dash.color = Color("#B5A87A", 0.22)
+			dash.z_index = -8
+			world_layer.add_child(dash)
 
 	_add_streetlamps()
 
@@ -185,6 +208,8 @@ func _build_street_background() -> void:
 		h.workbench_requested.connect(_open_workbench)
 		h.craft_requested.connect(_open_craft)
 		_houses.append(h)
+
+	_spawn_street_debris()
 
 	# Invisible perimeter walls around 3600x3600 street
 	for edge in [
@@ -259,6 +284,37 @@ func _build_street_background() -> void:
 		props_layer.add_child(sp)
 	_spawn_burning_barrels()
 
+func _spawn_street_debris() -> void:
+	var colors := [Color("#77756A", 0.46), Color("#8A7258", 0.40), Color("#56616A", 0.48), Color("#9C947E", 0.34)]
+	for i in range(22):
+		var debris_pos := Vector2.ZERO
+		for _try in range(12):
+			var candidate := Vector2.from_angle(randf() * TAU) * randf_range(250.0, 1450.0)
+			if not _inside_any_house(candidate, 72.0):
+				debris_pos = candidate
+				break
+		if debris_pos == Vector2.ZERO:
+			continue
+		var cluster := Node2D.new()
+		cluster.position = debris_pos
+		cluster.rotation = randf() * TAU
+		cluster.z_index = -4
+		props_layer.add_child(cluster)
+		for piece_index in range(3):
+			var piece := Polygon2D.new()
+			var size := randf_range(3.0, 8.0)
+			piece.polygon = PackedVector2Array([
+				Vector2(-size, -size * 0.35),
+				Vector2(size * 0.55, -size),
+				Vector2(size, size * 0.2),
+				Vector2(-size * 0.35, size * 0.8)
+			])
+			piece.position = Vector2(randf_range(-10.0, 10.0), randf_range(-7.0, 7.0))
+			piece.rotation = randf() * TAU
+			piece.color = colors[randi() % colors.size()]
+			piece.z_index = -4
+			cluster.add_child(piece)
+
 func _spawn_burning_barrels() -> void:
 	var barrel_sf_path := "res://assets/textures/custom/burning_barrel_spriteframes.tres"
 	if not ResourceLoader.exists(barrel_sf_path):
@@ -286,6 +342,7 @@ func _spawn_burning_barrels() -> void:
 		asp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		asp.scale = Vector2(0.85, 0.85)
 		asp.position = Vector2(0.0, -24.0)
+		asp.visible = true
 		asp.play("default")
 		asp.frame = i % 4
 		node.add_child(asp)
@@ -408,8 +465,10 @@ func _start_run() -> void:
 	get_tree().paused = false
 	_clear_entities()
 	GameData.start_new_run()
-	if OS.has_feature("web") and bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_night') === '1'")):
-		GameData.time_of_day = 19.0
+	if OS.has_feature("web"):
+		_qa_visual_mode = bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_visual') === '1'"))
+		if bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_night') === '1'")):
+			GameData.time_of_day = 19.0
 	_noise_horde_triggered = false
 
 	player = PLAYER_SCENE.instantiate()
@@ -417,6 +476,8 @@ func _start_run() -> void:
 	player.add_to_group("player")
 	world_layer.add_child(player)
 	player.apply_operator()
+	if _qa_visual_mode:
+		_spawn_qa_cast()
 
 	player.hp_changed.connect(hud.update_hp)
 	player.xp_changed.connect(hud.update_xp)
@@ -464,7 +525,8 @@ func _start_run() -> void:
 
 func _begin_wave(wave_num: int, announce_survival: bool = false, survived_wave: int = 0) -> void:
 	GameData.current_wave = wave_num
-	_spawn_crates_and_barrels(10 + wave_num)
+	if not _qa_visual_mode:
+		_spawn_crates_and_barrels(10 + wave_num)
 	_begin_scavenge_phase(announce_survival, survived_wave)
 
 func _begin_scavenge_phase(announce_survival: bool, survived_wave: int = 0) -> void:
@@ -482,8 +544,9 @@ func _begin_scavenge_phase(announce_survival: bool, survived_wave: int = 0) -> v
 		var definition: Dictionary = _house_defs[randi() % _house_defs.size()]
 		_spawn_searchable_container(str(definition["theme"]), _container_name_for_theme(str(definition["theme"])), definition["pos"] + Vector2(randf_range(-52.0, 52.0), randf_range(-32.0, 28.0)))
 
-	for _i in range(2):
-		_spawn_zombie("runner", randf_range(360.0, 440.0))
+	if not _qa_visual_mode:
+		for _i in range(2):
+			_spawn_zombie("runner", randf_range(360.0, 440.0))
 	if announce_survival and is_instance_valid(player):
 		FloatingText.spawn(
 			player.global_position + Vector2(0, -70),
@@ -564,6 +627,65 @@ func _spawn_searchable_container(theme: String, container_name: String, spawn_po
 	container.position = spawn_position
 	world_layer.add_child(container)
 
+func _spawn_qa_cast() -> void:
+	var kinds := ["walker", "runner", "bloater", "spitter"]
+	var test_positions := [
+		Vector2(-56.0, -46.0),
+		Vector2(56.0, -46.0),
+		Vector2(-56.0, 46.0),
+		Vector2(56.0, 46.0)
+	]
+	for index in range(kinds.size()):
+		var test_zombie := ZOMBIE_SCENE.instantiate() as Zombie
+		test_zombie.setup(kinds[index], 1, 0)
+		test_zombie.position = player.position + test_positions[index]
+		world_layer.add_child(test_zombie)
+		test_zombie.set_physics_process(false)
+	if GameData.time_of_day >= 19.0:
+		_spawn_qa_boss()
+
+func _spawn_qa_boss() -> void:
+	for existing in get_tree().get_nodes_in_group("zombies"):
+		if existing is Zombie and (existing as Zombie).kind == "boss":
+			return
+	var test_boss := ZOMBIE_SCENE.instantiate() as Zombie
+	test_boss.setup("boss", 1, 0)
+	test_boss.position = player.position + Vector2(0.0, 88.0)
+	world_layer.add_child(test_boss)
+	test_boss.set_physics_process(false)
+
+func _publish_qa_cast_state() -> void:
+	var zombies: Array[Dictionary] = []
+	for node in get_tree().get_nodes_in_group("zombies"):
+		if not node is Zombie or node.global_position.distance_to(player.global_position) > 140.0:
+			continue
+		var animated := (node as Zombie).sprite
+		if not is_instance_valid(animated) or animated.sprite_frames == null:
+			continue
+		zombies.append({
+			"kind": (node as Zombie).kind,
+			"resource": animated.sprite_frames.resource_path,
+			"animation": animated.animation,
+			"frame": animated.frame,
+			"fps": animated.sprite_frames.get_animation_speed(animated.animation),
+			"playing": animated.is_playing(),
+			"visible": animated.is_visible_in_tree()
+		})
+	var barrels: Array[Dictionary] = []
+	for node in get_tree().get_nodes_in_group("burning_barrels"):
+		var animated := node.get_node_or_null("AnimatedSprite2D") as AnimatedSprite2D
+		if not is_instance_valid(animated) or animated.sprite_frames == null:
+			continue
+		barrels.append({
+			"resource": animated.sprite_frames.resource_path,
+			"animation": animated.animation,
+			"frame": animated.frame,
+			"fps": animated.sprite_frames.get_animation_speed(animated.animation),
+			"playing": animated.is_playing(),
+			"visible": animated.is_visible_in_tree()
+		})
+	JavaScriptBridge.eval("window.__zSurvivorCast = " + JSON.stringify({"zombies": zombies, "barrels": barrels}))
+
 func _process(delta: float) -> void:
 	if is_instance_valid(_fog_overlay):
 		_fog_overlay.visible = GameData.is_run_active
@@ -571,6 +693,11 @@ func _process(delta: float) -> void:
 		return
 	if not is_instance_valid(player):
 		return
+	if _qa_visual_mode:
+		_qa_visual_state_timer -= delta
+		if _qa_visual_state_timer <= 0.0:
+			_qa_visual_state_timer = 0.1
+			_publish_qa_cast_state()
 	_update_zombie_spatial_index(delta)
 	GameData.tick_noise(delta)
 	hud.update_noise(GameData.noiseRating)

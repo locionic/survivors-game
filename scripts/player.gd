@@ -72,6 +72,8 @@ var _dash_ghost_t: float = 0.0
 var _bleed_tick: float = 0.0
 var _aim_direction: Vector2 = Vector2.RIGHT
 var _dry_fire_lock: float = 0.0
+var _qa_visual_enabled: bool = false
+var _qa_visual_timer: float = 0.0
 static var _hit_shader: Shader = null
 @onready var visual_pivot: Node2D = get_node_or_null("VisualPivot")
 @onready var sprite: AnimatedSprite2D = get_node_or_null("VisualPivot/AnimatedSprite2D")
@@ -80,6 +82,8 @@ static var _hit_shader: Shader = null
 
 func _ready() -> void:
 	add_to_group("player")
+	if OS.has_feature("web"):
+		_qa_visual_enabled = bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_visual') === '1'"))
 	if not sprite:
 		sprite = get_node_or_null("AnimatedSprite2D")
 	_shadow_node = UITheme.make_ground_shadow(Vector2(15.0, 6.5), 14.0, 0.42)
@@ -184,17 +188,20 @@ func apply_operator() -> void:
 	_rebuild_weapon_rig(GameData.equipped_weapons)
 
 func _apply_survivor_spriteframes(sp: AnimatedSprite2D, op: Dictionary) -> void:
-	var sf_path := "res://assets/textures/custom/custom_hero_spriteframes.tres"
-	if ResourceLoader.exists(sf_path):
-		sp.sprite_frames = load(sf_path) as SpriteFrames
-		sp.scale = Vector2.ONE
-		sp.position = Vector2(0.0, -30.0)
-		sp.flip_h = false
-		sp.modulate = Color(op.get("color", Color.WHITE)).lerp(Color.WHITE, 0.72)
-		sp.play("walk_down")
-		sp.pause()
-		sp.frame = 0
+	var sprite_id := str(op.get("sprite_id", ""))
+	var sf_path := "res://assets/textures/custom/hero_%s_spriteframes.tres" % sprite_id
+	if not ResourceLoader.exists(sf_path):
+		push_error("Missing custom hero SpriteFrames resource: %s" % sf_path)
+		sp.visible = false
+		return
+	sp.sprite_frames = load(sf_path) as SpriteFrames
+	sp.scale = Vector2.ONE
+	sp.position = Vector2(0.0, -30.0)
+	sp.flip_h = false
+	sp.modulate = Color(op.get("color", Color.WHITE)).lerp(Color.WHITE, 0.72)
+	sp.visible = true
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sp.play("walk_down")
 
 func refresh_stats() -> void:
 	var old_max := max_hp
@@ -510,8 +517,29 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 			else:
 				sprite.pause()
 				sprite.frame = 0
+	_publish_visual_qa_state(delta)
 	if is_instance_valid(_shadow_node):
 		_shadow_node.scale = Vector2.ONE * clampf(1.0 - hop * 0.045, 0.78, 1.0)
+
+func _publish_visual_qa_state(delta: float) -> void:
+	if not _qa_visual_enabled or not is_instance_valid(sprite) or sprite.sprite_frames == null:
+		return
+	_qa_visual_timer -= delta
+	if _qa_visual_timer > 0.0:
+		return
+	_qa_visual_timer = 0.1
+	var screen_position: Vector2 = get_viewport().get_canvas_transform() * global_position
+	var state := {
+		"animation": sprite.animation,
+		"frame": sprite.frame,
+		"fps": sprite.sprite_frames.get_animation_speed(sprite.animation),
+		"playing": sprite.is_playing(),
+		"moving": velocity.length() > 10.0,
+		"visible": sprite.visible,
+		"screen_position": [screen_position.x, screen_position.y],
+		"resource": sprite.sprite_frames.resource_path
+	}
+	JavaScriptBridge.eval("window.__zSurvivorPlayer = " + JSON.stringify(state))
 
 func _spawn_dust_puff() -> void:
 	var scene := get_tree().current_scene

@@ -83,52 +83,53 @@ func setup(z_kind: String, wave_num: int, danger: int) -> void:
 	speed *= 1.0 + float(danger) * 0.12
 
 func _configure_kind() -> void:
-	var sf_id := "custom_zombie"
-	var tint := Color.WHITE
+	var sf_id := "zombie_%s" % kind
 	scale = Vector2.ONE
 	match kind:
 		"walker":
 			max_hp = 30.0; speed = 78.0; contact_dmg = 10.0; xp_drop = 10.0; gold_drop = 3
 		"runner":
 			max_hp = 18.0; speed = 148.0; contact_dmg = 8.0; xp_drop = 12.0; gold_drop = 4
-			tint = Color(1.12, 0.78, 0.75)
 		"bloater":
 			max_hp = 68.0; speed = 58.0; contact_dmg = 16.0; xp_drop = 22.0; gold_drop = 7
-			scale = Vector2(1.2, 1.2)
-			tint = Color(0.84, 1.15, 0.78)
 		"spitter":
 			max_hp = 42.0; speed = 68.0; contact_dmg = 12.0; xp_drop = 18.0; gold_drop = 6
-			tint = Color(0.78, 1.08, 1.05)
 		"boss":
 			is_boss = true
 			max_hp = 950.0; speed = 92.0; contact_dmg = 24.0; xp_drop = 120.0; gold_drop = 45
 			sf_id = "night_boss"
 	hp = max_hp
 	if sprite:
-		_apply_zombie_spriteframes(sprite, sf_id, tint)
+		_apply_zombie_spriteframes(sprite, sf_id)
 
-func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String, tint: Color = Color.WHITE) -> void:
+func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
 	if sf_id == "night_boss":
 		var boss_sf_path := "res://assets/textures/custom/night_boss_spriteframes.tres"
-		if ResourceLoader.exists(boss_sf_path):
-			sp.sprite_frames = load(boss_sf_path) as SpriteFrames
-			sp.scale = Vector2(1.65, 1.65)
-			sp.position = Vector2(0.0, -50.0)
-			sp.flip_h = false
-			sp.modulate = Color.WHITE
-			sp.play("walk_right")
+		if not ResourceLoader.exists(boss_sf_path):
+			push_error("Missing custom boss SpriteFrames resource: %s" % boss_sf_path)
+			sp.visible = false
+			return
+		sp.sprite_frames = load(boss_sf_path) as SpriteFrames
+		sp.scale = Vector2(1.65, 1.65)
+		sp.position = Vector2(0.0, -50.0)
+		sp.flip_h = false
+		sp.modulate = Color.WHITE
+		sp.visible = true
+		sp.play("walk_right")
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		return
-	var sf_path := "res://assets/textures/custom/custom_zombie_spriteframes.tres"
-	if ResourceLoader.exists(sf_path):
-		sp.sprite_frames = load(sf_path) as SpriteFrames
-		sp.scale = Vector2.ONE
-		sp.position = Vector2(0.0, -30.0)
-		sp.flip_h = false
-		sp.modulate = tint
-		sp.play("walk_down")
-		sp.pause()
-		sp.frame = 0
+	var sf_path := "res://assets/textures/custom/%s_spriteframes.tres" % sf_id
+	if not ResourceLoader.exists(sf_path):
+		push_error("Missing custom zombie SpriteFrames resource: %s" % sf_path)
+		sp.visible = false
+		return
+	sp.sprite_frames = load(sf_path) as SpriteFrames
+	sp.scale = Vector2.ONE
+	sp.position = Vector2(0.0, -30.0)
+	sp.flip_h = false
+	sp.modulate = Color.WHITE
+	sp.visible = true
+	sp.play("walk_down")
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 func _physics_process(delta: float) -> void:

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 
 # Derived from this script's own location, the same way scripts/ci.sh:19 does it.
 # It used to be the hardcoded absolute path /home/renovibe79/survivors-game, which
@@ -33,8 +33,11 @@ if [ ! -f "$TEMPLATES_DIR/web_nothreads.zip" ] && [ ! -f "$TEMPLATES_DIR/web_dli
 fi
 
 # Attempt export
+echo "Importing latest assets before the Web export..."
+"$GODOT_BIN" --headless --path "$PROJECT_DIR" --import
 if "$GODOT_BIN" --headless --path "$PROJECT_DIR" --export-release "Web" "$BUILD_DIR/index.html"; then
     echo "Export succeeded! Web files located at: $BUILD_DIR"
+    python3 "$PROJECT_DIR/tools/ai_dev/prepare_web_build.py"
     # Both paths arrive as argv rather than being baked into the script text. They
     # used to be hardcoded a second and third time inside this heredoc, so fixing
     # the shell variable alone would still have zipped the old VM's build dir.
@@ -51,4 +54,5 @@ with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
     echo "Ready to upload to itch.io or CrazyGames!"
 else
     echo "Export exited. Ensure export templates are installed."
+    exit 1
 fi

@@ -1,6 +1,6 @@
 [gd_resource type="SpriteFrames" load_steps=6 format=3]
 
-[ext_resource type="Texture2D" path="burning_barrel_sheet.png" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/custom/burning_barrel_sheet.png" id="1"]
 
 [sub_resource type="AtlasTexture" id="at_0"]
 atlas = ExtResource("1")

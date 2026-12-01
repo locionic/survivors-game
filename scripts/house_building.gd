@@ -46,10 +46,41 @@ func _build_house() -> void:
 	var wall_t := 16.0
 	var door_w := 68.0
 
+	var building_shadow := ColorRect.new()
+	building_shadow.name = "BuildingDropShadow"
+	building_shadow.position = Vector2(-hw - 16.0, -hh - 10.0)
+	building_shadow.size = house_size + Vector2(32.0, 24.0)
+	building_shadow.color = Color(0.015, 0.02, 0.03, 0.52)
+	building_shadow.z_index = -10
+	add_child(building_shadow)
+
+	var sidewalk := ColorRect.new()
+	sidewalk.name = "Sidewalk"
+	sidewalk.position = Vector2(-hw - 9.0, -hh - 9.0)
+	sidewalk.size = house_size + Vector2(18.0, 18.0)
+	sidewalk.color = Color("#3A4142")
+	sidewalk.z_index = -8
+	add_child(sidewalk)
+
+	var curb := Line2D.new()
+	curb.name = "ConcreteCurb"
+	curb.points = PackedVector2Array([
+		Vector2(-hw - 8.0, -hh - 8.0),
+		Vector2(hw + 8.0, -hh - 8.0),
+		Vector2(hw + 8.0, hh + 8.0),
+		Vector2(-hw - 8.0, hh + 8.0),
+		Vector2(-hw - 8.0, -hh - 8.0)
+	])
+	curb.width = 4.0
+	curb.default_color = Color("#737B78", 0.68)
+	curb.z_index = -7
+	add_child(curb)
+
 	# Interior wooden/tile floor
 	if ResourceLoader.exists("res://assets/textures/wood_floor.webp"):
 		var floor_sp := Sprite2D.new()
 		floor_sp.texture = load("res://assets/textures/wood_floor.webp")
+		floor_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		floor_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		floor_sp.region_enabled = true
 		floor_sp.region_rect = Rect2(0, 0, house_size.x, house_size.y)
@@ -141,6 +172,7 @@ func _build_house() -> void:
 	if ResourceLoader.exists("res://assets/textures/house_roof.webp"):
 		var roof_sp := Sprite2D.new()
 		roof_sp.texture = load("res://assets/textures/house_roof.webp")
+		roof_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		roof_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		roof_sp.region_enabled = true
 		roof_sp.region_rect = Rect2(0, 0, house_size.x + 12, house_size.y + 12)
@@ -158,6 +190,7 @@ func _build_house() -> void:
 	ridge.size = Vector2(house_size.x + 12, 8)
 	ridge.color = roof_color.darkened(0.32)
 	_roof_node.add_child(ridge)
+	_add_roof_cracks(hw, hh)
 
 	_title_label = Label.new()
 	var label_y := 94.0 if house_label == "SAFEHOUSE" else -22.0
@@ -192,6 +225,20 @@ func _build_house() -> void:
 		_bench_prompt = _make_prompt("[F] OPEN WORKBENCH", _workbench_position + Vector2(-95.0, -35.0))
 		_bench_prompt.visible = false
 		add_child(_bench_prompt)
+
+func _add_roof_cracks(hw: float, hh: float) -> void:
+	var crack_sets := [
+		PackedVector2Array([Vector2(-hw + 24.0, -hh + 28.0), Vector2(-hw + 32.0, -hh + 34.0), Vector2(-hw + 29.0, -hh + 42.0)]),
+		PackedVector2Array([Vector2(hw - 38.0, hh - 48.0), Vector2(hw - 46.0, hh - 40.0), Vector2(hw - 41.0, hh - 31.0)]),
+		PackedVector2Array([Vector2(hw - 30.0, -hh + 44.0), Vector2(hw - 38.0, -hh + 52.0), Vector2(hw - 34.0, -hh + 59.0)])
+	]
+	for points in crack_sets:
+		var crack := Line2D.new()
+		crack.points = points
+		crack.width = 1.5
+		crack.default_color = Color("#111518", 0.58)
+		crack.z_index = 1
+		_roof_node.add_child(crack)
 
 func _add_workbench() -> void:
 	var station := Node2D.new()

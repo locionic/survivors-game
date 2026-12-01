@@ -4,7 +4,8 @@ set -euo pipefail
 # Deploy script for pushing latest Godot Web export to itch.io (locionic/survivorquest:html5)
 TARGET="${ITCH_TARGET:-locionic/survivorquest:html5}"
 BUTLER_BIN="${BUTLER_BIN:-/home/codespace/.local/bin/butler}"
-BUILD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/build/web"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BUILD_DIR="$REPO_ROOT/build/web"
 
 if [ -z "${BUTLER_API_KEY:-}" ]; then
   if [ -n "${1:-}" ]; then
@@ -25,11 +26,13 @@ if ! command -v "$BUTLER_BIN" &>/dev/null && [ ! -f "$BUTLER_BIN" ]; then
   chmod +x "$BUTLER_BIN"
 fi
 
-echo "Packaging latest game assets and scripts into $BUILD_DIR/index.pck..."
-godot --headless --path "$(dirname "${BASH_SOURCE[0]}")/.." --export-pack "Web" "$BUILD_DIR/index.pck"
-
-PCK_SIZE="$(stat -c%s "$BUILD_DIR/index.pck" 2>/dev/null || wc -c < "$BUILD_DIR/index.pck")"
-sed -i -E "s/\"index\.pck\":[0-9]+/\"index.pck\":${PCK_SIZE}/" "$BUILD_DIR/index.html"
+mkdir -p "$BUILD_DIR"
+echo "Importing latest assets before packing Web resources..."
+godot --headless --path "$REPO_ROOT" --import
+echo "Rebuilding the complete Web export and fresh index.pck..."
+godot --headless --path "$REPO_ROOT" --export-release "Web" "$BUILD_DIR/index.html"
+test -s "$BUILD_DIR/index.pck"
+python3 "$REPO_ROOT/tools/ai_dev/prepare_web_build.py"
 
 GIT_REV="$(git rev-parse --short HEAD 2>/dev/null || echo 'live')"
 VERSION="1.6.0-zombie-ui-${GIT_REV}"

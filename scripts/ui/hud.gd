@@ -750,6 +750,11 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 		# Keep off-screen arrows clear of top-center Survival Clock (x=295..585, y < 88)
 		if edge_pos.x >= 295.0 and edge_pos.x <= 585.0 and edge_pos.y < 88.0:
 			edge_pos.y = 92.0
+		if boss_panel and boss_panel.visible:
+			var boss_rect := boss_panel.get_global_rect()
+			var marker_label_rect := Rect2(edge_pos + Vector2(-75.0, 4.0), Vector2(150.0, 16.0))
+			if boss_rect.intersects(marker_label_rect) or boss_rect.has_point(edge_pos):
+				edge_pos.y = minf(boss_rect.end.y + 18.0, viewport_size.y - 120.0)
 		positions.append(edge_pos)
 		if absf(dir.x) >= absf(dir.y):
 			sides.append("left" if dir.x < 0.0 else "right")

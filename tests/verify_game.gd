@@ -1,11 +1,42 @@
 extends Node
 
+func _verify_directional_frames(resource_path: String, directions: Array[String]) -> SpriteFrames:
+	var sprite_frames := load(resource_path) as SpriteFrames
+	assert(sprite_frames != null, "SpriteFrames resource should load: %s" % resource_path)
+	for direction in directions:
+		var animation := "walk_%s" % direction
+		assert(sprite_frames.has_animation(animation), "%s should include %s" % [resource_path, animation])
+		assert(sprite_frames.get_frame_count(animation) >= 4, "%s should have four %s frames" % [resource_path, animation])
+		assert(sprite_frames.get_animation_speed(animation) > 0.0, "%s should animate %s at non-zero FPS" % [resource_path, animation])
+		for frame_index in range(sprite_frames.get_frame_count(animation)):
+			var texture := sprite_frames.get_frame_texture(animation, frame_index)
+			assert(texture != null and texture.get_size() == Vector2(64, 64), "%s %s frames should be 64x64" % [resource_path, animation])
+	return sprite_frames
+
+func _verify_custom_resource_paths() -> void:
+	for filename in DirAccess.get_files_at("res://assets/textures/custom"):
+		if not filename.ends_with(".tres"):
+			continue
+		var resource_path := "res://assets/textures/custom/%s" % filename
+		var source := FileAccess.get_file_as_string(resource_path)
+		assert(not source.is_empty(), "Custom SpriteFrames file should be readable: %s" % resource_path)
+		for line in source.split("\n"):
+			if not line.begins_with("[ext_resource"):
+				continue
+			var path_key := line.find('path="')
+			assert(path_key >= 0, "External resource should declare a path: %s" % line)
+			var path_start := path_key + 6
+			var path_end := line.find('"', path_start)
+			var external_path := line.substr(path_start, path_end - path_start)
+			assert(external_path.begins_with("res://") and ResourceLoader.exists(external_path), "Custom SpriteFrames resource path should resolve: %s" % external_path)
+
 func _ready() -> void:
 	get_tree().create_timer(30.0).timeout.connect(func(): get_tree().quit(1))
 	print("=== Z-SURVIVOR SURVIVAL VERIFICATION START ===")
 	get_viewport().size = Vector2i(960, 540)
 	var main_scene := load("res://scenes/main.tscn") as PackedScene
 	assert(main_scene != null, "Main scene should load")
+	_verify_custom_resource_paths()
 	var arena := main_scene.instantiate()
 	add_child(arena)
 	await get_tree().process_frame
@@ -30,6 +61,7 @@ func _ready() -> void:
 	arena.lobby._refresh()
 	await get_tree().process_frame
 	assert(arena.lobby.subtitle_lbl.text == "1 MELEE + 1 GUN • SCAVENGE TO SURVIVE • ENDURE 10 NIGHTS", "Lobby subtitle should describe the survival loop")
+	assert(arena.lobby.build_stamp_lbl.text.begins_with("BUILD ") and arena.lobby.build_stamp_lbl.get_global_rect().end.x <= 960.0, "Lobby should show an in-bounds build stamp")
 	assert(arena.lobby.subtitle_lbl.get_global_rect().end.x <= 960.0, "Survival subtitle should fit the viewport")
 	assert(arena.lobby.best_lbl.get_global_rect().end.x <= 960.0 and arena.lobby.gold_lbl.get_global_rect().end.x <= 960.0, "Survival header stats should fit the viewport")
 	assert(arena.lobby.best_lbl.text.contains("BEST NIGHT:") and arena.lobby.best_lbl.text.contains("RESCUED:"), "Lobby header should show survival stats")
@@ -84,6 +116,7 @@ func _ready() -> void:
 		var expected: Array = expected_loadouts[operator_id]
 		assert(arena.lobby.op_weapon_lbl.text.contains(expected[0]) and arena.lobby.op_weapon_lbl.text.contains(expected[1]) and arena.lobby.op_weapon_lbl.text.contains(expected[2]), "%s should display its melee and limited-ammo firearm" % operator_id)
 		assert(arena.lobby.op_stats_lbl.text == GameData.OPERATORS[operator_id]["desc_en"], "%s should display its survival bonuses" % operator_id)
+		assert(arena.lobby.op_portrait.texture.resource_path.ends_with("hero_%s.png" % GameData.OPERATORS[operator_id]["sprite_id"]), "%s should show its matching 64x64 portrait" % operator_id)
 	GameData.locale = "vi"
 	arena.lobby._refresh()
 	assert(arena.lobby.subtitle_lbl.text.contains("LỤC SOÁT"), "Lobby survival copy should localize to Vietnamese")
@@ -207,10 +240,10 @@ func _ready() -> void:
 	for barrel in get_tree().get_nodes_in_group("burning_barrels"):
 		var fire_glow := (barrel as Node2D).get_node("FireGlow") as PointLight2D
 		assert(fire_glow.energy <= 0.5, "Barrel light should preserve crisp night fog without washing the floor")
-	assert(ResourceLoader.exists("res://assets/textures/custom/custom_hero_spriteframes.tres"), "The 64px custom hero sheet should be available")
+	assert(ResourceLoader.exists("res://assets/textures/custom/hero_survivor_spriteframes.tres"), "The 64px survivor SpriteFrames should be available")
 	for survivor_node in get_tree().get_nodes_in_group("survivors"):
 		var rescue_npc := survivor_node as SurvivorRescue
-		assert(is_instance_valid(rescue_npc.anim_sprite) and rescue_npc.anim_sprite.sprite_frames == load("res://assets/textures/custom/custom_hero_spriteframes.tres"), "Rescue NPCs should share the 64px custom cast sheet")
+		assert(is_instance_valid(rescue_npc.anim_sprite) and rescue_npc.anim_sprite.sprite_frames == load("res://assets/textures/custom/hero_survivor_spriteframes.tres"), "Rescue NPCs should share the 64px survivor SpriteFrames")
 		assert(rescue_npc.anim_sprite.scale == Vector2.ONE, "Rescue NPCs should match player sprite scale")
 	assert(SoundFX.SFX_VARIANT_PATHS.has("gunshot") and not SoundFX.SFX_PATHS.has("gunshot"), "Gunfire should use the compact OGG sound pool")
 	assert(SoundFX.SFX_VARIANT_PATHS.has("zombie_groan") and not SoundFX.SFX_PATHS.has("zombie_groan"), "Zombie voices should use the compact OGG sound pool")
@@ -475,13 +508,43 @@ func _ready() -> void:
 	arena.player._perform_shove()
 	assert(arena.player._lunge_offset.length() > 0.5, "Shove should trigger forward shoulder lunge")
 
-	assert(arena.player.sprite.sprite_frames != null and arena.player.sprite.sprite_frames.resource_path.ends_with("custom_hero_spriteframes.tres"), "Player must load custom_hero_spriteframes.tres")
+	var hero_ids := ["survivor", "knight", "pyro", "ranger"]
+	var hero_resources: Dictionary = {}
+	for hero_id in hero_ids:
+		var hero_path := "res://assets/textures/custom/hero_%s_spriteframes.tres" % hero_id
+		var hero_frames := _verify_directional_frames(hero_path, ["right", "left", "down", "up"])
+		hero_resources[hero_frames.resource_path] = true
+		var portrait_path := "res://assets/textures/hero_%s.png" % hero_id
+		var portrait := load(portrait_path) as Texture2D
+		assert(portrait != null and portrait.get_size() == Vector2(64, 64), "64x64 lobby portrait should exist for %s" % hero_id)
+	assert(hero_resources.size() == 4, "All four playable hero SpriteFrames must be distinct resources")
+	var operator_sprite_ids := {"swat": "survivor", "medic": "knight", "pyro": "pyro", "scout": "ranger"}
+	for operator_id in operator_sprite_ids:
+		arena.player._apply_survivor_spriteframes(arena.player.sprite, GameData.OPERATORS[operator_id])
+		var hero_sprite_id: String = operator_sprite_ids[operator_id]
+		assert(arena.player.sprite.sprite_frames.resource_path.ends_with("hero_%s_spriteframes.tres" % hero_sprite_id), "%s must load its dedicated hero art" % operator_id)
+		assert(arena.player.sprite.visible and arena.player.sprite.scale == Vector2.ONE, "Hero sprites should be visible at native 64x64 scale")
+		assert(arena.player.sprite.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "Hero sprites should use nearest-neighbor filtering")
+	arena.player._apply_survivor_spriteframes(arena.player.sprite, GameData.OPERATORS[saved_operator])
 	var anim_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
 	anim_z.setup("walker", 1, 0)
 	anim_z.global_position = arena.player.global_position + Vector2(90, 0)
 	arena.world_layer.add_child(anim_z)
 	assert(anim_z.visual_pivot != null, "Zombie should have VisualPivot anchored at feet")
-	assert(anim_z.sprite != null and anim_z.sprite.sprite_frames != null and anim_z.sprite.sprite_frames.resource_path.ends_with("custom_zombie_spriteframes.tres"), "Standard zombie must load custom_zombie_spriteframes.tres")
+	assert(anim_z.sprite != null and anim_z.sprite.sprite_frames != null and anim_z.sprite.sprite_frames.resource_path.ends_with("zombie_walker_spriteframes.tres"), "Walker must load its unique SpriteFrames resource")
+	assert(anim_z.sprite.visible and anim_z.sprite.scale == Vector2.ONE, "Standard zombie sprites should be visible at native 64x64 scale")
+	var zombie_paths: Dictionary = {}
+	for zombie_kind in ["walker", "runner", "bloater", "spitter"]:
+		var zombie_path := "res://assets/textures/custom/zombie_%s_spriteframes.tres" % zombie_kind
+		_verify_directional_frames(zombie_path, ["right", "left", "down", "up"])
+		zombie_paths[zombie_path] = true
+		var roster_zombie: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+		roster_zombie.setup(zombie_kind, 1, 0)
+		roster_zombie.position = arena.player.position + Vector2(160.0 + zombie_paths.size() * 12.0, 0.0)
+		arena.world_layer.add_child(roster_zombie)
+		assert(roster_zombie.sprite.sprite_frames.resource_path == zombie_path, "%s must load its dedicated zombie SpriteFrames" % zombie_kind)
+		assert(roster_zombie.sprite.visible and roster_zombie.sprite.scale == Vector2.ONE, "%s art should render at native 64x64 scale" % zombie_kind)
+	assert(zombie_paths.size() == 4, "All four standard zombie types must have distinct resources")
 	anim_z.take_damage(anim_z.hp + 10.0, arena.player.global_position)
 	assert(anim_z.is_dead and anim_z.collision_layer == 0, "Dead zombie should disable collisions immediately")
 	await get_tree().create_timer(0.32).timeout
@@ -501,6 +564,9 @@ func _ready() -> void:
 	arena.world_layer.add_child(boss_z)
 	assert(boss_z.is_boss and boss_z.sprite != null and boss_z.sprite.sprite_frames != null, "Boss should load SpriteFrames")
 	assert(boss_z.sprite.sprite_frames.resource_path.ends_with("night_boss_spriteframes.tres"), "Boss must use night_boss_spriteframes.tres")
+	_verify_directional_frames(boss_z.sprite.sprite_frames.resource_path, ["right", "left"])
+	assert(not zombie_paths.has(boss_z.sprite.sprite_frames.resource_path), "Boss SpriteFrames must differ from every standard zombie resource")
+	assert(not boss_z.sprite.sprite_frames.has_animation("walk_down") and not boss_z.sprite.sprite_frames.has_animation("walk_up"), "Boss should expose only its authored horizontal walk directions")
 	boss_z.velocity = Vector2(-60.0, 0.0)
 	boss_z._animate_zombie(0.05, Vector2.LEFT)
 	assert(boss_z.sprite.animation == "walk_left", "Boss moving left should switch to walk_left")

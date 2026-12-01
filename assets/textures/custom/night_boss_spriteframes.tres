@@ -1,7 +1,7 @@
 [gd_resource type="SpriteFrames" load_steps=11 format=3]
 
-[ext_resource type="Texture2D" path="night_boss_sheet.png" id="1"]
-[ext_resource type="Texture2D" path="night_boss_left_sheet.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/textures/custom/night_boss_sheet.png" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/custom/night_boss_left_sheet.png" id="2"]
 
 [sub_resource type="AtlasTexture" id="right_0"]
 atlas = ExtResource("1")

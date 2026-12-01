@@ -49,35 +49,24 @@ func _ready() -> void:
 	visual_pivot.position = Vector2(0.0, 12.0)
 	add_child(visual_pivot)
 
-	var sf_path := "res://assets/textures/custom/custom_hero_spriteframes.tres"
-	if ResourceLoader.exists(sf_path):
-		anim_sprite = AnimatedSprite2D.new()
-		anim_sprite.sprite_frames = load(sf_path) as SpriteFrames
-		anim_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		anim_sprite.scale = Vector2.ONE
-		anim_sprite.position = Vector2(0.0, -30.0)
-		var tints := {
-			"vance": Color("#BAE6FD"),
-			"ash": Color("#FDE68A"),
-			"kuro": Color("#CBD5E1"),
-		}
-		anim_sprite.modulate = tints.get(survivor_id, Color.WHITE)
-		anim_sprite.play("walk_down")
-		anim_sprite.pause()
-		anim_sprite.frame = 0
-		visual_pivot.add_child(anim_sprite)
-	else:
-		portrait = Polygon2D.new()
-		portrait.polygon = PackedVector2Array([
-			Vector2(-9, -27), Vector2(9, -27), Vector2(12, -16),
-			Vector2(8, 0), Vector2(-8, 0), Vector2(-12, -16)
-		])
-		portrait.color = Color("#CBD5E1")
-		visual_pivot.add_child(portrait)
-		var head := Polygon2D.new()
-		head.polygon = PackedVector2Array([Vector2(-6, -35), Vector2(6, -35), Vector2(7, -27), Vector2(-7, -27)])
-		head.color = Color("#D6A878")
-		visual_pivot.add_child(head)
+	var sf_path := "res://assets/textures/custom/hero_survivor_spriteframes.tres"
+	if not ResourceLoader.exists(sf_path):
+		push_error("Missing rescue NPC SpriteFrames resource: %s" % sf_path)
+		return
+	anim_sprite = AnimatedSprite2D.new()
+	anim_sprite.sprite_frames = load(sf_path) as SpriteFrames
+	anim_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	anim_sprite.scale = Vector2.ONE
+	anim_sprite.position = Vector2(0.0, -30.0)
+	anim_sprite.visible = true
+	var tints := {
+		"vance": Color("#BAE6FD"),
+		"ash": Color("#FDE68A"),
+		"kuro": Color("#CBD5E1"),
+	}
+	anim_sprite.modulate = tints.get(survivor_id, Color.WHITE)
+	anim_sprite.play("walk_down")
+	visual_pivot.add_child(anim_sprite)
 
 	prompt = WorldInteractionPrompt.new()
 	prompt.position = Vector2(0, -38)
@@ -245,13 +234,14 @@ func _animate_npc(delta: float, spd: float) -> void:
 		visual_pivot.scale = Vector2.ONE
 	if is_instance_valid(anim_sprite) and anim_sprite.sprite_frames != null:
 		var dir_str := "right" if absf(_last_dir.x) > absf(_last_dir.y) and _last_dir.x >= 0.0 else ("left" if absf(_last_dir.x) > absf(_last_dir.y) else ("down" if _last_dir.y >= 0.0 else "up"))
-		var anim_name := "%s_%s" % ["walk" if spd >= 10.0 else "idle", dir_str]
-		if anim_sprite.sprite_frames.has_animation(anim_name):
-			if anim_sprite.animation != anim_name:
-				anim_sprite.play(anim_name)
-			if spd >= 10.0 and not anim_sprite.is_playing():
-				anim_sprite.play(anim_name)
-			elif spd < 10.0 and anim_sprite.is_playing():
+		var walk_anim := "walk_%s" % dir_str
+		if anim_sprite.sprite_frames.has_animation(walk_anim):
+			if anim_sprite.animation != walk_anim:
+				anim_sprite.play(walk_anim)
+			if spd >= 10.0:
+				if not anim_sprite.is_playing():
+					anim_sprite.play(walk_anim)
+			elif anim_sprite.is_playing():
 				anim_sprite.pause()
 				anim_sprite.frame = 0
 	if is_instance_valid(_shadow_node):

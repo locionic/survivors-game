@@ -28,6 +28,7 @@ var _claim_pulse_active: bool = false
 var camp_header_lbl: Label
 var title_lbl: Label
 var subtitle_lbl: Label
+var build_stamp_lbl: Label
 var op_header_lbl: Label
 var meta_header_lbl: Label
 var diff_header_lbl: Label
@@ -415,6 +416,14 @@ func _build_ui() -> void:
 	)
 	cta_row.add_child(daily_btn)
 
+	build_stamp_lbl = Label.new()
+	build_stamp_lbl.position = Vector2(700.0, 68.0)
+	build_stamp_lbl.size = Vector2(242.0, 12.0)
+	build_stamp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	build_stamp_lbl.add_theme_font_size_override("font_size", 8)
+	build_stamp_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+	root.add_child(build_stamp_lbl)
+
 func _on_locale_changed(_loc: String) -> void:
 	_refresh()
 
@@ -448,6 +457,7 @@ func _style_meta_card(button: Button) -> void:
 
 func _refresh() -> void:
 	title_lbl.text = "Z-SURVIVOR: OUTBREAK"
+	build_stamp_lbl.text = "BUILD " + _web_build_stamp()
 	subtitle_lbl.text = GameData.t(
 		"1 MELEE + 1 GUN • SCAVENGE TO SURVIVE • ENDURE 10 NIGHTS",
 		"1 CẬN CHIẾN + 1 SÚNG • LỤC SOÁT ĐỂ SINH TỒN • TRỤ 10 ĐÊM"
@@ -579,6 +589,11 @@ func _refresh() -> void:
 		else:
 			UITheme.style_button(npc_claim_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.MUTED)
 			_update_claim_button_pulse(false)
+
+func _web_build_stamp() -> String:
+	if OS.has_feature("web"):
+		return str(JavaScriptBridge.eval("window.SURVIVOR_BUILD_STAMP || 'WEB-UNSTAMPED'"))
+	return "DEV"
 
 func _update_claim_button_pulse(enabled: bool) -> void:
 	if _claim_pulse_active == enabled:

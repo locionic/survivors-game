@@ -198,6 +198,7 @@ const OPERATORS: Dictionary = {
 	"swat": {
 		"id": "swat",
 		"name": "Cpl. Miller (SWAT)",
+		"sprite_id": "survivor",
 		"role_en": "Ballistic Vanguard",
 		"role_vi": "Đặc Nhiệm SWAT",
 		"desc_en": "+25 HP • +1 Armor • +15% Gun DMG",
@@ -211,6 +212,7 @@ const OPERATORS: Dictionary = {
 	"scout": {
 		"id": "scout",
 		"name": "Ghost (Recon)",
+		"sprite_id": "ranger",
 		"role_en": "High-Speed Flanker",
 		"role_vi": "Trinh Sát Cơ Động",
 		"desc_en": "+20% Speed • +25% Stamina • -20% Search Time",
@@ -224,6 +226,7 @@ const OPERATORS: Dictionary = {
 	"pyro": {
 		"id": "pyro",
 		"name": "Blaze (Heavy)",
+		"sprite_id": "pyro",
 		"role_en": "Demolition & Burn",
 		"role_vi": "Chuyên Gia Hỏa Lực",
 		"desc_en": "+20% Melee DMG • +1 Molotov • +15% Fire DMG",
@@ -238,6 +241,7 @@ const OPERATORS: Dictionary = {
 	"medic": {
 		"id": "medic",
 		"name": "Dr. Hayes (Medic)",
+		"sprite_id": "knight",
 		"role_en": "Combat Bio-Medic",
 		"role_vi": "Bác Sĩ Quân Y",
 		"desc_en": "+2 Bandages • +30% Healing • Bleed Resist",

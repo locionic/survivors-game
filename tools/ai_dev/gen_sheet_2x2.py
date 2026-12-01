@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import sys
 import time
@@ -14,7 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parents[1]
@@ -25,8 +26,23 @@ HASH_STORE_PATH = OUT_BASE / ".last_hashes.json"
 sys.path.insert(0, str(SCRIPT_DIR))
 
 import tailscale_apis  # noqa: E402
+from qa_visual import _encode_qa_jpeg, _extract_json  # noqa: E402
 
-CHARACTER_TARGETS = {"hero", "zombie", "npc", "boss"}
+ROSTER_TARGETS = [
+    "hero_survivor",
+    "hero_knight",
+    "hero_pyro",
+    "hero_ranger",
+    "zombie_walker",
+    "zombie_runner",
+    "zombie_bloater",
+    "zombie_spitter",
+]
+CHARACTER_TARGETS = {"hero", "zombie", "npc", "boss", *ROSTER_TARGETS}
+ROSTER_SHEET_BASES = {
+    "hero_survivor": "custom_hero",
+    "zombie_walker": "custom_zombie",
+}
 
 TARGET_PRESETS: Dict[str, Dict[str, str]] = {
     "prop": {
@@ -69,6 +85,62 @@ TARGET_PRESETS: Dict[str, Dict[str, str]] = {
             "crisp 1px dark pixel outline, 3/4 top-down survival pixel art"
         ),
     },
+    "hero_survivor": {
+        "name": "hero_survivor",
+        "desc": (
+            "a masked dark-grey tactical survivor in a compact field jacket, utility vest, and dark boots, "
+            "crisp 1px dark outline, readable 64x64 top-down pixel-art silhouette"
+        ),
+    },
+    "hero_knight": {
+        "name": "hero_knight",
+        "desc": (
+            "a heavy dark-steel riot-armor defender with a closed visored helmet, broad shoulder plates, "
+            "reinforced gloves, and dark boots, crisp 1px dark outline"
+        ),
+    },
+    "hero_pyro": {
+        "name": "hero_pyro",
+        "desc": (
+            "a survivor in a dark-charcoal fireproof coat with muted-orange panels, sealed respirator mask, "
+            "red fuel tank on the back, and dark boots, crisp 1px dark outline"
+        ),
+    },
+    "hero_ranger": {
+        "name": "hero_ranger",
+        "desc": (
+            "an olive-drab tactical hooded cloak, dark scarf mask, compact field pack, and rugged scout boots, "
+            "crisp 1px dark outline"
+        ),
+    },
+    "zombie_walker": {
+        "name": "zombie_walker",
+        "desc": (
+            "a shambling wasteland infected in a tattered charcoal jacket and worn trousers, muted grey-olive palette, "
+            "outstretched arms, crisp 1px dark outline"
+        ),
+    },
+    "zombie_runner": {
+        "name": "zombie_runner",
+        "desc": (
+            "a lean gaunt wasteland infected in a torn dark-crimson tracksuit, forward-leaning fast stride, "
+            "ragged sleeves and dark shoes, crisp 1px dark outline"
+        ),
+    },
+    "zombie_bloater": {
+        "name": "zombie_bloater",
+        "desc": (
+            "a wide heavy contaminated bio-suit brute with a glowing toxic-green belly canister, cracked sealed mask, "
+            "thick gloves, and a heavy waddling stance, crisp 1px dark outline"
+        ),
+    },
+    "zombie_spitter": {
+        "name": "zombie_spitter",
+        "desc": (
+            "a hunched slender infected in torn yellow-green hazmat gear with glowing neon-green goggles and a compact hose, "
+            "creeping stance, crisp 1px dark outline"
+        ),
+    },
 }
 
 ACTION_DESCRIPTIONS: Dict[str, Dict[str, str]] = {
@@ -102,7 +174,8 @@ ACTION_DESCRIPTIONS: Dict[str, Dict[str, str]] = {
 
 def build_prompt(target: str, action: str, direction: str) -> str:
     preset = TARGET_PRESETS[target]
-    act_desc = ACTION_DESCRIPTIONS[target][action]
+    action_group = "hero" if target.startswith("hero_") else "zombie" if target.startswith("zombie_") else target
+    act_desc = ACTION_DESCRIPTIONS[action_group][action]
     dir_hints = {
         "right": "right-facing profile view (facing strictly RIGHT toward the right edge)",
         "down": "front view facing strictly DOWN toward the viewer/camera",
@@ -121,7 +194,8 @@ def build_prompt(target: str, action: str, direction: str) -> str:
         "Single 2x2 layout (4 frames total): exactly 4 evenly spaced large sprites arranged in 2 rows of 2 columns "
         "on a pure flat solid bright magenta (#FF00FF) background, with wide empty magenta margin between all 4 sprites "
         "and image borders so limbs never touch. Consistent outfit, palette, proportions, and facing direction across all 4 frames. "
-        "Strictly NO grid lines, NO borders, NO labels, NO text, NO floor shadows, and NO mini-grids inside quadrants."
+        "Keep all four poses on-model with a readable stride and clean silhouette. Strictly NO grid lines, NO borders, "
+        "NO labels, NO text, NO shadows, NO floor, and NO mini-grids inside quadrants."
     )
 
 
@@ -523,7 +597,7 @@ def _install_to_custom(strip_path: Path, name: str, cell_size: int) -> Tuple[Pat
     lines = [
         '[gd_resource type="SpriteFrames" load_steps=6 format=3]',
         "",
-        f'[ext_resource type="Texture2D" path="{sheet_dst.name}" id="1"]',
+        f'[ext_resource type="Texture2D" path="res://assets/textures/custom/{sheet_dst.name}" id="1"]',
         "",
     ]
     for i in range(4):
@@ -545,6 +619,509 @@ def _install_to_custom(strip_path: Path, name: str, cell_size: int) -> Tuple[Pat
     ])
     tres_dst.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return sheet_dst, tres_dst
+
+
+def _roster_sheet_path(target: str, direction: str) -> Path:
+    sheet_base = ROSTER_SHEET_BASES.get(target, target)
+    return CUSTOM_TEX_DIR / f"{sheet_base}_walk_{direction}.png"
+
+
+def _mirror_roster_right_sheet(target: str, cell_size: int = 64) -> bool:
+    right_path = _roster_sheet_path(target, "right")
+    if not right_path.is_file():
+        return False
+    right = Image.open(right_path).convert("RGBA")
+    left = Image.new("RGBA", (cell_size * 4, cell_size), (0, 0, 0, 0))
+    for frame_index in range(4):
+        frame = right.crop((frame_index * cell_size, 0, (frame_index + 1) * cell_size, cell_size))
+        left.paste(frame.transpose(Image.Transpose.FLIP_LEFT_RIGHT), (frame_index * cell_size, 0))
+    left.save(_roster_sheet_path(target, "left"), "PNG")
+    return True
+
+
+def _package_roster_character(target: str, cell_size: int = 64) -> bool:
+    sheet_paths = {direction: _roster_sheet_path(target, direction) for direction in ("right", "left", "down", "up")}
+    if not all(path.is_file() for path in sheet_paths.values()):
+        return False
+
+    ext_ids = {direction: str(index + 1) for index, direction in enumerate(sheet_paths)}
+    lines = ['[gd_resource type="SpriteFrames" load_steps=21 format=3]', ""]
+    for direction, path in sheet_paths.items():
+        lines.append(
+            f'[ext_resource type="Texture2D" path="res://assets/textures/custom/{path.name}" id="{ext_ids[direction]}"]'
+        )
+    lines.append("")
+
+    frame_ids: Dict[Tuple[str, int], str] = {}
+    for direction in ("right", "left", "down", "up"):
+        for frame in range(4):
+            sub_id = f"roster_{direction}_{frame}"
+            frame_ids[(direction, frame)] = sub_id
+            lines.extend(
+                [
+                    f'[sub_resource type="AtlasTexture" id="{sub_id}"]',
+                    f'atlas = ExtResource("{ext_ids[direction]}")',
+                    f"region = Rect2({frame * cell_size}, 0, {cell_size}, {cell_size})",
+                    "",
+                ]
+            )
+
+    lines.append("[resource]")
+    lines.append("animations = [")
+    animations: List[str] = []
+    for direction in ("right", "left", "down", "up"):
+        frames = ", ".join(
+            f'{{"duration": 1.0, "texture": SubResource("{frame_ids[(direction, frame)]}")}}'
+            for frame in range(4)
+        )
+        animations.append(
+            "{\n"
+            f'"frames": [{frames}],\n'
+            '"loop": true,\n'
+            f'"name": &"walk_{direction}",\n'
+            '"speed": 8.0\n'
+            "}"
+        )
+    lines.append(",\n".join(animations))
+    lines.append("]")
+
+    CUSTOM_TEX_DIR.mkdir(parents=True, exist_ok=True)
+    (CUSTOM_TEX_DIR / f"{target}_spriteframes.tres").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    portrait_path = REPO_ROOT / "assets" / "textures" / f"{target}.png"
+    Image.open(sheet_paths["down"]).convert("RGBA").crop((0, 0, cell_size, cell_size)).save(portrait_path, "PNG")
+    print(f"[gen_sheet_2x2] Packaged {target}: 4 directions, 8 FPS; portrait {portrait_path}")
+    return True
+
+
+_last_flow_request_started = 0.0
+
+
+def _respect_flow_cooldown() -> None:
+    global _last_flow_request_started
+    elapsed = time.monotonic() - _last_flow_request_started
+    if _last_flow_request_started > 0.0 and elapsed < 15.0:
+        time.sleep(15.0 - elapsed)
+    _last_flow_request_started = time.monotonic()
+
+
+def _install_roster_direction(target: str, direction: str, outputs: Dict[str, Optional[Path]]) -> None:
+    strip_path = outputs.get("strip")
+    if strip_path and strip_path.is_file():
+        shutil.copy2(strip_path, _roster_sheet_path(target, direction))
+    if direction == "right":
+        left_strip = outputs.get("strip_left")
+        if left_strip and left_strip.is_file():
+            shutil.copy2(left_strip, _roster_sheet_path(target, "left"))
+    _package_roster_character(target)
+
+
+def _generate_direction(
+    target: str,
+    direction: str,
+    cell_size: int,
+    max_retries: int,
+    skip_qa: bool,
+    install: bool,
+    action: str = "walk",
+) -> bool:
+    preset = TARGET_PRESETS[target]
+    out_dir = OUT_BASE / f"{target}_{action}_{direction}_{cell_size}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    base_prompt = build_prompt(target, action, direction)
+    qa_api_errors = 0
+
+    for attempt in range(1, max_retries + 1):
+        prompt = base_prompt if attempt == 1 else f"{base_prompt} (Fresh distinct 4-frame pose sequence, pass {attempt}.)"
+        raw_attempt = out_dir / f"raw_2x2.attempt{attempt}.png"
+        print(
+            f"[gen_sheet_2x2] Attempt {attempt}/{max_retries}: generating 2x2 "
+            f"{target}/{action} dir={direction} ({cell_size}px)...",
+            flush=True,
+        )
+        _respect_flow_cooldown()
+        tailscale_apis.generate_image(prompt, raw_attempt, aspect="square", model="NARWHAL")
+        dup_reason = _check_and_record_hash(raw_attempt, f"{target}_{action}_{direction}_a{attempt}")
+        if dup_reason:
+            print(
+                f"[gen_sheet_2x2] Stale/cached image detected ({dup_reason}); cooling down 20s and retrying...",
+                file=sys.stderr,
+                flush=True,
+            )
+            time.sleep(20.0)
+            continue
+
+        try:
+            _, blobs = chroma_strip_and_slice(raw_attempt)
+        except ValueError as exc:
+            print(f"[gen_sheet_2x2] Rejected attempt {attempt} at slicing: {exc}", file=sys.stderr)
+            continue
+
+        strip, gif_frames, cells = repack_foot_locked(blobs, cell_size=cell_size, is_character=True)
+        outputs = save_outputs(out_dir, raw_attempt, strip, gif_frames, cells, target, direction, cell_size)
+        if skip_qa:
+            qa = {"verdict": "SKIPPED", "reason": "--skip-qa"}
+            (out_dir / "qa_result.json").write_text(json.dumps(qa, indent=2), encoding="utf-8")
+            print(f"[gen_sheet_2x2] Saved {outputs['strip']} (QA skipped)")
+            if install and target in ROSTER_TARGETS:
+                _install_roster_direction(target, direction, outputs)
+            elif install and outputs["strip"]:
+                _install_to_custom(outputs["strip"], f"{preset['name']}_{action}_{direction}", cell_size)
+            return True
+
+        passed, qa, is_api_err = run_contact_qa(outputs["contact"], target, action, direction, cell_size)
+        (out_dir / "qa_result.json").write_text(json.dumps(qa, indent=2), encoding="utf-8")
+        print(f"[gen_sheet_2x2] Attempt {attempt} QA: {qa}", flush=True)
+        if passed:
+            if install and target in ROSTER_TARGETS:
+                _install_roster_direction(target, direction, outputs)
+            elif install and outputs["strip"]:
+                _install_to_custom(outputs["strip"], f"{preset['name']}_{action}_{direction}", cell_size)
+            return True
+        if is_api_err:
+            qa_api_errors += 1
+            if qa_api_errors >= 2:
+                print("[gen_sheet_2x2] Stopping early after 2 consecutive :8001 QA API errors.", file=sys.stderr)
+                return False
+
+    print(f"[gen_sheet_2x2] Failed after {max_retries} attempts for {target}/{direction}", file=sys.stderr)
+    return False
+
+
+def _run_roster_batch(max_retries: int, skip_qa: bool) -> int:
+    CUSTOM_TEX_DIR.mkdir(parents=True, exist_ok=True)
+    for target in ROSTER_TARGETS:
+        paths = {direction: _roster_sheet_path(target, direction) for direction in ("right", "left", "down", "up")}
+        if all(path.is_file() for path in paths.values()):
+            print(f"[gen_sheet_2x2] Skipping generation for {target}; all four directional sheets exist.")
+            if not _package_roster_character(target):
+                return 1
+            continue
+
+        if paths["right"].is_file() and not paths["left"].is_file():
+            _mirror_roster_right_sheet(target)
+        for direction in ("right", "down", "up"):
+            if _roster_sheet_path(target, direction).is_file():
+                continue
+            if not _generate_direction(target, direction, 64, max_retries, skip_qa, install=True):
+                return 1
+        if not _roster_sheet_path(target, "left").is_file() and not _mirror_roster_right_sheet(target):
+            print(f"[gen_sheet_2x2] Missing right-facing sheet for {target}; cannot mirror left.", file=sys.stderr)
+            return 1
+        if not _package_roster_character(target):
+            print(f"[gen_sheet_2x2] Could not package all four directions for {target}.", file=sys.stderr)
+            return 1
+    return 0
+
+
+def _roster_sprite_records() -> List[Dict[str, Any]]:
+    records: List[Dict[str, Any]] = []
+    for tres_path in sorted(CUSTOM_TEX_DIR.glob("*_spriteframes.tres")):
+        source = tres_path.read_text(encoding="utf-8")
+        res_paths = re.findall(r'path="res://([^"]+\.(?:png|webp))"', source, flags=re.IGNORECASE)
+        sheets = [REPO_ROOT / path for path in dict.fromkeys(res_paths)]
+        sheets = [path for path in sheets if path.is_file()]
+        preferred = next((path for path in sheets if "walk_down" in path.stem), None)
+        if preferred is None:
+            preferred = next((path for path in sheets if "walk_right" in path.stem), None)
+        if preferred is None and sheets:
+            preferred = sheets[0]
+        frame: Optional[Image.Image] = None
+        if preferred is not None:
+            with Image.open(preferred) as sheet:
+                sheet = sheet.convert("RGBA")
+                cell = min(sheet.height, sheet.width // 4) if sheet.width >= sheet.height * 2 else min(sheet.size)
+                frame = sheet.crop((0, 0, cell, cell))
+        records.append(
+            {
+                "asset": tres_path.stem.removesuffix("_spriteframes"),
+                "resource": tres_path,
+                "sheets": sheets,
+                "preview_sheet": preferred,
+                "frame": frame,
+            }
+        )
+    return records
+
+
+def _sheet_contact_jpeg(sheet_path: Path, output: Path) -> Path:
+    with Image.open(sheet_path) as opened:
+        source = opened.convert("RGBA")
+    cell = min(source.height, source.width // 4) if source.width >= source.height * 2 else min(source.size)
+    contact = Image.new("RGB", (cell * 2, cell * 2), (30, 34, 40))
+    for index in range(4):
+        x = index * cell if source.width >= cell * 4 else 0
+        frame = source.crop((x, 0, x + cell, cell)).convert("RGB")
+        contact.paste(frame, ((index % 2) * cell, (index // 2) * cell))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    contact.save(output, "JPEG", quality=82, optimize=True)
+    return _encode_qa_jpeg(output)
+
+
+def _reuse_sheet_qa(sheet_path: Path) -> Optional[Dict[str, Any]]:
+    candidates = sorted(OUT_BASE.glob(f"{sheet_path.stem}_*/qa_result.json"))
+    if not candidates:
+        return None
+    try:
+        raw = json.loads(candidates[-1].read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    verdict = str(raw.get("verdict", raw.get("status", ""))).upper()
+    if raw.get("passed") is True or verdict in {"PASS", "PASSED"}:
+        status = "PASS"
+    elif raw.get("passed") is False or verdict in {"FAIL", "FAILED"}:
+        status = "FAIL"
+    elif verdict == "SKIPPED":
+        status = "SKIPPED"
+    else:
+        status = "SKIPPED"
+    return {
+        "sheet": sheet_path.name,
+        "status": status,
+        "source": str(candidates[-1].relative_to(REPO_ROOT)),
+        "findings": raw,
+    }
+
+
+def _roster_sheet_prompt(asset: str, sheet_name: str) -> str:
+    return (
+        f"Audit this 2x2 contact sheet for the {asset} sprite sheet {sheet_name}. "
+        "Check four-frame model consistency, clean transparent edges, and consistent facing/pixel outline. "
+        "Return only JSON with this schema: "
+        + json.dumps(
+            {
+                "status": "PASS|FAIL",
+                "scores": {
+                    "model_consistency": "integer 1-5",
+                    "frame_consistency": "integer 1-5",
+                    "edge_quality": "integer 1-5",
+                },
+                "defects": ["short concrete visual defect"],
+            }
+        )
+    )
+
+
+def _audit_roster_sheets(records: List[Dict[str, Any]], skip_qa: bool) -> Tuple[List[Dict[str, Any]], bool]:
+    stage_dir = OUT_BASE / "roster_stage1"
+    stage_dir.mkdir(parents=True, exist_ok=True)
+    summaries: List[Dict[str, Any]] = []
+    consecutive_errors = 0
+    exhausted = False
+    for record in records:
+        if not record["sheets"]:
+            report_path = stage_dir / f"{record['asset']}_missing_sheet.json"
+            result = {
+                "asset": record["asset"],
+                "status": "ERROR",
+                "error": "SpriteFrames resource has no resolvable texture sheet",
+            }
+            report_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
+            summaries.append(
+                {
+                    "asset": record["asset"],
+                    "sheet": "",
+                    "status": "ERROR",
+                    "json": str(report_path.relative_to(REPO_ROOT)),
+                }
+            )
+            continue
+        for sheet in record["sheets"]:
+            report_path = stage_dir / f"{sheet.stem}.json"
+            reused = _reuse_sheet_qa(sheet)
+            contact = stage_dir / f"{sheet.stem}_contact.jpg"
+            vision_image = _sheet_contact_jpeg(sheet, contact)
+            if reused is not None:
+                result = reused
+            elif skip_qa or exhausted:
+                result = {
+                    "sheet": sheet.name,
+                    "status": "SKIPPED",
+                    "source": "roster-qa --skip-qa" if skip_qa else "two consecutive vision-service errors",
+                }
+            else:
+                try:
+                    reply = tailscale_apis.gemini_chat(
+                        _roster_sheet_prompt(record["asset"], sheet.name),
+                        media_path=vision_image,
+                        system="You are a pixel-art sprite-sheet reviewer. Return only schema-valid JSON.",
+                        timeout=45.0,
+                    )
+                    audit = _extract_json(reply)
+                    raw_scores = audit.get("scores", {})
+                    required = {"model_consistency", "frame_consistency", "edge_quality"}
+                    if set(raw_scores) != required or any(
+                        not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= 5
+                        for value in raw_scores.values()
+                    ):
+                        raise ValueError(f"Invalid per-sheet score schema: {audit}")
+                    if not isinstance(audit.get("defects", []), list):
+                        raise ValueError(f"Invalid per-sheet defects schema: {audit}")
+                    status = "FAIL" if min(raw_scores.values()) < 4 else "PASS"
+                    result = {
+                        "sheet": sheet.name,
+                        "status": status,
+                        "scores": raw_scores,
+                        "defects": audit.get("defects", []),
+                        "source": "individual 2x2 contact-sheet audit",
+                    }
+                    consecutive_errors = 0
+                except Exception as exc:
+                    result = {"sheet": sheet.name, "status": "ERROR", "error": str(exc)}
+                    consecutive_errors += 1
+                    if consecutive_errors >= 2:
+                        exhausted = True
+            report_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
+            summaries.append(
+                {
+                    "asset": record["asset"],
+                    "sheet": sheet.name,
+                    "status": result["status"],
+                    "json": str(report_path.relative_to(REPO_ROOT)),
+                }
+            )
+    return summaries, exhausted
+
+
+def _make_roster_lineup(records: List[Dict[str, Any]]) -> Path:
+    slot_width = 128
+    height = 220
+    image = Image.new("RGB", (max(slot_width, slot_width * len(records)), height), "#1e2228")
+    draw = ImageDraw.Draw(image)
+    baseline = 164
+    draw.line((0, baseline, image.width, baseline), fill="#8b9298", width=2)
+    font = ImageFont.load_default()
+    for index, record in enumerate(records):
+        frame: Optional[Image.Image] = record["frame"]
+        if frame is None:
+            continue
+        scale = 1.65 if record["asset"] == "night_boss" else 1.0
+        target_size = (round(frame.width * scale), round(frame.height * scale))
+        sprite = frame.resize(target_size, Image.Resampling.NEAREST)
+        x = index * slot_width + (slot_width - sprite.width) // 2
+        y = baseline - sprite.height
+        image.paste(sprite, (x, y), sprite)
+        label = record["asset"].replace("_", " ").upper()
+        bounds = draw.textbbox((0, 0), label, font=font)
+        label_x = index * slot_width + max(2, (slot_width - (bounds[2] - bounds[0])) // 2)
+        draw.text((label_x, baseline + 12), label, font=font, fill="#f3d37a")
+    output = OUT_BASE / "roster_lineup.jpg"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    image.save(output, "JPEG", quality=82, optimize=True)
+    return output
+
+
+def _write_roster_report(report: Dict[str, Any]) -> None:
+    out_json = OUT_BASE / "roster_qa_report.json"
+    out_md = OUT_BASE / "roster_qa_report.md"
+    out_json.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    lines = [
+        "# Roster Visual QA",
+        "",
+        f"**Verdict:** {report['verdict']}",
+        "",
+        "## Cross-cast cohesion",
+    ]
+    for key, value in report.get("cohesion_scores", {}).items():
+        lines.append(f"- `{key}`: {value}/5")
+    lines.extend(["", "## Prioritized fixes"])
+    fixes = sorted(
+        report.get("prioritized_fixes", []),
+        key=lambda item: ["critical", "medium", "polish"].index(item["severity"]),
+    )
+    lines.extend(
+        [
+            f"- **{fix['severity'].title()}** — {fix['issue']}"
+            for fix in fixes
+        ]
+        if fixes
+        else ["- None reported."]
+    )
+    lines.extend(["", "## Per-sheet Stage 1"])
+    lines.extend(
+        f"- `{item['asset']}/{item['sheet']}`: {item['status']}"
+        for item in report.get("stage1_summary", [])
+    )
+    if report.get("reason"):
+        lines.extend(["", f"**Note:** {report['reason']}"])
+    out_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _run_roster_qa(skip_qa: bool) -> int:
+    records = _roster_sprite_records()
+    if not records:
+        print(f"[gen_sheet_2x2] No installed SpriteFrames resources found under {CUSTOM_TEX_DIR}", file=sys.stderr)
+        return 2
+    stage1_summary, exhausted = _audit_roster_sheets(records, skip_qa)
+    lineup = _make_roster_lineup(records)
+    lineup_vision = _encode_qa_jpeg(lineup, max_dim=768, quality=82)
+    report: Dict[str, Any] = {
+        "verdict": "SKIPPED",
+        "cohesion_scores": {},
+        "prioritized_fixes": [],
+        "stage1_summary": stage1_summary,
+    }
+    if skip_qa:
+        report["reason"] = "Artifacts ready for local roster inspection (--skip-qa)"
+    elif exhausted:
+        report["reason"] = "Stopped after two consecutive :8001 transport/timeout errors"
+    else:
+        stage1_text = json.dumps(stage1_summary, separators=(",", ":"))
+        prompt = (
+            "Audit the attached side-by-side custom sprite roster lineup for visual cohesion. "
+            "Score palette_harmony, outline_weight_consistency, scale_hierarchy, and style_unity from 1 to 5. "
+            "Return JSON only with verdict PASS|FAIL, those four integer scores, and prioritized_fixes "
+            "as objects {severity: critical|medium|polish, issue: string}. "
+            "Per-sheet Stage 1 summaries:\n"
+            + stage1_text
+        )
+        try:
+            reply = tailscale_apis.gemini_chat(
+                prompt,
+                media_path=lineup_vision,
+                system="You are the art director reviewing a pixel-art survivor roster. Return only valid JSON.",
+                timeout=45.0,
+            )
+            raw = _extract_json(reply)
+            if raw.get("verdict") not in {"PASS", "FAIL"}:
+                raise ValueError("Invalid roster QA verdict")
+            required = {
+                "palette_harmony",
+                "outline_weight_consistency",
+                "scale_hierarchy",
+                "style_unity",
+            }
+            scores = raw.get("cohesion_scores", raw.get("scores", {}))
+            if set(scores) != required or any(
+                not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= 5
+                for value in scores.values()
+            ):
+                raise ValueError("Invalid roster cohesion score schema")
+            fixes = raw.get("prioritized_fixes", [])
+            if not isinstance(fixes, list):
+                raise ValueError("Invalid roster prioritized_fixes schema")
+            for fix in fixes:
+                if not isinstance(fix, dict) or fix.get("severity") not in {"critical", "medium", "polish"}:
+                    raise ValueError("Invalid roster fix severity")
+                if not isinstance(fix.get("issue"), str):
+                    raise ValueError("Invalid roster fix issue")
+            failed = (
+                raw.get("verdict") == "FAIL"
+                or min(scores.values()) < 4
+                or any(fix["severity"] == "critical" for fix in fixes)
+                or any(item["status"] in {"FAIL", "ERROR"} for item in stage1_summary)
+            )
+            report.update(
+                {
+                    "verdict": "FAIL" if failed else "PASS",
+                    "cohesion_scores": scores,
+                    "prioritized_fixes": fixes,
+                }
+            )
+        except Exception as exc:
+            report["reason"] = f"Roster Stage 2 unavailable or invalid: {exc}"
+    _write_roster_report(report)
+    print(f"[gen_sheet_2x2] Roster report: {OUT_BASE / 'roster_qa_report.md'}")
+    return 1 if report["verdict"] == "FAIL" else 0
 
 
 def _synthesize_mock_2x2(path: Path, size: int = 512) -> Path:
@@ -586,7 +1163,8 @@ def _run_dry_run(target: str, direction: str, cell_size: int) -> int:
     if target in CHARACTER_TARGETS and direction == "right":
         assert outputs["strip_left"] and outputs["strip_left"].is_file(), "Missing strip_4x1_left.png"
         assert outputs["gif_left"] and outputs["gif_left"].is_file(), "Missing preview_4x_left.gif"
-        assert outputs["compare"] and outputs["compare"].is_file(), "Missing compare_vs_pack.png"
+        if TARGET_PRESETS[target].get("pack_ref"):
+            assert outputs["compare"] and outputs["compare"].is_file(), "Missing compare_vs_pack.png"
 
     print(
         json.dumps(
@@ -606,7 +1184,9 @@ def _run_dry_run(target: str, direction: str, cell_size: int) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Experimental 1-image 2x2 sprite-sheet generator & OpenCV repacker.")
-    parser.add_argument("--target", choices=["hero", "zombie", "npc", "boss", "prop"], default="prop")
+    parser.add_argument("--target", choices=["hero", "zombie", "npc", "boss", "prop", *ROSTER_TARGETS], default="prop")
+    parser.add_argument("--roster-all", action="store_true", help="Generate and package missing 64px hero and zombie roster sheets.")
+    parser.add_argument("--roster-qa", action="store_true", help="Audit installed SpriteFrames and build a lineup montage.")
     parser.add_argument("--dir", dest="direction", choices=["right", "down", "up"], default="right")
     parser.add_argument("--action", choices=["walk", "attack", "idle"], default="walk")
     parser.add_argument("--cell-size", type=int, choices=[32, 64], default=None)
@@ -616,9 +1196,19 @@ def main() -> int:
     parser.add_argument("--install", action="store_true")
     args = parser.parse_args()
 
-    cell_size = args.cell_size if args.cell_size is not None else (64 if args.target in ("boss", "prop") else 32)
+    cell_size = args.cell_size if args.cell_size is not None else (
+        64 if args.roster_all or args.target in ("boss", "prop", *ROSTER_TARGETS) else 32
+    )
     if args.dry_run:
+        if args.roster_all:
+            print(json.dumps({"dry_run": True, "roster_targets": ROSTER_TARGETS, "cell_size": 64}, indent=2))
+            return 0
+        if args.roster_qa:
+            return _run_roster_qa(skip_qa=True)
         return _run_dry_run(args.target, args.direction, cell_size)
+
+    if args.roster_qa:
+        return _run_roster_qa(skip_qa=args.skip_qa)
 
     try:
         health = tailscale_apis.check_health(timeout=5.0)
@@ -632,71 +1222,18 @@ def main() -> int:
         print("[gen_sheet_2x2] Free-Gemini-API (:8001) unreachable; pass --skip-qa to bypass.", file=sys.stderr)
         return 2
 
-    preset = TARGET_PRESETS[args.target]
-    out_dir = OUT_BASE / f"{args.target}_{args.action}_{args.direction}_{cell_size}"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    base_prompt = build_prompt(args.target, args.action, args.direction)
-    is_char = args.target in CHARACTER_TARGETS
-    qa_api_errors = 0
-
-    for attempt in range(1, args.max_retries + 1):
-        prompt = base_prompt if attempt == 1 else f"{base_prompt} (Fresh distinct 4-frame pose sequence, pass {attempt}.)"
-        raw_attempt = out_dir / f"raw_2x2.attempt{attempt}.png"
-        print(
-            f"[gen_sheet_2x2] Attempt {attempt}/{args.max_retries}: generating 2x2 "
-            f"{args.target}/{args.action} dir={args.direction} ({cell_size}px)...",
-            flush=True,
-        )
-        tailscale_apis.generate_image(prompt, raw_attempt, aspect="square", model="NARWHAL")
-
-        dup_reason = _check_and_record_hash(raw_attempt, f"{args.target}_{args.action}_{args.direction}_a{attempt}")
-        if dup_reason:
-            print(
-                f"[gen_sheet_2x2] Stale/cached image detected ({dup_reason}); cooling down 20s and retrying...",
-                file=sys.stderr,
-                flush=True,
-            )
-            time.sleep(20.0)
-            continue
-
-        try:
-            _, blobs = chroma_strip_and_slice(raw_attempt)
-        except ValueError as exc:
-            print(f"[gen_sheet_2x2] Rejected attempt {attempt} at slicing: {exc}", file=sys.stderr)
-            continue
-
-        strip, gif_frames, cells = repack_foot_locked(blobs, cell_size=cell_size, is_character=is_char)
-        outputs = save_outputs(out_dir, raw_attempt, strip, gif_frames, cells, args.target, args.direction, cell_size)
-
-        if args.skip_qa:
-            qa = {"verdict": "SKIPPED", "reason": "--skip-qa"}
-            (out_dir / "qa_result.json").write_text(json.dumps(qa, indent=2), encoding="utf-8")
-            print(f"[gen_sheet_2x2] Saved {outputs['strip']} (QA skipped)")
-            if args.install and outputs["strip"]:
-                s_dst, t_dst = _install_to_custom(
-                    outputs["strip"], f"{preset['name']}_{args.action}_{args.direction}", cell_size
-                )
-                print(f"[gen_sheet_2x2] Installed {s_dst} and {t_dst}")
-            return 0
-
-        passed, qa, is_api_err = run_contact_qa(outputs["contact"], args.target, args.action, args.direction, cell_size)
-        (out_dir / "qa_result.json").write_text(json.dumps(qa, indent=2), encoding="utf-8")
-        print(f"[gen_sheet_2x2] Attempt {attempt} QA: {qa}", flush=True)
-        if passed:
-            if args.install and outputs["strip"]:
-                s_dst, t_dst = _install_to_custom(
-                    outputs["strip"], f"{preset['name']}_{args.action}_{args.direction}", cell_size
-                )
-                print(f"[gen_sheet_2x2] Installed {s_dst} and {t_dst}")
-            return 0
-        if is_api_err:
-            qa_api_errors += 1
-            if qa_api_errors >= 2:
-                print("[gen_sheet_2x2] Stopping early after 2 consecutive :8001 QA API errors.", file=sys.stderr)
-                return 1
-
-    print(f"[gen_sheet_2x2] Failed after {args.max_retries} attempts", file=sys.stderr)
-    return 1
+    if args.roster_all:
+        return _run_roster_batch(args.max_retries, args.skip_qa)
+    auto_install = args.install or args.target in ROSTER_TARGETS
+    return 0 if _generate_direction(
+        args.target,
+        args.direction,
+        cell_size,
+        args.max_retries,
+        args.skip_qa,
+        auto_install,
+        args.action,
+    ) else 1
 
 
 if __name__ == "__main__":

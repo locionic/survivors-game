@@ -82,8 +82,12 @@ func _detonate() -> void:
 	var scene := get_tree().current_scene
 	if bim_type == "firecracker":
 		_spawn_firecracker_decoy(scene)
+		if scene and scene.has_method("emit_noise"):
+			scene.emit_noise(global_position, 320.0, 3)
 		queue_free()
 		return
+	if scene and scene.has_method("emit_noise"):
+		scene.emit_noise(global_position, 880.0 if bim_type == "nail_bomb" else 560.0, 4)
 	if scene and scene.has_method("add_screen_shake"):
 		scene.add_screen_shake(9.0)
 

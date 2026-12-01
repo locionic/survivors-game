@@ -527,7 +527,8 @@ func set_workbench_enabled(enabled: bool) -> void:
 func _add_interactive_door(center: Vector2, door_w: float, wall_t: float) -> void:
 	_door_body = StaticBody2D.new()
 	_door_body.position = center
-	_door_body.collision_layer = 2
+	# Bit 2 blocks physics bodies/bullets; bit 16 isolates solid building walls/closed doors for sight occlusion.
+	_door_body.collision_layer = 2 | 16
 	_door_body.collision_mask = 0
 	_door_shape = CollisionShape2D.new()
 	var sh := RectangleShape2D.new()
@@ -587,7 +588,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _add_wall(center: Vector2, sz: Vector2) -> void:
 	var body := StaticBody2D.new()
 	body.position = center
-	body.collision_layer = 2 # Blocks player & zombies & bullets
+	body.collision_layer = 2 | 16 # Bit 2 blocks movement/bullets; bit 16 marks solid vision occluders.
 	body.collision_mask = 0
 	var cs := CollisionShape2D.new()
 	var shape := RectangleShape2D.new()

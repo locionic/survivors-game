@@ -88,6 +88,8 @@ func _shatter() -> void:
 func _explode_barrel() -> void:
 	SoundFX.play("explosion", 0.10, -1.0)
 	var arena := get_tree().current_scene
+	if arena and arena.has_method("emit_noise"):
+		arena.emit_noise(global_position, 920.0, 4)
 	if arena and arena.has_method("add_screen_shake"):
 		arena.add_screen_shake(14.0)
 	var kills_before := GameData.run_kills

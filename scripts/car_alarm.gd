@@ -9,6 +9,7 @@ var alarm_timer: float = 0.0
 var lure_radius: float = 420.0
 var _pulse_t: float = 0.0
 var _beep_t: float = 0.0
+var _noise_pulse_t: float = 0.0
 var _headlights: Array[Polygon2D] = []
 
 func _ready() -> void:
@@ -34,9 +35,13 @@ func trigger_alarm() -> void:
 	alarm_timer = 10.0
 	_pulse_t = 0.0
 	_beep_t = 0.0
+	_noise_pulse_t = 0.0
 	add_to_group("decoys")
 	GameData.car_alarms_triggered += 1
 	GameData.add_noise(35.0)
+	var arena := get_tree().current_scene if get_tree() else null
+	if is_instance_valid(arena) and arena.has_method("emit_noise"):
+		arena.emit_noise(global_position, 920.0, 4)
 	SoundFX.play("boss_alarm", 0.05, -8.0)
 	FloatingText.spawn(global_position + Vector2(0, -32), GameData.t("CAR ALARM!", "CÒI XE BÁO ĐỘNG!"), UITheme.CRIMSON, 15)
 	queue_redraw()
@@ -47,6 +52,12 @@ func _process(delta: float) -> void:
 	alarm_timer -= delta
 	_pulse_t += delta
 	_beep_t -= delta
+	_noise_pulse_t -= delta
+	if _noise_pulse_t <= 0.0:
+		_noise_pulse_t = 1.25
+		var arena := get_tree().current_scene if get_tree() else null
+		if is_instance_valid(arena) and arena.has_method("emit_noise"):
+			arena.emit_noise(global_position, 900.0, 4)
 	if _beep_t <= 0.0:
 		_beep_t = 0.55
 		SoundFX.play("click", 0.04, -4.0)

@@ -154,6 +154,9 @@ func _consume_pierce() -> void:
 
 func _explode() -> void:
 	SoundFX.play("explosion", 0.1, -2.0)
+	var arena_scene := get_tree().current_scene if get_tree() else null
+	if is_instance_valid(arena_scene) and arena_scene.has_method("emit_noise"):
+		arena_scene.emit_noise(global_position, 880.0, 4)
 	var kills_before := GameData.run_kills
 	var zombies := get_tree().get_nodes_in_group("zombies")
 	for z in zombies:

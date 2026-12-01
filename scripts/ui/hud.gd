@@ -23,6 +23,7 @@ var noise_bar: ProgressBar
 var noise_state_lbl: Label
 var noise_value_lbl: Label
 var noise_label: Label
+var stealth_badge_lbl: Label
 var _noise_fill: StyleBoxFlat
 var lv_lbl: Label
 var wave_lbl: Label
@@ -207,6 +208,13 @@ func _build_ui() -> void:
 	noise_state_lbl.add_theme_font_size_override("font_size", 10)
 	noise_hb.add_child(noise_state_lbl)
 	update_noise(GameData.noiseRating)
+
+	stealth_badge_lbl = Label.new()
+	stealth_badge_lbl.text = GameData.t("[C] STEALTH ACTIVE • LOW PROFILE", "[C] LÉN LÚT • ÍT TIẾNG ĐỘNG")
+	stealth_badge_lbl.add_theme_font_size_override("font_size", 10)
+	stealth_badge_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+	stealth_badge_lbl.visible = false
+	bars_vb.add_child(stealth_badge_lbl)
 
 	bleeding_lbl = Label.new()
 	bleeding_lbl.text = ""
@@ -793,12 +801,12 @@ func update_kills(k: int) -> void:
 	if is_instance_valid(kills_lbl):
 		kills_lbl.text = GameData.t("KILLS: %d", "HẠ: %d") % k
 
-func update_noise(rating: float) -> void:
+func update_noise(rating: float, stealth_active: bool = false) -> void:
 	if not is_instance_valid(noise_bar) or not is_instance_valid(noise_state_lbl):
 		return
 	noise_bar.value = clampf(rating, 0.0, 100.0)
 	noise_value_lbl.text = "%d%%" % int(round(noise_bar.value))
-	var state_color := UITheme.GREEN
+	var state_color := UITheme.CYAN if stealth_active and rating < 35.0 else UITheme.GREEN
 	if rating >= 75.0:
 		state_color = UITheme.CRIMSON
 		var pulse := 0.7 + 0.3 * sin(float(Time.get_ticks_msec()) * 0.008)
@@ -806,8 +814,11 @@ func update_noise(rating: float) -> void:
 	elif rating >= 35.0:
 		state_color = UITheme.AMBER
 	_noise_fill.bg_color = state_color
-	noise_state_lbl.text = GameData.t("SWARM", "BẦY ĐÀN") if rating >= 75.0 else (GameData.t("ALERT", "CẢNH GIÁC") if rating >= 35.0 else GameData.t("QUIET", "YÊN LẶNG"))
+	noise_state_lbl.text = GameData.t("SWARM", "BẦY ĐÀN") if rating >= 75.0 else (GameData.t("ALERT", "CẢNH GIÁC") if rating >= 35.0 else (GameData.t("HIDE", "ẨN NẤP") if stealth_active else GameData.t("QUIET", "YÊN LẶNG")))
 	noise_state_lbl.add_theme_color_override("font_color", state_color)
+	if is_instance_valid(stealth_badge_lbl):
+		stealth_badge_lbl.visible = stealth_active
+		stealth_badge_lbl.text = GameData.t("[C] STEALTH • LOW NOISE", "[C] LÉN LÚT • ÍT ỒN")
 
 func update_combo(combo: int, time_left: float = 0.0) -> void:
 	pass

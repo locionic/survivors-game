@@ -60,6 +60,13 @@ var _flashlight: PointLight2D
 var _aim_mode_mouse: bool = true
 var _reload_bar: Control
 var _reload_fill_rect: ColorRect
+var is_crouching: bool = false
+var is_sprinting_now: bool = false
+var _dir_switch_hold: float = 0.0
+var _facing_dir_str: String = "down"
+var _step_noise_t: float = 0.0
+var _noise_rings: Array[Dictionary] = []
+var _base_sprite_modulate: Color = Color.WHITE
 
 var _gun_slots: Array[Dictionary] = [] # { "id": String, "tier": int, "sprite": Sprite2D, "cd": float, "recoil": float }
 
@@ -103,17 +110,17 @@ const HIT_FLASH_CODE: String = "shader_type canvas_item;\nuniform float flash : 
 
 func _attach_flashlight() -> void:
 	_personal_light = PointLight2D.new()
-	_personal_light.energy = 0.7
+	_personal_light.energy = 0.78
 	_personal_light.color = Color("#FDE68A")
 	_personal_light.texture = UITheme.radial_light_texture()
-	_personal_light.texture_scale = 1.55
+	_personal_light.texture_scale = 1.65
 	add_child(_personal_light)
 
 	_flashlight = PointLight2D.new()
-	_flashlight.energy = 1.8
+	_flashlight.energy = 1.12
 	_flashlight.color = Color("#FFF1C2")
 	_flashlight.texture = UITheme.cone_light_texture()
-	_flashlight.texture_scale = 3.2
+	_flashlight.texture_scale = 3.59
 	add_child(_flashlight)
 
 func _update_flashlight(delta: float) -> void:
@@ -126,12 +133,18 @@ func _update_flashlight(delta: float) -> void:
 		if mouse_dir.length_squared() > 16.0:
 			aim_dir = mouse_dir.normalized()
 	_aim_direction = aim_dir.normalized()
-	_flashlight.rotation = lerp_angle(_flashlight.rotation, aim_dir.angle(), clampf(10.0 * delta, 0.0, 1.0))
-	if hp < max_hp * 0.30:
+	_flashlight.rotation = lerp_angle(_flashlight.rotation, _aim_direction.angle(), clampf(14.0 * delta, 0.0, 1.0))
+	var is_night := GameData.is_night_time()
+	var target_cone_scale := (420.0 / 128.0) if is_night else (460.0 / 128.0)
+	_flashlight.texture_scale = lerpf(_flashlight.texture_scale, target_cone_scale, clampf(10.0 * delta, 0.0, 1.0))
+	var base_energy := 1.18 if is_night else 0.12
+	if hp < max_hp * 0.30 and is_night:
 		var t_ms := float(Time.get_ticks_msec())
-		_flashlight.energy = 0.72 + 0.28 * absf(sin(t_ms * 0.032) * cos(t_ms * 0.019))
+		_flashlight.energy = base_energy * (0.72 + 0.28 * absf(sin(t_ms * 0.032) * cos(t_ms * 0.019)))
 	else:
-		_flashlight.energy = 1.0
+		_flashlight.energy = base_energy
+	if is_instance_valid(_personal_light):
+		_personal_light.energy = 0.78 if is_night else 0.14
 	_gun_recoil_offset = lerpf(_gun_recoil_offset, 0.0, clampf(18.0 * delta, 0.0, 1.0))
 	_gun_recoil_tilt = lerpf(_gun_recoil_tilt, 0.0, clampf(18.0 * delta, 0.0, 1.0))
 	var firearm := _firearm_slot()
@@ -141,9 +154,10 @@ func _update_flashlight(delta: float) -> void:
 		weapon_rig.z_index = -1 if _aim_direction.y < -0.25 else 1
 		var reload_tilt := (0.24 if not aiming_left else -0.24) if is_reloading else 0.0
 		var reload_dip := sin(float(Time.get_ticks_msec()) * 0.015) * 2.5 if is_reloading else 0.0
-		var walk_bob := absf(sin(_step_phase)) * 2.0 if velocity.length() >= 10.0 else 0.0
+		var walk_bob := absf(sin(_step_phase)) * 1.5 if velocity.length() >= 10.0 else 0.0
+		var crouch_dip := 4.5 if is_stealthing() else 0.0
 		weapon_rig.rotation = _aim_direction.angle() + _melee_swing_offset + _gun_recoil_tilt * (-1.0 if aiming_left else 1.0) + reload_tilt
-		weapon_rig.position = -_aim_direction * _gun_recoil_offset + Vector2(0.0, reload_dip - walk_bob)
+		weapon_rig.position = -_aim_direction * _gun_recoil_offset + Vector2(0.0, -9.0 + reload_dip - walk_bob + crouch_dip)
 		for slot in _gun_slots:
 			var sp: Sprite2D = slot.get("sprite")
 			if is_instance_valid(sp):
@@ -198,7 +212,9 @@ func _apply_survivor_spriteframes(sp: AnimatedSprite2D, op: Dictionary) -> void:
 	sp.scale = Vector2.ONE
 	sp.position = Vector2(0.0, -30.0)
 	sp.flip_h = false
-	sp.modulate = Color(op.get("color", Color.WHITE)).lerp(Color.WHITE, 0.72)
+	_base_sprite_modulate = Color(op.get("color", Color.WHITE)).lerp(Color.WHITE, 0.72)
+	sp.modulate = _base_sprite_modulate
+	sp.speed_scale = 1.0
 	sp.visible = true
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sp.play("walk_down")
@@ -321,6 +337,9 @@ func _physics_process(delta: float) -> void:
 	if is_searching:
 		move_vec = Vector2.ZERO
 	var sprinting := not is_searching and move_vec.length() > 0.05 and Input.is_key_pressed(KEY_SHIFT) and stamina > 0.0
+	if sprinting and is_crouching:
+		set_crouching(false)
+	is_sprinting_now = sprinting
 	var stamina_before := stamina
 	if sprinting:
 		stamina = maxf(0.0, stamina - 18.0 * delta)
@@ -352,6 +371,8 @@ func _physics_process(delta: float) -> void:
 		spd *= pow(0.55, mini(grab_count, 3))
 	elif sprinting:
 		spd *= 1.45
+	elif is_stealthing():
+		spd *= 0.55
 	elif stamina <= 0.0:
 		spd *= 0.72
 	velocity = move_vec * spd
@@ -361,6 +382,32 @@ func _physics_process(delta: float) -> void:
 		emit_signal("hp_changed", hp, max_hp)
 
 	move_and_slide()
+	if move_vec.length() > 0.05 and not is_searching:
+		_step_noise_t -= delta
+		if _step_noise_t <= 0.0:
+			var arena_node := get_tree().current_scene
+			if sprinting:
+				_step_noise_t = 0.25
+				GameData.add_noise(1.2)
+				if arena_node and arena_node.has_method("emit_noise"):
+					arena_node.emit_noise(global_position, 190.0, 2)
+				_spawn_noise_ring(46.0, Color(1.0, 0.76, 0.32, 0.36))
+			elif is_stealthing():
+				_step_noise_t = 0.44
+				if arena_node and arena_node.has_method("emit_noise"):
+					arena_node.emit_noise(global_position, 45.0, 0)
+			else:
+				_step_noise_t = 0.33
+				if arena_node and arena_node.has_method("emit_noise"):
+					arena_node.emit_noise(global_position, 130.0, 1)
+	else:
+		_step_noise_t = 0.08
+
+	for i in range(_noise_rings.size() - 1, -1, -1):
+		_noise_rings[i]["age"] = float(_noise_rings[i]["age"]) + delta
+		if float(_noise_rings[i]["age"]) >= float(_noise_rings[i]["duration"]):
+			_noise_rings.remove_at(i)
+
 	if sprinting:
 		for ci in range(get_slide_collision_count()):
 			var col := get_slide_collision(ci).get_collider()
@@ -373,6 +420,13 @@ func _physics_process(delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	for ring in _noise_rings:
+		var progress := clampf(float(ring["age"]) / maxf(0.01, float(ring["duration"])), 0.0, 1.0)
+		var r := lerpf(10.0, float(ring["max_radius"]), progress)
+		var col: Color = ring["color"]
+		col.a *= (1.0 - progress)
+		var center: Vector2 = ring["world_pos"] - global_position + Vector2(0.0, 12.0)
+		draw_arc(center, r, 0.0, TAU, 28, col, 1.5)
 	var firearm := _firearm_slot()
 	if not firearm.is_empty() and float(firearm.get("reload_timer", 0.0)) > 0.0:
 		var total_rt := maxf(0.1, float(firearm.get("reload_time", 1.0)))
@@ -448,10 +502,60 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_R:
 			_reload_all()
 			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_CTRL or (event.keycode == KEY_C and not _is_inside_active_safehouse_workbench()):
+			set_crouching(not is_crouching)
+			get_viewport().set_input_as_handled()
+
+func is_stealthing() -> bool:
+	## Returns true while crouched/stealth-moving and not searching a container.
+	return is_crouching and not is_searching
+
+func set_crouching(active: bool) -> void:
+	## Toggles crouched stealth stance and syncs the HUD stealth indicator.
+	is_crouching = active
+	var hud := get_tree().get_first_node_in_group("game_hud")
+	if is_instance_valid(hud) and hud.has_method("update_noise"):
+		hud.update_noise(GameData.noiseRating, is_stealthing())
+
+func _is_inside_active_safehouse_workbench() -> bool:
+	for h in get_tree().get_nodes_in_group("houses"):
+		if is_instance_valid(h) and str(h.get("house_label")) == "SAFEHOUSE" and bool(h.get("workbench_enabled")):
+			if h.has_method("is_player_inside") and h.is_player_inside():
+				return true
+	return false
+
+func _spawn_noise_ring(max_radius: float, col: Color, duration: float = 0.36) -> void:
+	## Adds a subtle expanding world-space acoustic ring around footsteps/gunshots.
+	if _noise_rings.size() >= 6:
+		_noise_rings.pop_front()
+	_noise_rings.append({
+		"world_pos": global_position,
+		"age": 0.0,
+		"duration": duration,
+		"max_radius": max_radius,
+		"color": col
+	})
+
 func _dir_suffix(v: Vector2) -> String:
 	if absf(v.x) > absf(v.y):
 		return "right" if v.x >= 0.0 else "left"
 	return "down" if v.y >= 0.0 else "up"
+
+func _resolve_facing_dir_str(face_vec: Vector2, delta: float) -> String:
+	## Picks walk facing with orthogonal axis hysteresis (~0.08s) so diagonal aim/move never flickers.
+	_dir_switch_hold = maxf(0.0, _dir_switch_hold - delta)
+	var candidate := _dir_suffix(face_vec)
+	if candidate == _facing_dir_str:
+		return _facing_dir_str
+	var same_axis := (candidate in ["left", "right"] and _facing_dir_str in ["left", "right"]) or (candidate in ["up", "down"] and _facing_dir_str in ["up", "down"])
+	if same_axis:
+		_facing_dir_str = candidate
+		return _facing_dir_str
+	if _dir_switch_hold > 0.0 or absf(absf(face_vec.x) - absf(face_vec.y)) < 0.14:
+		return _facing_dir_str
+	_facing_dir_str = candidate
+	_dir_switch_hold = 0.08
+	return _facing_dir_str
 
 func _animate_body(delta: float, move_vec: Vector2) -> void:
 	_anim_time += delta
@@ -463,40 +567,47 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 		return
 	var spd := velocity.length()
 	if spd < 10.0 and move_vec.length() > 0.05:
-		spd = move_vec.length() * base_speed
+		spd = move_vec.length() * base_speed * (0.55 if is_stealthing() else 1.0)
 	_lunge_offset = _lunge_offset.lerp(Vector2.ZERO, clampf(16.0 * delta, 0.0, 1.0))
 	_squash_scale = _squash_scale.lerp(Vector2.ONE, clampf(14.0 * delta, 0.0, 1.0))
+	var stealth_active := is_stealthing()
+	var stance_scale := Vector2(1.06, 0.84) if stealth_active else Vector2.ONE
+	var stance_y := 4.0 if stealth_active else 0.0
+	var target_tint := _base_sprite_modulate.darkened(0.24) if stealth_active else _base_sprite_modulate
+	sprite.modulate = sprite.modulate.lerp(target_tint, clampf(12.0 * delta, 0.0, 1.0))
+
 	var hop := 0.0
+	var breath := 0.0
+	var moving := spd >= 10.0 and not is_searching
 	if is_searching:
 		if is_instance_valid(visual_pivot):
 			visual_pivot.position = Vector2(0.0, 17.5) + _lunge_offset
 			visual_pivot.rotation = sin(_anim_time * 12.0) * 0.06
 			visual_pivot.scale = Vector2(1.04, 0.92) * _squash_scale
-	elif spd < 10.0:
-		var breath := sin(_anim_time * 2.6 + _breath_phase)
-		var b_scale := Vector2(1.0 - breath * 0.01, 1.0 + breath * 0.015)
+	elif not moving:
+		breath = sin(_anim_time * 2.5 + _breath_phase)
+		var b_scale := Vector2(1.0 - breath * 0.018, 1.0 + breath * 0.03)
 		if is_instance_valid(visual_pivot):
-			visual_pivot.position = Vector2(0.0, 16.0) + _lunge_offset
+			visual_pivot.position = Vector2(0.0, 16.0 + stance_y) + _lunge_offset
 			visual_pivot.rotation = lerpf(visual_pivot.rotation, 0.0, clampf(12.0 * delta, 0.0, 1.0))
-			visual_pivot.scale = b_scale * _squash_scale
+			visual_pivot.scale = b_scale * stance_scale * _squash_scale
 	else:
-		_step_phase += delta * maxf(6.5, spd / 14.0)
+		_step_phase += delta * maxf(5.5, spd / 13.5)
 		var s := sin(_step_phase)
-		hop = absf(s) * 1.4
+		hop = absf(s) * (0.9 if stealth_active else 1.5)
 		if _prev_step_sin * s <= 0.0:
-			_squash_scale = Vector2(1.04, 0.96)
-			if spd > base_speed * 1.2:
+			_squash_scale = Vector2(1.045, 0.955)
+			if is_sprinting_now and not stealth_active and spd > base_speed * 1.15:
 				_spawn_dust_puff()
 		_prev_step_sin = s
 		if is_instance_valid(visual_pivot):
-			visual_pivot.position = Vector2(0.0, 16.0 - hop) + _lunge_offset
-			visual_pivot.rotation = s * 0.03
-			visual_pivot.scale = _squash_scale
+			visual_pivot.position = Vector2(0.0, 16.0 + stance_y - hop) + _lunge_offset
+			visual_pivot.rotation = s * deg_to_rad(3.0) * (0.5 if stealth_active else 1.0)
+			visual_pivot.scale = stance_scale * _squash_scale
 	if sprite.sprite_frames != null:
 		var face_vec := _aim_direction if _aim_direction.length_squared() > 0.01 else _facing
-		var dir_str := _dir_suffix(face_vec)
+		var dir_str := _resolve_facing_dir_str(face_vec, delta)
 		var walk_anim := "walk_%s" % dir_str
-		var moving := spd >= 10.0 and not is_searching
 		var state_name := "idle"
 		if _hurt_anim_t > 0.0:
 			state_name = "hurt"
@@ -504,6 +615,7 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 			state_name = "attack"
 		elif moving:
 			state_name = "walk"
+		sprite.speed_scale = clampf(spd / maxf(1.0, base_speed), 0.55, 1.55) if (moving and state_name == "walk") else 1.0
 		var anim_name := "%s_%s" % [state_name, dir_str]
 		if sprite.sprite_frames.has_animation(anim_name):
 			if sprite.animation != anim_name or not sprite.is_playing():
@@ -519,7 +631,9 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 				sprite.frame = 0
 	_publish_visual_qa_state(delta)
 	if is_instance_valid(_shadow_node):
-		_shadow_node.scale = Vector2.ONE * clampf(1.0 - hop * 0.045, 0.78, 1.0)
+		var shadow_base := 0.88 if stealth_active else 1.0
+		var shadow_mod := (1.0 - hop * 0.04) if moving else (1.0 - breath * 0.04)
+		_shadow_node.scale = Vector2.ONE * shadow_base * clampf(shadow_mod, 0.78, 1.08)
 
 func _publish_visual_qa_state(delta: float) -> void:
 	if not _qa_visual_enabled or not is_instance_valid(sprite) or sprite.sprite_frames == null:
@@ -723,10 +837,28 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 		return
 	_gun_recoil_offset = 6.0 if (wid == "shotgun" or wid == "sawed_off" or wid == "rpg") else 4.2
 	_gun_recoil_tilt = -0.22 if (wid == "shotgun" or wid == "sawed_off") else -0.15
-	if float(wdata.get("noise_rating", 0.0)) > 0.0:
-		GameData.add_noise(float(wdata["noise_rating"]))
+	_lunge_offset = -dir * (4.5 if (wid == "shotgun" or wid == "sawed_off" or wid == "rpg") else 2.2)
+	var noise_val := float(wdata.get("noise_rating", 0.0))
+	if noise_val > 0.0:
+		GameData.add_noise(noise_val)
 		SoundFX.play(wdata["sfx"], 0.12, -7.0)
+	var gun_noise_radius := 0.0
+	match wid:
+		"shotgun", "sawed_off", "rpg":
+			gun_noise_radius = 680.0
+		"ak47", "minigun":
+			gun_noise_radius = 600.0
+		"smg":
+			gun_noise_radius = 540.0
+		"pistol", "flamer":
+			gun_noise_radius = 480.0
+		_:
+			gun_noise_radius = noise_val * 24.0
 	var arena := get_tree().current_scene
+	if gun_noise_radius > 0.0:
+		if arena and arena.has_method("emit_noise"):
+			arena.emit_noise(global_position, gun_noise_radius, 3)
+		_spawn_noise_ring(76.0, Color(1.0, 0.56, 0.24, 0.45), 0.34)
 	if arena:
 		if arena.has_method("add_camera_recoil"):
 			var kick_px := 7.0 if (wid == "shotgun" or wid == "sawed_off" or wid == "rpg") else 3.2
@@ -775,7 +907,11 @@ func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, d
 	var radius := float(wdata.get("range", 72.0))
 	var half_arc := deg_to_rad(float(wdata.get("melee_arc", 70.0)) * 0.5)
 	var is_axe := str(wdata.get("id", "")) == "fire_axe"
+	_lunge_offset = direction * 6.5
+	_squash_scale = Vector2(1.08, 0.92)
 	var arena := get_tree().current_scene
+	if arena and arena.has_method("emit_noise"):
+		arena.emit_noise(global_position, 190.0, 2)
 	if arena and arena.has_method("add_screen_shake") and is_axe:
 		arena.add_screen_shake(2.0)
 	_play_melee_swing_anim()
@@ -863,10 +999,18 @@ func _spawn_muzzle_flash(pos: Vector2, dir: Vector2, col: Color) -> void:
 	flash.global_position = pos
 	flash.rotation = dir.angle()
 	flash.z_index = 7
+	var flash_light := PointLight2D.new()
+	flash_light.texture = UITheme.radial_light_texture()
+	flash_light.texture_scale = 1.4
+	flash_light.color = Color("#FDE68A").lerp(col, 0.25)
+	flash_light.energy = 0.85
+	flash_light.blend_mode = Light2D.BLEND_MODE_ADD
+	flash.add_child(flash_light)
 	get_tree().current_scene.add_child(flash)
 	var tw := flash.create_tween()
 	tw.tween_property(flash, "scale", Vector2(1.5, 1.5), 0.03)
 	tw.parallel().tween_property(flash, "modulate:a", 0.0, 0.07)
+	tw.parallel().tween_property(flash_light, "energy", 0.0, 0.07)
 	tw.tween_callback(flash.queue_free)
 
 func _spawn_shell_casing(pos: Vector2, dir: Vector2) -> void:
@@ -1037,15 +1181,19 @@ func _spawn_melee_hit_slash(hit_pos: Vector2, dir: Vector2) -> void:
 	tw.tween_callback(line.queue_free)
 
 func is_world_position_visible(world_position: Vector2) -> bool:
+	var arena := get_tree().current_scene if get_tree() else null
+	if is_instance_valid(arena) and arena.has_method("is_world_point_visible_to_player"):
+		return arena.is_world_point_visible_to_player(world_position)
 	var offset := world_position - global_position
 	var distance := offset.length()
-	if distance <= 92.0:
+	if distance <= 180.0:
 		return true
-	if distance > 520.0:
+	var max_range := 420.0 if GameData.is_night_time() else 460.0
+	if distance > max_range:
 		return false
-	if offset.normalized().dot(_aim_direction) < cos(deg_to_rad(42.0)):
+	if offset.normalized().dot(_aim_direction) < cos(deg_to_rad(38.0)):
 		return false
-	var query := PhysicsRayQueryParameters2D.create(global_position, world_position, 2, [get_rid()])
+	var query := PhysicsRayQueryParameters2D.create(global_position, world_position, 16)
 	return get_world_2d().direct_space_state.intersect_ray(query).is_empty()
 
 func gain_xp(amount: float) -> void:

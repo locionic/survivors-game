@@ -10,6 +10,12 @@ const SEARCHABLE_CONTAINER_SCRIPT: Script = preload("res://scripts/searchable_co
 const SCAVENGE_DURATION: float = 15.0
 const MAX_ACTIVE_ZOMBIES: int = 40
 const ZOMBIE_SPATIAL_CELL_SIZE: float = 72.0
+const SIGHT_AURA_RADIUS: float = 180.0
+const SIGHT_CONE_RANGE_DAY: float = 460.0
+const SIGHT_CONE_RANGE_NIGHT: float = 420.0
+const SIGHT_CONE_HALF_ANGLE_RAD: float = 0.663225 # 38 deg
+const BARREL_LIGHT_RADIUS: float = 160.0
+const VISION_WALL_MASK: int = 16
 
 var world_layer: Node2D
 var props_layer: Node2D
@@ -384,16 +390,30 @@ uniform vec2 viewport_size = vec2(960.0, 540.0);
 uniform vec2 player_screen = vec2(480.0, 270.0);
 uniform vec2 flashlight_direction = vec2(1.0, 0.0);
 uniform float fog_max_alpha = 0.42;
+uniform float aura_inner = 115.0;
+uniform float aura_outer = 190.0;
+uniform float cone_range = 460.0;
+uniform float cone_cos_inner = 0.848;
+uniform float cone_cos_outer = 0.731;
+uniform int barrel_count = 0;
+uniform vec2 barrel_screens[8];
+uniform float barrel_radius = 185.0;
 void fragment() {
 	vec2 pixel = UV * viewport_size;
 	vec2 to_pixel = pixel - player_screen;
 	float distance_to_player = length(to_pixel);
-	float awareness = 1.0 - smoothstep(68.0, 100.0, distance_to_player);
-	vec2 direction = normalize(to_pixel);
+	float awareness = 1.0 - smoothstep(aura_inner, aura_outer, distance_to_player);
+	vec2 direction = distance_to_player > 0.001 ? (to_pixel / distance_to_player) : normalize(flashlight_direction);
 	float cone_dot = dot(direction, normalize(flashlight_direction));
-	float cone = smoothstep(0.66, 0.82, cone_dot) * (1.0 - smoothstep(360.0, 510.0, distance_to_player));
+	float cone = smoothstep(cone_cos_outer, cone_cos_inner, cone_dot) * (1.0 - smoothstep(cone_range * 0.70, cone_range, distance_to_player));
 	float visible = max(awareness, cone);
-	float darkness = fog_max_alpha * (1.0 - visible);
+	for (int i = 0; i < 8; i++) {
+		if (i < barrel_count) {
+			float bd = length(pixel - barrel_screens[i]);
+			visible = max(visible, 0.94 * (1.0 - smoothstep(42.0, barrel_radius, bd)));
+		}
+	}
+	float darkness = fog_max_alpha * (1.0 - clamp(visible, 0.0, 1.0));
 	COLOR = vec4(vec3(0.012, 0.018, 0.028), darkness);
 }
 """
@@ -575,9 +595,9 @@ func _begin_horde_phase() -> void:
 
 func _set_phase_environment(horde_night: bool) -> void:
 	if _canvas_modulate:
-		var target := Color(0.28, 0.32, 0.42) if horde_night else Color(0.44, 0.55, 0.72)
+		var target := Color(0.24, 0.27, 0.38) if (horde_night or GameData.is_night_time()) else Color(0.96, 0.94, 0.89)
 		var transition := create_tween()
-		transition.tween_property(_canvas_modulate, "color", target, 1.2)
+		transition.tween_property(_canvas_modulate, "color", target, 1.0)
 	if _rain_particles:
 		_rain_particles.amount = 150 if horde_night else 65
 		_rain_particles.initial_velocity_min = 520.0 if horde_night else 310.0
@@ -700,7 +720,8 @@ func _process(delta: float) -> void:
 			_publish_qa_cast_state()
 	_update_zombie_spatial_index(delta)
 	GameData.tick_noise(delta)
-	hud.update_noise(GameData.noiseRating)
+	var stealthing: bool = player.has_method("is_stealthing") and player.is_stealthing()
+	hud.update_noise(GameData.noiseRating, stealthing)
 	if GameData.noiseRating < 75.0:
 		_noise_horde_triggered = false
 	elif GameData.noiseRating >= 100.0 and not _noise_horde_triggered:
@@ -740,7 +761,7 @@ func _process(delta: float) -> void:
 		if DisplayServer.get_name() != "headless" and not dawn_modal.visible:
 			dawn_modal.open_dilemma(report)
 	if is_instance_valid(_canvas_modulate):
-		var target_mod := Color(0.20, 0.23, 0.34) if is_night else Color(0.96, 0.94, 0.89)
+		var target_mod := Color(0.24, 0.27, 0.38) if is_night else Color(0.96, 0.94, 0.89)
 		_canvas_modulate.color = _canvas_modulate.color.lerp(target_mod, clampf(1.5 * delta, 0.0, 1.0))
 
 	hud.update_clock(GameData.day_count, GameData.time_of_day, is_night)
@@ -814,14 +835,77 @@ func _process(delta: float) -> void:
 		if remaining == 0:
 			_complete_night()
 
+func has_unobstructed_sight(from_pos: Vector2, to_pos: Vector2) -> bool:
+	## Returns true when no solid building wall or closed door lies between two world points.
+	if from_pos.distance_squared_to(to_pos) <= 4.0:
+		return true
+	var space := get_world_2d().direct_space_state if get_world_2d() else null
+	if space == null:
+		return true
+	var query := PhysicsRayQueryParameters2D.create(from_pos, to_pos, VISION_WALL_MASK)
+	return space.intersect_ray(query).is_empty()
+
+func is_world_point_visible_to_player(world_pos: Vector2) -> bool:
+	## Unified visibility test shared by night/day culling and enemy reveal (aura + sight cone + barrels).
+	if not is_instance_valid(player):
+		return false
+	var p_pos := player.global_position
+	var offset := world_pos - p_pos
+	var dist := offset.length()
+	if dist <= SIGHT_AURA_RADIUS:
+		if has_unobstructed_sight(p_pos, world_pos):
+			return true
+	var sight_range := SIGHT_CONE_RANGE_NIGHT if GameData.is_night_time() else SIGHT_CONE_RANGE_DAY
+	if dist <= sight_range and dist > 0.001:
+		var aim_dir: Vector2 = player.get_aim_direction() if player.has_method("get_aim_direction") else Vector2.RIGHT
+		if offset.normalized().dot(aim_dir.normalized()) >= cos(SIGHT_CONE_HALF_ANGLE_RAD):
+			if has_unobstructed_sight(p_pos, world_pos):
+				return true
+	for barrel in get_tree().get_nodes_in_group("burning_barrels"):
+		if is_instance_valid(barrel) and (barrel as Node2D).visible:
+			var b_pos := (barrel as Node2D).global_position
+			if b_pos.distance_to(world_pos) <= BARREL_LIGHT_RADIUS and has_unobstructed_sight(b_pos, world_pos):
+				return true
+	return false
+
+func emit_noise(noise_pos: Vector2, radius: float, priority: int = 1) -> void:
+	## Broadcasts an audible disturbance to zombies within radius and renders subtle HUD ripples for loud events.
+	if radius <= 0.0:
+		return
+	var r_sq := radius * radius
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if not is_instance_valid(z) or z.get("is_dead") or not z.is_physics_processing():
+			continue
+		if z.global_position.distance_squared_to(noise_pos) <= r_sq and z.has_method("hear_noise"):
+			z.hear_noise(noise_pos, radius, priority)
+	if priority >= 3 and is_instance_valid(hud) and hud.has_method("add_sound_ripple"):
+		hud.add_sound_ripple(noise_pos, UITheme.CRIMSON if priority >= 4 else UITheme.AMBER)
+
 func _update_fog_and_visibility(delta: float) -> void:
 	if not is_instance_valid(_fog_material) or not is_instance_valid(player):
 		return
-	var player_screen := get_viewport().get_canvas_transform() * player.global_position
+	var xform := get_viewport().get_canvas_transform()
+	var player_screen := xform * player.global_position
+	var is_night := GameData.is_night_time()
+	var cone_range := SIGHT_CONE_RANGE_NIGHT if is_night else SIGHT_CONE_RANGE_DAY
 	_fog_material.set_shader_parameter("viewport_size", get_viewport_rect().size)
 	_fog_material.set_shader_parameter("player_screen", player_screen)
 	_fog_material.set_shader_parameter("flashlight_direction", player.get_aim_direction())
-	_fog_material.set_shader_parameter("fog_max_alpha", 0.985 if GameData.is_night_time() else 0.14)
+	_fog_material.set_shader_parameter("fog_max_alpha", 0.88 if is_night else 0.06)
+	_fog_material.set_shader_parameter("cone_range", cone_range)
+	var vp_rect := Rect2(Vector2.ZERO, get_viewport_rect().size).grow(180.0)
+	var barrel_screens := PackedVector2Array()
+	var barrel_idx := 0
+	for barrel in get_tree().get_nodes_in_group("burning_barrels"):
+		if is_instance_valid(barrel) and barrel_idx < 8:
+			var b_screen := xform * (barrel as Node2D).global_position
+			if vp_rect.has_point(b_screen):
+				barrel_screens.append(b_screen)
+				barrel_idx += 1
+	_fog_material.set_shader_parameter("barrel_count", barrel_idx)
+	while barrel_screens.size() < 8:
+		barrel_screens.append(Vector2(-9999.0, -9999.0))
+	_fog_material.set_shader_parameter("barrel_screens", barrel_screens)
 	_visibility_update_timer -= delta
 	if _visibility_update_timer > 0.0:
 		return
@@ -829,14 +913,17 @@ func _update_fog_and_visibility(delta: float) -> void:
 	for group in ["pickups", "searchable_containers", "crates", "burning_barrels"]:
 		for entity in get_tree().get_nodes_in_group(group):
 			if is_instance_valid(entity):
-				var screen_position: Vector2 = get_viewport().get_canvas_transform() * entity.global_position
+				var screen_position: Vector2 = xform * entity.global_position
 				var on_screen := Rect2(Vector2.ZERO, get_viewport_rect().size).grow(48.0).has_point(screen_position)
-				entity.visible = on_screen and player.is_world_position_visible(entity.global_position)
-				if group == "burning_barrels" and entity.visible:
-					var glow := entity.get_node_or_null("FireGlow") as PointLight2D
-					if is_instance_valid(glow):
-						var t_sec := float(Time.get_ticks_msec()) * 0.009
-						glow.energy = 0.38 + 0.12 * absf(sin(t_sec + entity.position.x * 0.03))
+				if group == "burning_barrels":
+					entity.visible = on_screen
+					if entity.visible:
+						var glow := entity.get_node_or_null("FireGlow") as PointLight2D
+						if is_instance_valid(glow):
+							var t_sec := float(Time.get_ticks_msec()) * 0.009
+							glow.energy = 0.38 + 0.12 * absf(sin(t_sec + entity.position.x * 0.03))
+				else:
+					entity.visible = on_screen and is_world_point_visible_to_player(entity.global_position)
 
 func _update_rescue_hud(delta: float) -> void:
 	_rescue_hud_timer -= delta
@@ -1051,6 +1138,8 @@ func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0, from_que
 	z.global_position = player.global_position + Vector2.from_angle(angle) * dist
 	z.setup(kind, GameData.current_wave, GameData.danger_level)
 	world_layer.add_child(z)
+	if (phase == "horde" or phase == "clear" or _extraction_active or kind == "boss") and z.has_method("set_horde_sector_alert"):
+		z.set_horde_sector_alert(player.global_position)
 
 func _spawn_rescue_survivors() -> void:
 	var existing_ids: Dictionary = {}

@@ -54,6 +54,26 @@ var _last_dir: Vector2 = Vector2.DOWN
 var _attack_anim_t: float = 0.0
 var _boss_facing_right: bool = true
 
+enum AIState { IDLE, WANDER, INVESTIGATE, CHASE }
+var ai_state: int = AIState.IDLE
+var investigate_pos: Vector2 = Vector2.ZERO
+var alert_target_pos: Vector2 = Vector2.ZERO
+var _patrol_origin: Vector2 = Vector2.ZERO
+var _wander_target: Vector2 = Vector2.ZERO
+var _wander_wait: float = 0.0
+var _investigate_timer: float = 0.0
+var _lost_los_timer: float = 0.0
+var _vision_check_timer: float = 0.0
+var _can_see_player_cached: bool = false
+var _noise_priority: int = 0
+var _noise_lock_t: float = 0.0
+var _dir_switch_hold: float = 0.0
+var _facing_dir_str: String = "down"
+var _vis_alpha: float = 0.0
+var _target_visible: bool = false
+var _alert_jolt_t: float = 0.0
+var _alert_snarl_cd: float = 0.0
+
 const MAX_CORPSES: int = 25
 static var _corpse_pool: Array[Node2D] = []
 static var _hit_shader: Shader = null
@@ -67,11 +87,24 @@ func _ready() -> void:
 	if not sprite:
 		sprite = get_node_or_null("AnimatedSprite2D")
 	collision_mask |= 4
-	_visibility_timer = randf_range(0.0, 0.16)
+	_visibility_timer = randf_range(0.0, 0.06)
+	_vision_check_timer = randf_range(0.0, 0.08)
 	_sound_ripple_timer = randf_range(2.0, 5.0)
+	_patrol_origin = global_position
+	_last_dir = Vector2.from_angle(randf() * TAU)
+	_facing_dir_str = _dir_suffix(_last_dir)
+	ai_state = AIState.IDLE if randf() < 0.45 else AIState.WANDER
+	_wander_wait = randf_range(0.6, 2.2)
+	_wander_target = _pick_wander_point()
 	_shadow_node = UITheme.make_ground_shadow(Vector2(16.0, 6.5) * (1.55 if is_boss else 1.0), 14.0, 0.42)
 	add_child(_shadow_node)
 	_configure_kind()
+	var arena := get_tree().current_scene if get_tree() else null
+	if is_instance_valid(arena) and arena.has_method("is_world_point_visible_to_player"):
+		_target_visible = arena.is_world_point_visible_to_player(global_position)
+		_vis_alpha = 1.0 if _target_visible else 0.0
+		modulate.a = _vis_alpha
+		visible = _vis_alpha > 0.01
 
 func setup(z_kind: String, wave_num: int, danger: int) -> void:
 	kind = z_kind
@@ -132,21 +165,121 @@ func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
 	sp.play("walk_down")
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
+func _pick_wander_point() -> Vector2:
+	return _patrol_origin + Vector2.from_angle(randf() * TAU) * randf_range(38.0, 140.0)
+
+func set_horde_sector_alert(player_pos: Vector2) -> void:
+	## Biases night horde and boss spawns to hunt the player's current sector via INVESTIGATE.
+	var sector := player_pos + Vector2.from_angle(randf() * TAU) * randf_range(0.0, 88.0)
+	enter_investigate(sector, 2, 22.0 if is_boss else 14.0, false)
+
+func enter_investigate(pos: Vector2, priority: int = 1, duration: float = 5.5, show_telegraph: bool = true) -> void:
+	## Transitions the zombie to investigate a noise or last-seen coordinate with an amber telegraph.
+	if is_dead:
+		return
+	var changed := ai_state != AIState.INVESTIGATE
+	ai_state = AIState.INVESTIGATE
+	investigate_pos = pos
+	alert_target_pos = pos
+	_investigate_timer = duration
+	_noise_priority = priority
+	_noise_lock_t = 0.45
+	if changed and show_telegraph and visible:
+		FloatingText.spawn(global_position + Vector2(0, -28), "?", UITheme.AMBER, 16)
+
+func enter_chase(target_pos: Vector2, show_telegraph: bool = true) -> void:
+	## Engages active pursuit with red alert telegraph and snarl vocalization.
+	if is_dead:
+		return
+	var changed := ai_state != AIState.CHASE
+	ai_state = AIState.CHASE
+	alert_target_pos = target_pos
+	_lost_los_timer = 0.0
+	_can_see_player_cached = true
+	if changed:
+		_alert_jolt_t = 0.16
+		_squash_scale = Vector2(0.88, 1.14)
+		if show_telegraph:
+			if visible:
+				FloatingText.spawn(global_position + Vector2(0, -30), "!", UITheme.CRIMSON, 18)
+			if _alert_snarl_cd <= 0.0:
+				_alert_snarl_cd = 1.6
+				SoundFX.play("zombie_groan", 0.14, -7.0)
+
+func hear_noise(noise_pos: Vector2, radius: float, priority: int = 1) -> void:
+	## Processes an audible event with closed-wall muffling and priority arbitration.
+	if is_dead:
+		return
+	var raw_dist := global_position.distance_to(noise_pos)
+	var arena := get_tree().current_scene if get_tree() else null
+	if is_instance_valid(arena) and arena.has_method("has_unobstructed_sight"):
+		if not arena.has_unobstructed_sight(global_position, noise_pos) and raw_dist * 1.45 > radius:
+			return
+	if ai_state == AIState.CHASE:
+		if priority >= 2:
+			alert_target_pos = noise_pos
+		return
+	if ai_state == AIState.INVESTIGATE and _noise_lock_t > 0.0 and priority < _noise_priority:
+		return
+	enter_investigate(noise_pos, priority, 10.0 if priority >= 3 else (7.0 if priority >= 2 else 5.0), true)
+
+func _can_see_player(player: Node2D, dist: float, arena: Node) -> bool:
+	## Checks unobstructed zombie vision cone (~210px, 65 deg half-angle; ~120px vs crouched/dark player) or 45px bump radius.
+	if not is_instance_valid(player):
+		return false
+	var has_los := true
+	if is_instance_valid(arena) and arena.has_method("has_unobstructed_sight"):
+		has_los = arena.has_unobstructed_sight(global_position, player.global_position)
+	else:
+		var q := PhysicsRayQueryParameters2D.create(global_position, player.global_position, 16)
+		has_los = get_world_2d().direct_space_state.intersect_ray(q).is_empty()
+	if not has_los:
+		return false
+	if dist <= 45.0:
+		return true
+	var stealthing: bool = player.has_method("is_stealthing") and player.is_stealthing()
+	var effective_range := 120.0 if stealthing else 210.0
+	if GameData.is_night_time() and not stealthing:
+		var lit_by_barrel := false
+		for barrel in get_tree().get_nodes_in_group("burning_barrels"):
+			if is_instance_valid(barrel) and (barrel as Node2D).global_position.distance_to(player.global_position) <= 160.0:
+				lit_by_barrel = true
+				break
+		if not lit_by_barrel:
+			effective_range = 155.0
+	if dist > effective_range or dist <= 0.001:
+		return false
+	var forward := _last_dir.normalized() if _last_dir.length_squared() > 0.01 else Vector2.DOWN
+	var to_player := (player.global_position - global_position) / dist
+	return forward.dot(to_player) >= cos(deg_to_rad(65.0))
+
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
 	_dmg_cd = maxf(0.0, _dmg_cd - delta)
 	_barricade_attack_cd = maxf(0.0, _barricade_attack_cd - delta)
+	_noise_lock_t = maxf(0.0, _noise_lock_t - delta)
+	_alert_jolt_t = maxf(0.0, _alert_jolt_t - delta)
+	_alert_snarl_cd = maxf(0.0, _alert_snarl_cd - delta)
 	stagger_t = maxf(0.0, stagger_t - delta)
 	var player: Node2D = get_tree().get_first_node_in_group("player") as Node2D
 	if not is_instance_valid(player):
 		return
+	var arena := get_tree().current_scene
 	_visibility_timer -= delta
 	if _visibility_timer <= 0.0:
-		_visibility_timer = 0.16
+		_visibility_timer = 0.08
 		var screen_position: Vector2 = get_viewport().get_canvas_transform() * global_position
 		var on_screen := Rect2(Vector2.ZERO, get_viewport_rect().size).grow(48.0).has_point(screen_position)
-		visible = on_screen and player.is_world_position_visible(global_position) if player.has_method("is_world_position_visible") else on_screen
+		if is_instance_valid(arena) and arena.has_method("is_world_point_visible_to_player"):
+			_target_visible = on_screen and arena.is_world_point_visible_to_player(global_position)
+		elif player.has_method("is_world_position_visible"):
+			_target_visible = on_screen and player.is_world_position_visible(global_position)
+		else:
+			_target_visible = on_screen
+	_vis_alpha = move_toward(_vis_alpha, 1.0 if _target_visible else 0.0, delta / 0.12)
+	modulate.a = _vis_alpha
+	visible = _vis_alpha > 0.01
 	if not visible:
 		_sound_ripple_timer -= delta
 		if _sound_ripple_timer <= 0.0 and global_position.distance_to(player.global_position) < 520.0:
@@ -160,30 +293,70 @@ func _physics_process(delta: float) -> void:
 	var dist: float = sqrt(distance_squared)
 	var mid_attack := _boss_slamming or _boss_charge_t > 0.0 or _dmg_cd > 0.35
 
-	# Check active Firecracker Decoy within 240px BEFORE defaulting to player!
-	if not mid_attack:
-		var active_decoy := _nearest_noise_decoy()
-		if is_instance_valid(active_decoy):
-			if not _lured_to_decoy:
-				_lured_to_decoy = true
-				FloatingText.spawn(global_position + Vector2(0, -24), "!", UITheme.AMBER, 15)
-			_cached_decoy = active_decoy
-			_cached_move_target = _get_steered_target(active_decoy.global_position)
-		else:
-			_lured_to_decoy = false
-			_cached_decoy = null
+	# Check active Firecracker Decoy or CarAlarm before awareness AI.
+	var active_decoy := _nearest_noise_decoy() if not mid_attack else null
+	if is_instance_valid(active_decoy):
+		if not _lured_to_decoy:
+			_lured_to_decoy = true
+			FloatingText.spawn(global_position + Vector2(0, -24), "!", UITheme.AMBER, 15)
+		_cached_decoy = active_decoy
+		_cached_move_target = _get_steered_target(active_decoy.global_position)
+	else:
+		_lured_to_decoy = false
+		_cached_decoy = null
+		_vision_check_timer -= delta
+		if _vision_check_timer <= 0.0:
+			_vision_check_timer = 0.12
+			_can_see_player_cached = _can_see_player(player, dist, arena)
+			if _can_see_player_cached:
+				enter_chase(player.global_position)
+		if _can_see_player_cached:
+			_lost_los_timer = 0.0
+			alert_target_pos = player.global_position
+		elif ai_state == AIState.CHASE:
+			_lost_los_timer += delta
+			if _lost_los_timer >= 6.0:
+				enter_investigate(alert_target_pos, 1, 4.0, true)
+				_lost_los_timer = 0.0
+
+		if ai_state == AIState.CHASE:
 			_target_query_timer -= delta
+			var goal_pos := player.global_position if _can_see_player_cached else alert_target_pos
 			if distance_squared <= 170.0 * 170.0 or _target_query_timer <= 0.0:
 				_target_query_timer = 0.08 if distance_squared <= 320.0 * 320.0 else 0.25
-				_cached_move_target = _get_steered_target(player.global_position)
-	else:
-		_cached_move_target = _get_steered_target(player.global_position)
+				_cached_move_target = _get_steered_target(goal_pos)
+		elif ai_state == AIState.INVESTIGATE:
+			_investigate_timer -= delta
+			_target_query_timer -= delta
+			if _target_query_timer <= 0.0 or global_position.distance_squared_to(investigate_pos) <= 180.0 * 180.0:
+				_target_query_timer = 0.08 if global_position.distance_squared_to(investigate_pos) <= 220.0 * 220.0 else 0.16
+				_cached_move_target = _get_steered_target(investigate_pos)
+			if (global_position.distance_to(investigate_pos) <= 24.0 and not is_instance_valid(_door_attack_house)) or _investigate_timer <= 0.0:
+				_patrol_origin = global_position
+				ai_state = AIState.WANDER
+				_wander_target = _pick_wander_point()
+		elif ai_state == AIState.WANDER:
+			_target_query_timer -= delta
+			if _target_query_timer <= 0.0:
+				_target_query_timer = 0.28
+				_cached_move_target = _get_steered_target(_wander_target)
+			if global_position.distance_to(_wander_target) <= 20.0:
+				ai_state = AIState.IDLE
+				_wander_wait = randf_range(1.2, 3.0)
+		else:
+			_wander_wait -= delta
+			if _wander_wait <= 0.0:
+				_wander_target = _pick_wander_point()
+				ai_state = AIState.WANDER
 
 	var to_target: Vector2 = _cached_move_target - global_position
 	var decoy_dist := to_target.length()
 	var dir: Vector2 = to_target.normalized() if decoy_dist > 1.0 else Vector2.ZERO
-	var arena := get_tree().current_scene
-	if arena and arena.has_method("get_zombie_separation") and not (is_instance_valid(_cached_decoy) and decoy_dist < 28.0):
+	if not is_instance_valid(_cached_decoy) and ai_state == AIState.IDLE:
+		dir = Vector2.ZERO
+	elif not is_instance_valid(_cached_decoy) and (ai_state == AIState.WANDER or ai_state == AIState.INVESTIGATE):
+		pass
+	if arena and arena.has_method("get_zombie_separation") and dir.length_squared() > 0.01 and not (is_instance_valid(_cached_decoy) and decoy_dist < 28.0):
 		var sep: Vector2 = arena.get_zombie_separation(global_position, self)
 		if sep.length() > 0.55:
 			sep = sep.normalized() * 0.55
@@ -193,12 +366,14 @@ func _physics_process(delta: float) -> void:
 				break
 		dir = (dir + sep).normalized()
 
-	var aggro_radius := 460.0 * (1.25 if GameData.noiseRating > 50.0 else 1.0)
-	if not is_instance_valid(_cached_decoy) and dist > aggro_radius:
-		velocity = velocity.move_toward(knockback, 540.0 * delta)
-		knockback = knockback.move_toward(Vector2.ZERO, 600.0 * delta)
-		move_and_slide()
-		return
+	var move_speed := speed
+	if not is_instance_valid(_cached_decoy):
+		if ai_state == AIState.IDLE:
+			move_speed = 0.0
+		elif ai_state == AIState.WANDER:
+			move_speed = speed * 0.38
+		elif ai_state == AIState.INVESTIGATE:
+			move_speed = speed * (0.92 if _noise_priority >= 3 else 0.80)
 
 	var desired_vel := Vector2.ZERO
 	if stagger_t > 0.0:
@@ -213,7 +388,7 @@ func _physics_process(delta: float) -> void:
 		if _barricade_attack_cd <= 0.0 and _door_attack_house.has_method("take_door_damage"):
 			_door_attack_house.take_door_damage(24.0)
 			_barricade_attack_cd = 0.55
-	elif is_boss:
+	elif is_boss and ai_state == AIState.CHASE:
 		_process_boss_attacks(delta, player, to_p, dist)
 		if _boss_slamming:
 			desired_vel = knockback * 0.25
@@ -221,8 +396,8 @@ func _physics_process(delta: float) -> void:
 			_boss_charge_t -= delta
 			desired_vel = _boss_charge_dir * (speed * 2.7)
 		else:
-			desired_vel = dir * speed + knockback
-	elif kind == "spitter" and dist < 240.0:
+			desired_vel = dir * move_speed + knockback
+	elif kind == "spitter" and ai_state == AIState.CHASE and dist < 240.0 and _can_see_player_cached:
 		desired_vel = knockback
 		_spit_cd -= delta
 		if _spit_cd <= 0.0:
@@ -231,7 +406,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		if kind == "spitter":
 			_spit_cd = maxf(0.0, _spit_cd - delta)
-		desired_vel = dir * speed + knockback
+		desired_vel = dir * move_speed + knockback
 
 	# Stuck detector: nudge tangent slide & force waypoint recompute if stalled < 4px over 0.4s
 	if _stuck_nudge_timer > 0.0:
@@ -286,6 +461,22 @@ func _dir_suffix(v: Vector2) -> String:
 		return "right" if v.x >= 0.0 else "left"
 	return "down" if v.y >= 0.0 else "up"
 
+func _resolve_dir_str(v: Vector2, delta: float) -> String:
+	## Applies orthogonal facing hysteresis (~0.08s) so diagonal pathing never flickers directions.
+	_dir_switch_hold = maxf(0.0, _dir_switch_hold - delta)
+	var candidate := _dir_suffix(v)
+	if candidate == _facing_dir_str:
+		return _facing_dir_str
+	var same_axis := (candidate in ["left", "right"] and _facing_dir_str in ["left", "right"]) or (candidate in ["up", "down"] and _facing_dir_str in ["up", "down"])
+	if same_axis:
+		_facing_dir_str = candidate
+		return _facing_dir_str
+	if _dir_switch_hold > 0.0 or absf(absf(v.x) - absf(v.y)) < 0.14:
+		return _facing_dir_str
+	_facing_dir_str = candidate
+	_dir_switch_hold = 0.08
+	return _facing_dir_str
+
 func _animate_zombie(delta: float, dir: Vector2) -> void:
 	_anim_t += delta
 	_hit_sheet_timer = maxf(0.0, _hit_sheet_timer - delta)
@@ -302,6 +493,7 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 
 	var hop := 0.0
 	var tilt := 0.0
+	var breath := 0.0
 	var lunge_off := Vector2.ZERO
 	if _attack_telegraph_t > 0.0:
 		lunge_off = -dir * 3.0
@@ -309,36 +501,39 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 	elif _attack_lunge_t > 0.0:
 		lunge_off = dir * 5.0
 		tilt = 0.08 * signf(dir.x if absf(dir.x) > 0.05 else 1.0)
+	elif _alert_jolt_t > 0.0:
+		hop = 3.0 * (_alert_jolt_t / 0.16)
 
-	if spd < 10.0:
-		var breath_amp := 0.03 if kind == "bloater" else 0.015
-		var breath := sin(_anim_t * (2.2 if kind == "bloater" else 2.8) + _breath_phase)
+	var moving := spd >= 10.0
+	if not moving:
+		var breath_amp := 0.036 if kind == "bloater" else 0.025
+		breath = sin(_anim_t * (2.2 if kind == "bloater" else 2.6) + _breath_phase)
 		if is_instance_valid(visual_pivot):
 			visual_pivot.scale = Vector2(1.0 - breath * breath_amp * 0.6, 1.0 + breath * breath_amp) * _squash_scale
 			visual_pivot.rotation = lerpf(visual_pivot.rotation, tilt, clampf(10.0 * delta, 0.0, 1.0))
-			visual_pivot.position = Vector2(0.0, 16.0) + lunge_off
+			visual_pivot.position = Vector2(0.0, 16.0 - hop) + lunge_off
 	else:
 		var cadence := 7.0 if is_boss else (14.0 if kind == "runner" else (5.5 if kind == "bloater" else 11.0))
 		_step_phase += delta * maxf(4.5, spd / cadence)
 		var s := sin(_step_phase)
 		if is_boss:
-			hop = absf(s) * 2.4
+			hop = maxf(hop, absf(s) * 2.4)
 			tilt += s * 0.04
 			if _prev_step_sin * s <= 0.0:
 				_squash_scale = Vector2(1.06, 0.94)
 		elif kind == "runner":
-			hop = absf(sin(_step_phase * 1.35)) * 1.6
-			tilt += s * 0.03
+			hop = maxf(hop, absf(sin(_step_phase * 1.35)) * 1.6)
+			tilt += s * 0.035
 			if _prev_step_sin * s <= 0.0:
-				_squash_scale = Vector2(1.04, 0.96)
+				_squash_scale = Vector2(1.045, 0.955)
 				_spawn_runner_dust()
 		elif kind == "bloater":
-			hop = absf(s) * 1.0
+			hop = maxf(hop, absf(s) * 1.1)
 			tilt += sin(_step_phase * 0.7) * 0.04
 			var swell := sin(_anim_t * 3.0 + _breath_phase) * 0.03
 			_squash_scale = Vector2(1.0 - swell, 1.0 + swell)
 		else:
-			hop = absf(s) * 1.2
+			hop = maxf(hop, absf(s) * 1.3)
 			tilt += s * 0.03
 		_prev_step_sin = s
 		if is_instance_valid(visual_pivot):
@@ -351,22 +546,26 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 			if absf(velocity.x) > 6.0:
 				_boss_facing_right = velocity.x >= 0.0
 			var boss_anim := "walk_right" if _boss_facing_right else "walk_left"
+			sprite.speed_scale = clampf(spd / maxf(1.0, speed), 0.75, 1.45) if moving else 1.0
 			if sprite.sprite_frames.has_animation(boss_anim) and sprite.animation != boss_anim:
 				sprite.play(boss_anim)
-			if spd < 10.0 and sprite.is_playing():
+			if not moving and sprite.is_playing():
 				sprite.pause()
-			elif spd >= 10.0 and not sprite.is_playing():
+				sprite.frame = 0
+			elif moving and not sprite.is_playing():
 				sprite.play(boss_anim)
 		else:
-			var dir_str := _dir_suffix(_last_dir)
+			var intent_dir := dir if dir.length_squared() > 0.01 else _last_dir
+			var dir_str := _resolve_dir_str(intent_dir, delta)
 			var walk_anim := "walk_%s" % dir_str
 			var state_name := "idle"
 			if _hit_sheet_timer > 0.0:
 				state_name = "hurt"
 			elif _attack_anim_t > 0.0 or _attack_lunge_t > 0.0:
 				state_name = "attack"
-			elif spd >= 10.0:
+			elif moving:
 				state_name = "walk"
+			sprite.speed_scale = clampf(spd / maxf(1.0, speed), 0.55, 1.65) if (moving and state_name == "walk") else 1.0
 			var anim_name := "%s_%s" % [state_name, dir_str]
 			if sprite.sprite_frames.has_animation(anim_name):
 				if sprite.animation != anim_name or not sprite.is_playing():
@@ -374,7 +573,7 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 			elif sprite.sprite_frames.has_animation(walk_anim):
 				if sprite.animation != walk_anim:
 					sprite.play(walk_anim)
-				if spd >= 10.0 or _attack_lunge_t > 0.0 or _attack_anim_t > 0.0:
+				if moving or _attack_lunge_t > 0.0 or _attack_anim_t > 0.0:
 					if not sprite.is_playing():
 						sprite.play(walk_anim)
 				else:
@@ -382,7 +581,8 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 					sprite.frame = 0
 
 	if is_instance_valid(_shadow_node):
-		_shadow_node.scale = Vector2.ONE * clampf(1.0 - hop * 0.04, 0.78, 1.0)
+		var shadow_mod := (1.0 - hop * 0.04) if moving else (1.0 - breath * 0.04)
+		_shadow_node.scale = Vector2.ONE * clampf(shadow_mod, 0.78, 1.08)
 
 func _spawn_runner_dust() -> void:
 	var scene := get_tree().current_scene
@@ -616,6 +816,8 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 	_hit_lean_angle = (0.28 if _death_direction.x >= 0.0 else -0.28)
 	_hit_jitter_t = 0.08
 	_hit_sheet_timer = 0.22
+	if from_pos != Vector2.ZERO and ai_state != AIState.CHASE:
+		enter_investigate(from_pos, 3, 6.0, false)
 	var hit_arena := get_tree().current_scene
 	if hit_arena and hit_arena.has_method("trigger_hitstop"):
 		hit_arena.trigger_hitstop(0.035)
@@ -730,6 +932,8 @@ func _die() -> void:
 
 	if kind == "bloater" or is_boss:
 		SoundFX.play("explosion", 0.1, -3.0)
+		if scene and scene.has_method("emit_noise"):
+			scene.emit_noise(global_position, 880.0, 4)
 		if scene and scene.has_method("add_screen_shake"):
 			scene.add_screen_shake(12.0 if is_boss else 5.0)
 

@@ -443,6 +443,7 @@ func _ready() -> void:
 	nav_z.setup("runner", 1, 0)
 	nav_z.global_position = clinic_house.global_position + Vector2(0, -clinic_house.house_size.y * 0.5 - 32.0)
 	arena.world_layer.add_child(nav_z)
+	arena.emit_noise(arena.player.global_position, 520.0, 3)
 	for _step in range(420):
 		await get_tree().physics_frame
 		if clinic_house.get_interior_rect().grow(-16.0).has_point(nav_z.global_position):
@@ -458,6 +459,7 @@ func _ready() -> void:
 	door_z.setup("runner", 1, 0)
 	door_z.global_position = clinic_house.get_outside_approach_point() + Vector2(36, 0)
 	arena.world_layer.add_child(door_z)
+	arena.emit_noise(arena.player.global_position, 520.0, 3)
 	for _step in range(120):
 		await get_tree().physics_frame
 		if clinic_house.door_hp < 90.0:
@@ -587,6 +589,63 @@ func _ready() -> void:
 	for cue in ["gunshot", "hit", "zombie_hurt", "zombie_death", "zombie_attack", "zombie_bite", "zombie_groan"]:
 		assert(SoundFX._sfx_variants.has(cue) and SoundFX._sfx_variants[cue].size() >= 3, "SoundFX must load OGG variants for %s" % cue)
 	assert(SoundFX._sfx.has("reload") and SoundFX._sfx.has("empty_click"), "SoundFX must load reload and empty_click OGG cues")
+
+	# Verify unified lighting / sight cone / wall occlusion visibility sync
+	arena.player._aim_mode_mouse = false
+	arena.player.global_position = Vector2(0.0, 0.0)
+	arena.player._facing = Vector2.RIGHT
+	arena.player._update_flashlight(0.5)
+	GameData.time_of_day = 13.0
+	assert(arena.is_world_point_visible_to_player(arena.player.global_position + Vector2(320.0, 0.0)), "Point ~320px ahead in sight cone should be visible")
+	assert(not arena.is_world_point_visible_to_player(arena.player.global_position + Vector2(-320.0, 0.0)), "Point ~320px directly behind player should stay hidden outside aura")
+	if clinic_house.door_open:
+		clinic_house.toggle_door()
+	clinic_house._door_shape.disabled = false
+	var behind_wall_origin := clinic_house.global_position + Vector2(0.0, -clinic_house.house_size.y * 0.5 - 32.0)
+	var inside_clinic := clinic_house.global_position
+	arena.player.global_position = behind_wall_origin
+	arena.player._facing = Vector2.DOWN
+	arena.player._update_flashlight(0.5)
+	await get_tree().physics_frame
+	assert(not arena.is_world_point_visible_to_player(inside_clinic), "Point behind solid closed building wall must be occluded")
+
+	# Verify stealth ignores crouched quiet player and gunshot emit_noise alerts zombies
+	arena.player.global_position = Vector2(0.0, 620.0)
+	arena.player.set_crouching(true)
+	arena.player._facing = Vector2.RIGHT
+	arena.player._update_flashlight(0.5)
+	var stealth_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	stealth_z.setup("walker", 1, 0)
+	stealth_z.global_position = arena.player.global_position + Vector2(165.0, 0.0)
+	arena.world_layer.add_child(stealth_z)
+	stealth_z._last_dir = Vector2.LEFT # Even facing crouched player, 165px exceeds 120px stealth detection range
+	stealth_z.ai_state = Zombie.AIState.IDLE
+	stealth_z._wander_wait = 5.0
+	arena.emit_noise(arena.player.global_position, 45.0, 0) # Quiet stealth footsteps should not alert zombie at 165px
+	for _sframe in range(10):
+		await get_tree().physics_frame
+	assert(stealth_z.ai_state != Zombie.AIState.CHASE and stealth_z.ai_state != Zombie.AIState.INVESTIGATE, "Daytime idle/wander zombie should ignore crouched quiet player")
+	arena.emit_noise(arena.player.global_position, 540.0, 3)
+	assert(stealth_z.ai_state == Zombie.AIState.INVESTIGATE or stealth_z.ai_state == Zombie.AIState.CHASE, "Gunshot via arena.emit_noise() must alert nearby zombie to INVESTIGATE/CHASE")
+	arena.player.set_crouching(false)
+	stealth_z.queue_free()
+
+	# Verify smooth diagonal AnimatedSprite2D progression without directional flicker
+	arena.player.global_position = Vector2(0.0, 620.0)
+	arena.player._aim_mode_mouse = false
+	arena.player._dir_switch_hold = 0.0
+	arena.player._facing = Vector2(1.0, 0.96).normalized()
+	arena.player._update_flashlight(0.5)
+	var diag_anims: Array[String] = []
+	for _df in range(12):
+		arena.player.velocity = Vector2(110.0, 108.0)
+		arena.player._animate_body(0.03, Vector2(1.0, 0.98))
+		diag_anims.append(arena.player.sprite.animation)
+	var switches := 0
+	for di in range(1, diag_anims.size()):
+		if diag_anims[di] != diag_anims[di - 1]:
+			switches += 1
+	assert(switches <= 1, "Diagonal AnimatedSprite2D movement must progress smoothly without rapid direction flicker (anims=%s)" % [diag_anims])
 
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")
 	GameData.total_containers_searched = int(saved_objective_counts[0])

@@ -518,9 +518,10 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 		var breath_amp := 0.036 if kind == "bloater" else 0.025
 		breath = sin(_anim_t * (2.2 if kind == "bloater" else 2.6) + _breath_phase)
 		if is_instance_valid(visual_pivot):
+			var jitter := Vector2(randf_range(-2.0, 2.0), randf_range(-1.0, 1.0)) if _hit_jitter_t > 0.0 else Vector2.ZERO
 			visual_pivot.scale = Vector2(1.0 - breath * breath_amp * 0.6, 1.0 + breath * breath_amp) * _squash_scale
-			visual_pivot.rotation = lerpf(visual_pivot.rotation, tilt, clampf(10.0 * delta, 0.0, 1.0))
-			visual_pivot.position = Vector2(0.0, 16.0 - hop) + lunge_off
+			visual_pivot.rotation = lerpf(visual_pivot.rotation, tilt, clampf(10.0 * delta, 0.0, 1.0)) + _hit_lean_angle
+			visual_pivot.position = Vector2(0.0, 16.0 - hop) + lunge_off + jitter
 	else:
 		var cadence := 7.0 if is_boss else (14.0 if kind == "runner" else (5.5 if kind == "bloater" else 11.0))
 		_step_phase += delta * maxf(4.5, spd / cadence)
@@ -706,6 +707,9 @@ func _fire_spit_projectile(target_pos: Vector2) -> void:
 	var scene := get_tree().current_scene
 	if not scene:
 		return
+	_squash_scale = Vector2(0.84, 1.18)
+	_attack_lunge_t = 0.10
+	_attack_anim_t = 0.22
 	var glob := Area2D.new()
 	glob.collision_layer = 0
 	glob.collision_mask = 1

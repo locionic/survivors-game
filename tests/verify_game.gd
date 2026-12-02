@@ -515,8 +515,21 @@ func _ready() -> void:
 	arena.player._animate_body(0.05, Vector2(1, 0))
 	assert(arena.player.visual_pivot.rotation != 0.0 or arena.player.visual_pivot.position.y != 16.0, "Player VisualPivot should animate during stride")
 	var swing_dir_before: float = arena.player._melee_swing_dir
+	arena.player.velocity = Vector2.ZERO
+	arena.player.visual_pivot.rotation = 0.0
 	arena.player._play_melee_swing_anim()
 	assert(arena.player._melee_swing_dir == -swing_dir_before, "Melee swing should alternate direction")
+	await get_tree().create_timer(0.03).timeout
+	arena.player._animate_body(0.016, Vector2.ZERO)
+	assert(arena.player.visual_pivot.rotation != 0.0, "Melee swing should lean player VisualPivot even when idle")
+	arena.player.invuln_timer = 0.0
+	arena.player.take_damage(5.0, false)
+	assert(arena.player._hurt_anim_t > 0.0 and arena.player._squash_scale != Vector2.ONE, "Player take_damage should trigger hurt flinch timer and squash")
+	arena.player._animate_body(0.016, Vector2.ZERO)
+	assert(arena.player.visual_pivot.rotation != 0.0 and arena.player.visual_pivot.scale != Vector2.ONE, "Player hurt flinch should deform VisualPivot")
+	arena.player._hurt_anim_t = 0.0
+	arena.player.invuln_timer = 0.0
+	arena.player.hp = arena.player.max_hp
 	arena.player._perform_shove()
 	assert(arena.player._lunge_offset.length() > 0.5, "Shove should trigger forward shoulder lunge")
 
@@ -556,7 +569,15 @@ func _ready() -> void:
 		arena.world_layer.add_child(roster_zombie)
 		assert(roster_zombie.sprite.sprite_frames.resource_path == zombie_path, "%s must load its dedicated zombie SpriteFrames" % zombie_kind)
 		assert(roster_zombie.sprite.visible and roster_zombie.sprite.scale == Vector2.ONE, "%s art should render at native 64x64 scale" % zombie_kind)
+		if zombie_kind == "spitter":
+			roster_zombie._fire_spit_projectile(arena.player.global_position)
+			assert(roster_zombie._squash_scale != Vector2.ONE and roster_zombie._attack_lunge_t > 0.0, "Spitter ranged attack should trigger squash/stretch and lunge telegraph")
 	assert(zombie_paths.size() == 4, "All four standard zombie types must have distinct resources")
+	anim_z.velocity = Vector2.ZERO
+	anim_z.visual_pivot.rotation = 0.0
+	anim_z.take_damage(1.0, arena.player.global_position)
+	anim_z._animate_zombie(0.016, Vector2.RIGHT)
+	assert(anim_z._hit_lean_angle != 0.0 and anim_z.visual_pivot.rotation != 0.0, "Stationary zombie should flinch on hit via _hit_lean_angle")
 	anim_z.take_damage(anim_z.hp + 10.0, arena.player.global_position)
 	assert(anim_z.is_dead and anim_z.collision_layer == 0, "Dead zombie should disable collisions immediately")
 	await get_tree().create_timer(0.32).timeout

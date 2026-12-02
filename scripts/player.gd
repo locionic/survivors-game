@@ -581,18 +581,23 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 
 	var hop := 0.0
 	var breath := 0.0
+	var hurt_frac := clampf(_hurt_anim_t / 0.18, 0.0, 1.0)
+	var hurt_jitter := Vector2(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5)) * hurt_frac if _hurt_anim_t > 0.0 else Vector2.ZERO
+	var hurt_tilt := (-0.10 if _aim_direction.x >= 0.0 else 0.10) * hurt_frac if _hurt_anim_t > 0.0 else 0.0
+	var melee_lean := _melee_swing_offset * 0.14 if _melee_animating else 0.0
+	var recoil_kick := (-0.05 * clampf(_gun_recoil_offset / 6.0, 0.0, 1.0) * (1.0 if _aim_direction.x >= 0.0 else -1.0)) if _gun_recoil_offset > 0.5 else 0.0
 	var moving := spd >= 10.0 and not is_searching
 	if is_searching:
 		if is_instance_valid(visual_pivot):
-			visual_pivot.position = Vector2(0.0, 17.5) + _lunge_offset
-			visual_pivot.rotation = sin(_anim_time * 12.0) * 0.06
+			visual_pivot.position = Vector2(0.0, 17.5) + _lunge_offset + hurt_jitter
+			visual_pivot.rotation = sin(_anim_time * 12.0) * 0.06 + hurt_tilt
 			visual_pivot.scale = Vector2(1.04, 0.92) * _squash_scale
 	elif not moving:
 		breath = sin(_anim_time * 2.5 + _breath_phase)
 		var b_scale := Vector2(1.0 - breath * 0.018, 1.0 + breath * 0.03)
 		if is_instance_valid(visual_pivot):
-			visual_pivot.position = Vector2(0.0, 16.0 + stance_y) + _lunge_offset
-			visual_pivot.rotation = lerpf(visual_pivot.rotation, 0.0, clampf(12.0 * delta, 0.0, 1.0))
+			visual_pivot.position = Vector2(0.0, 16.0 + stance_y) + _lunge_offset + hurt_jitter
+			visual_pivot.rotation = lerpf(visual_pivot.rotation, melee_lean + recoil_kick + hurt_tilt, clampf(14.0 * delta, 0.0, 1.0))
 			visual_pivot.scale = b_scale * stance_scale * _squash_scale
 	else:
 		_step_phase += delta * maxf(5.5, spd / 13.5)
@@ -605,8 +610,8 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 		_prev_step_sin = s
 		var lean_dir := clampf(velocity.x / maxf(1.0, base_speed), -1.0, 1.0)
 		if is_instance_valid(visual_pivot):
-			visual_pivot.position = Vector2(0.0, 16.0 + stance_y - hop) + _lunge_offset
-			visual_pivot.rotation = (s * deg_to_rad(3.0) + lean_dir * deg_to_rad(4.0)) * (0.5 if stealth_active else 1.0)
+			visual_pivot.position = Vector2(0.0, 16.0 + stance_y - hop) + _lunge_offset + hurt_jitter
+			visual_pivot.rotation = (s * deg_to_rad(3.0) + lean_dir * deg_to_rad(4.0)) * (0.5 if stealth_active else 1.0) + melee_lean + recoil_kick + hurt_tilt
 			visual_pivot.scale = stance_scale * _squash_scale
 	if sprite.sprite_frames != null:
 		var use_aim_facing := is_mouse_aim_enabled() and virtual_joy.length() <= 0.1 and Input.get_connected_joypads().is_empty()
@@ -1116,6 +1121,7 @@ func take_damage(amount: float, can_bleed: bool = true) -> void:
 	SoundFX.play("hurt", 0.1, -3.0)
 	emit_signal("hp_changed", hp, max_hp)
 	_hurt_anim_t = 0.18
+	_squash_scale = Vector2(1.14, 0.86)
 	if sprite:
 		if _hit_shader == null:
 			_hit_shader = Shader.new()

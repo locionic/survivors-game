@@ -88,9 +88,9 @@ TARGET_PRESETS: Dict[str, Dict[str, str]] = {
     "hero_survivor": {
         "name": "hero_survivor",
         "desc": (
-            "a tactical survivor wearing a full-face solid dark-grey ballistic helmet and mask with small dark eye slits "
-            "(NO exposed skin, NO bare eyes or face), compact field jacket, utility vest, dark boots, "
-            "and black tactical gloved empty hands at sides (NO gun, NO rifle, NO baton held in hands), "
+            "a tactical SWAT survivor wearing a rounded dark-grey ballistic helmet with side ear-cover rim and dark full-face mask underneath "
+            "(NO exposed skin, NO tall flat hockey mask), olive-grey jacket sleeves, black tactical vest, charcoal-grey trousers, "
+            "dark boots, and black tactical gloved empty hands at sides (NO gun, NO rifle, NO baton held in hands), "
             "crisp 1px dark outline, readable 64x64 top-down pixel-art silhouette"
         ),
     },
@@ -148,8 +148,8 @@ TARGET_PRESETS: Dict[str, Dict[str, str]] = {
 ACTION_DESCRIPTIONS: Dict[str, Dict[str, str]] = {
     "hero": {
         "walk": "4-step tactical walk cycle",
-        "attack": "4-step compact baton/pistol strike cycle",
-        "idle": "4-step subtle combat guard breathing cycle",
+        "attack": "4-step compact empty-handed combat recoil/strike brace cycle (NO weapon held in hands)",
+        "idle": "4-step subtle alert combat guard breathing cycle",
     },
     "zombie": {
         "walk": "4-step shambling limp walk cycle",
@@ -623,13 +623,13 @@ def _install_to_custom(strip_path: Path, name: str, cell_size: int) -> Tuple[Pat
     return sheet_dst, tres_dst
 
 
-def _roster_sheet_path(target: str, direction: str) -> Path:
+def _roster_sheet_path(target: str, direction: str, action: str = "walk") -> Path:
     sheet_base = ROSTER_SHEET_BASES.get(target, target)
-    return CUSTOM_TEX_DIR / f"{sheet_base}_walk_{direction}.png"
+    return CUSTOM_TEX_DIR / f"{sheet_base}_{action}_{direction}.png"
 
 
-def _mirror_roster_right_sheet(target: str, cell_size: int = 64) -> bool:
-    right_path = _roster_sheet_path(target, "right")
+def _mirror_roster_right_sheet(target: str, cell_size: int = 64, action: str = "walk") -> bool:
+    right_path = _roster_sheet_path(target, "right", action)
     if not right_path.is_file():
         return False
     right = Image.open(right_path).convert("RGBA")
@@ -637,61 +637,84 @@ def _mirror_roster_right_sheet(target: str, cell_size: int = 64) -> bool:
     for frame_index in range(4):
         frame = right.crop((frame_index * cell_size, 0, (frame_index + 1) * cell_size, cell_size))
         left.paste(frame.transpose(Image.Transpose.FLIP_LEFT_RIGHT), (frame_index * cell_size, 0))
-    left.save(_roster_sheet_path(target, "left"), "PNG")
+    left.save(_roster_sheet_path(target, "left", action), "PNG")
     return True
 
 
 def _package_roster_character(target: str, cell_size: int = 64) -> bool:
-    sheet_paths = {direction: _roster_sheet_path(target, direction) for direction in ("right", "left", "down", "up")}
-    if not all(path.is_file() for path in sheet_paths.values()):
+    walk_paths = {direction: _roster_sheet_path(target, direction, "walk") for direction in ("right", "left", "down", "up")}
+    if not all(path.is_file() for path in walk_paths.values()):
         return False
 
-    ext_ids = {direction: str(index + 1) for index, direction in enumerate(sheet_paths)}
-    lines = ['[gd_resource type="SpriteFrames" load_steps=21 format=3]', ""]
-    for direction, path in sheet_paths.items():
-        lines.append(
-            f'[ext_resource type="Texture2D" path="res://assets/textures/custom/{path.name}" id="{ext_ids[direction]}"]'
-        )
-    lines.append("")
+    action_configs = [
+        ("walk", 8.0, "true"),
+        ("idle", 5.0, "true"),
+        ("attack", 12.0, "false"),
+    ]
+    included_sheets: List[Tuple[str, str, Path]] = []
+    included_actions: List[Tuple[str, float, str]] = []
+    for action_name, fps, loop_flag in action_configs:
+        action_paths = {d: _roster_sheet_path(target, d, action_name) for d in ("right", "left", "down", "up")}
+        if all(path.is_file() for path in action_paths.values()):
+            included_actions.append((action_name, fps, loop_flag))
+            for d in ("right", "left", "down", "up"):
+                included_sheets.append((action_name, d, action_paths[d]))
 
-    frame_ids: Dict[Tuple[str, int], str] = {}
-    for direction in ("right", "left", "down", "up"):
+    ext_ids: Dict[Tuple[str, str], str] = {}
+    ext_lines: List[str] = []
+    for idx, (action_name, d, path) in enumerate(included_sheets, start=1):
+        ext_id = str(idx)
+        ext_ids[(action_name, d)] = ext_id
+        ext_lines.append(
+            f'[ext_resource type="Texture2D" path="res://assets/textures/custom/{path.name}" id="{ext_id}"]'
+        )
+
+    sub_lines: List[str] = []
+    frame_ids: Dict[Tuple[str, str, int], str] = {}
+    for action_name, d, _path in included_sheets:
         for frame in range(4):
-            sub_id = f"roster_{direction}_{frame}"
-            frame_ids[(direction, frame)] = sub_id
-            lines.extend(
+            sub_id = f"roster_{action_name}_{d}_{frame}"
+            frame_ids[(action_name, d, frame)] = sub_id
+            sub_lines.extend(
                 [
                     f'[sub_resource type="AtlasTexture" id="{sub_id}"]',
-                    f'atlas = ExtResource("{ext_ids[direction]}")',
+                    f'atlas = ExtResource("{ext_ids[(action_name, d)]}")',
                     f"region = Rect2({frame * cell_size}, 0, {cell_size}, {cell_size})",
                     "",
                 ]
             )
 
+    load_steps = 1 + len(ext_ids) + len(frame_ids)
+    lines = [f'[gd_resource type="SpriteFrames" load_steps={load_steps} format=3]', ""]
+    lines.extend(ext_lines)
+    lines.append("")
+    lines.extend(sub_lines)
+
     lines.append("[resource]")
     lines.append("animations = [")
     animations: List[str] = []
-    for direction in ("right", "left", "down", "up"):
-        frames = ", ".join(
-            f'{{"duration": 1.0, "texture": SubResource("{frame_ids[(direction, frame)]}")}}'
-            for frame in range(4)
-        )
-        animations.append(
-            "{\n"
-            f'"frames": [{frames}],\n'
-            '"loop": true,\n'
-            f'"name": &"walk_{direction}",\n'
-            '"speed": 8.0\n'
-            "}"
-        )
+    for action_name, fps, loop_flag in included_actions:
+        for d in ("right", "left", "down", "up"):
+            frames = ", ".join(
+                f'{{"duration": 1.0, "texture": SubResource("{frame_ids[(action_name, d, frame)]}")}}'
+                for frame in range(4)
+            )
+            animations.append(
+                "{\n"
+                f'"frames": [{frames}],\n'
+                f'"loop": {loop_flag},\n'
+                f'"name": &"{action_name}_{d}",\n'
+                f'"speed": {fps:.1f}\n'
+                "}"
+            )
     lines.append(",\n".join(animations))
     lines.append("]")
 
     CUSTOM_TEX_DIR.mkdir(parents=True, exist_ok=True)
     (CUSTOM_TEX_DIR / f"{target}_spriteframes.tres").write_text("\n".join(lines) + "\n", encoding="utf-8")
     portrait_path = REPO_ROOT / "assets" / "textures" / f"{target}.png"
-    Image.open(sheet_paths["down"]).convert("RGBA").crop((0, 0, cell_size, cell_size)).save(portrait_path, "PNG")
-    print(f"[gen_sheet_2x2] Packaged {target}: 4 directions, 8 FPS; portrait {portrait_path}")
+    Image.open(walk_paths["down"]).convert("RGBA").crop((0, 0, cell_size, cell_size)).save(portrait_path, "PNG")
+    print(f"[gen_sheet_2x2] Packaged {target}: actions={[a[0] for a in included_actions]}; portrait {portrait_path}")
     return True
 
 
@@ -706,14 +729,14 @@ def _respect_flow_cooldown() -> None:
     _last_flow_request_started = time.monotonic()
 
 
-def _install_roster_direction(target: str, direction: str, outputs: Dict[str, Optional[Path]]) -> None:
+def _install_roster_direction(target: str, direction: str, outputs: Dict[str, Optional[Path]], action: str = "walk") -> None:
     strip_path = outputs.get("strip")
     if strip_path and strip_path.is_file():
-        shutil.copy2(strip_path, _roster_sheet_path(target, direction))
+        shutil.copy2(strip_path, _roster_sheet_path(target, direction, action))
     if direction == "right":
         left_strip = outputs.get("strip_left")
         if left_strip and left_strip.is_file():
-            shutil.copy2(left_strip, _roster_sheet_path(target, "left"))
+            shutil.copy2(left_strip, _roster_sheet_path(target, "left", action))
     _package_roster_character(target)
 
 
@@ -765,7 +788,7 @@ def _generate_direction(
             (out_dir / "qa_result.json").write_text(json.dumps(qa, indent=2), encoding="utf-8")
             print(f"[gen_sheet_2x2] Saved {outputs['strip']} (QA skipped)")
             if install and target in ROSTER_TARGETS:
-                _install_roster_direction(target, direction, outputs)
+                _install_roster_direction(target, direction, outputs, action)
             elif install and outputs["strip"]:
                 _install_to_custom(outputs["strip"], f"{preset['name']}_{action}_{direction}", cell_size)
             return True
@@ -775,7 +798,7 @@ def _generate_direction(
         print(f"[gen_sheet_2x2] Attempt {attempt} QA: {qa}", flush=True)
         if passed:
             if install and target in ROSTER_TARGETS:
-                _install_roster_direction(target, direction, outputs)
+                _install_roster_direction(target, direction, outputs, action)
             elif install and outputs["strip"]:
                 _install_to_custom(outputs["strip"], f"{preset['name']}_{action}_{direction}", cell_size)
             return True

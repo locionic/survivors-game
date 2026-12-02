@@ -256,6 +256,47 @@ func _normalized_weapon_scale(tex: Texture2D, weapon_id: String) -> Vector2:
 	var s := target_len / max_dim
 	return Vector2(s, s)
 
+var _glove_grip_tex: Texture2D = null
+
+func _get_glove_grip_texture() -> Texture2D:
+	if _glove_grip_tex != null:
+		return _glove_grip_tex
+	var img := Image.create(5, 5, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in range(5):
+		for x in range(5):
+			if (x == 0 or x == 4) and (y == 0 or y == 4):
+				continue
+			if x == 0 or x == 4 or y == 0 or y == 4:
+				img.set_pixel(x, y, Color("#0d1014"))
+			else:
+				img.set_pixel(x, y, Color("#242930"))
+	_glove_grip_tex = ImageTexture.create_from_image(img)
+	return _glove_grip_tex
+
+func _attach_grip_hands(weapon_sprite: Sprite2D, weapon_id: String, is_melee: bool) -> void:
+	var tex := _get_glove_grip_texture()
+	var tex_sz := weapon_sprite.texture.get_size() if weapon_sprite.texture else Vector2(16.0, 16.0)
+	var inv_scale := Vector2(
+		1.0 / maxf(0.05, weapon_sprite.scale.x),
+		1.0 / maxf(0.05, weapon_sprite.scale.y)
+	)
+	var rear_hand := Sprite2D.new()
+	rear_hand.name = "RearGripHand"
+	rear_hand.texture = tex
+	rear_hand.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	rear_hand.scale = inv_scale
+	rear_hand.position = Vector2(-tex_sz.x * 0.14, tex_sz.y * 0.14) if is_melee else Vector2(-tex_sz.x * 0.12, tex_sz.y * 0.12)
+	weapon_sprite.add_child(rear_hand)
+	if not is_melee and weapon_id in ["shotgun", "sawed_off", "ak47", "smg", "flamer", "minigun", "rpg"]:
+		var fore_hand := Sprite2D.new()
+		fore_hand.name = "ForeGripHand"
+		fore_hand.texture = tex
+		fore_hand.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		fore_hand.scale = inv_scale
+		fore_hand.position = Vector2(tex_sz.x * 0.22, tex_sz.y * 0.10)
+		weapon_sprite.add_child(fore_hand)
+
 func _rebuild_weapon_rig(weapons: Array) -> void:
 	if not weapon_rig:
 		return
@@ -283,6 +324,7 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 		var is_melee_tex := str(wdata.get("mode", "")) == "melee"
 		if is_melee_tex:
 			sp.rotation = -PI * 0.25
+		_attach_grip_hands(sp, str(w["id"]), is_melee_tex)
 		weapon_rig.add_child(sp)
 		var old_slot: Dictionary = old_slots.get(str(w["id"]), {})
 		var mag_size := int(wdata.get("mag_size", 12))

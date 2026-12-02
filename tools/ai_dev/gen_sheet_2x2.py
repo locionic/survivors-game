@@ -88,10 +88,10 @@ TARGET_PRESETS: Dict[str, Dict[str, str]] = {
     "hero_survivor": {
         "name": "hero_survivor",
         "desc": (
-            "a tactical SWAT survivor wearing a rounded dark-grey ballistic helmet with side ear-cover rim and dark full-face mask underneath "
-            "(NO exposed skin, NO tall flat hockey mask), olive-grey jacket sleeves, black tactical vest, charcoal-grey trousers, "
-            "dark boots, and black tactical gloved empty hands at sides (NO gun, NO rifle, NO baton held in hands), "
-            "crisp 1px dark outline, readable 64x64 top-down pixel-art silhouette"
+            "a sleek realistic-proportion SWAT tactical operator (normal-sized head, athletic build, NOT chibi, NOT oversized helmet) "
+            "in matte navy-charcoal BDU uniform, fitted black ballistic plate carrier, compact tactical helmet with dark visor goggles and balaclava, "
+            "knee pads, combat boots, and empty black gloved hands at sides (NO gun, NO rifle, NO baton held in hands), "
+            "crisp 1px dark outline, clean 64x64 3/4 top-down survival pixel art"
         ),
     },
     "hero_knight": {
@@ -578,7 +578,7 @@ def run_contact_qa(
         contact_im.resize((compact_w, compact_h), Image.Resampling.NEAREST).save(
             compact_jpg, "JPEG", quality=85, optimize=True
         )
-        raw = tailscale_apis.gemini_chat(prompt, media_path=compact_jpg, model="gemini-4-hydrogen", timeout=60.0)
+        raw = tailscale_apis.gemini_chat(prompt, media_path=compact_jpg, model="gemini-4-neon-low", timeout=90.0)
     except Exception as exc:
         return False, {"verdict": "ERROR", "reason": str(exc)[:180]}, True
 
@@ -740,6 +740,25 @@ def _install_roster_direction(target: str, direction: str, outputs: Dict[str, Op
     _package_roster_character(target)
 
 
+def _resolve_ref_image(target: str, direction: str, cell_size: int, out_dir: Path, explicit_ref: Optional[Path] = None) -> Optional[Path]:
+    if explicit_ref is not None and explicit_ref.is_file():
+        return explicit_ref
+    if target not in ROSTER_TARGETS:
+        return None
+    for act in ("idle", "walk"):
+        candidate = _roster_sheet_path(target, direction, act)
+        if candidate.is_file():
+            frame0 = Image.open(candidate).convert("RGBA").crop((0, 0, cell_size, cell_size))
+            # Composite onto solid #FF00FF magenta and upscale 4x nearest so Flow-Agent reads exact pixel proportions
+            bg = Image.new("RGBA", (cell_size * 4, cell_size * 4), (255, 0, 255, 255))
+            scaled = frame0.resize((cell_size * 4, cell_size * 4), Image.Resampling.NEAREST)
+            bg.alpha_composite(scaled, (0, 0))
+            ref_out = out_dir / f"auto_ref_{act}_{direction}.png"
+            bg.convert("RGB").save(ref_out, "PNG")
+            return ref_out
+    return None
+
+
 def _generate_direction(
     target: str,
     direction: str,
@@ -748,11 +767,19 @@ def _generate_direction(
     skip_qa: bool,
     install: bool,
     action: str = "walk",
+    ref_path: Optional[Path] = None,
+    use_ref: bool = True,
 ) -> bool:
     preset = TARGET_PRESETS[target]
     out_dir = OUT_BASE / f"{target}_{action}_{direction}_{cell_size}"
     out_dir.mkdir(parents=True, exist_ok=True)
+    resolved_ref = _resolve_ref_image(target, direction, cell_size, out_dir, ref_path) if use_ref else None
     base_prompt = build_prompt(target, action, direction)
+    if resolved_ref is not None:
+        base_prompt = (
+            f"{base_prompt} Match the exact character proportions, helmet, vest, colors, and facing angle "
+            "from the reference character image while drawing a dynamic 4-frame pose cycle."
+        )
     qa_api_errors = 0
 
     for attempt in range(1, max_retries + 1):
@@ -760,11 +787,12 @@ def _generate_direction(
         raw_attempt = out_dir / f"raw_2x2.attempt{attempt}.png"
         print(
             f"[gen_sheet_2x2] Attempt {attempt}/{max_retries}: generating 2x2 "
-            f"{target}/{action} dir={direction} ({cell_size}px)...",
+            f"{target}/{action} dir={direction} ({cell_size}px)"
+            f"{f' ref={resolved_ref.name}' if resolved_ref else ''}...",
             flush=True,
         )
         _respect_flow_cooldown()
-        tailscale_apis.generate_image(prompt, raw_attempt, aspect="square", model="NARWHAL")
+        tailscale_apis.generate_image(prompt, raw_attempt, aspect="square", model="NARWHAL", ref_path=resolved_ref)
         dup_reason = _check_and_record_hash(raw_attempt, f"{target}_{action}_{direction}_a{attempt}")
         if dup_reason:
             print(
@@ -1219,6 +1247,9 @@ def main() -> int:
     parser.add_argument("--skip-qa", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--install", action="store_true")
+    parser.add_argument("--no-install", action="store_true", help="Do not auto-install into assets/textures/custom.")
+    parser.add_argument("--ref", type=Path, default=None, help="Optional reference character PNG path for Flow-Agent.")
+    parser.add_argument("--no-ref", action="store_true", help="Do not attach an automatic reference image.")
     args = parser.parse_args()
 
     cell_size = args.cell_size if args.cell_size is not None else (
@@ -1249,7 +1280,7 @@ def main() -> int:
 
     if args.roster_all:
         return _run_roster_batch(args.max_retries, args.skip_qa)
-    auto_install = args.install or args.target in ROSTER_TARGETS
+    auto_install = (not args.no_install) and (args.install or args.target in ROSTER_TARGETS)
     return 0 if _generate_direction(
         args.target,
         args.direction,
@@ -1258,6 +1289,8 @@ def main() -> int:
         args.skip_qa,
         auto_install,
         args.action,
+        args.ref,
+        not args.no_ref,
     ) else 1
 
 

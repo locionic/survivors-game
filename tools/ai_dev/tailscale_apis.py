@@ -326,9 +326,9 @@ def gemini_chat(
     prompt: str,
     media_path: Optional[str | Path | List[str | Path]] = None,
     system: str = "",
-    model: str = "gemini-4-hydrogen",
+    model: str = "gemini-4-neon-low",
     reasoning_effort: Optional[str] = None,
-    timeout: float = 180.0,
+    timeout: float = 45.0,
 ) -> str:
     """Call Free-Gemini-API (:8001) statelessly with automatic fallback models."""
     content: List[Dict[str, Any]] = [{"type": "text", "text": prompt}]
@@ -344,7 +344,7 @@ def gemini_chat(
     messages.append({"role": "user", "content": content})
 
     candidates: List[str] = []
-    for m in (model, "gemini-4-hydrogen", "gemini-2.5-flash", "gemini-3.5-flash-lite"):
+    for m in (model, "gemini-4-neon-low", "gemini-4-neon", "gemini-3.7-flash", "gemini-2.5-flash"):
         if m and m not in candidates:
             candidates.append(m)
 

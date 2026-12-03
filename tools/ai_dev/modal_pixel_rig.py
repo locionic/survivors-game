@@ -59,11 +59,11 @@ scene.world = world
 world.use_nodes = True
 bg = world.node_tree.nodes.get("Background")
 if bg:
-    bg.inputs[0].default_value = (0.55, 0.58, 0.65, 1.0)
-    bg.inputs[1].default_value = 0.85
+    bg.inputs[0].default_value = (0.68, 0.72, 0.80, 1.0)
+    bg.inputs[1].default_value = 1.15
 
 sun_data = bpy.data.lights.new(name="KeySun", type="SUN")
-sun_data.energy = 2.6
+sun_data.energy = 3.6
 sun_data.angle = 0.0
 sun_obj = bpy.data.objects.new(name="KeySun", object_data=sun_data)
 scene.collection.objects.link(sun_obj)
@@ -109,6 +109,8 @@ def build_articulated_swat():
         b = arm.edit_bones.new(name)
         b.head = Vector(head)
         b.tail = Vector(tail)
+        # Align local Z toward -Y (front) so local X is always world +X (clean pitch axis!)
+        b.align_roll(Vector((0.0, -1.0, 0.0)))
         if parent:
             b.parent = arm.edit_bones[parent]
         return b
@@ -201,25 +203,144 @@ def normalize_imported_mesh():
     root.location = (-cx * scale, -cy * scale, -min_z * scale)
     return root
 
+def _dist_point_to_segment(p, a, b):
+    ab = b - a
+    denom = ab.dot(ab)
+    if denom < 1e-8:
+        return (p - a).length
+    t = max(0.0, min(1.0, (p - a).dot(ab) / denom))
+    proj = a + ab * t
+    return (p - proj).length
+
+
+def auto_rig_imported_meshes(meshes):
+    # Join all imported meshes into a single mesh with transforms applied so bone_heat works cleanly
+    bpy.ops.object.select_all(action="DESELECT")
+    for m in meshes:
+        m.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    if len(meshes) > 1:
+        bpy.ops.object.join()
+    mesh_obj = bpy.context.active_object
+    mesh_obj.name = "ImportedCharacter"
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    # Weld duplicate/non-manifold vertices from Hunyuan3D-2 so Bone Heat succeeds cleanly
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.remove_doubles(threshold=0.004)
+    bpy.ops.mesh.normals_make_consistent(inside=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    # Measure actual A-pose leg/arm landmarks from vertices (normalized height 0..1.75)
+    verts = [v.co.copy() for v in mesh_obj.data.vertices]
+    # Arm tips: vertices with |x| > 0.25 and z between 0.60 and 1.40
+    arm_L = [v for v in verts if v.x > 0.26 and 0.60 <= v.z <= 1.40]
+    arm_R = [v for v in verts if v.x < -0.26 and 0.60 <= v.z <= 1.40]
+    hand_L = min(arm_L, key=lambda v: v.z) if arm_L else Vector((0.46, 0.0, 0.90))
+    hand_R = min(arm_R, key=lambda v: v.z) if arm_R else Vector((-0.46, 0.0, 0.90))
+
+    leg_L = [v for v in verts if 0.03 <= v.x <= 0.25 and 0.05 <= v.z <= 0.75]
+    leg_R = [v for v in verts if -0.25 <= v.x <= -0.03 and 0.05 <= v.z <= 0.75]
+    ankle_Lx = sum(v.x for v in leg_L) / len(leg_L) if leg_L else 0.12
+    ankle_Rx = sum(v.x for v in leg_R) / len(leg_R) if leg_R else -0.12
+
+    bpy.ops.object.armature_add(enter_editmode=True, location=(0, 0, 0))
+    arm_obj = bpy.context.active_object
+    arm_obj.name = "Auto_Rig"
+    arm = arm_obj.data
+    for b in list(arm.edit_bones):
+        arm.edit_bones.remove(b)
+
+    def add_bone(name, head, tail, parent=None):
+        b = arm.edit_bones.new(name)
+        b.head = Vector(head)
+        b.tail = Vector(tail)
+        # Align local Z toward -Y (front) so local X is always world +X (clean pitch axis!)
+        b.align_roll(Vector((0.0, -1.0, 0.0)))
+        if parent:
+            b.parent = arm.edit_bones[parent]
+        return b
+
+    add_bone("pelvis", (0, 0, 0.86), (0, 0, 1.02))
+    add_bone("torso", (0, 0, 1.02), (0, 0, 1.44), "pelvis")
+    add_bone("head", (0, 0, 1.44), (0, 0, 1.74), "torso")
+
+    sh_Lx, sh_Rx = 0.19, -0.19
+    sh_z = 1.38
+    elb_L = Vector(((sh_Lx + hand_L.x) * 0.5, (hand_L.y) * 0.5, (sh_z + hand_L.z) * 0.52))
+    elb_R = Vector(((sh_Rx + hand_R.x) * 0.5, (hand_R.y) * 0.5, (sh_z + hand_R.z) * 0.52))
+    add_bone("upper_arm_L", (sh_Lx, 0, sh_z), elb_L, "torso")
+    add_bone("forearm_L", elb_L, (hand_L.x, hand_L.y, hand_L.z), "upper_arm_L")
+    add_bone("upper_arm_R", (sh_Rx, 0, sh_z), elb_R, "torso")
+    add_bone("forearm_R", elb_R, (hand_R.x, hand_R.y, hand_R.z), "upper_arm_R")
+
+    add_bone("thigh_L", (ankle_Lx * 0.9, 0, 0.86), (ankle_Lx, 0, 0.46), "pelvis")
+    add_bone("shin_L", (ankle_Lx, 0, 0.46), (ankle_Lx, 0, 0.11), "thigh_L")
+    add_bone("foot_L", (ankle_Lx, 0, 0.11), (ankle_Lx, -0.14, 0.03), "shin_L")
+
+    add_bone("thigh_R", (ankle_Rx * 0.9, 0, 0.86), (ankle_Rx, 0, 0.46), "pelvis")
+    add_bone("shin_R", (ankle_Rx, 0, 0.46), (ankle_Rx, 0, 0.11), "thigh_R")
+    add_bone("foot_R", (ankle_Rx, 0, 0.11), (ankle_Rx, -0.14, 0.03), "shin_R")
+
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    # Parent with Automatic Weights, then fill any unweighted/non-manifold vertices by nearest bone
+    bpy.ops.object.select_all(action="DESELECT")
+    mesh_obj.select_set(True)
+    arm_obj.select_set(True)
+    bpy.context.view_layer.objects.active = arm_obj
+    try:
+        bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+    except Exception:
+        bpy.ops.object.parent_set(type="ARMATURE_NAME")
+
+    bone_segs = [(b.name, b.head_local.copy(), b.tail_local.copy()) for b in arm_obj.data.bones]
+    vgroups = {vg.name: vg for vg in mesh_obj.vertex_groups}
+    for bname, _, _ in bone_segs:
+        if bname not in vgroups:
+            vgroups[bname] = mesh_obj.vertex_groups.new(name=bname)
+
+    for v in mesh_obj.data.vertices:
+        total_w = sum(g.weight for g in v.groups)
+        if total_w < 0.05:
+            dists = sorted(
+                ((_dist_point_to_segment(v.co, bs[1], bs[2]), bs[0]) for bs in bone_segs),
+                key=lambda item: item[0],
+            )[:2]
+            w0 = 1.0 / (dists[0][0] ** 4 + 1e-5)
+            w1 = 1.0 / (dists[1][0] ** 4 + 1e-5)
+            s = w0 + w1
+            vgroups[dists[0][1]].add([v.index], w0 / s, "REPLACE")
+            vgroups[dists[1][1]].add([v.index], w1 / s, "REPLACE")
+
+    # Mark this rig as A-pose so set_pose tucks arms slightly inward
+    arm_obj["is_apose"] = 1
+    return arm_obj
+
+
 if glb_path and os.path.isfile(glb_path):
     bpy.ops.import_scene.gltf(filepath=glb_path)
     rig = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
     if rig is None:
         normalize_imported_mesh()
+        bpy.context.view_layer.update()
+        meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+        if meshes:
+            rig = auto_rig_imported_meshes(meshes)
 else:
     rig = build_articulated_swat()
 
 # Set up 3/4 top-down orthographic camera
 cam_data = bpy.data.cameras.new("IsoCam")
 cam_data.type = "ORTHO"
-cam_data.ortho_scale = 2.05
+cam_data.ortho_scale = 2.65
 cam_obj = bpy.data.objects.new("IsoCam", cam_data)
 scene.collection.objects.link(cam_obj)
 scene.camera = cam_obj
 
 # Camera pivot so we can orbit 0, 90, 180, 270 cleanly around character center
 pivot = bpy.data.objects.new("CamPivot", None)
-pivot.location = (0, 0, 0.90)
+pivot.location = (0, 0, 0.80)
 scene.collection.objects.link(pivot)
 cam_obj.parent = pivot
 # 3/4 top-down angle (~50 deg pitch looking toward -Y/+Y)
@@ -235,55 +356,55 @@ def set_pose(arm_obj, action_name, t):
         b.location = (0.0, 0.0, 0.0)
 
     ang = t * 2.0 * math.pi
+    apose_tuck = 0.18 if arm_obj.get("is_apose") else 0.06
     if action_name == "walk":
         stride = math.sin(ang)
         lift_L = max(0.0, math.cos(ang))
         lift_R = max(0.0, -math.cos(ang))
-        # Hip bob & slight twist
-        pb["pelvis"].location = (0.0, 0.0, abs(math.cos(ang)) * 0.045)
-        pb["pelvis"].rotation_euler = (0.0, 0.0, stride * 0.08)
-        pb["torso"].rotation_euler = (0.08, 0.0, -stride * 0.12)
-        pb["head"].rotation_euler = (-0.06, 0.0, stride * 0.05)
-        # Legs with real knee bend!
-        pb["thigh_L"].rotation_euler = (stride * 0.62, 0.0, 0.0)
-        pb["shin_L"].rotation_euler = (-lift_L * 0.65 - max(0.0, -stride) * 0.35, 0.0, 0.0)
-        pb["thigh_R"].rotation_euler = (-stride * 0.62, 0.0, 0.0)
-        pb["shin_R"].rotation_euler = (-lift_R * 0.65 - max(0.0, stride) * 0.35, 0.0, 0.0)
-        # Oppositional arm swing
-        pb["upper_arm_L"].rotation_euler = (-stride * 0.48, 0.0, 0.08)
-        pb["forearm_L"].rotation_euler = (0.35 - stride * 0.20, 0.0, 0.0)
-        pb["upper_arm_R"].rotation_euler = (stride * 0.48, 0.0, -0.08)
-        pb["forearm_R"].rotation_euler = (0.35 + stride * 0.20, 0.0, 0.0)
+        pb["pelvis"].location = (0.0, 0.0, abs(math.cos(ang)) * 0.03)
+        pb["pelvis"].rotation_euler = (0.0, 0.0, stride * 0.05)
+        pb["torso"].rotation_euler = (0.04, 0.0, -stride * 0.08)
+        pb["head"].rotation_euler = (-0.03, 0.0, stride * 0.03)
+        # Brisk tactical walk stride & knee bend
+        pb["thigh_L"].rotation_euler = (stride * 0.28, 0.0, 0.0)
+        pb["shin_L"].rotation_euler = (-lift_L * 0.32 - max(0.0, -stride) * 0.16, 0.0, 0.0)
+        pb["thigh_R"].rotation_euler = (-stride * 0.28, 0.0, 0.0)
+        pb["shin_R"].rotation_euler = (-lift_R * 0.32 - max(0.0, stride) * 0.16, 0.0, 0.0)
+        # Oppositional arm swing tucked cleanly at sides
+        pb["upper_arm_L"].rotation_euler = (-stride * 0.26, 0.0, -apose_tuck)
+        pb["forearm_L"].rotation_euler = (0.14 - stride * 0.10, 0.0, 0.0)
+        pb["upper_arm_R"].rotation_euler = (stride * 0.26, 0.0, apose_tuck)
+        pb["forearm_R"].rotation_euler = (0.14 + stride * 0.10, 0.0, 0.0)
     elif action_name == "idle":
         breath = math.sin(ang)
-        pb["pelvis"].location = (0.0, 0.0, breath * 0.012)
-        pb["torso"].rotation_euler = (0.03 + breath * 0.02, 0.0, 0.0)
-        pb["upper_arm_L"].rotation_euler = (0.08, 0.0, 0.08 + breath * 0.02)
-        pb["forearm_L"].rotation_euler = (0.28, 0.0, 0.0)
-        pb["upper_arm_R"].rotation_euler = (0.08, 0.0, -0.08 - breath * 0.02)
-        pb["forearm_R"].rotation_euler = (0.28, 0.0, 0.0)
-        pb["thigh_L"].rotation_euler = (0.05, 0.0, 0.03)
-        pb["thigh_R"].rotation_euler = (-0.05, 0.0, -0.03)
+        pb["pelvis"].location = (0.0, 0.0, breath * 0.010)
+        pb["torso"].rotation_euler = (0.02 + breath * 0.015, 0.0, 0.0)
+        pb["upper_arm_L"].rotation_euler = (0.02, 0.0, -apose_tuck - breath * 0.015)
+        pb["forearm_L"].rotation_euler = (0.10, 0.0, 0.0)
+        pb["upper_arm_R"].rotation_euler = (0.02, 0.0, apose_tuck + breath * 0.015)
+        pb["forearm_R"].rotation_euler = (0.10, 0.0, 0.0)
+        pb["thigh_L"].rotation_euler = (0.03, 0.0, 0.02)
+        pb["thigh_R"].rotation_euler = (-0.03, 0.0, -0.02)
     elif action_name == "attack":
-        # 0: windup, 0.25: strike thrust, 0.55: follow-through, 0.85: recover
         if t < 0.25:
             k = t / 0.25
-            pb["torso"].rotation_euler = (-0.12 * k, 0.0, -0.25 * k)
-            pb["upper_arm_R"].rotation_euler = (-0.45 * k, 0.0, -0.20)
-            pb["forearm_R"].rotation_euler = (0.85 * k, 0.0, 0.0)
-            pb["upper_arm_L"].rotation_euler = (0.25 * k, 0.0, 0.12)
+            pb["torso"].rotation_euler = (-0.08 * k, 0.0, -0.18 * k)
+            pb["upper_arm_R"].rotation_euler = (-0.30 * k, 0.0, apose_tuck)
+            pb["forearm_R"].rotation_euler = (0.60 * k, 0.0, 0.0)
+            pb["upper_arm_L"].rotation_euler = (0.18 * k, 0.0, -apose_tuck)
         elif t < 0.60:
             k = (t - 0.25) / 0.35
-            pb["pelvis"].location = (0.0, -0.08 * math.sin(k * math.pi), 0.0)
-            pb["torso"].rotation_euler = (0.26 * (1.0 - 0.3 * k), 0.0, 0.32 * (1.0 - 0.3 * k))
-            pb["upper_arm_R"].rotation_euler = (1.15, 0.0, -0.05)
-            pb["forearm_R"].rotation_euler = (0.15, 0.0, 0.0)
-            pb["upper_arm_L"].rotation_euler = (-0.30, 0.0, 0.15)
+            pb["pelvis"].location = (0.0, -0.06 * math.sin(k * math.pi), 0.0)
+            pb["torso"].rotation_euler = (0.18 * (1.0 - 0.3 * k), 0.0, 0.22 * (1.0 - 0.3 * k))
+            pb["upper_arm_R"].rotation_euler = (0.85, 0.0, apose_tuck * 0.5)
+            pb["forearm_R"].rotation_euler = (0.12, 0.0, 0.0)
+            pb["upper_arm_L"].rotation_euler = (-0.22, 0.0, -apose_tuck)
         else:
             k = (t - 0.60) / 0.40
-            pb["torso"].rotation_euler = (0.18 * (1.0 - k), 0.0, 0.20 * (1.0 - k))
-            pb["upper_arm_R"].rotation_euler = (1.15 * (1.0 - k), 0.0, -0.08)
-            pb["forearm_R"].rotation_euler = (0.25, 0.0, 0.0)
+            pb["torso"].rotation_euler = (0.12 * (1.0 - k), 0.0, 0.14 * (1.0 - k))
+            pb["upper_arm_R"].rotation_euler = (0.85 * (1.0 - k), 0.0, apose_tuck)
+            pb["forearm_R"].rotation_euler = (0.20, 0.0, 0.0)
+            pb["upper_arm_L"].rotation_euler = (0.06, 0.0, -apose_tuck)
 
 directions = {
     "down": 0.0,

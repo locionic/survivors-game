@@ -648,7 +648,7 @@ def _package_roster_character(target: str, cell_size: int = 64) -> bool:
 
     action_configs = [
         ("walk", 8.0, "true"),
-        ("run", 14.0, "true"),
+        ("run", 11.0, "true"),
         ("idle", 5.0, "true"),
         ("attack", 12.0, "false"),
     ]
@@ -659,7 +659,7 @@ def _package_roster_character(target: str, cell_size: int = 64) -> bool:
         action_paths = {d: _roster_sheet_path(target, d, action_name) for d in ("right", "left", "down", "up")}
         if all(path.is_file() for path in action_paths.values()):
             counts = [max(1, Image.open(action_paths[d]).width // cell_size) for d in ("right", "left", "down", "up")]
-            action_fps = 12.0 if (action_name == "walk" and min(counts) >= 6) else fps
+            action_fps = 8.5 if (action_name == "walk" and min(counts) >= 6) else fps
             included_actions.append((action_name, action_fps, loop_flag))
             for d, n_frames in zip(("right", "left", "down", "up"), counts):
                 included_sheets.append((action_name, d, action_paths[d]))

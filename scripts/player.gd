@@ -672,7 +672,7 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 			state_name = "run"
 		if moving and state_name in ["walk", "run"]:
 			var ref_speed := base_speed * 1.30 if state_name == "run" else base_speed
-			var walk_rate := clampf(spd / maxf(1.0, ref_speed), 0.75, 1.45)
+			var walk_rate := clampf(spd / maxf(1.0, ref_speed), 0.75, 1.20)
 			sprite.speed_scale = -walk_rate * 0.85 if backpedaling else walk_rate
 		else:
 			sprite.speed_scale = 1.0

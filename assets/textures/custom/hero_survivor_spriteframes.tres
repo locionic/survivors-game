@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=99 format=3]
+[gd_resource type="SpriteFrames" load_steps=109 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/textures/custom/custom_hero_walk_right.png" id="1"]
 [ext_resource type="Texture2D" path="res://assets/textures/custom/custom_hero_walk_left.png" id="2"]
@@ -41,6 +41,14 @@ region = Rect2(256, 0, 64, 64)
 atlas = ExtResource("1")
 region = Rect2(320, 0, 64, 64)
 
+[sub_resource type="AtlasTexture" id="roster_walk_right_6"]
+atlas = ExtResource("1")
+region = Rect2(384, 0, 64, 64)
+
+[sub_resource type="AtlasTexture" id="roster_walk_right_7"]
+atlas = ExtResource("1")
+region = Rect2(448, 0, 64, 64)
+
 [sub_resource type="AtlasTexture" id="roster_walk_left_0"]
 atlas = ExtResource("2")
 region = Rect2(0, 0, 64, 64)
@@ -64,6 +72,14 @@ region = Rect2(256, 0, 64, 64)
 [sub_resource type="AtlasTexture" id="roster_walk_left_5"]
 atlas = ExtResource("2")
 region = Rect2(320, 0, 64, 64)
+
+[sub_resource type="AtlasTexture" id="roster_walk_left_6"]
+atlas = ExtResource("2")
+region = Rect2(384, 0, 64, 64)
+
+[sub_resource type="AtlasTexture" id="roster_walk_left_7"]
+atlas = ExtResource("2")
+region = Rect2(448, 0, 64, 64)
 
 [sub_resource type="AtlasTexture" id="roster_walk_down_0"]
 atlas = ExtResource("3")
@@ -145,6 +161,14 @@ region = Rect2(256, 0, 64, 64)
 atlas = ExtResource("5")
 region = Rect2(320, 0, 64, 64)
 
+[sub_resource type="AtlasTexture" id="roster_run_right_6"]
+atlas = ExtResource("5")
+region = Rect2(384, 0, 64, 64)
+
+[sub_resource type="AtlasTexture" id="roster_run_right_7"]
+atlas = ExtResource("5")
+region = Rect2(448, 0, 64, 64)
+
 [sub_resource type="AtlasTexture" id="roster_run_left_0"]
 atlas = ExtResource("6")
 region = Rect2(0, 0, 64, 64)
@@ -168,6 +192,14 @@ region = Rect2(256, 0, 64, 64)
 [sub_resource type="AtlasTexture" id="roster_run_left_5"]
 atlas = ExtResource("6")
 region = Rect2(320, 0, 64, 64)
+
+[sub_resource type="AtlasTexture" id="roster_run_left_6"]
+atlas = ExtResource("6")
+region = Rect2(384, 0, 64, 64)
+
+[sub_resource type="AtlasTexture" id="roster_run_left_7"]
+atlas = ExtResource("6")
+region = Rect2(448, 0, 64, 64)
 
 [sub_resource type="AtlasTexture" id="roster_run_down_0"]
 atlas = ExtResource("7")
@@ -216,6 +248,14 @@ region = Rect2(256, 0, 64, 64)
 [sub_resource type="AtlasTexture" id="roster_run_up_5"]
 atlas = ExtResource("8")
 region = Rect2(320, 0, 64, 64)
+
+[sub_resource type="AtlasTexture" id="roster_run_up_6"]
+atlas = ExtResource("8")
+region = Rect2(384, 0, 64, 64)
+
+[sub_resource type="AtlasTexture" id="roster_run_up_7"]
+atlas = ExtResource("8")
+region = Rect2(448, 0, 64, 64)
 
 [sub_resource type="AtlasTexture" id="roster_idle_right_0"]
 atlas = ExtResource("9")
@@ -348,13 +388,13 @@ region = Rect2(192, 0, 64, 64)
 [resource]
 animations = [
 {
-"frames": [{"duration": 1.0, "texture": SubResource("roster_walk_right_0")}, {"duration": 1.0, "texture": SubResource("roster_walk_right_1")}, {"duration": 1.0, "texture": SubResource("roster_walk_right_2")}, {"duration": 1.0, "texture": SubResource("roster_walk_right_3")}, {"duration": 1.0, "texture": SubResource("roster_walk_right_4")}, {"duration": 1.0, "texture": SubResource("roster_walk_right_5")}],
+"frames": [{"duration": 1.0, "texture": SubResource("roster_walk_right_0")}, {"duration": 1.0, "texture": SubResource("roster_walk_right_1")}, {"duration": 1.0, "texture": SubResource("roster_walk_right_2")}, {"duration": 1.0, "texture": SubResource("roster_walk_right_3")}, {"duration": 1.0, "texture": SubResource("roster_walk_right_4")}, {"duration": 1.0, "texture": SubResource("roster_walk_right_5")}, {"duration": 1.0, "texture": SubResource("roster_walk_right_6")}, {"duration": 1.0, "texture": SubResource("roster_walk_right_7")}],
 "loop": true,
 "name": &"walk_right",
 "speed": 12.0
 },
 {
-"frames": [{"duration": 1.0, "texture": SubResource("roster_walk_left_0")}, {"duration": 1.0, "texture": SubResource("roster_walk_left_1")}, {"duration": 1.0, "texture": SubResource("roster_walk_left_2")}, {"duration": 1.0, "texture": SubResource("roster_walk_left_3")}, {"duration": 1.0, "texture": SubResource("roster_walk_left_4")}, {"duration": 1.0, "texture": SubResource("roster_walk_left_5")}],
+"frames": [{"duration": 1.0, "texture": SubResource("roster_walk_left_0")}, {"duration": 1.0, "texture": SubResource("roster_walk_left_1")}, {"duration": 1.0, "texture": SubResource("roster_walk_left_2")}, {"duration": 1.0, "texture": SubResource("roster_walk_left_3")}, {"duration": 1.0, "texture": SubResource("roster_walk_left_4")}, {"duration": 1.0, "texture": SubResource("roster_walk_left_5")}, {"duration": 1.0, "texture": SubResource("roster_walk_left_6")}, {"duration": 1.0, "texture": SubResource("roster_walk_left_7")}],
 "loop": true,
 "name": &"walk_left",
 "speed": 12.0
@@ -372,13 +412,13 @@ animations = [
 "speed": 12.0
 },
 {
-"frames": [{"duration": 1.0, "texture": SubResource("roster_run_right_0")}, {"duration": 1.0, "texture": SubResource("roster_run_right_1")}, {"duration": 1.0, "texture": SubResource("roster_run_right_2")}, {"duration": 1.0, "texture": SubResource("roster_run_right_3")}, {"duration": 1.0, "texture": SubResource("roster_run_right_4")}, {"duration": 1.0, "texture": SubResource("roster_run_right_5")}],
+"frames": [{"duration": 1.0, "texture": SubResource("roster_run_right_0")}, {"duration": 1.0, "texture": SubResource("roster_run_right_1")}, {"duration": 1.0, "texture": SubResource("roster_run_right_2")}, {"duration": 1.0, "texture": SubResource("roster_run_right_3")}, {"duration": 1.0, "texture": SubResource("roster_run_right_4")}, {"duration": 1.0, "texture": SubResource("roster_run_right_5")}, {"duration": 1.0, "texture": SubResource("roster_run_right_6")}, {"duration": 1.0, "texture": SubResource("roster_run_right_7")}],
 "loop": true,
 "name": &"run_right",
 "speed": 14.0
 },
 {
-"frames": [{"duration": 1.0, "texture": SubResource("roster_run_left_0")}, {"duration": 1.0, "texture": SubResource("roster_run_left_1")}, {"duration": 1.0, "texture": SubResource("roster_run_left_2")}, {"duration": 1.0, "texture": SubResource("roster_run_left_3")}, {"duration": 1.0, "texture": SubResource("roster_run_left_4")}, {"duration": 1.0, "texture": SubResource("roster_run_left_5")}],
+"frames": [{"duration": 1.0, "texture": SubResource("roster_run_left_0")}, {"duration": 1.0, "texture": SubResource("roster_run_left_1")}, {"duration": 1.0, "texture": SubResource("roster_run_left_2")}, {"duration": 1.0, "texture": SubResource("roster_run_left_3")}, {"duration": 1.0, "texture": SubResource("roster_run_left_4")}, {"duration": 1.0, "texture": SubResource("roster_run_left_5")}, {"duration": 1.0, "texture": SubResource("roster_run_left_6")}, {"duration": 1.0, "texture": SubResource("roster_run_left_7")}],
 "loop": true,
 "name": &"run_left",
 "speed": 14.0
@@ -390,7 +430,7 @@ animations = [
 "speed": 14.0
 },
 {
-"frames": [{"duration": 1.0, "texture": SubResource("roster_run_up_0")}, {"duration": 1.0, "texture": SubResource("roster_run_up_1")}, {"duration": 1.0, "texture": SubResource("roster_run_up_2")}, {"duration": 1.0, "texture": SubResource("roster_run_up_3")}, {"duration": 1.0, "texture": SubResource("roster_run_up_4")}, {"duration": 1.0, "texture": SubResource("roster_run_up_5")}],
+"frames": [{"duration": 1.0, "texture": SubResource("roster_run_up_0")}, {"duration": 1.0, "texture": SubResource("roster_run_up_1")}, {"duration": 1.0, "texture": SubResource("roster_run_up_2")}, {"duration": 1.0, "texture": SubResource("roster_run_up_3")}, {"duration": 1.0, "texture": SubResource("roster_run_up_4")}, {"duration": 1.0, "texture": SubResource("roster_run_up_5")}, {"duration": 1.0, "texture": SubResource("roster_run_up_6")}, {"duration": 1.0, "texture": SubResource("roster_run_up_7")}],
 "loop": true,
 "name": &"run_up",
 "speed": 14.0

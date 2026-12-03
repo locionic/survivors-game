@@ -268,6 +268,110 @@ def generate_image(
     return out_file
 
 
+def upload_image(path: str | Path, timeout: float = 60.0) -> str:
+    """Upload a local image file to Flow-Agent (/upload/image) and return its media_id."""
+    import http.client
+    import uuid
+
+    p = Path(path)
+    img_bytes = p.read_bytes()
+    boundary = "----Boundary" + uuid.uuid4().hex
+    mime = mimetypes.guess_type(str(p))[0] or "image/png"
+    body = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="file"; filename="{p.name}"\r\n'
+        f"Content-Type: {mime}\r\n\r\n"
+    ).encode() + img_bytes + f"\r\n--{boundary}--\r\n".encode()
+
+    host = get_ai_host()
+    conn = (
+        _SocksHTTPConnection(host, 8080, timeout=timeout)
+        if has_socks5_proxy()
+        else http.client.HTTPConnection(host, 8080, timeout=timeout)
+    )
+    conn.request("POST", "/upload/image", body=body, headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    resp = conn.getresponse()
+    raw = resp.read()
+    conn.close()
+    if resp.status >= 400:
+        raise RuntimeError(f"Flow-Agent upload_image failed ({resp.status}): {raw.decode('utf-8', errors='replace')}")
+    obj = json.loads(raw.decode("utf-8"))
+    media_id = obj.get("media_id")
+    if not media_id:
+        raise RuntimeError(f"Unexpected upload_image response: {obj}")
+    return str(media_id)
+
+
+def generate_video(
+    prompt: str,
+    out_path: str | Path,
+    aspect: str = "landscape",
+    duration: int = 8,
+    start_path: Optional[str | Path] = None,
+    end_path: Optional[str | Path] = None,
+    ref_path: Optional[str | Path] = None,
+    timeout: float = 360.0,
+) -> Path:
+    """Generate a short video clip via Flow-Agent (:8080/generate/video)."""
+    out_file = Path(out_path)
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    payload: Dict[str, Any] = {
+        "prompt": prompt,
+        "aspect": aspect,
+        "duration": duration,
+        "count": 1,
+    }
+
+    def _media_id(p: Optional[str | Path]) -> Optional[str]:
+        if p is None:
+            return None
+        ps = str(p)
+        if Path(ps).is_file():
+            raw = Path(ps).read_bytes()
+            mime = mimetypes.guess_type(ps)[0] or "image/png"
+            b64 = base64.b64encode(raw).decode("ascii")
+            return f"data:{mime};base64,{b64}"
+        return ps
+
+    if s := _media_id(start_path):
+        payload["start"] = s
+    if e := _media_id(end_path):
+        payload["end"] = e
+    if r := _media_id(ref_path):
+        payload["ref"] = [r]
+
+    status, data, resp_headers = _http_request(
+        8080, "/generate/video?download=true", method="POST", payload=payload, timeout=timeout
+    )
+    if status >= 400:
+        raise RuntimeError(f"Flow-Agent video generation failed ({status}): {data.decode('utf-8', errors='replace')}")
+
+    ctype = resp_headers.get("content-type", "")
+    if ctype.startswith("video/") or data[4:8] == b"ftyp":
+        out_file.write_bytes(data)
+        return out_file
+
+    obj = json.loads(data.decode("utf-8"))
+    item = (obj.get("data") or obj.get("videos") or [obj])[0] if isinstance(obj, dict) else {}
+    vid_bytes: Optional[bytes] = None
+    if isinstance(item, dict) and (item.get("url") or item.get("download_url")):
+        dl = str(item.get("url") or item.get("download_url"))
+        if dl.startswith("/"):
+            st2, vid_bytes, _ = _http_request(8080, dl, method="GET", timeout=timeout)
+            if st2 >= 400:
+                raise RuntimeError(f"Video download failed ({st2}): {dl}")
+        else:
+            vid_bytes = _download_url(dl, timeout=timeout)
+    elif isinstance(item, dict) and item.get("filename"):
+        st2, vid_bytes, _ = _http_request(8080, f"/download/{item['filename']}", method="GET", timeout=timeout)
+        if st2 >= 400:
+            raise RuntimeError(f"Video download failed ({st2}): {item['filename']}")
+    if not vid_bytes:
+        raise RuntimeError(f"Unexpected video response schema: {obj}")
+    out_file.write_bytes(vid_bytes)
+    return out_file
+
+
 def generate_music(
     mood_prompt: str,
     out_path_stem: str | Path,

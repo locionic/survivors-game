@@ -668,8 +668,11 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 		elif moving:
 			state_name = "walk"
 		var backpedaling := moving and state_name == "walk" and velocity.length_squared() > 100.0 and velocity.normalized().dot(_aim_direction.normalized()) < -0.25
-		if moving and state_name == "walk":
-			var walk_rate := clampf(spd / maxf(1.0, base_speed), 0.60, 1.50)
+		if moving and state_name == "walk" and is_sprinting_now and not backpedaling and not stealth_active and sprite.sprite_frames.has_animation("run_%s" % dir_str):
+			state_name = "run"
+		if moving and state_name in ["walk", "run"]:
+			var ref_speed := base_speed * 1.30 if state_name == "run" else base_speed
+			var walk_rate := clampf(spd / maxf(1.0, ref_speed), 0.75, 1.45)
 			sprite.speed_scale = -walk_rate * 0.85 if backpedaling else walk_rate
 		else:
 			sprite.speed_scale = 1.0

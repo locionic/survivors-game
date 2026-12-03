@@ -648,17 +648,22 @@ def _package_roster_character(target: str, cell_size: int = 64) -> bool:
 
     action_configs = [
         ("walk", 8.0, "true"),
+        ("run", 14.0, "true"),
         ("idle", 5.0, "true"),
         ("attack", 12.0, "false"),
     ]
     included_sheets: List[Tuple[str, str, Path]] = []
     included_actions: List[Tuple[str, float, str]] = []
+    sheet_frame_counts: Dict[Tuple[str, str], int] = {}
     for action_name, fps, loop_flag in action_configs:
         action_paths = {d: _roster_sheet_path(target, d, action_name) for d in ("right", "left", "down", "up")}
         if all(path.is_file() for path in action_paths.values()):
-            included_actions.append((action_name, fps, loop_flag))
-            for d in ("right", "left", "down", "up"):
+            counts = [max(1, Image.open(action_paths[d]).width // cell_size) for d in ("right", "left", "down", "up")]
+            action_fps = 12.0 if (action_name == "walk" and min(counts) >= 6) else fps
+            included_actions.append((action_name, action_fps, loop_flag))
+            for d, n_frames in zip(("right", "left", "down", "up"), counts):
                 included_sheets.append((action_name, d, action_paths[d]))
+                sheet_frame_counts[(action_name, d)] = n_frames
 
     ext_ids: Dict[Tuple[str, str], str] = {}
     ext_lines: List[str] = []
@@ -672,7 +677,8 @@ def _package_roster_character(target: str, cell_size: int = 64) -> bool:
     sub_lines: List[str] = []
     frame_ids: Dict[Tuple[str, str, int], str] = {}
     for action_name, d, _path in included_sheets:
-        for frame in range(4):
+        n_frames = sheet_frame_counts[(action_name, d)]
+        for frame in range(n_frames):
             sub_id = f"roster_{action_name}_{d}_{frame}"
             frame_ids[(action_name, d, frame)] = sub_id
             sub_lines.extend(
@@ -695,9 +701,10 @@ def _package_roster_character(target: str, cell_size: int = 64) -> bool:
     animations: List[str] = []
     for action_name, fps, loop_flag in included_actions:
         for d in ("right", "left", "down", "up"):
+            n_frames = sheet_frame_counts[(action_name, d)]
             frames = ", ".join(
                 f'{{"duration": 1.0, "texture": SubResource("{frame_ids[(action_name, d, frame)]}")}}'
-                for frame in range(4)
+                for frame in range(n_frames)
             )
             animations.append(
                 "{\n"

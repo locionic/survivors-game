@@ -134,36 +134,30 @@ def build_textured_view(vname, vinfo):
     parts = vinfo["parts"]
     tx, tz = parts["torso"]["pivot_xz"]
     pelvis = make_pivot("pelvis", tx, tz, root)
-    torso = make_pivot("torso", 0.0, 0.0, pelvis)
 
-    bones = {"pelvis": pelvis, "torso": torso}
-    base_locs = {"pelvis": (tx, 0.0, tz), "torso": (0.0, 0.0, 0.0)}
+    bones = {"pelvis": pelvis}
+    world_pivots = {"pelvis": (tx, tz)}
+    base_locs = {"pelvis": (tx, 0.0, tz)}
 
-    # Torso card
-    make_textured_card(f"{vname}_torso", os.path.join(parts_dir, parts["torso"]["file"]), parts["torso"]["quad_xz"], parts["torso"]["y_depth"], torso)
-
-    # Head parented to torso
-    hx, hz = parts["head"]["pivot_xz"]
-    head = make_pivot("head", hx - tx, hz - tz, torso)
-    bones["head"] = head
-    base_locs["head"] = (hx - tx, 0.0, hz - tz)
-    make_textured_card(f"{vname}_head", os.path.join(parts_dir, parts["head"]["file"]), parts["head"]["quad_xz"], parts["head"]["y_depth"], head)
-
-    # Arms parented to torso
-    for aname in ["arm_L", "arm_R"]:
-        ax, az = parts[aname]["pivot_xz"]
-        ab = make_pivot(aname, ax - tx, az - tz, torso)
-        bones[aname] = ab
-        base_locs[aname] = (ax - tx, 0.0, az - tz)
-        make_textured_card(f"{vname}_{aname}", os.path.join(parts_dir, parts[aname]["file"]), parts[aname]["quad_xz"], parts[aname]["y_depth"], ab)
-
-    # Legs parented to pelvis
-    for lname in ["leg_L", "leg_R"]:
-        lx, lz = parts[lname]["pivot_xz"]
-        lb = make_pivot(lname, lx - tx, lz - tz, pelvis)
-        bones[lname] = lb
-        base_locs[lname] = (lx - tx, 0.0, lz - tz)
-        make_textured_card(f"{vname}_{lname}", os.path.join(parts_dir, parts[lname]["file"]), parts[lname]["quad_xz"], parts[lname]["y_depth"], lb)
+    # Build bones in topological order (torso -> head/uarm/thigh -> farm/shin)
+    order = ["torso", "head", "uarm_L", "farm_L", "uarm_R", "farm_R", "thigh_L", "shin_L", "thigh_R", "shin_R"]
+    for pname in order:
+        pinfo = parts[pname]
+        parent_name = pinfo["parent"]
+        px, pz = pinfo["pivot_xz"]
+        par_x, par_z = world_pivots[parent_name]
+        rel_x, rel_z = px - par_x, pz - par_z
+        bone = make_pivot(pname, rel_x, rel_z, bones[parent_name])
+        bones[pname] = bone
+        world_pivots[pname] = (px, pz)
+        base_locs[pname] = (rel_x, 0.0, rel_z)
+        make_textured_card(
+            f"{vname}_{pname}",
+            os.path.join(parts_dir, pinfo["file"]),
+            pinfo["quad_xz"],
+            pinfo["y_depth"],
+            bone,
+        )
 
     return root, bones, base_locs
 
@@ -175,60 +169,97 @@ def pose_view(bones, base_locs, view_name, action, frame_idx, n_frames):
 
     t = frame_idx / float(n_frames)
     ang = t * 2.0 * math.pi
+    f = frame_idx % 4
 
     if action == "idle":
-        bob = 0.020 if frame_idx in (1, 2) else 0.0
+        bob = 0.020 if f in (1, 2) else 0.0
         bx, by, bz = base_locs["torso"]
         bones["torso"].location = (bx, by, bz - bob)
         hx, hy, hz = base_locs["head"]
         bones["head"].location = (hx, hy, hz - bob * 0.4)
+        # Slight relaxed elbow bend even in idle so arms don't look stiff
         if view_name == "right":
-            bones["arm_R"].rotation_euler = (0.0, math.radians(-4.0 if frame_idx in (1, 2) else 0.0), 0.0)
+            bones["uarm_R"].rotation_euler = (0.0, math.radians(-3.0 if f in (1, 2) else 0.0), 0.0)
+            bones["farm_R"].rotation_euler = (0.0, math.radians(-12.0 if f in (1, 2) else -8.0), 0.0)
+            bones["farm_L"].rotation_euler = (0.0, math.radians(-10.0), 0.0)
     elif action == "walk":
-        bob = 0.032 if frame_idx in (1, 3) else 0.0
+        # Natural 4-frame animator walk cycle: Contact A -> Passing A -> Contact B -> Passing B
+        pelvis_bob = [0.0, 0.036, 0.0, 0.036][f]
         px, py, pz = base_locs["pelvis"]
-        bones["pelvis"].location = (px, py, pz + bob)
         if view_name == "right":
-            leg_angles = [-16.0, -3.0, 16.0, 3.0]
-            far_angles = [16.0, 3.0, -16.0, -3.0]
-            arm_angles = [14.0, 3.0, -14.0, -3.0]
-            far_arm_angles = [-12.0, -3.0, 12.0, 3.0]
-            bones["leg_R"].rotation_euler = (0.0, math.radians(leg_angles[frame_idx % 4]), 0.0)
-            bones["leg_L"].rotation_euler = (0.0, math.radians(far_angles[frame_idx % 4]), 0.0)
-            bones["arm_R"].rotation_euler = (0.0, math.radians(arm_angles[frame_idx % 4]), 0.0)
-            bones["arm_L"].rotation_euler = (0.0, math.radians(far_arm_angles[frame_idx % 4]), 0.0)
-            bones["torso"].rotation_euler = (0.0, math.radians(-2.5), 0.0)
+            bones["pelvis"].location = (px, py, pz + pelvis_bob)
+            bones["torso"].rotation_euler = (0.0, math.radians([-4.0, -6.5, -4.0, -6.5][f]), 0.0)
+            bones["head"].rotation_euler = (0.0, math.radians([2.5, 4.5, 2.5, 4.5][f]), 0.0)
+
+            # 2-joint legs: negative Y rotation swings limb forward (+X), positive Y swings backward (-X)
+            thigh_R = [-20.0, -2.0, 18.0, -8.0][f]
+            shin_R  = [  4.0,  0.0, 14.0, 38.0][f]
+            thigh_L = [ 18.0, -8.0,-20.0, -2.0][f]
+            shin_L  = [ 14.0, 38.0,  4.0,  0.0][f]
+
+            bones["thigh_R"].rotation_euler = (0.0, math.radians(thigh_R), 0.0)
+            bones["shin_R"].rotation_euler  = (0.0, math.radians(shin_R), 0.0)
+            bones["thigh_L"].rotation_euler = (0.0, math.radians(thigh_L), 0.0)
+            bones["shin_L"].rotation_euler  = (0.0, math.radians(shin_L), 0.0)
+
+            # Oppositional 2-joint arms with natural elbow bend (forearm bends forward = negative Y)
+            uarm_R = [ 12.0,  2.0, -14.0, -2.0][f]
+            farm_R = [-14.0, -18.0, -22.0, -16.0][f]
+            uarm_L = [-10.0, -2.0,  10.0,  2.0][f]
+            farm_L = [-14.0, -12.0, -10.0, -12.0][f]
+
+            bones["uarm_R"].rotation_euler = (0.0, math.radians(uarm_R), 0.0)
+            bones["farm_R"].rotation_euler = (0.0, math.radians(farm_R), 0.0)
+            bones["uarm_L"].rotation_euler = (0.0, math.radians(uarm_L), 0.0)
+            bones["farm_L"].rotation_euler = (0.0, math.radians(farm_L), 0.0)
         else:
-            lift_L = 0.055 if frame_idx == 1 else 0.0
-            lift_R = 0.055 if frame_idx == 3 else 0.0
-            lx, ly, lz = base_locs["leg_L"]
-            rx, ry, rz = base_locs["leg_R"]
-            bones["leg_L"].location = (lx, ly, lz + lift_L)
-            bones["leg_R"].location = (rx, ry, rz + lift_R)
-            bones["arm_L"].scale = (1.0, 1.0, 0.88 if frame_idx == 1 else 1.0)
-            bones["arm_R"].scale = (1.0, 1.0, 0.88 if frame_idx == 3 else 1.0)
-            bones["torso"].rotation_euler = (0.0, math.radians(2.0 * math.sin(ang)), 0.0)
+            # Down/Up: hip sway toward planted foot + knee foreshortening + shoulder counter-twist
+            hip_sway = [0.018, 0.024, -0.018, -0.024][f]
+            bones["pelvis"].location = (px + hip_sway, py, pz + pelvis_bob)
+            torso_roll = [-2.5, -3.5, 2.5, 3.5][f]
+            bones["torso"].rotation_euler = (0.0, math.radians(torso_roll), 0.0)
+            bones["head"].rotation_euler = (0.0, math.radians(-torso_roll * 0.6), 0.0)
+
+            # Stepping leg bends/foreshortens at thigh & shin instead of teleporting straight up
+            step_L = [0.0, 1.0, 0.3, 0.0][f]
+            step_R = [0.3, 0.0, 0.0, 1.0][f]
+            for side, st in [("L", step_L), ("R", step_R)]:
+                tx_b, ty_b, tz_b = base_locs[f"thigh_{side}"]
+                sx_b, sy_b, sz_b = base_locs[f"shin_{side}"]
+                bones[f"thigh_{side}"].location = (tx_b, ty_b, tz_b + 0.022 * st)
+                bones[f"thigh_{side}"].scale = (1.0, 1.0, 1.0 - 0.12 * st)
+                bones[f"shin_{side}"].location = (sx_b, sy_b, sz_b + 0.028 * st)
+                bones[f"shin_{side}"].scale = (1.0, 1.0, 1.0 - 0.14 * st)
+
+            # Oppositional arm swing with subtle elbow bend
+            bones["uarm_L"].scale = (1.0, 1.0, [0.96, 0.88, 1.0, 0.94][f])
+            bones["farm_L"].rotation_euler = (0.0, math.radians([-6.0, -14.0, 4.0, -4.0][f]), 0.0)
+            bones["uarm_R"].scale = (1.0, 1.0, [1.0, 0.94, 0.96, 0.88][f])
+            bones["farm_R"].rotation_euler = (0.0, math.radians([-4.0, 4.0, 6.0, 14.0][f]), 0.0)
     elif action == "attack":
         if view_name == "right":
-            arm_r = [14.0, -48.0, -34.0, -10.0]
-            torso_r = [3.0, -5.0, -3.0, 0.0]
-            leg_near = [4.0, -12.0, -7.0, 0.0]
-            leg_far = [-4.0, 10.0, 6.0, 0.0]
-            bones["arm_R"].rotation_euler = (0.0, math.radians(arm_r[frame_idx % 4]), 0.0)
-            bones["arm_L"].rotation_euler = (0.0, math.radians(-arm_r[frame_idx % 4] * 0.35), 0.0)
-            bones["torso"].rotation_euler = (0.0, math.radians(torso_r[frame_idx % 4]), 0.0)
-            bones["leg_R"].rotation_euler = (0.0, math.radians(leg_near[frame_idx % 4]), 0.0)
-            bones["leg_L"].rotation_euler = (0.0, math.radians(leg_far[frame_idx % 4]), 0.0)
+            uarm_r = [14.0, -44.0, -32.0, -10.0][f]
+            farm_r = [-22.0, -12.0, -16.0, -12.0][f]
+            torso_r = [3.0, -6.0, -3.5, 0.0][f]
+            thigh_r = [4.0, -14.0, -8.0, 0.0][f]
+            shin_r  = [6.0,  10.0,  6.0, 0.0][f]
+            thigh_l = [-4.0, 12.0,  7.0, 0.0][f]
+            bones["uarm_R"].rotation_euler = (0.0, math.radians(uarm_r), 0.0)
+            bones["farm_R"].rotation_euler = (0.0, math.radians(farm_r), 0.0)
+            bones["uarm_L"].rotation_euler = (0.0, math.radians(-uarm_r * 0.35), 0.0)
+            bones["farm_L"].rotation_euler = (0.0, math.radians(-16.0), 0.0)
+            bones["torso"].rotation_euler = (0.0, math.radians(torso_r), 0.0)
+            bones["thigh_R"].rotation_euler = (0.0, math.radians(thigh_r), 0.0)
+            bones["shin_R"].rotation_euler = (0.0, math.radians(shin_r), 0.0)
+            bones["thigh_L"].rotation_euler = (0.0, math.radians(thigh_l), 0.0)
         else:
-            arm_scale_z = [0.86, 1.06, 1.02, 0.96]
-            arm_rot = [10.0, -22.0, -14.0, -4.0]
-            torso_rot = [3.0, -5.0, -2.0, 0.0]
-            bones["arm_R"].scale = (1.0, 1.0, arm_scale_z[frame_idx % 4])
-            bones["arm_R"].rotation_euler = (0.0, math.radians(arm_rot[frame_idx % 4]), 0.0)
-            bones["torso"].rotation_euler = (0.0, math.radians(torso_rot[frame_idx % 4]), 0.0)
-            if frame_idx == 1:
-                rx, ry, rz = base_locs["leg_R"]
-                bones["leg_R"].location = (rx, ry, rz - 0.04)
+            bones["uarm_R"].scale = (1.0, 1.0, [0.88, 1.06, 1.02, 0.96][f])
+            bones["uarm_R"].rotation_euler = (0.0, math.radians([10.0, -20.0, -14.0, -4.0][f]), 0.0)
+            bones["farm_R"].rotation_euler = (0.0, math.radians([-14.0, -6.0, -10.0, -4.0][f]), 0.0)
+            bones["torso"].rotation_euler = (0.0, math.radians([3.0, -5.0, -2.0, 0.0][f]), 0.0)
+            if f == 1:
+                rx, ry, rz = base_locs["thigh_R"]
+                bones["thigh_R"].location = (rx, ry, rz - 0.03)
 
 def hide_all(views):
     for root, _, _ in views.values():

@@ -578,7 +578,7 @@ def run_contact_qa(
         contact_im.resize((compact_w, compact_h), Image.Resampling.NEAREST).save(
             compact_jpg, "JPEG", quality=85, optimize=True
         )
-        raw = tailscale_apis.gemini_chat(prompt, media_path=compact_jpg, model="gemini-4-neon-low", timeout=90.0)
+        raw = tailscale_apis.gemini_chat(prompt, media_path=compact_jpg, model="gemini-3.7-flash", timeout=45.0)
     except Exception as exc:
         return False, {"verdict": "ERROR", "reason": str(exc)[:180]}, True
 

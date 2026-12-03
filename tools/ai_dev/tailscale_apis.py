@@ -326,7 +326,7 @@ def gemini_chat(
     prompt: str,
     media_path: Optional[str | Path | List[str | Path]] = None,
     system: str = "",
-    model: str = "gemini-4-neon-low",
+    model: str = "gemini-3.7-flash",
     reasoning_effort: Optional[str] = None,
     timeout: float = 45.0,
 ) -> str:
@@ -344,7 +344,7 @@ def gemini_chat(
     messages.append({"role": "user", "content": content})
 
     candidates: List[str] = []
-    for m in (model, "gemini-4-neon-low", "gemini-4-neon", "gemini-3.7-flash", "gemini-2.5-flash"):
+    for m in (model, "gemini-3.7-flash", "gemini-2.5-flash", "gemini-3.5-flash-lite"):
         if m and m not in candidates:
             candidates.append(m)
 

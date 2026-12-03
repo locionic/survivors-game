@@ -374,7 +374,12 @@ def gemini_chat(
             obj = json.loads(data.decode("utf-8"))
             choices = obj.get("choices") or []
             if choices:
-                return str(choices[0].get("message", {}).get("content", "")).strip()
+                txt = str(choices[0].get("message", {}).get("content", "")).strip()
+                low = txt.lower()
+                if "sorry, something went wrong" in low or "encountered an error" in low or "encountering an error" in low:
+                    last_err = RuntimeError(f"{candidate_model} soft error: {txt[:120]}")
+                    continue
+                return txt
             last_err = RuntimeError(f"Empty choices from {candidate_model}: {obj}")
         except Exception as exc:
             last_err = exc

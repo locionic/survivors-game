@@ -256,6 +256,7 @@ func _can_see_player(player: Node2D, dist: float, arena: Node) -> bool:
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
+	z_index = clampi(int(global_position.y * 0.05) + 100, 1, 240)
 	_dmg_cd = maxf(0.0, _dmg_cd - delta)
 	_barricade_attack_cd = maxf(0.0, _barricade_attack_cd - delta)
 	_noise_lock_t = maxf(0.0, _noise_lock_t - delta)
@@ -374,6 +375,11 @@ func _physics_process(delta: float) -> void:
 				sep *= 0.5
 				break
 		dir = (dir + sep).normalized()
+	if is_instance_valid(player) and stagger_t <= 0.0:
+		var p_off := global_position - player.global_position
+		var p_dist := p_off.length()
+		if p_dist < 24.0 and p_dist > 0.01:
+			dir = (p_off / p_dist) * 1.2
 
 	var move_speed := speed
 	if not is_instance_valid(_cached_decoy):

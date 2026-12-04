@@ -355,12 +355,12 @@ func _spawn_burning_barrels() -> void:
 		var glow := PointLight2D.new()
 		glow.name = "FireGlow"
 		glow.texture = UITheme.radial_light_texture()
-		glow.texture_scale = 1.6
+		glow.texture_scale = 2.4
 		glow.color = Color("#FF7A18")
-		glow.energy = 0.48
+		glow.energy = 0.85
 		glow.blend_mode = Light2D.BLEND_MODE_ADD
-		glow.range_z_min = 0
-		glow.range_z_max = 0
+		glow.range_z_min = -20
+		glow.range_z_max = 250
 		glow.position = Vector2(0.0, -28.0)
 		node.add_child(glow)
 		props_layer.add_child(node)

@@ -162,7 +162,10 @@ func _build_ui() -> void:
 		var op: Dictionary = GameData.OPERATORS[op_id]
 		var btn := Button.new()
 		btn.text = ""
-		btn.custom_minimum_size = Vector2(0, 42)
+		btn.icon = load(op["texture"])
+		btn.expand_icon = true
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.custom_minimum_size = Vector2(0, 48)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.add_theme_font_size_override("font_size", 15)
 		btn.pressed.connect(func():

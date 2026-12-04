@@ -119,7 +119,7 @@ func _build_ui() -> void:
 	var top_margin := MarginContainer.new()
 	top_margin.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top_margin.add_theme_constant_override("margin_left", 12)
-	top_margin.add_theme_constant_override("margin_right", 12)
+	top_margin.add_theme_constant_override("margin_right", 20)
 	top_margin.add_theme_constant_override("margin_top", 10)
 	top_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_margin)
@@ -295,8 +295,8 @@ func _build_ui() -> void:
 	right_hb.alignment = BoxContainer.ALIGNMENT_END
 	right_hb.add_theme_constant_override("separation", 6)
 	right_hb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	right_hb.offset_left = -356
-	right_hb.offset_right = -16
+	right_hb.offset_left = -364
+	right_hb.offset_right = -24
 	right_hb.offset_top = 48
 	right_hb.offset_bottom = 80
 	root.add_child(right_hb)

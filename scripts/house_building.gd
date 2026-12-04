@@ -84,7 +84,7 @@ func _build_house() -> void:
 		floor_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		floor_sp.region_enabled = true
 		floor_sp.region_rect = Rect2(0, 0, house_size.x, house_size.y)
-		floor_sp.modulate = Color(1.0, 0.96, 0.89)
+		floor_sp.modulate = Color(0.68, 0.64, 0.58)
 		floor_sp.z_index = -6
 		add_child(floor_sp)
 	else:
@@ -176,7 +176,7 @@ func _build_house() -> void:
 		roof_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		roof_sp.region_enabled = true
 		roof_sp.region_rect = Rect2(0, 0, house_size.x + 12, house_size.y + 12)
-		roof_sp.modulate = roof_color.lightened(0.45)
+		roof_sp.modulate = roof_color.lightened(0.22)
 		_roof_node.add_child(roof_sp)
 	else:
 		var roof_rect := ColorRect.new()

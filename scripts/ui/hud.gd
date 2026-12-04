@@ -484,29 +484,29 @@ func _build_ui() -> void:
 	boss_panel = PanelContainer.new()
 	boss_panel.visible = false
 	boss_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	boss_panel.offset_left = -220
-	boss_panel.offset_right = 220
-	boss_panel.offset_top = 84
-	boss_panel.offset_bottom = 132
-	boss_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.CRIMSON, 8, 2))
+	boss_panel.offset_left = -148
+	boss_panel.offset_right = 148
+	boss_panel.offset_top = 46
+	boss_panel.offset_bottom = 78
+	boss_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.CRIMSON, 6, 1))
 	boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(boss_panel)
 
 	var boss_vb := VBoxContainer.new()
-	boss_vb.add_theme_constant_override("separation", 4)
+	boss_vb.add_theme_constant_override("separation", 2)
 	boss_panel.add_child(boss_vb)
 
 	boss_lbl = Label.new()
 	boss_lbl.text = "BIO-TITAN"
 	boss_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	boss_lbl.add_theme_font_size_override("font_size", 12)
+	boss_lbl.add_theme_font_size_override("font_size", 11)
 	boss_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
 	if UITheme.bold_font():
 		boss_lbl.add_theme_font_override("font", UITheme.bold_font())
 	boss_vb.add_child(boss_lbl)
 
 	boss_bar = ProgressBar.new()
-	boss_bar.custom_minimum_size = Vector2(400, 14)
+	boss_bar.custom_minimum_size = Vector2(268, 9)
 	boss_bar.show_percentage = false
 	var bf := StyleBoxFlat.new()
 	bf.bg_color = UITheme.CRIMSON

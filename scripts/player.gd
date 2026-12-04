@@ -99,6 +99,17 @@ func _ready() -> void:
 	_shadow_node.position = Vector2(0.0, 14.0)
 	_shadow_node.z_index = -1
 	add_child(_shadow_node)
+	var rim := Sprite2D.new()
+	rim.name = "PlayerRimGlow"
+	rim.texture = UITheme.radial_light_texture()
+	rim.scale = Vector2(0.9, 1.0)
+	rim.modulate = Color(0.48, 0.76, 1.0, 0.24)
+	rim.position = Vector2(0.0, -14.0)
+	var rim_mat := CanvasItemMaterial.new()
+	rim_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	rim.material = rim_mat
+	rim.z_index = -1
+	add_child(rim)
 	_aim_mode_mouse = not OS.has_feature("mobile")
 	if magnet_area:
 		magnet_area.area_entered.connect(_on_magnet_entered)
@@ -160,7 +171,7 @@ func _update_flashlight(delta: float) -> void:
 		z_index = clampi(int(global_position.y * 0.05) + 100, 1, 240)
 		var op_sprite_id := str(GameData.get_operator_data().get("sprite_id", ""))
 		if op_sprite_id == "survivor" and is_instance_valid(sprite) and not is_stealthing() and _hurt_anim_t <= 0.0:
-			sprite.modulate = Color(1.12, 1.18, 1.26, 1.0)
+			sprite.modulate = Color(1.18, 1.24, 1.32, 1.0)
 		var active_wid := ""
 		if selected_weapon_slot >= 0 and selected_weapon_slot < _gun_slots.size():
 			active_wid = str(_gun_slots[selected_weapon_slot].get("id", ""))

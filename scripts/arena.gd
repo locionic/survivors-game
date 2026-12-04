@@ -363,6 +363,16 @@ func _spawn_burning_barrels() -> void:
 		glow.range_z_max = 250
 		glow.position = Vector2(0.0, -28.0)
 		node.add_child(glow)
+		var ground_glow := Sprite2D.new()
+		ground_glow.name = "FireGroundGlow"
+		ground_glow.texture = UITheme.radial_light_texture()
+		ground_glow.scale = Vector2(3.6, 2.8)
+		ground_glow.modulate = Color(1.0, 0.56, 0.16, 0.68)
+		var glow_mat := CanvasItemMaterial.new()
+		glow_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		ground_glow.material = glow_mat
+		ground_glow.z_index = -3
+		node.add_child(ground_glow)
 		props_layer.add_child(node)
 
 func _build_fog_of_war() -> void:
@@ -390,14 +400,14 @@ uniform vec2 viewport_size = vec2(960.0, 540.0);
 uniform vec2 player_screen = vec2(480.0, 270.0);
 uniform vec2 flashlight_direction = vec2(1.0, 0.0);
 uniform float fog_max_alpha = 0.42;
-uniform float aura_inner = 115.0;
-uniform float aura_outer = 190.0;
-uniform float cone_range = 460.0;
-uniform float cone_cos_inner = 0.848;
-uniform float cone_cos_outer = 0.731;
+uniform float aura_inner = 78.0;
+uniform float aura_outer = 145.0;
+uniform float cone_range = 340.0;
+uniform float cone_cos_inner = 0.92;
+uniform float cone_cos_outer = 0.72;
 uniform int barrel_count = 0;
 uniform vec2 barrel_screens[8];
-uniform float barrel_radius = 185.0;
+uniform float barrel_radius = 145.0;
 void fragment() {
 	vec2 pixel = UV * viewport_size;
 	vec2 to_pixel = pixel - player_screen;
@@ -405,13 +415,13 @@ void fragment() {
 	float awareness = 1.0 - smoothstep(aura_inner, aura_outer, distance_to_player);
 	vec2 direction = distance_to_player > 0.001 ? (to_pixel / distance_to_player) : normalize(flashlight_direction);
 	float cone_dot = dot(direction, normalize(flashlight_direction));
-	float cone_base = smoothstep(14.0, 88.0, distance_to_player);
-	float cone = cone_base * smoothstep(cone_cos_outer - 0.04, cone_cos_inner, cone_dot) * (1.0 - smoothstep(cone_range * 0.70, cone_range, distance_to_player));
+	float cone_base = smoothstep(14.0, 82.0, distance_to_player);
+	float cone = cone_base * smoothstep(cone_cos_outer, cone_cos_inner, cone_dot) * (1.0 - smoothstep(cone_range * 0.62, cone_range, distance_to_player));
 	float visible = max(awareness, cone);
 	for (int i = 0; i < 8; i++) {
 		if (i < barrel_count) {
 			float bd = length(pixel - barrel_screens[i]);
-			visible = max(visible, 0.94 * (1.0 - smoothstep(42.0, barrel_radius, bd)));
+			visible = max(visible, 0.96 * (1.0 - smoothstep(24.0, barrel_radius, bd)));
 		}
 	}
 	float darkness = fog_max_alpha * (1.0 - clamp(visible, 0.0, 1.0));
@@ -892,7 +902,7 @@ func _update_fog_and_visibility(delta: float) -> void:
 	var is_night := GameData.is_night_time()
 	var dusk_fog := 0.0
 	if is_night:
-		dusk_fog = 0.92
+		dusk_fog = 0.99
 	elif GameData.time_of_day >= 17.0:
 		dusk_fog = lerpf(0.0, 0.45, clampf((GameData.time_of_day - 17.0) / 2.0, 0.0, 1.0))
 	var cone_range := SIGHT_CONE_RANGE_NIGHT if is_night else SIGHT_CONE_RANGE_DAY

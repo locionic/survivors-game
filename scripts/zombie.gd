@@ -143,6 +143,18 @@ func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
 			sp.visible = false
 			return
 		sp.sprite_frames = load(boss_sf_path) as SpriteFrames
+		sp.modulate = Color(1.22, 1.32, 1.15, 1.0)
+		var boss_glow := PointLight2D.new()
+		boss_glow.name = "BossBioGlow"
+		boss_glow.texture = UITheme.radial_light_texture()
+		boss_glow.texture_scale = 1.6
+		boss_glow.color = Color("#4ADE80")
+		boss_glow.energy = 0.65
+		boss_glow.blend_mode = Light2D.BLEND_MODE_ADD
+		boss_glow.range_z_min = -20
+		boss_glow.range_z_max = 250
+		boss_glow.position = Vector2(0.0, -24.0)
+		add_child(boss_glow)
 		sp.scale = Vector2(1.65, 1.65)
 		sp.position = Vector2(0.0, -50.0)
 		sp.flip_h = false

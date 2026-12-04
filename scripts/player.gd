@@ -95,7 +95,9 @@ func _ready() -> void:
 		_qa_visual_enabled = bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_visual') === '1'"))
 	if not sprite:
 		sprite = get_node_or_null("AnimatedSprite2D")
-	_shadow_node = UITheme.make_ground_shadow(Vector2(15.0, 6.5), 14.0, 0.42)
+	_shadow_node = UITheme.make_ground_shadow(Vector2(18.0, 7.0), 14.0, 0.56)
+	_shadow_node.position = Vector2(0.0, 14.0)
+	_shadow_node.z_index = -1
 	add_child(_shadow_node)
 	_aim_mode_mouse = not OS.has_feature("mobile")
 	if magnet_area:

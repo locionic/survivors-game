@@ -508,8 +508,8 @@ func _spawn_burning_barrels() -> void:
 		var ground_glow := Sprite2D.new()
 		ground_glow.name = "FireGroundGlow"
 		ground_glow.texture = UITheme.radial_light_texture()
-		ground_glow.scale = Vector2(3.6, 2.8)
-		ground_glow.modulate = Color(1.0, 0.56, 0.16, 0.68)
+		ground_glow.scale = Vector2(3.8, 3.0)
+		ground_glow.modulate = Color(1.0, 0.52, 0.16, 0.36)
 		var glow_mat := CanvasItemMaterial.new()
 		glow_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		ground_glow.material = glow_mat
@@ -549,7 +549,9 @@ uniform float cone_cos_inner = 0.92;
 uniform float cone_cos_outer = 0.72;
 uniform int barrel_count = 0;
 uniform vec2 barrel_screens[8];
-uniform float barrel_radius = 145.0;
+uniform float barrel_radius = 155.0;
+uniform int house_count = 0;
+uniform vec4 house_rects[6];
 void fragment() {
 	vec2 pixel = UV * viewport_size;
 	vec2 to_pixel = pixel - player_screen;
@@ -563,7 +565,20 @@ void fragment() {
 	for (int i = 0; i < 8; i++) {
 		if (i < barrel_count) {
 			float bd = length(pixel - barrel_screens[i]);
-			visible = max(visible, 0.96 * (1.0 - smoothstep(24.0, barrel_radius, bd)));
+			float b_falloff = 1.0 - smoothstep(18.0, barrel_radius, bd);
+			visible = max(visible, 0.84 * pow(b_falloff, 1.4));
+		}
+	}
+	if (fog_max_alpha > 0.7) {
+		for (int h = 0; h < 6; h++) {
+			if (h < house_count) {
+				vec4 hr = house_rects[h];
+				bool px_in = pixel.x >= hr.x && pixel.x <= hr.z && pixel.y >= hr.y && pixel.y <= hr.w;
+				bool pl_in = player_screen.x >= hr.x && player_screen.x <= hr.z && player_screen.y >= hr.y && player_screen.y <= hr.w;
+				if (px_in && !pl_in) {
+					visible = 0.0;
+				}
+			}
 		}
 	}
 	float darkness = fog_max_alpha * (1.0 - clamp(visible, 0.0, 1.0));
@@ -1166,6 +1181,19 @@ func _update_fog_and_visibility(delta: float) -> void:
 	while barrel_screens.size() < 8:
 		barrel_screens.append(Vector2(-9999.0, -9999.0))
 	_fog_material.set_shader_parameter("barrel_screens", barrel_screens)
+	var h_rects: Array[Vector4] = []
+	for hd in _house_defs:
+		if h_rects.size() >= 6:
+			break
+		var h_pos: Vector2 = hd["pos"]
+		var h_half: Vector2 = hd["size"] * 0.5
+		var tl: Vector2 = xform * (h_pos - h_half)
+		var br: Vector2 = xform * (h_pos + h_half)
+		h_rects.append(Vector4(tl.x, tl.y, br.x, br.y))
+	_fog_material.set_shader_parameter("house_count", h_rects.size())
+	while h_rects.size() < 6:
+		h_rects.append(Vector4(-9999.0, -9999.0, -9999.0, -9999.0))
+	_fog_material.set_shader_parameter("house_rects", h_rects)
 	_visibility_update_timer -= delta
 	if _visibility_update_timer > 0.0:
 		return
@@ -1181,7 +1209,7 @@ func _update_fog_and_visibility(delta: float) -> void:
 						var glow := entity.get_node_or_null("FireGlow") as PointLight2D
 						if is_instance_valid(glow):
 							var t_sec := float(Time.get_ticks_msec()) * 0.009
-							glow.energy = 0.38 + 0.12 * absf(sin(t_sec + entity.position.x * 0.03))
+							glow.energy = 0.22 + 0.08 * absf(sin(t_sec + entity.position.x * 0.03))
 				else:
 					entity.visible = on_screen and is_world_point_visible_to_player(entity.global_position)
 

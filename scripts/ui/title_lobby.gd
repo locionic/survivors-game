@@ -143,7 +143,7 @@ func _build_ui() -> void:
 	body.add_child(left_panel)
 
 	var left_vb := VBoxContainer.new()
-	left_vb.add_theme_constant_override("separation", 5)
+	left_vb.add_theme_constant_override("separation", 4)
 	left_panel.add_child(left_vb)
 
 	op_header_lbl = Label.new()
@@ -164,10 +164,11 @@ func _build_ui() -> void:
 		var btn := Button.new()
 		btn.text = ""
 		btn.icon = load(op["texture"])
+		btn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		btn.expand_icon = true
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.add_theme_constant_override("icon_max_width", 44)
-		btn.custom_minimum_size = Vector2(0, 42)
+		btn.add_theme_constant_override("icon_max_width", 40)
+		btn.custom_minimum_size = Vector2(0, 46)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.add_theme_font_size_override("font_size", 15)
 		btn.pressed.connect(func():
@@ -249,7 +250,7 @@ func _build_ui() -> void:
 	for sid in ["sector7", "sector4"]:
 		var s_btn := Button.new()
 		s_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		s_btn.custom_minimum_size = Vector2(0, 26)
+		s_btn.custom_minimum_size = Vector2(0, 24)
 		s_btn.add_theme_font_size_override("font_size", 11)
 		var sector_id: String = str(sid)
 		s_btn.pressed.connect(func():

@@ -456,6 +456,11 @@ func _physics_process(delta: float) -> void:
 	velocity = velocity.move_toward(desired_vel, 540.0 * delta)
 	knockback = knockback.move_toward(Vector2.ZERO, 600.0 * delta)
 	move_and_slide()
+	var min_p_sep := 42.0 if is_boss else 22.0
+	var p_delta := global_position - player.global_position
+	var p_len := p_delta.length()
+	if p_len > 0.001 and p_len < min_p_sep:
+		global_position = player.global_position + (p_delta / p_len) * min_p_sep
 	if _barricade_attack_cd <= 0.0:
 		for i in range(get_slide_collision_count()):
 			var collider := get_slide_collision(i).get_collider()

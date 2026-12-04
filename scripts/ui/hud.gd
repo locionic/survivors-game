@@ -119,6 +119,16 @@ func _build_ui() -> void:
 	vignette.material = _vignette_material
 	root.add_child(vignette)
 
+	# Top-Left HUD Translucent Backing Plate
+	var left_backdrop := Panel.new()
+	left_backdrop.offset_left = 6
+	left_backdrop.offset_top = 6
+	left_backdrop.offset_right = 218
+	left_backdrop.offset_bottom = 68
+	left_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_backdrop.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.05, 0.08, 0.12, 0.78), UITheme.BORDER, 8, 1))
+	root.add_child(left_backdrop)
+
 	# Top HUD Bar
 	var top_margin := MarginContainer.new()
 	top_margin.set_anchors_preset(Control.PRESET_TOP_WIDE)

@@ -162,7 +162,6 @@ func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
 		sp.scale = Vector2(1.32, 1.32) if kind == "alpha" else Vector2(1.65, 1.65)
 		sp.position = Vector2(0.0, -40.0 if kind == "alpha" else -50.0)
 		sp.flip_h = false
-		sp.modulate = Color.WHITE
 		sp.visible = true
 		sp.play("walk_right")
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

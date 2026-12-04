@@ -137,6 +137,7 @@ func _build_house() -> void:
 	var side_w := (house_size.x - door_w) * 0.5
 	_add_wall(Vector2(-hw + side_w * 0.5, hh), Vector2(side_w, wall_t))
 	_add_wall(Vector2(hw - side_w * 0.5, hh), Vector2(side_w, wall_t))
+	_add_front_facade(hw, hh, side_w, door_w)
 	_add_interactive_door(Vector2(0.0, hh), door_w, wall_t)
 
 	# Interior Trigger Area for Roof-Fade
@@ -169,14 +170,15 @@ func _build_house() -> void:
 	_dark_occlusion.color = Color(0.03, 0.04, 0.06, 1.0)
 	_roof_node.add_child(_dark_occlusion)
 
-	if ResourceLoader.exists("res://assets/textures/house_roof.webp"):
+	var roof_tex_path := "res://assets/textures/house_roof_pixel.png" if ResourceLoader.exists("res://assets/textures/house_roof_pixel.png") else "res://assets/textures/house_roof.webp"
+	if ResourceLoader.exists(roof_tex_path):
 		var roof_sp := Sprite2D.new()
-		roof_sp.texture = load("res://assets/textures/house_roof.webp")
+		roof_sp.texture = load(roof_tex_path)
 		roof_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		roof_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		roof_sp.region_enabled = true
 		roof_sp.region_rect = Rect2(0, 0, house_size.x + 12, house_size.y + 12)
-		roof_sp.modulate = roof_color.lightened(0.22)
+		roof_sp.modulate = roof_color.lightened(0.62)
 		_roof_node.add_child(roof_sp)
 	else:
 		var roof_rect := ColorRect.new()
@@ -185,11 +187,7 @@ func _build_house() -> void:
 		roof_rect.color = roof_color
 		_roof_node.add_child(roof_rect)
 
-	var ridge := ColorRect.new()
-	ridge.position = Vector2(-hw - 6, -4)
-	ridge.size = Vector2(house_size.x + 12, 8)
-	ridge.color = roof_color.darkened(0.32)
-	_roof_node.add_child(ridge)
+	_add_roof_architecture(hw, hh, door_w)
 	_add_roof_cracks(hw, hh)
 
 	_title_label = Label.new()
@@ -225,6 +223,169 @@ func _build_house() -> void:
 		_bench_prompt = _make_prompt("[F] OPEN WORKBENCH", _workbench_position + Vector2(-95.0, -35.0))
 		_bench_prompt.visible = false
 		add_child(_bench_prompt)
+
+func _add_roof_architecture(hw: float, hh: float, door_w: float) -> void:
+	# Lower roof slope shading for 3/4 depth
+	var lower_slope := ColorRect.new()
+	lower_slope.position = Vector2(-hw - 6, 0)
+	lower_slope.size = Vector2(hw * 2.0 + 12, hh + 6)
+	lower_slope.color = Color(0.03, 0.04, 0.06, 0.24)
+	_roof_node.add_child(lower_slope)
+
+	# Eaves border + inner bevel
+	var eaves_outer := ReferenceRect.new()
+	eaves_outer.position = Vector2(-hw - 6, -hh - 6)
+	eaves_outer.size = Vector2(hw * 2.0 + 12, hh * 2.0 + 12)
+	eaves_outer.border_color = Color("#12161C")
+	eaves_outer.border_width = 3.0
+	eaves_outer.editor_only = false
+	_roof_node.add_child(eaves_outer)
+
+	var eaves_inner := ReferenceRect.new()
+	eaves_inner.position = Vector2(-hw - 3, -hh - 3)
+	eaves_inner.size = Vector2(hw * 2.0 + 6, hh * 2.0 + 6)
+	eaves_inner.border_color = Color(0.85, 0.88, 0.94, 0.16)
+	eaves_inner.border_width = 1.0
+	eaves_inner.editor_only = false
+	_roof_node.add_child(eaves_inner)
+
+	# Metal ridge cap with highlight
+	var ridge := ColorRect.new()
+	ridge.position = Vector2(-hw - 6, -4)
+	ridge.size = Vector2(hw * 2.0 + 12, 8)
+	ridge.color = Color("#242A32")
+	_roof_node.add_child(ridge)
+	var ridge_hi := ColorRect.new()
+	ridge_hi.position = Vector2(-hw - 4, -2)
+	ridge_hi.size = Vector2(hw * 2.0 + 8, 2)
+	ridge_hi.color = Color("#64748B", 0.55)
+	_roof_node.add_child(ridge_hi)
+
+	# Rooftop HVAC Unit (left upper quadrant)
+	var hvac := Node2D.new()
+	hvac.position = Vector2(-hw + 44.0, -hh + 36.0)
+	var hvac_sh := ColorRect.new()
+	hvac_sh.position = Vector2(-18, -12)
+	hvac_sh.size = Vector2(40, 28)
+	hvac_sh.color = Color(0.02, 0.02, 0.04, 0.45)
+	hvac.add_child(hvac_sh)
+	var hvac_box := ColorRect.new()
+	hvac_box.position = Vector2(-20, -14)
+	hvac_box.size = Vector2(38, 26)
+	hvac_box.color = Color("#64748B")
+	hvac.add_child(hvac_box)
+	var hvac_top := ColorRect.new()
+	hvac_top.position = Vector2(-18, -12)
+	hvac_top.size = Vector2(34, 22)
+	hvac_top.color = Color("#475569")
+	hvac.add_child(hvac_top)
+	var fan_ring := ColorRect.new()
+	fan_ring.position = Vector2(-11, -8)
+	fan_ring.size = Vector2(16, 14)
+	fan_ring.color = Color("#1E293B")
+	hvac.add_child(fan_ring)
+	for slat_y in [-5, -1, 3]:
+		var slat := ColorRect.new()
+		slat.position = Vector2(-9, slat_y)
+		slat.size = Vector2(12, 2)
+		slat.color = Color("#334155")
+		hvac.add_child(slat)
+	_roof_node.add_child(hvac)
+
+	# Skylight / Roof Hatch (right upper quadrant)
+	var sky := Node2D.new()
+	sky.position = Vector2(hw - 48.0, -hh + 36.0)
+	var sky_frame := ColorRect.new()
+	sky_frame.position = Vector2(-20, -14)
+	sky_frame.size = Vector2(40, 28)
+	sky_frame.color = Color("#1E293B")
+	sky.add_child(sky_frame)
+	var sky_glass := ColorRect.new()
+	sky_glass.position = Vector2(-16, -10)
+	sky_glass.size = Vector2(32, 20)
+	sky_glass.color = Color("#0F293A")
+	sky.add_child(sky_glass)
+	var sky_glint := ColorRect.new()
+	sky_glint.position = Vector2(-13, -7)
+	sky_glint.size = Vector2(12, 4)
+	sky_glint.color = Color("#38BDF8", 0.35)
+	sky.add_child(sky_glint)
+	_roof_node.add_child(sky)
+
+	# Exhaust Vent Pipe (lower right quadrant)
+	var vent := Node2D.new()
+	vent.position = Vector2(hw - 34.0, hh - 38.0)
+	var v_base := ColorRect.new()
+	v_base.position = Vector2(-8, -8)
+	v_base.size = Vector2(16, 16)
+	v_base.color = Color("#334155")
+	vent.add_child(v_base)
+	var v_hole := ColorRect.new()
+	v_hole.position = Vector2(-4, -4)
+	v_hole.size = Vector2(8, 8)
+	v_hole.color = Color("#0F172A")
+	vent.add_child(v_hole)
+	_roof_node.add_child(vent)
+
+	# Accent strip above front doorway eaves
+	var awning := ColorRect.new()
+	awning.position = Vector2(-door_w * 0.5 - 8.0, hh - 2.0)
+	awning.size = Vector2(door_w + 16.0, 10.0)
+	awning.color = _house_accent_color().darkened(0.35)
+	_roof_node.add_child(awning)
+
+func _add_front_facade(hw: float, hh: float, side_w: float, door_w: float) -> void:
+	## 3/4 top-down exterior front wall facade with recessed doorway, concrete step, and boarded windows.
+	var facade := Node2D.new()
+	facade.z_index = 4
+	add_child(facade)
+
+	# Concrete entry step outside doorway
+	var step := ColorRect.new()
+	step.position = Vector2(-door_w * 0.5 - 4.0, hh + 8.0)
+	step.size = Vector2(door_w + 8.0, 10.0)
+	step.color = Color("#64748B", 0.85)
+	facade.add_child(step)
+
+	# Doorway jambs & lintel
+	for jx in [-door_w * 0.5 - 4.0, door_w * 0.5]:
+		var jamb := ColorRect.new()
+		jamb.position = Vector2(jx, hh - 8.0)
+		jamb.size = Vector2(4.0, 18.0)
+		jamb.color = Color("#452E1E")
+		facade.add_child(jamb)
+
+	# Left & Right front wall faces + boarded windows
+	for side_dir in [-1.0, 1.0]:
+		var cx: float = side_dir * (door_w * 0.5 + side_w * 0.5)
+		var wall_face := ColorRect.new()
+		wall_face.position = Vector2(cx - side_w * 0.5, hh - 6.0)
+		wall_face.size = Vector2(side_w, 16.0)
+		wall_face.color = Color("#3A3532")
+		facade.add_child(wall_face)
+
+		var trim := ColorRect.new()
+		trim.position = Vector2(cx - side_w * 0.5, hh + 7.0)
+		trim.size = Vector2(side_w, 3.0)
+		trim.color = Color("#1F242B")
+		facade.add_child(trim)
+
+		if side_w >= 54.0:
+			var win_bg := ColorRect.new()
+			win_bg.position = Vector2(cx - 16.0, hh - 3.0)
+			win_bg.size = Vector2(32.0, 10.0)
+			win_bg.color = Color("#0F172A")
+			facade.add_child(win_bg)
+			var win_glass := ColorRect.new()
+			win_glass.position = Vector2(cx - 14.0, hh - 1.0)
+			win_glass.size = Vector2(28.0, 6.0)
+			win_glass.color = Color("#1E3A5F", 0.75)
+			facade.add_child(win_glass)
+			var plank := ColorRect.new()
+			plank.position = Vector2(cx - 15.0, hh + 1.0)
+			plank.size = Vector2(30.0, 3.0)
+			plank.color = Color("#8B5A2B")
+			facade.add_child(plank)
 
 func _add_roof_cracks(hw: float, hh: float) -> void:
 	var crack_sets := [
@@ -664,7 +825,7 @@ func _draw() -> void:
 func _update_world_label_visibility() -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	var in_sight: bool = is_instance_valid(player) and (not player.has_method("is_world_position_visible") or bool(player.is_world_position_visible(global_position)))
-	_title_label.visible = in_sight and _world_label_fits_viewport(_title_label)
+	_title_label.visible = in_sight
 	_hint_label.visible = in_sight and _world_label_fits_viewport(_hint_label)
 
 func _world_label_fits_viewport(label: Control) -> bool:

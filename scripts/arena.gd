@@ -288,7 +288,128 @@ func _build_street_background() -> void:
 		sp.modulate = Color(0.85, 0.85, 0.9, 0.85)
 		sp.z_index = -5
 		props_layer.add_child(sp)
+	_spawn_sector_landmarks()
 	_spawn_burning_barrels()
+
+func _spawn_sector_landmarks() -> void:
+	## Adds recognizable Sector 7 district props, roadblock barriers, and the central Evacuation Helipad LZ.
+	var lz_pad := Node2D.new()
+	lz_pad.position = Vector2(0, 60)
+	lz_pad.z_index = -7
+	var outer_ring := Line2D.new()
+	outer_ring.width = 4.0
+	outer_ring.default_color = Color(0.92, 0.72, 0.24, 0.28)
+	for i in range(33):
+		outer_ring.add_point(Vector2.from_angle((TAU / 32.0) * float(i)) * 86.0)
+	lz_pad.add_child(outer_ring)
+	for rect_def in [
+		[Vector2(-24, -28), Vector2(10, 56)],
+		[Vector2(14, -28), Vector2(10, 56)],
+		[Vector2(-24, -5), Vector2(48, 10)],
+	]:
+		var bar := ColorRect.new()
+		bar.position = rect_def[0]
+		bar.size = rect_def[1]
+		bar.color = Color(0.92, 0.72, 0.24, 0.24)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lz_pad.add_child(bar)
+	var lz_tag := Label.new()
+	lz_tag.text = "SECTOR 7 LZ"
+	lz_tag.position = Vector2(-60, 42)
+	lz_tag.custom_minimum_size = Vector2(120, 18)
+	lz_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lz_tag.add_theme_font_size_override("font_size", 10)
+	lz_tag.add_theme_color_override("font_color", Color(0.92, 0.72, 0.24, 0.42))
+	lz_pad.add_child(lz_tag)
+	props_layer.add_child(lz_pad)
+
+	# Concrete quarantine barriers flanking Police Post & Safehouse approaches
+	for barrier_pos in [Vector2(-108, -420), Vector2(108, -420), Vector2(-190, -130)]:
+		var jb := StaticBody2D.new()
+		jb.position = barrier_pos
+		jb.collision_layer = 1
+		jb.collision_mask = 0
+		var b_shape := CollisionShape2D.new()
+		var rect_s := RectangleShape2D.new()
+		rect_s.size = Vector2(56, 14)
+		b_shape.shape = rect_s
+		jb.add_child(b_shape)
+		var base := ColorRect.new()
+		base.position = Vector2(-28, -7)
+		base.size = Vector2(56, 14)
+		base.color = Color("#545B64")
+		base.z_index = -4
+		jb.add_child(base)
+		for sx in [-22, -6, 10]:
+			var stripe := ColorRect.new()
+			stripe.position = Vector2(sx, -7)
+			stripe.size = Vector2(8, 5)
+			stripe.color = Color("#EAB308")
+			stripe.z_index = -3
+			jb.add_child(stripe)
+		props_layer.add_child(jb)
+
+	# District exterior landmarks
+	# 1. Safehouse rescue pad + sandbags
+	var sh_pad := ColorRect.new()
+	sh_pad.position = Vector2(-340, -260) + Vector2(-92, 4)
+	sh_pad.size = Vector2(74, 42)
+	sh_pad.color = Color(0.13, 0.55, 0.28, 0.20)
+	sh_pad.z_index = -7
+	props_layer.add_child(sh_pad)
+
+	# 2. Clinic triage red-cross mat outside entrance
+	var clinic_mat := Node2D.new()
+	clinic_mat.position = Vector2(380, -240) + Vector2(-58, 126)
+	clinic_mat.z_index = -6
+	var mat_bg := ColorRect.new()
+	mat_bg.position = Vector2(-24, -14)
+	mat_bg.size = Vector2(48, 28)
+	mat_bg.color = Color(0.85, 0.90, 0.94, 0.25)
+	clinic_mat.add_child(mat_bg)
+	for cross_def in [[Vector2(-3, -9), Vector2(6, 18)], [Vector2(-9, -3), Vector2(18, 6)]]:
+		var cr := ColorRect.new()
+		cr.position = cross_def[0]
+		cr.size = cross_def[1]
+		cr.color = Color(0.86, 0.16, 0.16, 0.65)
+		clinic_mat.add_child(cr)
+	props_layer.add_child(clinic_mat)
+
+	# 3. Diner patio table outside Diner
+	var diner_table := Node2D.new()
+	diner_table.position = Vector2(-360, 310) + Vector2(64, -126)
+	diner_table.z_index = -5
+	var tbl := ColorRect.new()
+	tbl.position = Vector2(-18, -10)
+	tbl.size = Vector2(36, 20)
+	tbl.color = Color("#7C4A2D")
+	diner_table.add_child(tbl)
+	var cloth := ColorRect.new()
+	cloth.position = Vector2(-14, -7)
+	cloth.size = Vector2(28, 14)
+	cloth.color = Color("#DC2626", 0.55)
+	diner_table.add_child(cloth)
+	props_layer.add_child(diner_table)
+
+	# 4. Hardware loading bay caution pad
+	var hw_pad := ColorRect.new()
+	hw_pad.position = Vector2(390, 320) + Vector2(-86, -130)
+	hw_pad.size = Vector2(72, 22)
+	hw_pad.color = Color(0.92, 0.68, 0.12, 0.22)
+	hw_pad.z_index = -7
+	props_layer.add_child(hw_pad)
+
+	# 5. Police Post patrol beacon strip
+	var pd_strip := Node2D.new()
+	pd_strip.position = Vector2(0, -560) + Vector2(0, 126)
+	pd_strip.z_index = -5
+	for b_def in [[Vector2(-24, -4), Color("#2563EB")], [Vector2(14, -4), Color("#DC2626")]]:
+		var b_rect := ColorRect.new()
+		b_rect.position = b_def[0]
+		b_rect.size = Vector2(10, 6)
+		b_rect.color = b_def[1]
+		pd_strip.add_child(b_rect)
+	props_layer.add_child(pd_strip)
 
 func _spawn_street_debris() -> void:
 	var colors := [Color("#77756A", 0.46), Color("#8A7258", 0.40), Color("#56616A", 0.48), Color("#9C947E", 0.34)]
@@ -561,6 +682,81 @@ func _begin_wave(wave_num: int, announce_survival: bool = false, survived_wave: 
 	if not _qa_visual_mode:
 		_spawn_crates_and_barrels(10 + wave_num)
 	_begin_scavenge_phase(announce_survival, survived_wave)
+	if not _qa_visual_mode:
+		_trigger_wave_story_dispatch(wave_num)
+
+func _trigger_wave_story_dispatch(wave_num: int) -> void:
+	if not is_instance_valid(hud) or not hud.has_method("show_radio_dispatch"):
+		return
+	match wave_num:
+		1:
+			hud.show_radio_dispatch(
+				"VANGUARD-01",
+				GameData.t(
+					"Signal locked on Sector 7. Scavenge Clinic & Police Post, hold doorways by 19:00, and rescue survivors.",
+					"Đã khóa tín hiệu Khu 7. Lục soát Phòng Khám & Đồn Cảnh Sát, giữ cửa trước 19:00 và cứu người sống sót."
+				),
+				UITheme.AMBER
+			)
+		3:
+			hud.show_radio_dispatch(
+				"VANGUARD-01",
+				GameData.t(
+					"Recon detects heavy seismic movement beneath the central plaza. Craft explosives at the Safehouse.",
+					"Trinh sát phát hiện rung chấn lớn dưới quảng trường trung tâm. Hãy chế tạo chất nổ tại Safehouse."
+				),
+				UITheme.AMBER
+			)
+		5:
+			hud.show_radio_dispatch(
+				"OVERWATCH",
+				GameData.t(
+					"Midpoint alert: an Apex Bio-Titan is converging on Sector 7 tonight. Watch the Safehouse flank!",
+					"Cảnh báo giữa chiến dịch: Quái vật Bio-Titan đang tiến vào Khu 7 đêm nay!"
+				),
+				UITheme.CRIMSON
+			)
+		7:
+			hud.show_radio_dispatch(
+				"VANGUARD-01",
+				GameData.t(
+					"Extraction bird fueling at Relay Bravo. Three nights left—keep rescued survivors safe.",
+					"Trực thăng giải cứu đang nạp nhiên liệu tại Trạm Bravo. Còn 3 đêm nữa—hãy bảo vệ người sống sót."
+				),
+				UITheme.CYAN
+			)
+		10:
+			hud.show_radio_dispatch(
+				"EXTRACTION",
+				GameData.t(
+					"Final night! Survive until 06:00 and reach the SECTOR 7 LZ helipad in the central plaza.",
+					"Đêm cuối cùng! Sống sót tới 06:00 và chạy tới bãi đáp SECTOR 7 LZ ở quảng trường trung tâm."
+				),
+				UITheme.GREEN
+			)
+
+func on_survivor_rescued_story(survivor_id: String) -> void:
+	if not is_instance_valid(hud) or not hud.has_method("show_radio_dispatch"):
+		return
+	match survivor_id:
+		"vance":
+			hud.show_radio_dispatch(
+				"DR. VANCE",
+				GameData.t("Back at the Safehouse—I've set up triage. Your medkits and HP recovery are boosted.", "Đã về Safehouse—tôi đã lập trạm y tế. Hồi máu và băng gạc của bạn đã được tăng cường."),
+				UITheme.GREEN
+			)
+		"ash":
+			hud.show_radio_dispatch(
+				"ASH",
+				GameData.t("Safehouse perimeter locked down. I'm routing extra ammo and armor to your stash.", "Vành đai Safehouse đã khóa chặt. Tôi đang tiếp tế thêm đạn và giáp cho bạn."),
+				UITheme.GREEN
+			)
+		"kuro":
+			hud.show_radio_dispatch(
+				"KURO",
+				GameData.t("Made it inside! Patching Vanguard salvage beacons—more scrap and drops inbound.", "Vào trong an toàn rồi! Đang kết nối trạm thu hồi Vanguard—nhiều phế liệu và tiếp tế hơn sắp tới."),
+				UITheme.GREEN
+			)
 
 func _begin_scavenge_phase(announce_survival: bool, survived_wave: int = 0) -> void:
 	phase = "scavenge"
@@ -834,6 +1030,8 @@ func _process(delta: float) -> void:
 				SoundFX.play("boss_alarm", 0.0, 0.0)
 				SoundFX.play_boss_bgm()
 				FloatingText.spawn(player.global_position + Vector2(0, -60), GameData.t("BIO-TITAN INBOUND!", "TRÙM BIO-TITAN!"), UITheme.CRIMSON, 22)
+				if is_instance_valid(hud) and hud.has_method("show_radio_dispatch"):
+					hud.show_radio_dispatch("SENSOR", GameData.t("Apex Bio-Titan breached Sector 7! Aim for its glowing bio-core!", "Bio-Titan đã phá vỡ vành đai Khu 7! Nhắm vào lõi phát sáng của nó!"), UITheme.CRIMSON)
 				add_screen_shake(8.0)
 			_process_airdrop_timer(delta)
 			return

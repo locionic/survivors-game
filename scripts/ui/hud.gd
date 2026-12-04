@@ -60,6 +60,10 @@ var reload_hint_lbl: Label
 var boss_panel: PanelContainer
 var boss_bar: ProgressBar
 var boss_lbl: Label
+var _radio_panel: PanelContainer
+var _radio_speaker_lbl: Label
+var _radio_msg_lbl: Label
+var _radio_tween: Tween
 var _nav_overlay: Control
 var _nav_markers: Array[Dictionary] = []
 
@@ -515,6 +519,37 @@ func _build_ui() -> void:
 	boss_bar.add_theme_stylebox_override("background", bar_bg)
 	boss_vb.add_child(boss_bar)
 
+	# Bottom-Center Tactical Radio Dispatch Banner
+	_radio_panel = PanelContainer.new()
+	_radio_panel.visible = false
+	_radio_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_radio_panel.offset_left = -250
+	_radio_panel.offset_right = 250
+	_radio_panel.offset_top = -126
+	_radio_panel.offset_bottom = -84
+	_radio_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 8, 1))
+	_radio_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_radio_panel)
+
+	var radio_hb := HBoxContainer.new()
+	radio_hb.add_theme_constant_override("separation", 8)
+	radio_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_radio_panel.add_child(radio_hb)
+
+	_radio_speaker_lbl = Label.new()
+	_radio_speaker_lbl.add_theme_font_size_override("font_size", 11)
+	_radio_speaker_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	if UITheme.bold_font():
+		_radio_speaker_lbl.add_theme_font_override("font", UITheme.bold_font())
+	radio_hb.add_child(_radio_speaker_lbl)
+
+	_radio_msg_lbl = Label.new()
+	_radio_msg_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_radio_msg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_radio_msg_lbl.add_theme_font_size_override("font_size", 11)
+	_radio_msg_lbl.add_theme_color_override("font_color", UITheme.TEXT)
+	radio_hb.add_child(_radio_msg_lbl)
+
 	# Edge-of-screen Directional Arrows Overlay (Supply Drops & Safehouse)
 	_nav_overlay = Control.new()
 	_nav_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -769,6 +804,25 @@ func update_boss_bar(active: bool, cur: float, max_hp: float) -> void:
 		boss_bar.max_value = max_hp
 		boss_bar.value = cur
 		boss_lbl.text = "BIO-TITAN  —  %d / %d" % [int(ceil(cur)), int(ceil(max_hp))]
+
+func show_radio_dispatch(speaker: String, message: String, accent: Color = UITheme.AMBER) -> void:
+	if not is_instance_valid(_radio_panel):
+		return
+	if _radio_tween and _radio_tween.is_valid():
+		_radio_tween.kill()
+	_radio_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, accent, 8, 1))
+	_radio_speaker_lbl.text = "[%s]" % speaker
+	_radio_speaker_lbl.add_theme_color_override("font_color", accent)
+	_radio_msg_lbl.text = message
+	_radio_panel.modulate.a = 1.0
+	_radio_panel.visible = true
+	_radio_tween = create_tween()
+	_radio_tween.tween_interval(5.5)
+	_radio_tween.tween_property(_radio_panel, "modulate:a", 0.0, 0.8)
+	_radio_tween.tween_callback(func():
+		if is_instance_valid(_radio_panel):
+			_radio_panel.visible = false
+	)
 
 func update_dash(cd: float, max_cd: float) -> void:
 	if not dash_bar or not dash_lbl:

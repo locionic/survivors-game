@@ -179,6 +179,8 @@ func _complete_rescue() -> void:
 			var ids: Array = node.get("rescued_survivor_ids")
 			if not (survivor_id in ids):
 				ids.append(survivor_id)
+			if node.has_method("on_survivor_rescued_story"):
+				node.on_survivor_rescued_story(survivor_id)
 			break
 		node = node.get_parent()
 	GameData.rescue_survivor(survivor_id)

@@ -21,8 +21,8 @@ const INTRO_SLIDES: Array[Dictionary] = [
 	{
 		"title_en": "HIDE IN HOUSES. HOLD THE DOORWAYS.",
 		"title_vi": "ẨN NẤP TRONG NHÀ. CHẶN LỐI VÀO.",
-		"body_en": "The infected are swarming in the rain. Duck inside abandoned houses (Safehouse, Clinic, Diner, Police Post) to break the horde, funnel them through doorways, and scavenge food & medkits.",
-		"body_vi": "Bầy zombie đang tràn tới trong mưa. Hãy chạy vào các ngôi nhà bỏ hoang (Safehouse, Phòng Khám, Quán Ăn, Đồn Cảnh Sát) để chặn cửa và tìm thức ăn."
+		"body_en": "The infected are swarming in the rain. Duck inside Sector 7 landmarks (Safehouse, Clinic, Diner, Hardware, Police Post) to hold doorways, craft at the workbench, and reach the central Helipad LZ on Night 10.",
+		"body_vi": "Bầy zombie đang tràn tới trong mưa. Hãy chạy vào các địa điểm Khu 7 (Safehouse, Phòng Khám, Quán Ăn, Tiệm Sửa Chữa, Đồn Cảnh Sát) để chặn cửa, chế tạo đồ và ra bãi đáp LZ ở quảng trường vào Đêm 10."
 	},
 	{
 		"title_en": "SURVIVAL WEAPONS & THROWABLES",

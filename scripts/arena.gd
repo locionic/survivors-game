@@ -38,6 +38,8 @@ var boss_spawned_for_wave: int = 0
 var _extraction_active: bool = false
 var _extraction_timer: float = 8.0
 var _lz_node: Node2D = null
+var _transit_gate_node: Node2D = null
+var _transit_gate_beacon: Polygon2D = null
 var active_decoys: Array = []
 var rescued_survivor_ids: Array[String] = []
 var second_wind_used: bool = false
@@ -432,6 +434,34 @@ func _spawn_sector_landmarks() -> void:
 			rail_yard_node.add_child(rail)
 	props_layer.add_child(rail_yard_node)
 
+	# North Highway Transit Gate -> Sector 4 Rail Yard
+	_transit_gate_node = Node2D.new()
+	_transit_gate_node.position = Vector2(0, -760)
+	_transit_gate_node.z_index = -3
+	for gx in [-72.0, 52.0]:
+		var pillar := ColorRect.new()
+		pillar.position = Vector2(gx, -16.0)
+		pillar.size = Vector2(20.0, 32.0)
+		pillar.color = Color("#475569")
+		_transit_gate_node.add_child(pillar)
+	_transit_gate_beacon = Polygon2D.new()
+	var g_pts := PackedVector2Array()
+	for i in range(20):
+		g_pts.append(Vector2.from_angle((TAU / 20.0) * float(i)) * 46.0)
+	_transit_gate_beacon.polygon = g_pts
+	_transit_gate_beacon.color = Color(0.92, 0.25, 0.25, 0.20)
+	_transit_gate_node.add_child(_transit_gate_beacon)
+	var gate_lbl := Label.new()
+	gate_lbl.name = "GateLbl"
+	gate_lbl.text = "SECTOR 4 GATE (LOCKED)"
+	gate_lbl.position = Vector2(-110, -34)
+	gate_lbl.custom_minimum_size = Vector2(220, 18)
+	gate_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gate_lbl.add_theme_font_size_override("font_size", 11)
+	gate_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	_transit_gate_node.add_child(gate_lbl)
+	props_layer.add_child(_transit_gate_node)
+
 func _spawn_street_debris() -> void:
 	var colors := [Color("#77756A", 0.46), Color("#8A7258", 0.40), Color("#56616A", 0.48), Color("#9C947E", 0.34)]
 	for i in range(22):
@@ -786,6 +816,10 @@ func _trigger_wave_story_dispatch(wave_num: int) -> void:
 			)
 
 func on_survivor_rescued_story(survivor_id: String) -> void:
+	if survivor_id == "vance" and GameData.story_quest_stage < 2:
+		GameData.story_quest_stage = 2
+	if is_instance_valid(hud):
+		hud.update_radio_objective()
 	if not is_instance_valid(hud) or not hud.has_method("show_radio_dispatch"):
 		return
 	match survivor_id:
@@ -814,6 +848,16 @@ func show_intel_log_dispatch(entry: Dictionary) -> void:
 	var title := GameData.t(str(entry.get("title_en", "INTEL")), str(entry.get("title_vi", "TÌNH BÁO")))
 	var body := GameData.t(str(entry.get("body_en", "")), str(entry.get("body_vi", "")))
 	hud.show_radio_dispatch(str(entry.get("speaker", "INTEL")), "%s: %s" % [title, body], UITheme.CYAN)
+
+func on_story_container_searched() -> void:
+	if is_instance_valid(hud):
+		hud.update_radio_objective()
+		if GameData.story_quest_stage == 1 and GameData.story_containers_run == 2 and hud.has_method("show_radio_dispatch"):
+			hud.show_radio_dispatch(
+				"VANGUARD-01",
+				GameData.t("Keycard & intel recovered! Next: rescue Dr. Vance at the Clinic.", "Đã thu hồi thẻ khóa & tình báo! Tiếp theo: giải cứu BS. Vance tại Phòng Khám."),
+				UITheme.GREEN
+			)
 
 func _begin_scavenge_phase(announce_survival: bool, survived_wave: int = 0) -> void:
 	phase = "scavenge"
@@ -1084,6 +1128,18 @@ func _process(delta: float) -> void:
 				for _s in range(6 + GameData.current_wave):
 					_spawn_zombie("runner" if randf() < 0.6 else "", randf_range(360.0, 480.0))
 
+			if GameData.current_wave == 1 and boss_spawned_for_wave < 1 and phase_time_left < 16.0:
+				boss_spawned_for_wave = 1
+				if GameData.story_quest_stage < 2:
+					GameData.story_quest_stage = 2
+					hud.update_radio_objective()
+				_spawn_zombie("alpha")
+				SoundFX.play("boss_alarm", 0.0, 0.0)
+				SoundFX.play_boss_bgm()
+				FloatingText.spawn(player.global_position + Vector2(0, -60), GameData.t("NIGHT 1 ALPHA BRUTE!", "TRÙM ALPHA ĐÊM 1!"), UITheme.AMBER, 22)
+				if is_instance_valid(hud) and hud.has_method("show_radio_dispatch"):
+					hud.show_radio_dispatch("SENSOR", GameData.t("Perimeter Alpha Brute inbound! Slay it to unlock the North Sector 4 Gate!", "Trùm Alpha đang tràn vào! Tiêu diệt nó để mở Cổng Bắc sang Khu 4!"), UITheme.CRIMSON)
+				add_screen_shake(6.0)
 			if (GameData.current_wave == 5 or GameData.current_wave == 10) and boss_spawned_for_wave < GameData.current_wave and phase_time_left < 18.0:
 				boss_spawned_for_wave = GameData.current_wave
 				_spawn_zombie("boss")
@@ -1330,6 +1386,34 @@ func _start_extraction_lz() -> void:
 	SoundFX.play("boss_alarm", 0.0, -2.0)
 	FloatingText.spawn(player.global_position + Vector2(0, -56), GameData.t("CHOPPER INBOUND — REACH LZ!", "TRỰC THĂNG TỚI — CHẠY RA LZ!"), UITheme.GREEN, 20)
 
+func _transition_to_sector4() -> void:
+	if GameData.story_sector4_entered:
+		return
+	GameData.selected_sector = "sector4"
+	GameData.story_sector4_entered = true
+	GameData.story_quest_stage = 4
+	GameData.run_bonuses["gold_mult"] = float(GameData.run_bonuses.get("gold_mult", 1.0)) + 0.15
+	GameData.add_gold(50)
+	var rail_tracks := props_layer.get_node_or_null("Sector4RailTracks")
+	if is_instance_valid(rail_tracks):
+		rail_tracks.visible = true
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if is_instance_valid(z):
+			z.queue_free()
+	if is_instance_valid(player):
+		player.global_position = Vector2(0, 220)
+		player.heal(30.0)
+		FloatingText.spawn(player.global_position + Vector2(0, -64), GameData.t("ENTERED SECTOR 4: RAIL YARD (+50 SCRAP)", "ĐÃ TỚI BÃI TÀU KHU 4 (+50 PHẾ LIỆU)"), UITheme.CYAN, 20)
+	if is_instance_valid(hud):
+		hud.update_radio_objective()
+		if hud.has_method("show_radio_dispatch"):
+			hud.show_radio_dispatch(
+				"VANGUARD-01",
+				GameData.t("Sector 4 Rail Yard reached! Hold the yard and destroy the Bio-Titan to extract!", "Đã tới Bãi Tàu Khu 4! Trụ vững và tiêu diệt Bio-Titan để rút quân!"),
+				UITheme.CYAN
+			)
+	SoundFX.play("shop_buy", 0.0, -2.0)
+
 func _get_live_boss() -> Zombie:
 	for z in get_tree().get_nodes_in_group("zombies"):
 		if is_instance_valid(z) and z.get("is_boss") and not z.get("is_dead"):
@@ -1344,6 +1428,12 @@ func _sync_boss_and_nav_hud() -> void:
 		if hud.boss_panel and hud.boss_panel.visible:
 			hud.update_boss_bar(false, 0.0, 1.0)
 			SoundFX.stop_boss_bgm()
+			if GameData.current_wave == 1 and boss_spawned_for_wave == 1 and not GameData.story_alpha_slain:
+				GameData.story_alpha_slain = true
+				GameData.story_quest_stage = maxi(GameData.story_quest_stage, 3)
+				hud.update_radio_objective()
+				if hud.has_method("show_radio_dispatch"):
+					hud.show_radio_dispatch("VANGUARD-01", GameData.t("Alpha Brute down! North Gate to Sector 4 Rail Yard is now OPEN!", "Đã hạ Trùm Alpha! Cổng Bắc sang Bãi Tàu Khu 4 đã MỞ!"), UITheme.GREEN)
 			if phase == "horde" and GameData.current_wave >= GameData.MAX_WAVES and boss_spawned_for_wave == GameData.current_wave:
 				phase_time_left = 0.0
 				wave_time_left = 0.0
@@ -1351,6 +1441,29 @@ func _sync_boss_and_nav_hud() -> void:
 	var markers: Array[Dictionary] = []
 	var vp_half := get_viewport_rect().size * 0.5
 	var primary_added := false
+	if is_instance_valid(_transit_gate_node) and is_instance_valid(player):
+		var gate_open: bool = (GameData.story_quest_stage >= 3 and not GameData.story_sector4_entered)
+		_transit_gate_node.visible = (not GameData.story_sector4_entered)
+		if is_instance_valid(_transit_gate_beacon):
+			_transit_gate_beacon.color = Color(0.13, 0.77, 0.37, 0.38) if gate_open else Color(0.92, 0.25, 0.25, 0.18)
+		var g_lbl := _transit_gate_node.get_node_or_null("GateLbl") as Label
+		if is_instance_valid(g_lbl):
+			g_lbl.text = GameData.t("SECTOR 4 GATE — ENTER", "CỔNG KHU 4 — ĐI VÀO") if gate_open else GameData.t("SECTOR 4 GATE (LOCKED)", "CỔNG KHU 4 (ĐÃ KHÓA)")
+			g_lbl.add_theme_color_override("font_color", UITheme.GREEN if gate_open else UITheme.AMBER)
+		if gate_open:
+			if player.global_position.distance_to(_transit_gate_node.global_position) <= 76.0:
+				_transition_to_sector4()
+			else:
+				var gd: Vector2 = _transit_gate_node.global_position - cam.global_position
+				if absf(gd.x) > vp_half.x * 0.85 or absf(gd.y) > vp_half.y * 0.85:
+					markers.append({
+						"dir": gd.normalized(),
+						"color": UITheme.GREEN,
+						"label": GameData.t("SECTOR 4 GATE", "CỔNG KHU 4"),
+						"kind": "lz",
+						"dist_m": int(round(gd.length() / 24.0))
+					})
+					primary_added = true
 	if is_instance_valid(_lz_node):
 		var ld: Vector2 = _lz_node.global_position - cam.global_position
 		if absf(ld.x) > vp_half.x * 0.9 or absf(ld.y) > vp_half.y * 0.9:

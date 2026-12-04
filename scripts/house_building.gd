@@ -335,54 +335,54 @@ func _add_roof_architecture(hw: float, hh: float, door_w: float) -> void:
 	_roof_node.add_child(awning)
 
 func _add_front_facade(hw: float, hh: float, side_w: float, door_w: float) -> void:
-	## 3/4 top-down exterior front wall facade with recessed doorway, concrete step, and boarded windows.
+	## 3/4 top-down exterior front wall facade sitting below the roof eaves (hh + 6).
 	var facade := Node2D.new()
 	facade.z_index = 4
 	add_child(facade)
 
 	# Concrete entry step outside doorway
 	var step := ColorRect.new()
-	step.position = Vector2(-door_w * 0.5 - 4.0, hh + 8.0)
-	step.size = Vector2(door_w + 8.0, 10.0)
-	step.color = Color("#64748B", 0.85)
+	step.position = Vector2(-door_w * 0.5 - 4.0, hh + 20.0)
+	step.size = Vector2(door_w + 8.0, 9.0)
+	step.color = Color("#64748B", 0.88)
 	facade.add_child(step)
 
-	# Doorway jambs & lintel
+	# Doorway jambs & recessed threshold
 	for jx in [-door_w * 0.5 - 4.0, door_w * 0.5]:
 		var jamb := ColorRect.new()
-		jamb.position = Vector2(jx, hh - 8.0)
-		jamb.size = Vector2(4.0, 18.0)
+		jamb.position = Vector2(jx, hh + 4.0)
+		jamb.size = Vector2(4.0, 17.0)
 		jamb.color = Color("#452E1E")
 		facade.add_child(jamb)
 
-	# Left & Right front wall faces + boarded windows
+	# Left & Right front wall faces + boarded windows visible below roof eaves
 	for side_dir in [-1.0, 1.0]:
 		var cx: float = side_dir * (door_w * 0.5 + side_w * 0.5)
 		var wall_face := ColorRect.new()
-		wall_face.position = Vector2(cx - side_w * 0.5, hh - 6.0)
+		wall_face.position = Vector2(cx - side_w * 0.5, hh + 4.0)
 		wall_face.size = Vector2(side_w, 16.0)
 		wall_face.color = Color("#3A3532")
 		facade.add_child(wall_face)
 
 		var trim := ColorRect.new()
-		trim.position = Vector2(cx - side_w * 0.5, hh + 7.0)
+		trim.position = Vector2(cx - side_w * 0.5, hh + 17.0)
 		trim.size = Vector2(side_w, 3.0)
 		trim.color = Color("#1F242B")
 		facade.add_child(trim)
 
 		if side_w >= 54.0:
 			var win_bg := ColorRect.new()
-			win_bg.position = Vector2(cx - 16.0, hh - 3.0)
-			win_bg.size = Vector2(32.0, 10.0)
+			win_bg.position = Vector2(cx - 16.0, hh + 7.0)
+			win_bg.size = Vector2(32.0, 9.0)
 			win_bg.color = Color("#0F172A")
 			facade.add_child(win_bg)
 			var win_glass := ColorRect.new()
-			win_glass.position = Vector2(cx - 14.0, hh - 1.0)
+			win_glass.position = Vector2(cx - 14.0, hh + 8.0)
 			win_glass.size = Vector2(28.0, 6.0)
-			win_glass.color = Color("#1E3A5F", 0.75)
+			win_glass.color = Color("#1E3A5F", 0.78)
 			facade.add_child(win_glass)
 			var plank := ColorRect.new()
-			plank.position = Vector2(cx - 15.0, hh + 1.0)
+			plank.position = Vector2(cx - 15.0, hh + 10.0)
 			plank.size = Vector2(30.0, 3.0)
 			plank.color = Color("#8B5A2B")
 			facade.add_child(plank)

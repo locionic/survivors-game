@@ -175,6 +175,12 @@ func _scavenge_rounds(rounds: int) -> int:
 	return maxi(1, int(round(float(rounds) * multiplier)))
 
 func _unlock_landmark_intel() -> void:
+	var n := get_parent()
+	while n:
+		if n.has_method("on_story_container_searched"):
+			n.on_story_container_searched()
+			break
+		n = n.get_parent()
 	var theme_to_log := {
 		"safehouse": "log_safehouse",
 		"clinic": "log_clinic",
@@ -186,7 +192,7 @@ func _unlock_landmark_intel() -> void:
 		return
 	for entry in GameData.INTEL_LOGS:
 		if str(entry.get("id", "")) == log_id:
-			var n := get_parent()
+			n = get_parent()
 			while n:
 				if n.has_method("show_intel_log_dispatch"):
 					n.show_intel_log_dispatch(entry)

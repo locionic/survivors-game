@@ -803,7 +803,8 @@ func update_boss_bar(active: bool, cur: float, max_hp: float) -> void:
 	if active:
 		boss_bar.max_value = max_hp
 		boss_bar.value = cur
-		boss_lbl.text = "BIO-TITAN  —  %d / %d" % [int(ceil(cur)), int(ceil(max_hp))]
+		var b_name := GameData.t("ALPHA BRUTE", "TRÙM ALPHA") if GameData.current_wave == 1 else "BIO-TITAN"
+		boss_lbl.text = "%s  —  %d / %d" % [b_name, int(ceil(cur)), int(ceil(max_hp))]
 
 func show_radio_dispatch(speaker: String, message: String, accent: Color = UITheme.AMBER) -> void:
 	if not is_instance_valid(_radio_panel):
@@ -1089,7 +1090,7 @@ func update_radio_objective() -> void:
 			npc = contact
 			break
 	var progress := mini(GameData.get_quest_progress(npc["id"]), int(npc["goal"]))
-	radio_objective_lbl.text = "%s: %d/%d" % [GameData.t(npc["short_quest_en"], npc["short_quest_vi"]), progress, int(npc["goal"])]
+	radio_objective_lbl.text = GameData.get_story_quest_text() if GameData.is_run_active else ("%s: %d/%d" % [GameData.t(npc["short_quest_en"], npc["short_quest_vi"]), progress, int(npc["goal"])])
 	if _radio_icon_contact != npc["id"]:
 		_radio_icon_contact = npc["id"]
 		var icon_paths := {

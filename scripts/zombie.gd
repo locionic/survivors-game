@@ -127,6 +127,10 @@ func _configure_kind() -> void:
 			max_hp = 68.0; speed = 58.0; contact_dmg = 16.0; xp_drop = 22.0; gold_drop = 7
 		"spitter":
 			max_hp = 42.0; speed = 68.0; contact_dmg = 12.0; xp_drop = 18.0; gold_drop = 6
+		"alpha":
+			is_boss = true
+			max_hp = 260.0; speed = 104.0; contact_dmg = 16.0; xp_drop = 65.0; gold_drop = 30
+			sf_id = "night_boss"
 		"boss":
 			is_boss = true
 			max_hp = 950.0; speed = 92.0; contact_dmg = 24.0; xp_drop = 120.0; gold_drop = 45
@@ -155,8 +159,8 @@ func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
 		boss_glow.range_z_max = 250
 		boss_glow.position = Vector2(0.0, -24.0)
 		add_child(boss_glow)
-		sp.scale = Vector2(1.65, 1.65)
-		sp.position = Vector2(0.0, -50.0)
+		sp.scale = Vector2(1.32, 1.32) if kind == "alpha" else Vector2(1.65, 1.65)
+		sp.position = Vector2(0.0, -40.0 if kind == "alpha" else -50.0)
 		sp.flip_h = false
 		sp.modulate = Color.WHITE
 		sp.visible = true

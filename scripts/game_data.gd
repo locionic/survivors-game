@@ -151,6 +151,10 @@ var rescued_survivors: Dictionary = {"vance": false, "ash": false, "kuro": false
 var abandoned_survivor_ids: Array[String] = []
 var selected_sector: String = "sector7"
 var unlocked_intel_logs: Array[String] = []
+var story_quest_stage: int = 0
+var story_containers_run: int = 0
+var story_alpha_slain: bool = false
+var story_sector4_entered: bool = false
 
 const SECTORS: Dictionary = {
 	"sector7": {
@@ -637,6 +641,10 @@ func start_new_run() -> void:
 	noiseDecayPause = 0.0
 	rescued_survivors = {"vance": false, "ash": false, "kuro": false}
 	abandoned_survivor_ids.clear()
+	story_containers_run = 0
+	story_alpha_slain = false
+	story_sector4_entered = (selected_sector == "sector4")
+	story_quest_stage = 4 if story_sector4_entered else 0
 	car_alarms_triggered = 0
 	bullets_fired = 0
 	run_cause_of_death = ""
@@ -768,7 +776,25 @@ func rescue_survivor(survivor_id: String) -> bool:
 
 func record_container_searched() -> void:
 	total_containers_searched += 1
+	story_containers_run += 1
+	if story_quest_stage == 0 and story_containers_run >= 2:
+		story_quest_stage = 1
+		add_gold(15)
+		add_bandages(1)
 	save_game()
+
+func get_story_quest_text() -> String:
+	match story_quest_stage:
+		0:
+			return t("CH 1: SEARCH LANDMARKS (%d/2)" % mini(story_containers_run, 2), "CHƯƠNG 1: LỤC SOÁT (%d/2)" % mini(story_containers_run, 2))
+		1:
+			return t("CH 2: RESCUE DR. VANCE (CLINIC)", "CHƯƠNG 2: CỨU BS. VANCE")
+		2:
+			return t("CH 3: SLAY NIGHT 1 ALPHA BRUTE", "CHƯƠNG 3: DIỆT TRÙM ĐÊM 1")
+		3:
+			return t("CH 4: REACH NORTH GATE -> SECTOR 4", "CHƯƠNG 4: QUA CỔNG BẮC -> KHU 4")
+		_:
+			return t("CH 5: SLAY BIO-TITAN & EXTRACT", "CHƯƠNG 5: DIỆT BIO-TITAN & THOÁT")
 
 func record_barricade_built() -> void:
 	total_barricades_built += 1

@@ -297,16 +297,22 @@ func _build_ui() -> void:
 	right_hb.name = "CombatHeaderControls"
 	right_hb.custom_minimum_size = Vector2(320, 32)
 	right_hb.alignment = BoxContainer.ALIGNMENT_END
+	var right_pill := PanelContainer.new()
+	right_pill.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	right_pill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	right_pill.offset_left = -260
+	right_pill.offset_right = -24
+	right_pill.offset_top = 48
+	right_pill.offset_bottom = 76
+	right_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right_pill.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.05, 0.08, 0.12, 0.78), UITheme.BORDER, 6, 1))
+	root.add_child(right_pill)
+
 	right_hb.add_theme_constant_override("separation", 6)
-	right_hb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	right_hb.offset_left = -364
-	right_hb.offset_right = -24
-	right_hb.offset_top = 48
-	right_hb.offset_bottom = 80
-	root.add_child(right_hb)
+	right_pill.add_child(right_hb)
 
 	planks_lbl = Label.new()
-	planks_lbl.custom_minimum_size = Vector2(300, 0)
+	planks_lbl.custom_minimum_size = Vector2(230, 0)
 	planks_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	planks_lbl.add_theme_font_size_override("font_size", 11)
 	planks_lbl.add_theme_color_override("font_color", UITheme.AMBER)

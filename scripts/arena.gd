@@ -618,7 +618,7 @@ void fragment() {
 					float dy = max(hr.y - pixel.y, pixel.y - hr.w);
 					float inside_dist = -max(dx, dy);
 					if (inside_dist > 0.0) {
-						visible *= (1.0 - smoothstep(0.0, 16.0, inside_dist));
+						visible *= (1.0 - smoothstep(0.0, 8.0, inside_dist));
 					}
 				}
 			}
@@ -1228,7 +1228,7 @@ func _update_fog_and_visibility(delta: float) -> void:
 		lz_pad.modulate.a = 0.22 if (is_night and not _extraction_active) else 1.0
 	var dusk_fog := 0.0
 	if is_night:
-		dusk_fog = 0.99
+		dusk_fog = 1.0
 	elif GameData.time_of_day >= 17.0:
 		dusk_fog = lerpf(0.0, 0.45, clampf((GameData.time_of_day - 17.0) / 2.0, 0.0, 1.0))
 	var cone_range := SIGHT_CONE_RANGE_NIGHT if is_night else SIGHT_CONE_RANGE_DAY

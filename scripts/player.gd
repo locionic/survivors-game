@@ -160,7 +160,8 @@ func _update_flashlight(delta: float) -> void:
 		var walk_bob := absf(sin(_step_phase)) * 1.5 if velocity.length() >= 10.0 else 0.0
 		var crouch_dip := 4.5 if is_stealthing() else 0.0
 		weapon_rig.rotation = _aim_direction.angle() + _melee_swing_offset + _gun_recoil_tilt * (-1.0 if aiming_left else 1.0) + reload_tilt
-		weapon_rig.position = -_aim_direction * _gun_recoil_offset + Vector2(0.0, -9.0 + reload_dip - walk_bob + crouch_dip)
+		var aim_reach := _aim_direction * 3.0
+		weapon_rig.position = aim_reach - _aim_direction * _gun_recoil_offset + Vector2(0.0, -7.0 + reload_dip - walk_bob + crouch_dip)
 		for slot in _gun_slots:
 			var sp: Sprite2D = slot.get("sprite")
 			if is_instance_valid(sp):
@@ -320,7 +321,7 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 		var tex_size := sp.texture.get_size() if sp.texture else Vector2(16.0, 16.0)
 		sp.offset = Vector2(tex_size.x * 0.16, 0.0)
 		sp.modulate = Color.WHITE
-		sp.position = Vector2(7.0, -2.0)
+		sp.position = Vector2(9.0, 0.0)
 		var is_melee_tex := str(wdata.get("mode", "")) == "melee"
 		if is_melee_tex:
 			sp.rotation = -PI * 0.25

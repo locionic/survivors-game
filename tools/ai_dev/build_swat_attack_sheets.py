@@ -70,10 +70,10 @@ def main() -> None:
     out_dir = Path("tools/ai_dev/out/modal_swat_attack")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    attack_right = extract_attack_2x2(brain / "swat_attack_right_sheet_1796349251068.jpg")
+    attack_right = extract_attack_2x2(brain / "swat_lunge_right_sheet_1796350346356.jpg")
     attack_left = [im.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for im in attack_right]
-    attack_down = extract_attack_2x2(brain / "swat_attack_down_sheet_v2_1796349312221.jpg")
-    attack_up = extract_attack_2x2(brain / "swat_attack_up_2x2_v3_1796349336373.jpg")
+    attack_down = extract_attack_2x2(brain / "swat_lunge_down_2x2_1796350357023.jpg")
+    attack_up = extract_attack_2x2(brain / "swat_lunge_up_sheet_1796350348614.jpg")
 
     strips = {
         "attack_down": attack_down,

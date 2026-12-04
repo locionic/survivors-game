@@ -509,7 +509,7 @@ func _spawn_burning_barrels() -> void:
 		ground_glow.name = "FireGroundGlow"
 		ground_glow.texture = UITheme.radial_light_texture()
 		ground_glow.scale = Vector2(3.8, 3.0)
-		ground_glow.modulate = Color(1.0, 0.52, 0.16, 0.36)
+		ground_glow.modulate = Color(1.0, 0.54, 0.16, 0.46)
 		var glow_mat := CanvasItemMaterial.new()
 		glow_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		ground_glow.material = glow_mat
@@ -573,10 +573,14 @@ void fragment() {
 		for (int h = 0; h < 6; h++) {
 			if (h < house_count) {
 				vec4 hr = house_rects[h];
-				bool px_in = pixel.x >= hr.x && pixel.x <= hr.z && pixel.y >= hr.y && pixel.y <= hr.w;
 				bool pl_in = player_screen.x >= hr.x && player_screen.x <= hr.z && player_screen.y >= hr.y && player_screen.y <= hr.w;
-				if (px_in && !pl_in) {
-					visible = 0.0;
+				if (!pl_in) {
+					float dx = max(hr.x - pixel.x, pixel.x - hr.z);
+					float dy = max(hr.y - pixel.y, pixel.y - hr.w);
+					float inside_dist = -max(dx, dy);
+					if (inside_dist > 0.0) {
+						visible *= (1.0 - smoothstep(0.0, 16.0, inside_dist));
+					}
 				}
 			}
 		}
@@ -1187,8 +1191,8 @@ func _update_fog_and_visibility(delta: float) -> void:
 			break
 		var h_pos: Vector2 = hd["pos"]
 		var h_half: Vector2 = hd["size"] * 0.5
-		var tl: Vector2 = xform * (h_pos - h_half)
-		var br: Vector2 = xform * (h_pos + h_half)
+		var tl: Vector2 = xform * (h_pos - h_half - Vector2(8.0, 8.0))
+		var br: Vector2 = xform * (h_pos + h_half + Vector2(8.0, 18.0))
 		h_rects.append(Vector4(tl.x, tl.y, br.x, br.y))
 	_fog_material.set_shader_parameter("house_count", h_rects.size())
 	while h_rects.size() < 6:

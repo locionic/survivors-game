@@ -294,11 +294,12 @@ func _build_street_background() -> void:
 func _spawn_sector_landmarks() -> void:
 	## Adds recognizable Sector 7 district props, roadblock barriers, and the central Evacuation Helipad LZ.
 	var lz_pad := Node2D.new()
+	lz_pad.name = "Sector7LZPad"
 	lz_pad.position = Vector2(0, 60)
 	lz_pad.z_index = -7
 	var outer_ring := Line2D.new()
-	outer_ring.width = 4.0
-	outer_ring.default_color = Color(0.92, 0.72, 0.24, 0.28)
+	outer_ring.width = 3.0
+	outer_ring.default_color = Color(0.92, 0.72, 0.24, 0.16)
 	for i in range(33):
 		outer_ring.add_point(Vector2.from_angle((TAU / 32.0) * float(i)) * 86.0)
 	lz_pad.add_child(outer_ring)
@@ -1000,6 +1001,9 @@ func _process(delta: float) -> void:
 	if GameData.time_of_day >= 24.0:
 		GameData.time_of_day -= 24.0
 	var is_night := GameData.is_night_time()
+	var lz_pad := props_layer.get_node_or_null("Sector7LZPad") as Node2D
+	if is_instance_valid(lz_pad):
+		lz_pad.modulate.a = 0.22 if (is_night and not _extraction_active) else 1.0
 	SoundFX.set_day_night_bgm(is_night)
 	if prev_hour < 6.0 and GameData.time_of_day >= 6.0:
 		GameData.day_count += 1
@@ -1135,6 +1139,9 @@ func _update_fog_and_visibility(delta: float) -> void:
 	var xform := get_viewport().get_canvas_transform()
 	var player_screen := xform * (player.global_position + Vector2(0.0, -14.0))
 	var is_night := GameData.is_night_time()
+	var lz_pad := props_layer.get_node_or_null("Sector7LZPad") as Node2D
+	if is_instance_valid(lz_pad):
+		lz_pad.modulate.a = 0.22 if (is_night and not _extraction_active) else 1.0
 	var dusk_fog := 0.0
 	if is_night:
 		dusk_fog = 0.99

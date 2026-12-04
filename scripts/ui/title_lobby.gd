@@ -472,10 +472,8 @@ func _build_ui() -> void:
 	build_stamp_lbl = Label.new()
 	build_stamp_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	build_stamp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	build_stamp_lbl.add_theme_font_size_override("font_size", 13)
-	build_stamp_lbl.add_theme_color_override("font_color", Color(0.78, 0.85, 0.94, 0.92))
-	build_stamp_lbl.add_theme_font_size_override("font_size", 10)
-	build_stamp_lbl.add_theme_color_override("font_color", Color("#8b95a5"))
+	build_stamp_lbl.add_theme_font_size_override("font_size", 11)
+	build_stamp_lbl.add_theme_color_override("font_color", Color("#CBD5E1", 0.95))
 	vbox.add_child(build_stamp_lbl)
 
 func _on_locale_changed(_loc: String) -> void:

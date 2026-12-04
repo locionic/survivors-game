@@ -153,6 +153,12 @@ func _update_flashlight(delta: float) -> void:
 	var firearm := _firearm_slot()
 	var is_reloading := not firearm.is_empty() and float(firearm.get("reload_timer", 0.0)) > 0.0
 	if is_instance_valid(weapon_rig):
+		var op_sprite_id := str(GameData.get_operator_data().get("sprite_id", ""))
+		var active_wid := ""
+		if selected_weapon_slot >= 0 and selected_weapon_slot < _gun_slots.size():
+			active_wid = str(_gun_slots[selected_weapon_slot].get("id", ""))
+		var baked_signature := op_sprite_id == "survivor" and active_wid in ["shotgun", "baton", ""]
+		weapon_rig.visible = not baked_signature
 		var aiming_left := _aim_direction.x < 0.0
 		weapon_rig.z_index = -1 if _aim_direction.y < -0.25 else 1
 		var reload_tilt := (0.24 if not aiming_left else -0.24) if is_reloading else 0.0

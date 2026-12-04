@@ -101,7 +101,10 @@ func _build_ui() -> void:
 	hb.add_child(next_btn)
 
 func show_intro() -> void:
-	_slides = INTRO_SLIDES
+	_slides = INTRO_SLIDES.duplicate()
+	for log_entry in GameData.INTEL_LOGS:
+		if str(log_entry.get("id", "")) in GameData.unlocked_intel_logs:
+			_slides.append(log_entry)
 	_idx = 0
 	visible = true
 	_render()

@@ -32,6 +32,7 @@ var build_stamp_lbl: Label
 var op_header_lbl: Label
 var meta_header_lbl: Label
 var diff_header_lbl: Label
+var sector_buttons: Dictionary = {}
 var armory_panel: PanelContainer
 
 func _ready() -> void:
@@ -142,7 +143,7 @@ func _build_ui() -> void:
 	body.add_child(left_panel)
 
 	var left_vb := VBoxContainer.new()
-	left_vb.add_theme_constant_override("separation", 8)
+	left_vb.add_theme_constant_override("separation", 5)
 	left_panel.add_child(left_vb)
 
 	op_header_lbl = Label.new()
@@ -155,7 +156,7 @@ func _build_ui() -> void:
 	var op_grid := GridContainer.new()
 	op_grid.columns = 2
 	op_grid.add_theme_constant_override("h_separation", 10)
-	op_grid.add_theme_constant_override("v_separation", 10)
+	op_grid.add_theme_constant_override("v_separation", 6)
 	left_vb.add_child(op_grid)
 
 	for op_id in ["swat", "scout", "pyro", "medic"]:
@@ -166,7 +167,7 @@ func _build_ui() -> void:
 		btn.expand_icon = true
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.add_theme_constant_override("icon_max_width", 44)
-		btn.custom_minimum_size = Vector2(0, 56)
+		btn.custom_minimum_size = Vector2(0, 42)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.add_theme_font_size_override("font_size", 15)
 		btn.pressed.connect(func():
@@ -241,6 +242,24 @@ func _build_ui() -> void:
 	op_weapon_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_vb.add_child(op_weapon_lbl)
 
+	var sector_hb := HBoxContainer.new()
+	sector_hb.add_theme_constant_override("separation", 8)
+	left_vb.add_child(sector_hb)
+
+	for sid in ["sector7", "sector4"]:
+		var s_btn := Button.new()
+		s_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		s_btn.custom_minimum_size = Vector2(0, 26)
+		s_btn.add_theme_font_size_override("font_size", 11)
+		var sector_id: String = str(sid)
+		s_btn.pressed.connect(func():
+			SoundFX.play("click")
+			GameData.selected_sector = sector_id
+			_refresh()
+		)
+		sector_hb.add_child(s_btn)
+		sector_buttons[sid] = s_btn
+
 	diff_header_lbl = Label.new()
 	diff_header_lbl.add_theme_font_size_override("font_size", 15)
 	diff_header_lbl.add_theme_color_override("font_color", UITheme.TEXT)
@@ -255,7 +274,7 @@ func _build_ui() -> void:
 	for i in range(3):
 		var d_btn := Button.new()
 		d_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		d_btn.custom_minimum_size = Vector2(0, 54)
+		d_btn.custom_minimum_size = Vector2(0, 34)
 		d_btn.add_theme_font_size_override("font_size", 12)
 		var idx := i
 		d_btn.pressed.connect(func():
@@ -515,6 +534,17 @@ func _refresh() -> void:
 	if camp_header_lbl:
 		camp_header_lbl.text = GameData.t("RADIO CONTACTS — FIELD OBJECTIVES", "LIÊN LẠC RADIO — NHIỆM VỤ SINH TỒN")
 	diff_header_lbl.text = GameData.t("THREAT LEVEL", "CẤP ĐỘ NGUY HIỂM")
+	for sid in sector_buttons.keys():
+		var s_btn: Button = sector_buttons[sid]
+		var s_info: Dictionary = GameData.SECTORS[sid]
+		var s_sel: bool = (str(sid) == GameData.selected_sector)
+		s_btn.text = GameData.t(s_info["name_en"], s_info["name_vi"])
+		UITheme.style_button(
+			s_btn,
+			Color("#1E293B") if s_sel else UITheme.CARD_BG,
+			UITheme.CYAN if s_sel else UITheme.BORDER,
+			UITheme.CYAN if s_sel else UITheme.TEXT
+		)
 	deploy_btn.text = GameData.t("DEPLOY TO QUARANTINE ZONE", "TRIỂN KHAI CHIẾN ĐẤU")
 
 	for op_id in op_buttons.keys():

@@ -67,10 +67,11 @@ def generate_image_with_qa(
     aspect: str = "landscape",
     model: str = "NARWHAL",
     ref_path: Optional[Path] = None,
-    max_attempts: int = 2,
+    max_attempts: int = 3,
 ) -> Path:
     """Generate an image via flow_agent and immediately verify it with free_gemini QA."""
-    last_path = out_path
+    best_path = out_path
+    best_score = -1
     cur_prompt = prompt
     for attempt in range(1, max_attempts + 1):
         cand = out_path if attempt == max_attempts else out_path.with_name(f"{out_path.stem}.try{attempt}{out_path.suffix}")
@@ -82,8 +83,11 @@ def generate_image_with_qa(
             ref_path=ref_path,
             timeout=180.0,
         )
-        last_path = cand
         ok, res = check_generated_asset(cand, expected_spec=expected_spec, ref_path=ref_path)
+        score = int(res.get("score", 0) or 0)
+        if score >= best_score:
+            best_score = score
+            best_path = cand
         if ok:
             if cand != out_path:
                 cand.replace(out_path)
@@ -91,6 +95,6 @@ def generate_image_with_qa(
         hint = str(res.get("fix_hint") or "; ".join(res.get("issues", []))).strip()
         if hint and attempt < max_attempts:
             cur_prompt = f"{prompt} FIX REQUIRED: {hint}"
-    if last_path != out_path and last_path.is_file():
-        last_path.replace(out_path)
+    if best_path != out_path and best_path.is_file():
+        best_path.replace(out_path)
     return out_path

@@ -170,16 +170,14 @@ func _update_flashlight(delta: float) -> void:
 	if is_instance_valid(weapon_rig):
 		z_index = clampi(int(global_position.y * 0.05) + 100, 1, 240)
 		var op_sprite_id := str(GameData.get_operator_data().get("sprite_id", ""))
-		if op_sprite_id == "survivor" and is_instance_valid(sprite) and not is_stealthing() and _hurt_anim_t <= 0.0:
+		if is_instance_valid(sprite) and not is_stealthing() and _hurt_anim_t <= 0.0:
 			sprite.modulate = Color(1.18, 1.24, 1.32, 1.0)
 		var active_wid := ""
 		if selected_weapon_slot >= 0 and selected_weapon_slot < _gun_slots.size():
 			active_wid = str(_gun_slots[selected_weapon_slot].get("id", ""))
+		weapon_rig.visible = false
 		if op_sprite_id == "survivor":
-			weapon_rig.visible = false
 			_sync_swat_weapon_spriteframes(active_wid)
-		else:
-			weapon_rig.visible = true
 		var aiming_left := _aim_direction.x < 0.0
 		weapon_rig.z_index = -1 if _aim_direction.y < -0.25 else 1
 		var reload_tilt := (0.24 if not aiming_left else -0.24) if is_reloading else 0.0

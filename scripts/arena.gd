@@ -411,6 +411,26 @@ func _spawn_sector_landmarks() -> void:
 		pd_strip.add_child(b_rect)
 	props_layer.add_child(pd_strip)
 
+	# Sector 4 Rail Yard overlay (rusted steel tracks across central yard)
+	var rail_yard_node := Node2D.new()
+	rail_yard_node.name = "Sector4RailTracks"
+	rail_yard_node.z_index = -7
+	rail_yard_node.visible = (GameData.selected_sector == "sector4")
+	for track_y in [-38.0, 152.0]:
+		for tie_x in range(-1400, 1440, 36):
+			var tie := ColorRect.new()
+			tie.position = Vector2(tie_x, track_y - 14.0)
+			tie.size = Vector2(8, 28)
+			tie.color = Color("#3F2E22", 0.55)
+			rail_yard_node.add_child(tie)
+		for rail_dy in [-9.0, 7.0]:
+			var rail := ColorRect.new()
+			rail.position = Vector2(-1450, track_y + rail_dy)
+			rail.size = Vector2(2900, 3)
+			rail.color = Color("#71717A", 0.72)
+			rail_yard_node.add_child(rail)
+	props_layer.add_child(rail_yard_node)
+
 func _spawn_street_debris() -> void:
 	var colors := [Color("#77756A", 0.46), Color("#8A7258", 0.40), Color("#56616A", 0.48), Color("#9C947E", 0.34)]
 	for i in range(22):
@@ -619,6 +639,11 @@ func _start_run() -> void:
 		hud.set_pause_menu_visible(false)
 	_clear_entities()
 	GameData.start_new_run()
+	if GameData.selected_sector == "sector4":
+		GameData.run_bonuses["gold_mult"] = float(GameData.run_bonuses.get("gold_mult", 1.0)) + 0.15
+	var rail_tracks := props_layer.get_node_or_null("Sector4RailTracks")
+	if is_instance_valid(rail_tracks):
+		rail_tracks.visible = (GameData.selected_sector == "sector4")
 	if OS.has_feature("web"):
 		_qa_visual_mode = bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_visual') === '1'"))
 		if bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_night') === '1'")):
@@ -690,12 +715,17 @@ func _trigger_wave_story_dispatch(wave_num: int) -> void:
 		return
 	match wave_num:
 		1:
+			var op_id := GameData.selected_operator
+			var sector_tag := "Sector 4 Rail Yard" if GameData.selected_sector == "sector4" else "Sector 7"
+			var op_lines := {
+				"swat": GameData.t("Ballistic team on deck in %s. Secure the Clinic & Police Post before 19:00." % sector_tag, "Đội SWAT đã đổ bộ %s. Chiếm Phòng Khám & Đồn Cảnh Sát trước 19:00." % sector_tag),
+				"scout": GameData.t("Ghost moving silent in %s. Sweep containers fast and stay off the zombie radar." % sector_tag, "Ghost di chuyển im lặng tại %s. Lục soát nhanh và tránh gây tiếng động." % sector_tag),
+				"pyro": GameData.t("Blaze ready in %s. Grab gunpowder at Hardware and burn the choke points!" % sector_tag, "Blaze sẵn sàng tại %s. Gom thuốc súng ở Tiệm Sửa Chữa và đốt điểm nghẽn!" % sector_tag),
+				"medic": GameData.t("Dr. Hayes deployed in %s. Prioritize the Clinic and bring survivors back alive." % sector_tag, "Bác sĩ Hayes có mặt tại %s. Ưu tiên Phòng Khám và đưa người sống sót về an toàn." % sector_tag),
+			}
 			hud.show_radio_dispatch(
 				"VANGUARD-01",
-				GameData.t(
-					"Signal locked on Sector 7. Scavenge Clinic & Police Post, hold doorways by 19:00, and rescue survivors.",
-					"Đã khóa tín hiệu Khu 7. Lục soát Phòng Khám & Đồn Cảnh Sát, giữ cửa trước 19:00 và cứu người sống sót."
-				),
+				str(op_lines.get(op_id, op_lines["swat"])),
 				UITheme.AMBER
 			)
 		3:
@@ -757,6 +787,13 @@ func on_survivor_rescued_story(survivor_id: String) -> void:
 				GameData.t("Made it inside! Patching Vanguard salvage beacons—more scrap and drops inbound.", "Vào trong an toàn rồi! Đang kết nối trạm thu hồi Vanguard—nhiều phế liệu và tiếp tế hơn sắp tới."),
 				UITheme.GREEN
 			)
+
+func show_intel_log_dispatch(entry: Dictionary) -> void:
+	if not is_instance_valid(hud) or not hud.has_method("show_radio_dispatch"):
+		return
+	var title := GameData.t(str(entry.get("title_en", "INTEL")), str(entry.get("title_vi", "TÌNH BÁO")))
+	var body := GameData.t(str(entry.get("body_en", "")), str(entry.get("body_vi", "")))
+	hud.show_radio_dispatch(str(entry.get("speaker", "INTEL")), "%s: %s" % [title, body], UITheme.CYAN)
 
 func _begin_scavenge_phase(announce_survival: bool, survived_wave: int = 0) -> void:
 	phase = "scavenge"

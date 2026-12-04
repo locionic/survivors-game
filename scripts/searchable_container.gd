@@ -128,6 +128,7 @@ func _label_fits_viewport() -> bool:
 
 func _grant_supplies() -> void:
 	GameData.record_container_searched()
+	_unlock_landmark_intel()
 	match loot_theme:
 		"police":
 			var ammo_type := _ammo_type_for_current_firearm()
@@ -172,6 +173,26 @@ func _grant_supplies() -> void:
 func _scavenge_rounds(rounds: int) -> int:
 	var multiplier := float(GameData.run_bonuses.get("ammo_scavenge_mult", 1.0))
 	return maxi(1, int(round(float(rounds) * multiplier)))
+
+func _unlock_landmark_intel() -> void:
+	var theme_to_log := {
+		"safehouse": "log_safehouse",
+		"clinic": "log_clinic",
+		"police": "log_police",
+		"hardware": "log_hardware",
+	}
+	var log_id := str(theme_to_log.get(loot_theme, ""))
+	if log_id.is_empty() or not GameData.unlock_intel_log(log_id):
+		return
+	for entry in GameData.INTEL_LOGS:
+		if str(entry.get("id", "")) == log_id:
+			var n := get_parent()
+			while n:
+				if n.has_method("show_intel_log_dispatch"):
+					n.show_intel_log_dispatch(entry)
+					break
+				n = n.get_parent()
+			break
 
 func _ammo_type_for_current_firearm() -> String:
 	var player := get_tree().get_first_node_in_group("player") as Player

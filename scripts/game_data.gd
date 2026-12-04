@@ -149,6 +149,66 @@ var noiseRating: float = 0.0
 var noiseDecayPause: float = 0.0
 var rescued_survivors: Dictionary = {"vance": false, "ash": false, "kuro": false}
 var abandoned_survivor_ids: Array[String] = []
+var selected_sector: String = "sector7"
+var unlocked_intel_logs: Array[String] = []
+
+const SECTORS: Dictionary = {
+	"sector7": {
+		"id": "sector7",
+		"name_en": "SECTOR 7 · CROSSROADS",
+		"name_vi": "KHU 7 · NGÃ TƯ",
+		"desc_en": "Quarantine hub, 5 landmarks, central Helipad LZ",
+		"desc_vi": "Trung tâm cách ly, 5 địa điểm, bãi đáp LZ giữa phố",
+	},
+	"sector4": {
+		"id": "sector4",
+		"name_en": "SECTOR 4 · RAIL YARD",
+		"name_vi": "KHU 4 · BÃI TÀU",
+		"desc_en": "Freight tracks, Rail Depot & Armory Gate (+15% Scrap)",
+		"desc_vi": "Đường ray hàng hóa, Ga Tàu & Cổng Vũ Khí (+15% Phế Liệu)",
+	},
+}
+
+const INTEL_LOGS: Array[Dictionary] = [
+	{
+		"id": "log_safehouse",
+		"speaker": "VANGUARD-01",
+		"title_en": "INTEL #01 — SAFEHOUSE STATIC",
+		"title_vi": "TÌNH BÁO #01 — TÍN HIỆU SAFEHOUSE",
+		"body_en": "Day 0: Emergency shutters locked. Power grid failing across Sector 7. If you're hearing this loop, hold the workbench and keep the generator fueled until Relay Bravo answers.",
+		"body_vi": "Ngày 0: Cửa cuốn khẩn cấp đã khóa. Lưới điện Khu 7 đang sụp đổ. Nếu nghe được bản ghi này, hãy giữ bàn chế tạo và chờ Trạm Bravo phản hồi."
+	},
+	{
+		"id": "log_clinic",
+		"speaker": "DR. VANCE",
+		"title_en": "INTEL #02 — PATIENT ZERO TRIAGE",
+		"title_vi": "TÌNH BÁO #02 — HỒ SƠ BỆNH NHÂN ĐẦU TIÊN",
+		"body_en": "Antibiotics slow the fever, but bites from mutated Bio-Titans carry a bioluminescent strain. Do NOT let survivors bleed out outside the Safehouse perimeter.",
+		"body_vi": "Kháng sinh làm chậm cơn sốt, nhưng vết cắn từ Bio-Titan mang chủng phát quang sinh học. Đừng để người sống sót gục ngã ngoài Safehouse."
+	},
+	{
+		"id": "log_police",
+		"speaker": "CAPT. REYES",
+		"title_en": "INTEL #03 — PERIMETER BREACH",
+		"title_vi": "TÌNH BÁO #03 — VỠ VÀNH ĐAI",
+		"body_en": "Order 44-B failed. Heavy gunfire from the Police Post drew every runner within six blocks. Crossbows and batons buy you time—save 12-gauge shells for horde surges.",
+		"body_vi": "Mệnh lệnh 44-B thất bại. Tiếng súng từ Đồn Cảnh Sát đã kéo toàn bộ zombie tới. Nỏ và dùi cui giúp giữ im lặng—hãy để dành đạn cho đợt tràn."
+	},
+	{
+		"id": "log_hardware",
+		"speaker": "KURO",
+		"title_en": "INTEL #04 — FREIGHT & FUEL",
+		"title_vi": "TÌNH BÁO #04 — HÀNG HÓA & NHIÊN LIỆU",
+		"body_en": "Raided Hardware & Sector 4 Rail Yard for timber and black powder. Barricade every doorway before 19:00—and toss Molotovs at the choke points.",
+		"body_vi": "Đã gom gỗ và thuốc súng ở Tiệm Sửa Chữa & Bãi Tàu Khu 4. Hãy chặn mọi cửa trước 19:00—và ném Molotov vào điểm nghẽn."
+	},
+]
+
+func unlock_intel_log(log_id: String) -> bool:
+	if log_id.is_empty() or log_id in unlocked_intel_logs:
+		return false
+	unlocked_intel_logs.append(log_id)
+	return true
 var is_daily_outbreak: bool = false
 var run_seed: int = 0
 var daily_seed_label: String = ""

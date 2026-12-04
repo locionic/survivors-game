@@ -214,9 +214,9 @@ func _build_ui() -> void:
 	noise_value_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 	noise_hb.add_child(noise_value_lbl)
 	noise_state_lbl = Label.new()
-	noise_state_lbl.custom_minimum_size = Vector2(44, 0)
+	noise_state_lbl.custom_minimum_size = Vector2(38, 0)
 	noise_state_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	noise_state_lbl.add_theme_font_size_override("font_size", 10)
+	noise_state_lbl.add_theme_font_size_override("font_size", 9)
 	noise_hb.add_child(noise_state_lbl)
 	var noise_pad := Control.new()
 	noise_pad.custom_minimum_size = Vector2(6, 0)

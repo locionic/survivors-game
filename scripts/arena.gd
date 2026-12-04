@@ -545,6 +545,15 @@ func _spawn_burning_barrels() -> void:
 		ground_glow.material = glow_mat
 		ground_glow.z_index = -3
 		node.add_child(ground_glow)
+		var flame_core := Sprite2D.new()
+		flame_core.name = "FlameCore"
+		flame_core.texture = UITheme.radial_light_texture()
+		flame_core.scale = Vector2(0.28, 0.28)
+		flame_core.position = Vector2(0.0, -34.0)
+		flame_core.modulate = Color(1.0, 0.65, 0.18, 0.85)
+		flame_core.material = glow_mat
+		flame_core.z_index = 2
+		node.add_child(flame_core)
 		props_layer.add_child(node)
 
 func _build_fog_of_war() -> void:
@@ -1269,7 +1278,7 @@ func _update_fog_and_visibility(delta: float) -> void:
 						var glow := entity.get_node_or_null("FireGlow") as PointLight2D
 						if is_instance_valid(glow):
 							var t_sec := float(Time.get_ticks_msec()) * 0.009
-							glow.energy = 0.22 + 0.08 * absf(sin(t_sec + entity.position.x * 0.03))
+							glow.energy = 0.36 + 0.08 * absf(sin(t_sec + entity.position.x * 0.03))
 				else:
 					entity.visible = on_screen and is_world_point_visible_to_player(entity.global_position)
 

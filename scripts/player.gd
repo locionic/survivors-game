@@ -126,7 +126,7 @@ const HIT_FLASH_CODE: String = "shader_type canvas_item;\nuniform float flash : 
 func _attach_flashlight() -> void:
 	_personal_light = PointLight2D.new()
 	_personal_light.position = Vector2(0.0, -14.0)
-	_personal_light.energy = 0.42
+	_personal_light.energy = 0.24
 	_personal_light.color = Color("#FDE68A")
 	_personal_light.texture = UITheme.radial_light_texture()
 	_personal_light.texture_scale = 1.62
@@ -134,7 +134,7 @@ func _attach_flashlight() -> void:
 
 	_flashlight = PointLight2D.new()
 	_flashlight.position = Vector2(0.0, -14.0)
-	_flashlight.energy = 0.88
+	_flashlight.energy = 0.44
 	_flashlight.color = Color("#FFF1C2")
 	_flashlight.texture = UITheme.cone_light_texture()
 	_flashlight.texture_scale = 3.90
@@ -162,7 +162,7 @@ func _update_flashlight(delta: float) -> void:
 	else:
 		_flashlight.energy = base_energy
 	if is_instance_valid(_personal_light):
-		_personal_light.energy = 0.42 if is_night else 0.08
+		_personal_light.energy = 0.24 if is_night else 0.08
 	_gun_recoil_offset = lerpf(_gun_recoil_offset, 0.0, clampf(18.0 * delta, 0.0, 1.0))
 	_gun_recoil_tilt = lerpf(_gun_recoil_tilt, 0.0, clampf(18.0 * delta, 0.0, 1.0))
 	var firearm := _firearm_slot()

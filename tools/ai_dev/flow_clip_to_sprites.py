@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_swat_6f_sheets as seg
+import qa_asset_gate
 import tailscale_apis
 
 
@@ -96,6 +97,10 @@ def extract_video_contact_sheet(mp4_path: Path, out_dir: Path, sample_count: int
         draw.text((x + 48, y + ch + 2), f"F{i} (#{indices[i]})", fill=(210, 220, 235, 255))
     sheet.save(out_dir / f"{mp4_path.stem}_contact.png")
     print(f"Saved {out_dir / f'{mp4_path.stem}_contact.png'}")
+    qa_asset_gate.check_generated_asset(
+        out_dir / f"{mp4_path.stem}_contact.png",
+        expected_spec=f"Extracted video frames for {mp4_path.stem}: consistent character, correct facing direction, smooth alternating stride, pure background",
+    )
 
 
 def find_best_loop_frames(mp4_path: Path, n_out: int = 8, min_start: int = 36, min_len: int = 20, max_len: int = 52) -> List[Image.Image]:

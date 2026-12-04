@@ -786,15 +786,15 @@ func record_container_searched() -> void:
 func get_story_quest_text() -> String:
 	match story_quest_stage:
 		0:
-			return t("CH 1: SEARCH LANDMARKS (%d/2)" % mini(story_containers_run, 2), "CHƯƠNG 1: LỤC SOÁT (%d/2)" % mini(story_containers_run, 2))
+			return t("CH1: LANDMARKS (%d/2)" % mini(story_containers_run, 2), "CH1: LỤC SOÁT (%d/2)" % mini(story_containers_run, 2))
 		1:
-			return t("CH 2: RESCUE DR. VANCE (CLINIC)", "CHƯƠNG 2: CỨU BS. VANCE")
+			return t("CH2: RESCUE DR. VANCE", "CH2: CỨU BS. VANCE")
 		2:
-			return t("CH 3: SLAY NIGHT 1 ALPHA BRUTE", "CHƯƠNG 3: DIỆT TRÙM ĐÊM 1")
+			return t("CH3: SLAY ALPHA BRUTE", "CH3: DIỆT TRÙM ALPHA")
 		3:
-			return t("CH 4: REACH NORTH GATE -> SECTOR 4", "CHƯƠNG 4: QUA CỔNG BẮC -> KHU 4")
+			return t("CH4: NORTH GATE -> SEC 4", "CH4: CỔNG BẮC -> KHU 4")
 		_:
-			return t("CH 5: SLAY BIO-TITAN & EXTRACT", "CHƯƠNG 5: DIỆT BIO-TITAN & THOÁT")
+			return t("CH5: SLAY BIO-TITAN", "CH5: DIỆT BIO-TITAN")
 
 func record_barricade_built() -> void:
 	total_barricades_built += 1

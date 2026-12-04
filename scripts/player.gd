@@ -236,7 +236,9 @@ func _sync_swat_weapon_spriteframes(weapon_id: String) -> void:
 	if not is_instance_valid(sprite):
 		return
 	var target_path := "res://assets/textures/custom/hero_survivor_spriteframes.tres"
-	if weapon_id in ["pistol", "smg"]:
+	if weapon_id == "baton":
+		target_path = "res://assets/textures/custom/hero_survivor_baton_spriteframes.tres"
+	elif weapon_id in ["pistol", "smg"]:
 		target_path = "res://assets/textures/custom/hero_survivor_pistol_spriteframes.tres"
 	elif weapon_id == "rifle":
 		target_path = "res://assets/textures/custom/hero_survivor_rifle_spriteframes.tres"

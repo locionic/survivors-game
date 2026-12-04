@@ -31,6 +31,11 @@ def main() -> None:
             "weapon_desc_down": "holding a bulky heavy launcher / flamethrower tank cannon across his waist in BOTH HANDS",
             "weapon_desc_up": "holding a bulky heavy launcher / flamethrower cannon angled forward at his right side",
         },
+        "baton": {
+            "weapon_desc_right": "holding a black tactical police baton / nightstick in his right hand at the ready (NO firearm, NO gun)",
+            "weapon_desc_down": "holding a black tactical police baton / nightstick in his right hand at his side (NO firearm, NO gun)",
+            "weapon_desc_up": "holding a black tactical police baton / nightstick in his right hand angled forward (NO firearm, NO gun)",
+        },
     }
 
     for cls, desc in classes.items():
@@ -47,7 +52,7 @@ def main() -> None:
                 out_path=idle_ref,
                 aspect="square",
                 model="NARWHAL",
-                ref_path=ref_right_gun,
+                ref_path=ref_turnaround if cls == "baton" else ref_right_gun,
                 timeout=180.0,
             )
 

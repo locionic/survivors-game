@@ -161,7 +161,7 @@ def main() -> None:
         n = max(1, im.width // 64)
         attack_strips[f"attack_{d}"] = [im.crop((i * 64, 0, (i + 1) * 64, 64)) for i in range(n)]
 
-    for cls in ("pistol", "rifle", "heavy"):
+    for cls in ("pistol", "rifle", "heavy", "baton"):
         cdir = in_root / cls
         walk_right = extract_row_components(cdir / "walk_right.png", 2, 3)
         walk_left = [im.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for im in walk_right]

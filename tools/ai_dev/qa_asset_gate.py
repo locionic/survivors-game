@@ -48,7 +48,7 @@ def check_generated_asset(
         'Reply ONLY with JSON: {"pass": true/false, "score": 1-5, "issues": ["..."], "fix_hint": "..."}'
     )
     try:
-        reply = tailscale_apis.gemini_chat(prompt, media_paths=media, model=model, timeout=60.0)
+        reply = tailscale_apis.gemini_chat(prompt, media_path=media, model=model, timeout=60.0)
         res = _extract_json(reply)
     except Exception as exc:
         print(f"[qa_asset_gate] {asset_path.name}: free_gemini unavailable ({exc}); skipping gate")

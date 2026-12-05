@@ -538,8 +538,8 @@ func _spawn_burning_barrels() -> void:
 		var ground_glow := Sprite2D.new()
 		ground_glow.name = "FireGroundGlow"
 		ground_glow.texture = UITheme.radial_light_texture()
-		ground_glow.scale = Vector2(2.6, 2.0)
-		ground_glow.modulate = Color(1.0, 0.48, 0.14, 0.22)
+		ground_glow.scale = Vector2(2.4, 1.9)
+		ground_glow.modulate = Color(1.0, 0.48, 0.14, 0.14)
 		var glow_mat := CanvasItemMaterial.new()
 		glow_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		ground_glow.material = glow_mat
@@ -1278,7 +1278,7 @@ func _update_fog_and_visibility(delta: float) -> void:
 						var glow := entity.get_node_or_null("FireGlow") as PointLight2D
 						if is_instance_valid(glow):
 							var t_sec := float(Time.get_ticks_msec()) * 0.009
-							glow.energy = 0.24 + 0.06 * absf(sin(t_sec + entity.position.x * 0.03))
+							glow.energy = 0.16 + 0.04 * absf(sin(t_sec + entity.position.x * 0.03))
 				else:
 					entity.visible = on_screen and is_world_point_visible_to_player(entity.global_position)
 

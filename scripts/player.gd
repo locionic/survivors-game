@@ -155,14 +155,14 @@ func _update_flashlight(delta: float) -> void:
 	var is_night := GameData.is_night_time()
 	var target_cone_scale := (420.0 / (128.0 * 0.92)) if is_night else (460.0 / (128.0 * 0.92))
 	_flashlight.texture_scale = lerpf(_flashlight.texture_scale, target_cone_scale, clampf(10.0 * delta, 0.0, 1.0))
-	var base_energy := 0.88 if is_night else 0.08
+	var base_energy := 0.24 if is_night else 0.04
 	if hp < max_hp * 0.30 and is_night:
 		var t_ms := float(Time.get_ticks_msec())
 		_flashlight.energy = base_energy * (0.72 + 0.28 * absf(sin(t_ms * 0.032) * cos(t_ms * 0.019)))
 	else:
 		_flashlight.energy = base_energy
 	if is_instance_valid(_personal_light):
-		_personal_light.energy = 0.24 if is_night else 0.08
+		_personal_light.energy = 0.12 if is_night else 0.04
 	_gun_recoil_offset = lerpf(_gun_recoil_offset, 0.0, clampf(18.0 * delta, 0.0, 1.0))
 	_gun_recoil_tilt = lerpf(_gun_recoil_tilt, 0.0, clampf(18.0 * delta, 0.0, 1.0))
 	var firearm := _firearm_slot()
@@ -277,6 +277,31 @@ func _apply_survivor_spriteframes(sp: AnimatedSprite2D, op: Dictionary) -> void:
 	sp.speed_scale = 1.0
 	sp.visible = true
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var outline_shader := Shader.new()
+	outline_shader.code = """
+shader_type canvas_item;
+uniform vec4 outline_color : source_color = vec4(0.86, 0.93, 1.0, 0.72);
+void fragment() {
+	vec4 c = texture(TEXTURE, UV);
+	if (c.a < 0.1) {
+		vec2 px = TEXTURE_PIXEL_SIZE;
+		float na = max(
+			max(texture(TEXTURE, UV + vec2(px.x, 0.0)).a, texture(TEXTURE, UV - vec2(px.x, 0.0)).a),
+			max(texture(TEXTURE, UV + vec2(0.0, px.y)).a, texture(TEXTURE, UV - vec2(0.0, px.y)).a)
+		);
+		if (na > 0.2) {
+			COLOR = outline_color * MODULATE;
+		} else {
+			COLOR = vec4(0.0);
+		}
+	} else {
+		COLOR = c * MODULATE;
+	}
+}
+"""
+	var outline_mat := ShaderMaterial.new()
+	outline_mat.shader = outline_shader
+	sp.material = outline_mat
 	sp.play("walk_down")
 
 func refresh_stats() -> void:

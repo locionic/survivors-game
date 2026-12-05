@@ -538,8 +538,8 @@ func _spawn_burning_barrels() -> void:
 		var ground_glow := Sprite2D.new()
 		ground_glow.name = "FireGroundGlow"
 		ground_glow.texture = UITheme.radial_light_texture()
-		ground_glow.scale = Vector2(3.8, 3.0)
-		ground_glow.modulate = Color(1.0, 0.54, 0.16, 0.46)
+		ground_glow.scale = Vector2(2.8, 2.2)
+		ground_glow.modulate = Color(1.0, 0.54, 0.16, 0.42)
 		var glow_mat := CanvasItemMaterial.new()
 		glow_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		ground_glow.material = glow_mat
@@ -588,7 +588,7 @@ uniform float cone_cos_inner = 0.92;
 uniform float cone_cos_outer = 0.72;
 uniform int barrel_count = 0;
 uniform vec2 barrel_screens[8];
-uniform float barrel_radius = 155.0;
+uniform float barrel_radius = 130.0;
 uniform int house_count = 0;
 uniform vec4 house_rects[6];
 void fragment() {
@@ -617,8 +617,8 @@ void fragment() {
 					float dx = max(hr.x - pixel.x, pixel.x - hr.z);
 					float dy = max(hr.y - pixel.y, pixel.y - hr.w);
 					float inside_dist = -max(dx, dy);
-					if (inside_dist > 0.0) {
-						visible *= (1.0 - smoothstep(0.0, 8.0, inside_dist));
+					if (inside_dist > -6.0) {
+						visible *= (1.0 - smoothstep(-6.0, 4.0, inside_dist));
 					}
 				}
 			}

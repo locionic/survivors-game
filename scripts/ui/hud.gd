@@ -895,7 +895,7 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 	var sides: Array[String] = []
 	var margin_l := 36.0
 	var margin_r := 36.0
-	var margin_t := 58.0
+	var margin_t := 96.0
 	var margin_b := 120.0
 	var center := viewport_size * 0.5
 	var min_x := margin_l

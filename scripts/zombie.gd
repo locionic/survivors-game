@@ -175,7 +175,7 @@ func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
 	sp.scale = Vector2.ONE
 	sp.position = Vector2(0.0, -30.0)
 	sp.flip_h = false
-	sp.modulate = Color(1.48, 1.32, 1.34, 1.0) if kind == "runner" else Color(1.22, 1.22, 1.26, 1.0)
+	sp.modulate = Color(1.65, 1.38, 1.40, 1.0) if kind == "runner" else Color(1.32, 1.32, 1.36, 1.0)
 	sp.visible = true
 	sp.play("walk_down")
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -459,7 +459,7 @@ func _physics_process(delta: float) -> void:
 	velocity = velocity.move_toward(desired_vel, 540.0 * delta)
 	knockback = knockback.move_toward(Vector2.ZERO, 600.0 * delta)
 	move_and_slide()
-	var min_p_sep := 42.0 if is_boss else 22.0
+	var min_p_sep := 64.0 if is_boss else 34.0
 	var p_delta := global_position - player.global_position
 	var p_len := p_delta.length()
 	if p_len > 0.001 and p_len < min_p_sep:

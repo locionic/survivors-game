@@ -153,7 +153,7 @@ func _update_flashlight(delta: float) -> void:
 	_aim_direction = aim_dir.normalized()
 	_flashlight.rotation = lerp_angle(_flashlight.rotation, _aim_direction.angle(), clampf(24.0 * delta, 0.0, 1.0))
 	var is_night := GameData.is_night_time()
-	var target_cone_scale := (310.0 / (128.0 * 0.92)) if is_night else (460.0 / (128.0 * 0.92))
+	var target_cone_scale := (260.0 / (128.0 * 0.92)) if is_night else (460.0 / (128.0 * 0.92))
 	_flashlight.texture_scale = lerpf(_flashlight.texture_scale, target_cone_scale, clampf(10.0 * delta, 0.0, 1.0))
 	var base_energy := 0.24 if is_night else 0.04
 	if hp < max_hp * 0.30 and is_night:

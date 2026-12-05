@@ -219,12 +219,12 @@ func _build_street_background() -> void:
 
 	_spawn_street_debris()
 
-	# Invisible perimeter walls around 3600x3600 street
+	# Urban boulevard perimeter (3600x1900 corridor enclosing Sector 7 & North Transit Gate)
 	for edge in [
-		[Vector2(0, -1800), Vector2(3640, 40)],
-		[Vector2(0, 1800), Vector2(3640, 40)],
-		[Vector2(-1800, 0), Vector2(40, 3640)],
-		[Vector2(1800, 0), Vector2(40, 3640)]
+		[Vector2(0, -1050), Vector2(3640, 40)],
+		[Vector2(0, 850), Vector2(3640, 40)],
+		[Vector2(-1800, -100), Vector2(40, 1940)],
+		[Vector2(1800, -100), Vector2(40, 1940)]
 	]:
 		var bound := StaticBody2D.new()
 		bound.position = edge[0]

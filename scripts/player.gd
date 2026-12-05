@@ -175,7 +175,8 @@ func _update_flashlight(delta: float) -> void:
 		var active_wid := ""
 		if selected_weapon_slot >= 0 and selected_weapon_slot < _gun_slots.size():
 			active_wid = str(_gun_slots[selected_weapon_slot].get("id", ""))
-		weapon_rig.visible = false
+		var starter_gun := str(GameData.get_operator_data().get("starter_weapon", ""))
+		weapon_rig.visible = (op_sprite_id != "survivor") and (selected_weapon_slot == 0 or (active_wid != "" and active_wid != starter_gun))
 		if op_sprite_id == "survivor":
 			_sync_swat_weapon_spriteframes(active_wid)
 		var aiming_left := _aim_direction.x < 0.0
@@ -672,9 +673,9 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 	_lunge_offset = _lunge_offset.lerp(Vector2.ZERO, clampf(16.0 * delta, 0.0, 1.0))
 	_squash_scale = _squash_scale.lerp(Vector2.ONE, clampf(14.0 * delta, 0.0, 1.0))
 	var stealth_active := is_stealthing()
-	var stance_scale := Vector2(1.06, 0.84) if stealth_active else Vector2.ONE
-	var stance_y := 4.0 if stealth_active else 0.0
-	var target_tint := _base_sprite_modulate.darkened(0.24) if stealth_active else _base_sprite_modulate
+	var stance_scale := Vector2(1.0, 0.94) if stealth_active else Vector2.ONE
+	var stance_y := 3.0 if stealth_active else 0.0
+	var target_tint := Color(0.88, 0.94, 1.04, 0.90) if stealth_active else _base_sprite_modulate
 	sprite.modulate = sprite.modulate.lerp(target_tint, clampf(12.0 * delta, 0.0, 1.0))
 
 	var hop := 0.0

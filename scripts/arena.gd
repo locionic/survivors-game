@@ -624,7 +624,8 @@ void fragment() {
 			}
 		}
 	}
-	float darkness = fog_max_alpha * (1.0 - clamp(visible, 0.0, 1.0));
+	float dither = (fract(sin(dot(pixel, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+	float darkness = clamp(fog_max_alpha * (1.0 - clamp(visible, 0.0, 1.0)) + dither, 0.0, 1.0);
 	COLOR = vec4(vec3(0.024, 0.035, 0.063), darkness);
 }
 """
@@ -914,7 +915,7 @@ func _begin_horde_phase() -> void:
 
 func _set_phase_environment(horde_night: bool) -> void:
 	if _canvas_modulate:
-		var target := Color(0.24, 0.27, 0.38) if (horde_night or GameData.is_night_time()) else Color(0.96, 0.94, 0.89)
+		var target := Color(0.42, 0.46, 0.58) if (horde_night or GameData.is_night_time()) else Color(0.96, 0.94, 0.89)
 		var transition := create_tween()
 		transition.tween_property(_canvas_modulate, "color", target, 1.0)
 	if _rain_particles:
@@ -1083,7 +1084,7 @@ func _process(delta: float) -> void:
 		if DisplayServer.get_name() != "headless" and not dawn_modal.visible:
 			dawn_modal.open_dilemma(report)
 	if is_instance_valid(_canvas_modulate):
-		var target_mod := Color(0.24, 0.27, 0.38) if is_night else Color(1.18, 1.16, 1.10)
+		var target_mod := Color(0.42, 0.46, 0.58) if is_night else Color(1.18, 1.16, 1.10)
 		_canvas_modulate.color = _canvas_modulate.color.lerp(target_mod, clampf(1.5 * delta, 0.0, 1.0))
 
 	hud.update_clock(GameData.day_count, GameData.time_of_day, is_night)

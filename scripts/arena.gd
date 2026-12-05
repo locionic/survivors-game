@@ -12,7 +12,7 @@ const MAX_ACTIVE_ZOMBIES: int = 40
 const ZOMBIE_SPATIAL_CELL_SIZE: float = 72.0
 const SIGHT_AURA_RADIUS: float = 180.0
 const SIGHT_CONE_RANGE_DAY: float = 460.0
-const SIGHT_CONE_RANGE_NIGHT: float = 420.0
+const SIGHT_CONE_RANGE_NIGHT: float = 310.0
 const SIGHT_CONE_HALF_ANGLE_RAD: float = 0.663225 # 38 deg
 const BARREL_LIGHT_RADIUS: float = 160.0
 const VISION_WALL_MASK: int = 16
@@ -581,25 +581,25 @@ uniform vec2 viewport_size = vec2(960.0, 540.0);
 uniform vec2 player_screen = vec2(480.0, 270.0);
 uniform vec2 flashlight_direction = vec2(1.0, 0.0);
 uniform float fog_max_alpha = 0.42;
-uniform float aura_inner = 24.0;
-uniform float aura_outer = 185.0;
-uniform float cone_range = 340.0;
-uniform float cone_cos_inner = 0.90;
-uniform float cone_cos_outer = 0.56;
+uniform float aura_inner = 12.0;
+uniform float aura_outer = 155.0;
+uniform float cone_range = 310.0;
+uniform float cone_cos_inner = 0.89;
+uniform float cone_cos_outer = 0.73;
 uniform int barrel_count = 0;
 uniform vec2 barrel_screens[8];
-uniform float barrel_radius = 108.0;
+uniform float barrel_radius = 104.0;
 uniform int house_count = 0;
 uniform vec4 house_rects[6];
 void fragment() {
 	vec2 pixel = UV * viewport_size;
 	vec2 to_pixel = pixel - player_screen;
 	float distance_to_player = length(to_pixel);
-	float awareness = 0.84 * pow(1.0 - smoothstep(aura_inner, aura_outer, distance_to_player), 1.4);
+	float awareness = 0.88 * pow(1.0 - smoothstep(aura_inner, aura_outer, distance_to_player), 1.85);
 	vec2 direction = distance_to_player > 0.001 ? (to_pixel / distance_to_player) : normalize(flashlight_direction);
 	float cone_dot = dot(direction, normalize(flashlight_direction));
-	float cone_base = smoothstep(8.0, 96.0, distance_to_player);
-	float cone = cone_base * smoothstep(cone_cos_outer, cone_cos_inner, cone_dot) * (1.0 - smoothstep(cone_range * 0.50, cone_range, distance_to_player));
+	float cone_base = smoothstep(8.0, 84.0, distance_to_player);
+	float cone = cone_base * smoothstep(cone_cos_outer, cone_cos_inner, cone_dot) * pow(1.0 - smoothstep(cone_range * 0.42, cone_range, distance_to_player), 1.35);
 	float visible = clamp(awareness + cone * (1.0 - awareness * 0.55), 0.0, 1.0);
 	for (int i = 0; i < 8; i++) {
 		if (i < barrel_count) {

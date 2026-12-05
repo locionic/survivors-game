@@ -10,6 +10,7 @@ var skip_btn: Button
 
 var _slides: Array[Dictionary] = []
 var _idx: int = 0
+var _is_intro: bool = false
 
 const INTRO_SLIDES: Array[Dictionary] = [
 	{
@@ -102,6 +103,7 @@ func _build_ui() -> void:
 
 func show_intro() -> void:
 	AdManager.notify_gameplay_stop()
+	_is_intro = true
 	_slides = INTRO_SLIDES.duplicate()
 	for log_entry in GameData.INTEL_LOGS:
 		if str(log_entry.get("id", "")) in GameData.unlocked_intel_logs:
@@ -112,6 +114,7 @@ func show_intro() -> void:
 
 func show_epilogue() -> void:
 	AdManager.notify_gameplay_stop()
+	_is_intro = false
 	_slides = EPILOGUE_SLIDES
 	_idx = 0
 	visible = true
@@ -138,4 +141,5 @@ func _close() -> void:
 	GameData.intro_seen = true
 	GameData.save_game()
 	emit_signal("story_finished")
-	AdManager.notify_gameplay_start()
+	if _is_intro:
+		AdManager.notify_gameplay_start()

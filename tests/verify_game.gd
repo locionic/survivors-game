@@ -596,6 +596,28 @@ func _ready() -> void:
 	assert(not AdManager._gameplay_active, "Gameplay stop should be idempotent")
 	AdManager.notify_happytime()
 
+	# Suppressor mods must reduce both persistent noise additions and emitted firearm alert radius.
+	GameData.run_bonuses["noise_resist"] = 0.0
+	GameData.noiseRating = 0.0
+	GameData.add_noise(40.0)
+	assert(is_equal_approx(GameData.noiseRating, 40.0), "Unsuppressed noise additions should use a 1.0 multiplier")
+	GameData.run_bonuses["noise_resist"] = 0.30
+	assert(is_equal_approx(GameData.get_noise_multiplier(), 0.70), "One suppressor should reduce noise by 30%")
+	GameData.noiseRating = 0.0
+	GameData.add_noise(40.0)
+	assert(is_equal_approx(GameData.noiseRating, 28.0), "Suppressor mods should scale positive noise additions")
+	GameData.run_bonuses["noise_resist"] = 3.0
+	assert(is_equal_approx(GameData.get_noise_multiplier(), 0.25), "Noise resistance should clamp at 75% reduction")
+	GameData.run_bonuses["noise_resist"] = 0.0
+	GameData.noiseRating = 0.0
+
+	# Epilogues close onto the Victory/Lobby state without restarting gameplay SDK activity.
+	AdManager._gameplay_active = false
+	arena.lobby.story_modal.show_epilogue()
+	assert(not AdManager._gameplay_active, "Opening an epilogue should leave gameplay stopped")
+	arena.lobby.story_modal._close()
+	assert(not AdManager._gameplay_active, "Closing an epilogue must not restart gameplay")
+
 	# Verify Endless Mode and district best-wave persistence.
 	GameData.selected_district = "industrial_yard"
 	GameData.current_wave = 10

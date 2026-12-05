@@ -998,6 +998,7 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 			gun_noise_radius = noise_val * 24.0
 	var arena := get_tree().current_scene
 	if gun_noise_radius > 0.0:
+		gun_noise_radius *= GameData.get_noise_multiplier()
 		if arena and arena.has_method("emit_noise"):
 			arena.emit_noise(global_position, gun_noise_radius, 3)
 		_spawn_noise_ring(76.0, Color(1.0, 0.56, 0.24, 0.45), 0.34)

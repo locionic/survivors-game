@@ -806,8 +806,11 @@ func set_noise(value: float) -> void:
 
 func add_noise(amount: float) -> void:
 	if amount > 0.0:
-		set_noise(noiseRating + amount)
+		set_noise(noiseRating + amount * get_noise_multiplier())
 		noiseDecayPause = 0.8
+
+func get_noise_multiplier() -> float:
+	return clampf(1.0 - float(run_bonuses.get("noise_resist", 0.0)), 0.25, 1.0)
 
 func tick_noise(delta: float) -> void:
 	if noiseDecayPause > 0.0:

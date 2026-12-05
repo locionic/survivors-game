@@ -12,6 +12,7 @@ const BARRICADE_SCRIPT: Script = preload("res://scripts/door_barricade.gd")
 @export var house_label: String = "SAFEHOUSE"
 @export var loot_hint: String = "WORKBENCH & SCRAP"
 @export var roof_color: Color = Color("#2B2623")
+@export var accent_color: Color = Color("#64748B")
 @export var floor_color: Color = Color("#2C241E")
 
 var _roof_node: Node2D
@@ -448,7 +449,10 @@ func _localized_house_label() -> String:
 		"CLINIC": ["CLINIC", "PHÒNG KHÁM"],
 		"DINER": ["DINER", "QUÁN ĂN"],
 		"HARDWARE": ["HARDWARE", "CỬA HÀNG ĐỒ NGHỀ"],
-		"POLICE POST": ["POLICE POST", "ĐỒN CẢNH SÁT"]
+		"POLICE POST": ["POLICE POST", "ĐỒN CẢNH SÁT"],
+		"WAREHOUSE": ["WAREHOUSE", "KHO HÀNG"],
+		"HARDWARE DEPOT": ["HARDWARE DEPOT", "KHO CƠ KHÍ"],
+		"POWER STATION": ["POWER STATION", "TRẠM ĐIỆN"]
 	}
 	var localized: Array = names.get(house_label, [house_label, house_label])
 	return GameData.t(localized[0], localized[1])
@@ -459,7 +463,10 @@ func _localized_loot_hint() -> String:
 		"CLINIC": ["MEDKITS & STIMS", "TÚI CỨU THƯƠNG & THUỐC"],
 		"DINER": ["FOOD & SPEED", "THỨC ĂN & TỐC ĐỘ"],
 		"HARDWARE": ["BOMBS & HEAVY", "BOM & VŨ KHÍ NẶNG"],
-		"POLICE POST": ["GUNS & ARMOR", "SÚNG & GIÁP"]
+		"POLICE POST": ["GUNS & ARMOR", "SÚNG & GIÁP"],
+		"WAREHOUSE": ["SCRAP & PLANKS", "PHẾ LIỆU & VÁN GỖ"],
+		"HARDWARE DEPOT": ["BIMs & EXPLOSIVES", "BIM & CHẤT NỔ"],
+		"POWER STATION": ["GENERATORS & AMMO", "MÁY PHÁT & ĐẠN"]
 	}
 	var localized: Array = hints.get(house_label, [loot_hint, loot_hint])
 	return GameData.t(localized[0], localized[1])
@@ -479,7 +486,10 @@ func _house_accent_color() -> Color:
 		"CLINIC": return Color("#86EFAC")
 		"DINER": return Color("#FDA4AF")
 		"HARDWARE": return Color("#7DD3FC")
-		_: return Color("#FFB86B")
+		"HARDWARE DEPOT": return Color("#E6A85C")
+		"WAREHOUSE": return Color("#B87333")
+		"POWER STATION": return Color("#67A6B8")
+		_: return accent_color if accent_color != Color("#64748B") else Color("#FFB86B")
 
 func _add_doorway_highlight(house_half_height: float) -> void:
 	if house_label != "POLICE POST":

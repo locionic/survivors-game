@@ -53,6 +53,9 @@ var _hit_sheet_timer: float = 0.0
 var _last_dir: Vector2 = Vector2.DOWN
 var _attack_anim_t: float = 0.0
 var _boss_facing_right: bool = true
+var _screamer_telegraph: float = 0.0
+var _screamer_pending_shriek: bool = false
+var _screamer_shriek_cd: float = 0.0
 
 enum AIState { IDLE, WANDER, INVESTIGATE, CHASE }
 var ai_state: int = AIState.IDLE
@@ -118,6 +121,7 @@ func setup(z_kind: String, wave_num: int, danger: int) -> void:
 func _configure_kind() -> void:
 	var sf_id := "zombie_%s" % kind
 	scale = Vector2.ONE
+	is_boss = false
 	match kind:
 		"walker":
 			max_hp = 30.0; speed = 78.0; contact_dmg = 10.0; xp_drop = 10.0; gold_drop = 3
@@ -127,6 +131,16 @@ func _configure_kind() -> void:
 			max_hp = 68.0; speed = 58.0; contact_dmg = 16.0; xp_drop = 22.0; gold_drop = 7
 		"spitter":
 			max_hp = 42.0; speed = 68.0; contact_dmg = 12.0; xp_drop = 18.0; gold_drop = 6
+		"breacher":
+			max_hp = 150.0; speed = 52.0; contact_dmg = 18.0; xp_drop = 28.0; gold_drop = 9
+			sf_id = "zombie_bloater"
+		"screamer":
+			max_hp = 22.0; speed = 118.0; contact_dmg = 7.0; xp_drop = 16.0; gold_drop = 6
+			sf_id = "zombie_runner"
+		"juggernaut_boss":
+			is_boss = true
+			max_hp = 1250.0; speed = 72.0; contact_dmg = 32.0; xp_drop = 150.0; gold_drop = 55
+			sf_id = "night_boss"
 		"alpha":
 			is_boss = true
 			max_hp = 260.0; speed = 104.0; contact_dmg = 16.0; xp_drop = 65.0; gold_drop = 30
@@ -143,11 +157,14 @@ func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
 	if sf_id == "night_boss":
 		var boss_sf_path := "res://assets/textures/custom/night_boss_spriteframes.tres"
 		if not ResourceLoader.exists(boss_sf_path):
-			push_error("Missing custom boss SpriteFrames resource: %s" % boss_sf_path)
-			sp.visible = false
+			boss_sf_path = "res://assets/textures/custom/zombie_bloater_spriteframes.tres"
+		if not ResourceLoader.exists(boss_sf_path):
+			sp.visible = true
 			return
 		sp.sprite_frames = load(boss_sf_path) as SpriteFrames
 		sp.modulate = Color(1.22, 1.32, 1.15, 1.0)
+		if kind == "juggernaut_boss":
+			sp.modulate = Color(1.42, 1.05, 0.82, 1.0)
 		var boss_glow := PointLight2D.new()
 		boss_glow.name = "BossBioGlow"
 		boss_glow.texture = UITheme.radial_light_texture()
@@ -159,7 +176,7 @@ func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
 		boss_glow.range_z_max = 250
 		boss_glow.position = Vector2(0.0, -24.0)
 		add_child(boss_glow)
-		sp.scale = Vector2(1.32, 1.32) if kind == "alpha" else Vector2(1.65, 1.65)
+		sp.scale = Vector2(1.32, 1.32) if kind == "alpha" else (Vector2(1.85, 1.85) if kind == "juggernaut_boss" else Vector2(1.65, 1.65))
 		sp.position = Vector2(0.0, -40.0 if kind == "alpha" else -50.0)
 		sp.flip_h = false
 		sp.visible = true
@@ -177,6 +194,11 @@ func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
 	sp.flip_h = false
 	if kind == "runner":
 		sp.modulate = Color(1.55, 1.34, 1.36, 1.0)
+	elif kind == "screamer":
+		sp.modulate = Color(1.40, 0.58, 0.62, 1.0)
+	elif kind == "breacher":
+		sp.modulate = Color(0.72, 0.82, 1.18, 1.0)
+		sp.scale = Vector2(1.28, 1.28)
 	elif kind in ["bloater", "spitter"]:
 		sp.modulate = Color(1.06, 1.06, 1.10, 1.0)
 	else:
@@ -279,6 +301,7 @@ func _physics_process(delta: float) -> void:
 	z_index = clampi(int(global_position.y * 0.05) + 100, 1, 240)
 	_dmg_cd = maxf(0.0, _dmg_cd - delta)
 	_barricade_attack_cd = maxf(0.0, _barricade_attack_cd - delta)
+	_screamer_shriek_cd = maxf(0.0, _screamer_shriek_cd - delta)
 	_noise_lock_t = maxf(0.0, _noise_lock_t - delta)
 	_alert_jolt_t = maxf(0.0, _alert_jolt_t - delta)
 	_alert_snarl_cd = maxf(0.0, _alert_snarl_cd - delta)
@@ -322,6 +345,12 @@ func _physics_process(delta: float) -> void:
 	var distance_squared := to_p.length_squared()
 	var dist: float = sqrt(distance_squared)
 	var mid_attack := _boss_slamming or _boss_charge_t > 0.0 or _dmg_cd > 0.35
+	if kind == "screamer" and _screamer_pending_shriek:
+		_screamer_telegraph = maxf(0.0, _screamer_telegraph - delta)
+		if _screamer_telegraph <= 0.0:
+			_screamer_pending_shriek = false
+			_screamer_shriek_cd = 8.0
+			_trigger_screamer_shriek(player, arena)
 
 	# Check active Firecracker Decoy or CarAlarm before awareness AI.
 	var active_decoy := _nearest_noise_decoy() if not mid_attack else null
@@ -340,6 +369,10 @@ func _physics_process(delta: float) -> void:
 			_can_see_player_cached = _can_see_player(player, dist, arena)
 			if _can_see_player_cached:
 				enter_chase(player.global_position)
+				if kind == "screamer" and _screamer_shriek_cd <= 0.0 and _screamer_telegraph <= 0.0:
+					_screamer_telegraph = 0.85
+					_screamer_pending_shriek = true
+					FloatingText.spawn(global_position + Vector2(0, -34), "!", UITheme.CRIMSON, 18)
 		if _can_see_player_cached:
 			_lost_los_timer = 0.0
 			alert_target_pos = player.global_position
@@ -421,7 +454,7 @@ func _physics_process(delta: float) -> void:
 		is_grabbing = false
 		desired_vel = knockback * 0.2
 		if _barricade_attack_cd <= 0.0 and _door_attack_house.has_method("take_door_damage"):
-			_door_attack_house.take_door_damage(24.0)
+			_door_attack_house.take_door_damage(120.0 if kind == "juggernaut_boss" else (72.0 if kind == "breacher" else 24.0))
 			_barricade_attack_cd = 0.55
 	elif is_boss and ai_state == AIState.CHASE:
 		_process_boss_attacks(delta, player, to_p, dist)
@@ -473,7 +506,7 @@ func _physics_process(delta: float) -> void:
 		for i in range(get_slide_collision_count()):
 			var collider := get_slide_collision(i).get_collider()
 			if is_instance_valid(collider) and collider.is_in_group("barricades"):
-				collider.take_damage(24.0)
+				collider.take_damage(120.0 if kind == "juggernaut_boss" else (72.0 if kind == "breacher" else 24.0))
 				_barricade_attack_cd = 0.55
 				break
 
@@ -495,6 +528,28 @@ func _physics_process(delta: float) -> void:
 		_attack_telegraph_t = 0.14
 		if randf() < 0.45:
 			SoundFX.play("zombie_attack", 0.12, -8.0)
+
+func _trigger_screamer_shriek(player: Node2D, arena: Node) -> void:
+	var ring := Polygon2D.new()
+	ring.polygon = PackedVector2Array([
+		Vector2(-12, 0), Vector2(0, -12), Vector2(12, 0), Vector2(0, 12)
+	])
+	ring.color = Color(0.95, 0.16, 0.16, 0.55)
+	ring.global_position = global_position
+	ring.z_index = 4
+	get_tree().current_scene.add_child(ring)
+	var tween := ring.create_tween()
+	tween.tween_property(ring, "scale", Vector2(44.0, 44.0), 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(ring, "color:a", 0.0, 0.55)
+	tween.tween_callback(ring.queue_free)
+	SoundFX.play("zombie_groan", 0.18, -2.0)
+	if is_instance_valid(arena) and arena.has_method("emit_noise"):
+		arena.emit_noise(global_position, 520.0, 4)
+	for other in get_tree().get_nodes_in_group("zombies"):
+		if not is_instance_valid(other) or other == self or other.get("is_dead"):
+			continue
+		if global_position.distance_to(other.global_position) <= 520.0 and other.has_method("enter_chase"):
+			other.enter_chase(player.global_position)
 
 func _dir_suffix(v: Vector2) -> String:
 	if absf(v.x) > absf(v.y):
@@ -645,8 +700,8 @@ func _spawn_runner_dust() -> void:
 
 func apply_shove(from_pos: Vector2) -> void:
 	is_grabbing = false
-	stagger_t = 0.90
-	var push := (global_position - from_pos).normalized() * (90.0 if is_boss else 260.0)
+	stagger_t = 0.35 if kind == "breacher" else 0.90
+	var push := (global_position - from_pos).normalized() * (90.0 if is_boss else (70.0 if kind == "breacher" else 260.0))
 	knockback += push
 	var away := (global_position - from_pos).normalized() if from_pos != global_position else Vector2.RIGHT
 	FloatingText.spawn(global_position + away * 28.0 + Vector2(0, -14), GameData.t("STAGGER", "CHOÁNG"), UITheme.CYAN, 11)
@@ -814,6 +869,44 @@ func _process_boss_attacks(delta: float, player: Node2D, to_p: Vector2, dist: fl
 	if _boss_cd > 0.0:
 		return
 	_boss_cd = 3.6
+	if kind == "juggernaut_boss":
+		if dist < 190.0:
+			_boss_slamming = true
+			var slam_pos := global_position
+			var ring := Polygon2D.new()
+			var pts := PackedVector2Array()
+			for i in range(32):
+				pts.append(Vector2.from_angle((TAU / 32.0) * float(i)) * 180.0)
+			ring.polygon = pts
+			ring.color = Color(1.0, 0.38, 0.12, 0.50)
+			ring.global_position = slam_pos
+			ring.z_index = -2
+			get_tree().current_scene.add_child(ring)
+			var tw := ring.create_tween()
+			tw.tween_property(ring, "scale", Vector2(1.25, 1.25), 0.65)
+			tw.parallel().tween_property(ring, "color:a", 0.0, 0.65)
+			tw.tween_callback(func():
+				if is_instance_valid(ring):
+					ring.queue_free()
+				_boss_slamming = false
+				if is_dead:
+					return
+				SoundFX.play("explosion", 0.16, -2.0)
+				var arena := get_tree().current_scene
+				if arena and arena.has_method("add_screen_shake"):
+					arena.add_screen_shake(16.0)
+				if is_instance_valid(player) and player.global_position.distance_to(slam_pos) <= 185.0:
+					if player.has_method("take_damage"):
+						player.take_damage(contact_dmg * 1.5)
+				for barricade in get_tree().get_nodes_in_group("barricades"):
+					if is_instance_valid(barricade) and barricade.global_position.distance_to(slam_pos) <= 185.0 and barricade.has_method("take_damage"):
+						barricade.take_damage(120.0)
+			)
+			return
+		_boss_charge_dir = to_p.normalized() if dist > 1.0 else Vector2.RIGHT
+		_boss_charge_t = 0.78
+		SoundFX.play("zombie_groan", 0.16, -3.0)
+		return
 	if dist < 145.0:
 		_boss_slamming = true
 		var slam_pos := global_position

@@ -33,6 +33,8 @@ var op_header_lbl: Label
 var meta_header_lbl: Label
 var diff_header_lbl: Label
 var sector_buttons: Dictionary = {}
+var district_buttons: Dictionary = {}
+var district_summary_lbl: Label
 var armory_panel: PanelContainer
 
 func _ready() -> void:
@@ -260,6 +262,35 @@ func _build_ui() -> void:
 		)
 		sector_hb.add_child(s_btn)
 		sector_buttons[sid] = s_btn
+	sector_hb.visible = false
+
+	var district_header := Label.new()
+	district_header.text = ""
+
+	var district_hb := HBoxContainer.new()
+	district_hb.add_theme_constant_override("separation", 8)
+	left_vb.add_child(district_hb)
+	for district_id in ["sector_7", "industrial_yard"]:
+		var d_btn := Button.new()
+		d_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		d_btn.custom_minimum_size = Vector2(0, 28)
+		d_btn.add_theme_font_size_override("font_size", 11)
+		d_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var did: String = str(district_id)
+		d_btn.pressed.connect(func():
+			SoundFX.play("click")
+			GameData.selected_district = did
+			GameData.save_game()
+			_refresh()
+		)
+		district_hb.add_child(d_btn)
+		district_buttons[did] = d_btn
+
+	district_summary_lbl = Label.new()
+	district_summary_lbl.add_theme_font_size_override("font_size", 10)
+	district_summary_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+	district_summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	left_vb.add_child(district_summary_lbl)
 
 	diff_header_lbl = Label.new()
 	diff_header_lbl.add_theme_font_size_override("font_size", 15)
@@ -475,7 +506,9 @@ func _build_ui() -> void:
 	build_stamp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	build_stamp_lbl.add_theme_font_size_override("font_size", 11)
 	build_stamp_lbl.add_theme_color_override("font_color", Color("#CBD5E1", 0.95))
-	vbox.add_child(build_stamp_lbl)
+	build_stamp_lbl.position = Vector2(420, 45)
+	build_stamp_lbl.size = Vector2(242, 12)
+	root.add_child(build_stamp_lbl)
 
 func _on_locale_changed(_loc: String) -> void:
 	_refresh()
@@ -544,6 +577,23 @@ func _refresh() -> void:
 			UITheme.CYAN if s_sel else UITheme.BORDER,
 			UITheme.CYAN if s_sel else UITheme.TEXT
 		)
+		for did in district_buttons.keys():
+			var d_btn: Button = district_buttons[did]
+			var d_info: Dictionary = GameData.DISTRICTS[did]
+			var d_sel: bool = (str(did) == GameData.selected_district)
+			d_btn.text = GameData.t(d_info["name_en"], d_info["name_vi"])
+			UITheme.style_button(
+				d_btn,
+				Color("#1E293B") if d_sel else UITheme.CARD_BG,
+				UITheme.CYAN if d_sel else UITheme.BORDER,
+				UITheme.CYAN if d_sel else UITheme.TEXT
+			)
+		if is_instance_valid(district_summary_lbl):
+			var district: Dictionary = GameData.get_district_data()
+			district_summary_lbl.text = "%s  •  %s" % [
+				GameData.t(district["summary_en"], district["summary_vi"]),
+				GameData.t(district["loot_badge_en"], district["loot_badge_vi"])
+			]
 	deploy_btn.text = GameData.t("DEPLOY TO QUARANTINE ZONE", "TRIỂN KHAI CHIẾN ĐẤU")
 
 	for op_id in op_buttons.keys():

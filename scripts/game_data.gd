@@ -151,6 +151,7 @@ var noiseDecayPause: float = 0.0
 var rescued_survivors: Dictionary = {"vance": false, "ash": false, "kuro": false}
 var abandoned_survivor_ids: Array[String] = []
 var selected_sector: String = "sector7"
+var selected_district: String = "sector_7"
 var unlocked_intel_logs: Array[String] = []
 var story_quest_stage: int = 0
 var story_containers_run: int = 0
@@ -172,6 +173,53 @@ const SECTORS: Dictionary = {
 		"desc_en": "Freight tracks, Rail Depot & Armory Gate (+15% Scrap)",
 		"desc_vi": "Đường ray hàng hóa, Ga Tàu & Cổng Vũ Khí (+15% Phế Liệu)",
 	},
+}
+
+const DISTRICTS: Dictionary = {
+	"sector_7": {
+		"id": "sector_7",
+		"name_en": "SECTOR 7 — SUBURBS",
+		"name_vi": "KHU 7 — NGOẠI Ô",
+		"summary_en": "Balanced loot • open sightlines • 4 shelters",
+		"summary_vi": "Lược đồ cân bằng • tầm nhìn rộng • 4 nơi trú",
+		"loot_badge_en": "BALANCED LOOT",
+		"loot_badge_vi": "VẬT PHẨM CÂN BẰNG",
+		"threat_badge_en": "STANDARD THREAT",
+		"threat_badge_vi": "NGUY HIỂM TIÊU CHUẨN",
+		"palette": "#343842",
+		"road_tint": "#969CAB",
+		"loot_bias": {"scrap": 1.0, "planks": 1.0, "barrels": 3},
+		"threat_pressure": 1.0,
+		"houses": [
+			{"pos": [ -340, -260 ], "size": [280, 220], "label_en": "SAFEHOUSE", "label_vi": "NHÀ AN TOÀN", "hint_en": "WORKBENCH & SCRAP", "hint_vi": "BÀN SỬA & PHẾ LIỆU", "theme": "safehouse", "roof": "#2B2523"},
+			{"pos": [380, -240], "size": [260, 200], "label_en": "CLINIC", "label_vi": "PHÒNG KHÁM", "hint_en": "MEDKITS & STIMS", "hint_vi": "TÚI CỨU THƯƠNG & HỒI SỨC", "theme": "clinic", "roof": "#242B30"},
+			{"pos": [-360, 310], "size": [270, 210], "label_en": "DINER", "label_vi": "QUÁN ĂN", "hint_en": "FOOD & SPEED", "hint_vi": "THỨC ĂN & TỐC ĐỘ", "theme": "diner", "roof": "#302522"},
+			{"pos": [390, 320], "size": [290, 220], "label_en": "HARDWARE", "label_vi": "PHÂN PHỐI CƠ KHÍ", "hint_en": "BOMBS & HEAVY", "hint_vi": "BOM & VŨ KHÍ NẶNG", "theme": "hardware", "roof": "#25282C"}
+		],
+		"barrel_spots": [[-320, 95], [245, 135], [-65, 295]]
+	},
+	"industrial_yard": {
+		"id": "industrial_yard",
+		"name_en": "SECTOR 9 — INDUSTRIAL YARD",
+		"name_vi": "KHU 9 — KHU CÔNG NGHIỆP",
+		"summary_en": "Heavy horde • tight alleys • scrap bias",
+		"summary_vi": "Bầy mạnh • hẻm chật • thiên về phế liệu",
+		"loot_badge_en": "SCRAP + PLANKS",
+		"loot_badge_vi": "PHẾ LIỆU + VÁN",
+		"threat_badge_en": "HEAVY THREAT",
+		"threat_badge_vi": "NGUY HIỂM CỰC ĐỘ",
+		"palette": "#252A2F",
+		"road_tint": "#7C8791",
+		"loot_bias": {"scrap": 1.35, "planks": 1.5, "barrels": 6},
+		"threat_pressure": 1.35,
+		"houses": [
+			{"pos": [-330, -250], "size": [300, 220], "label_en": "SAFEHOUSE", "label_vi": "NHÀ AN TOÀN", "hint_en": "WORKBENCH & SCRAP", "hint_vi": "BÀN SỬA & PHẾ LIỆU", "theme": "safehouse", "roof": "#312923"},
+			{"pos": [350, -260], "size": [330, 230], "label_en": "WAREHOUSE", "label_vi": "KHO HÀNG", "hint_en": "SCRAP & PLANKS", "hint_vi": "PHẾ LIỆU & VÁN GỖ", "theme": "warehouse", "roof": "#30343A"},
+			{"pos": [-350, 300], "size": [300, 220], "label_en": "HARDWARE DEPOT", "label_vi": "KHO CƠ KHÍ", "hint_en": "BIMs & EXPLOSIVES", "hint_vi": "BIM & CHẤT NỔ", "theme": "hardware", "roof": "#3A3026"},
+			{"pos": [360, 310], "size": [270, 210], "label_en": "POWER STATION", "label_vi": "TRẠM ĐiỆN", "hint_en": "GENERATORS & AMMO", "hint_vi": "MÁY PHÁT & ĐẠN", "theme": "power", "roof": "#26333A"}
+		],
+		"barrel_spots": [[-260, 20], [210, -90], [-55, 240], [420, 80], [-430, 380], [40, -380]]
+	}
 }
 
 const INTEL_LOGS: Array[Dictionary] = [
@@ -619,6 +667,9 @@ func toggle_locale() -> void:
 
 func get_operator_data() -> Dictionary:
 	return OPERATORS.get(selected_operator, OPERATORS["swat"])
+
+func get_district_data() -> Dictionary:
+	return DISTRICTS.get(selected_district, DISTRICTS["sector_7"])
 
 func start_new_run() -> void:
 	is_run_active = true
@@ -1198,6 +1249,7 @@ func save_game() -> void:
 	cfg.set_value("meta", "total_bims_thrown", total_bims_thrown)
 	cfg.set_value("meta", "total_kills", total_kills)
 	cfg.set_value("meta", "selected_operator", selected_operator)
+	cfg.set_value("meta", "selected_district", selected_district)
 	cfg.set_value("meta", "danger_level", danger_level)
 	for k in meta_upgrades.keys():
 		cfg.set_value("upgrades", k, meta_upgrades[k])
@@ -1215,6 +1267,7 @@ func save_game() -> void:
 			"best_wave": best_wave,
 			"intro_seen": intro_seen,
 			"selected_operator": selected_operator,
+			"selected_district": selected_district,
 			"danger_level": danger_level,
 			"meta_upgrades": meta_upgrades,
 			"quest_claimed": quest_claimed
@@ -1238,6 +1291,9 @@ func load_save() -> void:
 					selected_operator = str(saved.get("selected_operator", "swat"))
 					if not OPERATORS.has(selected_operator):
 						selected_operator = "swat"
+					selected_district = str(saved.get("selected_district", "sector_7"))
+					if not DISTRICTS.has(selected_district):
+						selected_district = "sector_7"
 					danger_level = clampi(int(saved.get("danger_level", 0)), 0, 2)
 					for k in meta_upgrades.keys():
 						meta_upgrades[k] = int(saved.get("meta_upgrades", {}).get(k, 0))
@@ -1258,6 +1314,9 @@ func load_save() -> void:
 	selected_operator = str(cfg.get_value("meta", "selected_operator", "swat"))
 	if not OPERATORS.has(selected_operator):
 		selected_operator = "swat"
+	selected_district = str(cfg.get_value("meta", "selected_district", "sector_7"))
+	if not DISTRICTS.has(selected_district):
+		selected_district = "sector_7"
 	danger_level = clampi(int(cfg.get_value("meta", "danger_level", 0)), 0, 2)
 	meta_upgrades["ammo_scavenge"] = int(cfg.get_value("upgrades", "ammo_scavenge", cfg.get_value("upgrades", "damage", 0)))
 	meta_upgrades["stamina"] = int(cfg.get_value("upgrades", "stamina", cfg.get_value("upgrades", "magnet", 0)))

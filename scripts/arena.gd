@@ -76,6 +76,7 @@ func _ready() -> void:
 		_qa_visual_mode = bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_visual') === '1'"))
 		if _qa_visual_mode:
 			Engine.max_fps = 30
+	_apply_district_layout()
 	world_layer = Node2D.new()
 	world_layer.name = "WorldLayer"
 	add_child(world_layer)
@@ -146,10 +147,56 @@ func _ready() -> void:
 	)
 	add_child(dawn_modal)
 
+func _apply_district_layout() -> void:
+	var district := GameData.get_district_data()
+	_house_defs.clear()
+	for raw in district["houses"]:
+		var pos_raw: Array = raw["pos"]
+		var size_raw: Array = raw["size"]
+		_house_defs.append({
+			"pos": Vector2(float(pos_raw[0]), float(pos_raw[1])) ,
+			"size": Vector2(float(size_raw[0]), float(size_raw[1])) ,
+			"label": GameData.t(str(raw["label_en"]), str(raw["label_vi"])),
+			"hint": GameData.t(str(raw["hint_en"]), str(raw["hint_vi"])),
+			"theme": str(raw["theme"]),
+			"roof": Color(str(raw["roof"]))
+		})
+
+func _rebuild_district_layout() -> void:
+	_apply_district_layout()
+	for house in _houses:
+		if is_instance_valid(house):
+			house.queue_free()
+	_houses.clear()
+	for hd in _house_defs:
+		var h: HouseBuilding = HOUSE_SCENE.instantiate() as HouseBuilding
+		h.position = hd["pos"]
+		h.house_size = hd["size"]
+		h.house_label = hd["label"]
+		h.loot_hint = hd["hint"]
+		h.roof_color = hd["roof"]
+		match str(hd["theme"]):
+			"warehouse": h.accent_color = Color("#B87333")
+			"power": h.accent_color = Color("#67A6B8")
+			"hardware": h.accent_color = Color("#9A7B4F")
+			"clinic": h.accent_color = Color("#74A59A")
+			"police": h.accent_color = Color("#5B7797")
+			"diner": h.accent_color = Color("#A66B50")
+			_: h.accent_color = Color("#64748B")
+		world_layer.add_child(h)
+		h.workbench_requested.connect(_open_workbench)
+		h.craft_requested.connect(_open_craft)
+		_houses.append(h)
+	for barrel in get_tree().get_nodes_in_group("burning_barrels"):
+		if is_instance_valid(barrel):
+			barrel.queue_free()
+	_spawn_burning_barrels()
+
 func _build_street_background() -> void:
 	# Gritty dusk survival atmosphere (bright enough for crisp sprite readability)
 	_canvas_modulate = CanvasModulate.new()
-	_canvas_modulate.color = Color(0.28, 0.32, 0.42)
+	var district := GameData.get_district_data()
+	_canvas_modulate.color = Color(0.28, 0.32, 0.42) if GameData.selected_district == "sector_7" else Color(0.31, 0.34, 0.38)
 	add_child(_canvas_modulate)
 
 	# Asphalt road base (AI-generated seamless wet asphalt tile)
@@ -160,7 +207,7 @@ func _build_street_background() -> void:
 		road_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		road_sp.region_enabled = true
 		road_sp.region_rect = Rect2(0, 0, 3600, 3600)
-		road_sp.modulate = Color(1.04, 1.06, 1.12)
+		road_sp.modulate = Color(str(district["road_tint"]))
 		road_sp.z_index = -10
 		world_layer.add_child(road_sp)
 	else:
@@ -203,6 +250,14 @@ func _build_street_background() -> void:
 		h.house_label = hd["label"]
 		h.loot_hint = hd["hint"]
 		h.roof_color = hd["roof"]
+		match str(hd["theme"]):
+			"warehouse": h.accent_color = Color("#B87333")
+			"power": h.accent_color = Color("#67A6B8")
+			"hardware": h.accent_color = Color("#9A7B4F")
+			"clinic": h.accent_color = Color("#74A59A")
+			"police": h.accent_color = Color("#5B7797")
+			"diner": h.accent_color = Color("#A66B50")
+			_: h.accent_color = Color("#64748B")
 		world_layer.add_child(h)
 		h.workbench_requested.connect(_open_workbench)
 		h.craft_requested.connect(_open_craft)
@@ -454,8 +509,13 @@ func _spawn_sector_landmarks() -> void:
 	props_layer.add_child(_transit_gate_node)
 
 func _spawn_street_debris() -> void:
-	var colors := [Color("#77756A", 0.46), Color("#8A7258", 0.40), Color("#56616A", 0.48), Color("#9C947E", 0.34)]
-	for i in range(22):
+	var industrial := GameData.selected_district == "industrial_yard"
+	var colors := (
+		[Color("#77756A", 0.46), Color("#8A7258", 0.40), Color("#56616A", 0.48), Color("#9C947E", 0.34)]
+		if not industrial else
+		[Color("#6F7A7F", 0.52), Color("#9A6A4A", 0.42), Color("#4F5A62", 0.56), Color("#A6A18F", 0.38)]
+	)
+	for i in range(22 if not industrial else 34):
 		var debris_pos := Vector2.ZERO
 		for _try in range(12):
 			var candidate := Vector2.from_angle(randf() * TAU) * randf_range(250.0, 1450.0)
@@ -489,7 +549,10 @@ func _spawn_burning_barrels() -> void:
 	if not ResourceLoader.exists(barrel_sf_path):
 		return
 	var barrel_sf := load(barrel_sf_path) as SpriteFrames
-	var spots := [Vector2(-320.0, 95.0), Vector2(245.0, 135.0), Vector2(-65.0, 295.0)]
+	var spots: Array[Vector2] = []
+	var district := GameData.get_district_data()
+	for raw_spot in district["barrel_spots"]:
+		spots.append(Vector2(float(raw_spot[0]), float(raw_spot[1])))
 	for i in range(spots.size()):
 		var bpos: Vector2 = spots[i]
 		if _inside_any_house(bpos, 45.0):
@@ -682,7 +745,11 @@ func _start_run() -> void:
 	if is_instance_valid(hud):
 		hud.set_pause_menu_visible(false)
 	_clear_entities()
+	_rebuild_district_layout()
 	GameData.start_new_run()
+	if GameData.selected_district == "industrial_yard":
+		GameData.run_gold = int(round(float(GameData.run_gold) + 12.0))
+		GameData.add_wood_planks(2)
 	if GameData.selected_sector == "sector4":
 		GameData.run_bonuses["gold_mult"] = float(GameData.run_bonuses.get("gold_mult", 1.0)) + 0.15
 	var rail_tracks := props_layer.get_node_or_null("Sector4RailTracks")
@@ -1141,7 +1208,8 @@ func _process(delta: float) -> void:
 				add_screen_shake(6.0)
 			if (GameData.current_wave == 5 or GameData.current_wave == 10) and boss_spawned_for_wave < GameData.current_wave and phase_time_left < 18.0:
 				boss_spawned_for_wave = GameData.current_wave
-				_spawn_zombie("boss")
+				var boss_kind := "juggernaut_boss" if GameData.selected_district == "industrial_yard" else "boss"
+				_spawn_zombie(boss_kind)
 				SoundFX.play("boss_alarm", 0.0, 0.0)
 				SoundFX.play_boss_bgm()
 				FloatingText.spawn(player.global_position + Vector2(0, -60), GameData.t("BIO-TITAN INBOUND!", "TRÙM BIO-TITAN!"), UITheme.CRIMSON, 22)
@@ -1543,11 +1611,16 @@ func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0, from_que
 	var kind := forced_kind
 	if kind == "":
 		var r := randf()
-		if GameData.current_wave >= 4 and r < 0.14:
+		var industrial := GameData.selected_district == "industrial_yard"
+		if GameData.current_wave >= 4 and r < (0.19 if industrial else 0.12):
+			kind = "breacher"
+		elif GameData.current_wave >= 3 and r < (0.38 if industrial else 0.28):
+			kind = "screamer"
+		elif GameData.current_wave >= 4 and r < (0.58 if industrial else 0.52):
 			kind = "bloater"
-		elif GameData.current_wave >= 3 and r < 0.30:
+		elif GameData.current_wave >= 3 and r < (0.72 if industrial else 0.66):
 			kind = "spitter"
-		elif GameData.current_wave >= 2 and r < 0.56:
+		elif GameData.current_wave >= 2 and r < (0.86 if industrial else 0.82):
 			kind = "runner"
 		else:
 			kind = "walker"

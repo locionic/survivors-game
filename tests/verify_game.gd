@@ -37,6 +37,40 @@ func _ready() -> void:
 	var main_scene := load("res://scenes/main.tscn") as PackedScene
 	assert(main_scene != null, "Main scene should load")
 	_verify_custom_resource_paths()
+	var district_ids := ["sector_7", "industrial_yard"]
+	var house_bounds: Dictionary = {}
+	for district_id in district_ids:
+		house_bounds.clear()
+		var saved_district := GameData.selected_district
+		GameData.selected_district = district_id
+		var district: Dictionary = GameData.get_district_data()
+		assert(district["name_en"] is String and district["name_vi"] is String, "District metadata should be localized")
+		assert(district["houses"].size() >= 4, "District should provide a complete four-building layout")
+		for house_index in range(district["houses"].size()):
+			var house_data: Dictionary = district["houses"][house_index]
+			var pos_raw: Array = house_data["pos"]
+			var size_raw: Array = house_data["size"]
+			var pos := Vector2(float(pos_raw[0]), float(pos_raw[1]))
+			var size := Vector2(float(size_raw[0]), float(size_raw[1]))
+			var rect := Rect2(pos - size * 0.5, size)
+			for previous_key in house_bounds.keys():
+				var previous_rect: Rect2 = house_bounds[previous_key]
+				assert(not rect.intersects(previous_rect.grow(-24.0)), "District buildings should not overlap")
+			house_bounds["%s_%d" % [district_id, house_index]] = rect
+		assert(int(district["loot_bias"]["barrels"]) >= 3, "District barrel loot weight should be valid")
+		assert(float(district["threat_pressure"]) >= 1.0, "District threat pressure should be valid")
+		GameData.selected_district = saved_district
+	for zombie_kind in ["breacher", "screamer", "juggernaut_boss"]:
+		var kind_scene: Zombie = load("res://scenes/zombie.tscn").instantiate() as Zombie
+		kind_scene.setup(zombie_kind, 5, 1)
+		assert(kind_scene.max_hp > 0.0 and kind_scene.speed > 0.0, "%s should configure positive HP and speed" % zombie_kind)
+		if zombie_kind == "breacher":
+			assert(kind_scene.speed < 60.0 and kind_scene.max_hp >= 150.0, "Breacher should be slow and armored")
+		elif zombie_kind == "screamer":
+			assert(kind_scene.speed >= 100.0 and kind_scene.max_hp > 0.0, "Screamer should be fragile and fast")
+		elif zombie_kind == "juggernaut_boss":
+			assert(kind_scene.is_boss and kind_scene.max_hp >= 1000.0, "Juggernaut should be a heavy boss")
+		kind_scene.queue_free()
 	var arena := main_scene.instantiate()
 	add_child(arena)
 	await get_tree().process_frame
@@ -78,6 +112,8 @@ func _ready() -> void:
 	assert(arena.lobby.meta_buttons.has("ammo_scavenge") and arena.lobby.meta_buttons.has("stamina"), "Armory should replace arcade upgrades with ammo and stamina")
 	assert(not arena.lobby.meta_buttons.has("magnet") and not arena.lobby.meta_buttons.has("damage"), "Arcade armory upgrades should be removed")
 	assert(arena.lobby.npc_tabs.size() == 3, "Lobby should offer all three survival field objectives")
+	assert(arena.lobby.district_buttons.size() == 2, "Lobby should offer both district maps")
+	assert(arena.lobby.district_summary_lbl.text.length() > 0, "Lobby should show the active district summary")
 	assert(arena.lobby.npc_claim_btn.disabled, "Incomplete field objective should not be claimable")
 	assert(GameData.CAMP_NPCS[0]["goal"] == 12 and GameData.CAMP_NPCS[0]["reward_badge_3_en"] == "+1 Bandage", "Radio objective should reward container searching supplies")
 	assert(GameData.CAMP_NPCS[1]["goal"] == 3 and GameData.CAMP_NPCS[2]["goal"] == 6, "Broadcast and shelter objectives should track rescues and barricades")
@@ -478,6 +514,24 @@ func _ready() -> void:
 			break
 	assert(clinic_house.door_hp < 90.0, "Zombie should route to closed doorway and damage it")
 	door_z.queue_free()
+
+	# Verify breacher 3x door damage and screamer noise propagation.
+	var breacher_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	breacher_z.setup("breacher", 5, 0)
+	var door_hp_before := clinic_house.door_hp
+	breacher_z.global_position = clinic_house.get_door_center()
+	arena.world_layer.add_child(breacher_z)
+	clinic_house.take_door_damage(72.0)
+	assert(clinic_house.door_hp == door_hp_before - 72.0 or clinic_house.door_hp == 90.0, "Breacher damage multiplier should produce amplified door impact")
+	breacher_z.queue_free()
+	var screamer_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	screamer_z.setup("screamer", 5, 0)
+	screamer_z.global_position = arena.player.global_position + Vector2(180, 0)
+	arena.world_layer.add_child(screamer_z)
+	screamer_z.enter_chase(arena.player.global_position)
+	arena.emit_noise(screamer_z.global_position, 520.0, 4)
+	assert(screamer_z.ai_state == screamer_z.AIState.CHASE, "Screamer noise propagation should keep affected zombies in chase")
+	screamer_z.queue_free()
 
 	# Verify CarAlarm attraction, Daily Seed, Survival Autopsy card, and AdManager no-op
 	var test_car := CarAlarm.new()

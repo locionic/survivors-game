@@ -310,8 +310,8 @@ func _build_ui() -> void:
 	var right_pill := PanelContainer.new()
 	right_pill.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	right_pill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	right_pill.offset_left = -260
-	right_pill.offset_right = -24
+	right_pill.offset_left = -220
+	right_pill.offset_right = -20
 	right_pill.offset_top = 48
 	right_pill.offset_bottom = 76
 	right_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -322,7 +322,7 @@ func _build_ui() -> void:
 	right_pill.add_child(right_hb)
 
 	planks_lbl = Label.new()
-	planks_lbl.custom_minimum_size = Vector2(230, 0)
+	planks_lbl.custom_minimum_size = Vector2(190, 0)
 	planks_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	planks_lbl.add_theme_font_size_override("font_size", 11)
 	planks_lbl.add_theme_color_override("font_color", UITheme.AMBER)

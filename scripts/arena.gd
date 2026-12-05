@@ -170,35 +170,25 @@ func _build_street_background() -> void:
 		road.z_index = -10
 		world_layer.add_child(road)
 
-	# Road grid & dashed lane lines
-	for x in range(-1600, 1601, 320):
-		var lane := ColorRect.new()
-		lane.position = Vector2(x - 1, -1800)
-		lane.size = Vector2(2, 3600)
-		lane.color = Color("#10161B", 0.62)
-		lane.z_index = -9
-		world_layer.add_child(lane)
-	for y in range(-1600, 1601, 320):
-		var cross := ColorRect.new()
-		cross.position = Vector2(-1800, y - 1)
-		cross.size = Vector2(3600, 2)
-		cross.color = Color("#10161B", 0.62)
-		cross.z_index = -9
-		world_layer.add_child(cross)
+	# Dashed road lane lines (skipping intersection center so seams don't cross the LZ)
 	for x in range(-1280, 1281, 640):
 		for y in range(-1740, 1741, 128):
+			if absf(float(x)) < 10.0 and absf(float(y)) < 180.0:
+				continue
 			var dash := ColorRect.new()
 			dash.position = Vector2(x - 2.0, float(y))
 			dash.size = Vector2(4.0, 34.0)
-			dash.color = Color("#B5A87A", 0.22)
+			dash.color = Color("#B5A87A", 0.15)
 			dash.z_index = -8
 			world_layer.add_child(dash)
 	for y in range(-1280, 1281, 640):
 		for x in range(-1740, 1741, 128):
+			if absf(float(y)) < 10.0 and absf(float(x)) < 180.0:
+				continue
 			var dash := ColorRect.new()
 			dash.position = Vector2(float(x), y - 2.0)
 			dash.size = Vector2(34.0, 4.0)
-			dash.color = Color("#B5A87A", 0.22)
+			dash.color = Color("#B5A87A", 0.15)
 			dash.z_index = -8
 			world_layer.add_child(dash)
 
@@ -1069,7 +1059,7 @@ func _process(delta: float) -> void:
 	var is_night := GameData.is_night_time()
 	var lz_pad := props_layer.get_node_or_null("Sector7LZPad") as Node2D
 	if is_instance_valid(lz_pad):
-		lz_pad.modulate.a = 0.22 if (is_night and not _extraction_active) else 1.0
+		lz_pad.modulate.a = 0.0 if (is_night and not _extraction_active) else 1.0
 	SoundFX.set_day_night_bgm(is_night)
 	if prev_hour < 6.0 and GameData.time_of_day >= 6.0:
 		GameData.day_count += 1
@@ -1219,7 +1209,7 @@ func _update_fog_and_visibility(delta: float) -> void:
 	var is_night := GameData.is_night_time()
 	var lz_pad := props_layer.get_node_or_null("Sector7LZPad") as Node2D
 	if is_instance_valid(lz_pad):
-		lz_pad.modulate.a = 0.22 if (is_night and not _extraction_active) else 1.0
+		lz_pad.modulate.a = 0.0 if (is_night and not _extraction_active) else 1.0
 	var dusk_fog := 0.0
 	if is_night:
 		dusk_fog = 1.0

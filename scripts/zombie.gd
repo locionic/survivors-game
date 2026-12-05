@@ -175,7 +175,12 @@ func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
 	sp.scale = Vector2.ONE
 	sp.position = Vector2(0.0, -30.0)
 	sp.flip_h = false
-	sp.modulate = Color(1.65, 1.38, 1.40, 1.0) if kind == "runner" else Color(1.32, 1.32, 1.36, 1.0)
+	if kind == "runner":
+		sp.modulate = Color(1.55, 1.34, 1.36, 1.0)
+	elif kind in ["bloater", "spitter"]:
+		sp.modulate = Color(1.06, 1.06, 1.10, 1.0)
+	else:
+		sp.modulate = Color(1.24, 1.24, 1.28, 1.0)
 	sp.visible = true
 	sp.play("walk_down")
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

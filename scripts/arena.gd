@@ -617,8 +617,8 @@ void fragment() {
 					float dx = max(hr.x - pixel.x, pixel.x - hr.z);
 					float dy = max(hr.y - pixel.y, pixel.y - hr.w);
 					float inside_dist = -max(dx, dy);
-					if (inside_dist > -28.0) {
-						visible *= (1.0 - smoothstep(-28.0, 4.0, inside_dist));
+					if (inside_dist > -6.0) {
+						visible *= (1.0 - smoothstep(-6.0, 0.0, inside_dist));
 					}
 				}
 			}

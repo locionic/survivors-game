@@ -312,8 +312,8 @@ func _build_ui() -> void:
 	right_pill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	right_pill.offset_left = -248
 	right_pill.offset_right = -20
-	right_pill.offset_top = 48
-	right_pill.offset_bottom = 76
+	right_pill.offset_top = 52
+	right_pill.offset_bottom = 80
 	right_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right_pill.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.05, 0.08, 0.12, 0.78), UITheme.BORDER, 6, 1))
 	root.add_child(right_pill)

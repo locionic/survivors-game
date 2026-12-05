@@ -218,6 +218,7 @@ func open_dilemma(ration_report: Dictionary) -> void:
 	btn_b.text = GameData.t(d["b_en"], d["b_vi"])
 	visible = true
 	get_tree().paused = true
+	AdManager.notify_gameplay_stop()
 
 func _choose(take_risk: bool) -> void:
 	var dilemma_id := str(DILEMMAS[_dilemma_idx].get("id", ""))
@@ -317,3 +318,4 @@ func _choose(take_risk: bool) -> void:
 	visible = false
 	get_tree().paused = false
 	emit_signal("dilemma_resolved")
+	AdManager.notify_gameplay_start()

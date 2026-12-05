@@ -101,6 +101,7 @@ func _build_ui() -> void:
 	hb.add_child(next_btn)
 
 func show_intro() -> void:
+	AdManager.notify_gameplay_stop()
 	_slides = INTRO_SLIDES.duplicate()
 	for log_entry in GameData.INTEL_LOGS:
 		if str(log_entry.get("id", "")) in GameData.unlocked_intel_logs:
@@ -110,6 +111,7 @@ func show_intro() -> void:
 	_render()
 
 func show_epilogue() -> void:
+	AdManager.notify_gameplay_stop()
 	_slides = EPILOGUE_SLIDES
 	_idx = 0
 	visible = true
@@ -136,3 +138,4 @@ func _close() -> void:
 	GameData.intro_seen = true
 	GameData.save_game()
 	emit_signal("story_finished")
+	AdManager.notify_gameplay_start()

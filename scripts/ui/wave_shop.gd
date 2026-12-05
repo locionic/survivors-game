@@ -132,6 +132,7 @@ func open_shop(is_mid_wave: bool = false) -> void:
 		_roll_offers(false)
 	visible = true
 	get_tree().paused = true
+	AdManager.notify_gameplay_stop()
 	_refresh()
 
 func open_craft_panel() -> void:
@@ -169,7 +170,10 @@ func _build_craft_panel() -> void:
 	for recipe in [
 		{"id": "weapon", "label_en": "Weapon + random modifier — 2 Parts + Powder / 40 Scrap", "label_vi": "Vũ khí + hiệu ứng — 2 Linh kiện + Thuốc súng / 40 Phế"},
 		{"id": "gadget", "label_en": "Random throwable + charges — 2 Powder / 25 Scrap", "label_vi": "Vật ném ngẫu nhiên + đạn — 2 Thuốc súng / 25 Phế"},
-		{"id": "stim", "label_en": "Survival Stim — Med Chemicals + Rations / 20 Scrap", "label_vi": "Thuốc sinh tồn — Hóa chất y tế + Lương thực / 20 Phế"}
+		{"id": "stim", "label_en": "Survival Stim — Med Chemicals + Rations / 20 Scrap", "label_vi": "Thuốc sinh tồn — Hóa chất y tế + Lương thực / 20 Phế"},
+		{"id": "barricade_kit", "label_en": "Barricade Kit — 3 Planks / 15 Scrap; repairs nearest door", "label_vi": "Bộ Chắn — 3 Ván / 15 Phế; sửa cửa gần nhất"},
+		{"id": "suppressor_mod", "label_en": "Suppressor Mod — 1 Powder / 10 Scrap; -30 Noise", "label_vi": "Phụ Kiện Tiếng Nhẹ — 1 Thuốc súng / 10 Phế; -30 Tiếng động"},
+		{"id": "antibiotic_pack", "label_en": "Antibiotic Pack — 2 Med + 1 Ration / 20 Scrap", "label_vi": "Bộ Kháng Sinh — 2 Y tế + 1 Lương thực / 20 Phế"}
 	]:
 		var recipe_button := Button.new()
 		recipe_button.custom_minimum_size = Vector2(0, 46)
@@ -205,6 +209,21 @@ func _craft_recipe(recipe_id: String) -> void:
 				SoundFX.play("powerup")
 			else:
 				SoundFX.play("deny")
+		"barricade_kit":
+			if GameData.craft_barricade_kit():
+				SoundFX.play("shop_buy")
+			else:
+				SoundFX.play("deny")
+		"suppressor_mod":
+			if GameData.craft_suppressor_mod():
+				SoundFX.play("reload")
+			else:
+				SoundFX.play("deny")
+		"antibiotic_pack":
+			if GameData.craft_antibiotic_pack():
+				SoundFX.play("powerup")
+			else:
+				SoundFX.play("deny")
 	_refresh()
 	_refresh_craft()
 
@@ -216,10 +235,13 @@ func _refresh_craft() -> void:
 	var recipe_labels := [
 		GameData.t("Weapon + random modifier — 2 Parts + Powder / 40 Scrap", "Vũ khí + hiệu ứng — 2 Linh kiện + Thuốc súng / 40 Phế"),
 		GameData.t("Random throwable + charges — 2 Powder / 25 Scrap", "Vật ném ngẫu nhiên + đạn — 2 Thuốc súng / 25 Phế"),
-		GameData.t("Survival Stim — Med Chemicals + Rations / 20 Scrap", "Thuốc sinh tồn — Hóa chất y tế + Lương thực / 20 Phế")
+		GameData.t("Survival Stim — Med Chemicals + Rations / 20 Scrap", "Thuốc sinh tồn — Hóa chất y tế + Lương thực / 20 Phế"),
+		GameData.t("Barricade Kit — 3 Planks / 15 Scrap; repairs nearest door", "Bộ Chắn — 3 Ván / 15 Phế; sửa cửa gần nhất"),
+		GameData.t("Suppressor Mod — 1 Powder / 10 Scrap; -30 Noise", "Phụ Kiện Tiếng Nhẹ — 1 Thuốc súng / 10 Phế; -30 Tiếng động"),
+		GameData.t("Antibiotic Pack — 2 Med + 1 Ration / 20 Scrap", "Bộ Kháng Sinh — 2 Y tế + 1 Lương thực / 20 Phế")
 	]
 	var recipes := craft_panel.find_children("*", "Button", true, false)
-	for i in range(mini(3, recipes.size())):
+	for i in range(mini(6, recipes.size())):
 		recipes[i].text = recipe_labels[i]
 	materials_lbl.text = GameData.t(
 		"PARTS %d  •  POWDER %d  •  MED %d  •  RATIONS %d  •  SCRAP %d",
@@ -228,11 +250,14 @@ func _refresh_craft() -> void:
 		int(GameData.run_materials["gun_parts"]), int(GameData.run_materials["gunpowder"]),
 		int(GameData.run_materials["med_chemicals"]), int(GameData.run_materials["food_rations"]), GameData.run_gold
 	]
-	if recipes.size() < 3:
+	if recipes.size() < 6:
 		return
 	recipes[0].disabled = not GameData.can_craft_weapon() or mid_wave
 	recipes[1].disabled = not GameData.can_craft_gadget() or mid_wave
 	recipes[2].disabled = not GameData.can_craft_stim() or mid_wave
+	recipes[3].disabled = not GameData.can_craft_barricade_kit() or mid_wave
+	recipes[4].disabled = not GameData.can_craft_suppressor_mod() or mid_wave
+	recipes[5].disabled = not GameData.can_craft_antibiotic_pack() or mid_wave
 
 func open_scavenged_draft() -> void:
 	if not GameData.has_scavenged_draft():
@@ -467,6 +492,7 @@ func _on_next_wave() -> void:
 	SoundFX.play("click")
 	visible = false
 	get_tree().paused = false
+	AdManager.notify_gameplay_start()
 	if not mid_wave:
 		emit_signal("wave_continue")
 

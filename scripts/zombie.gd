@@ -454,6 +454,8 @@ func _physics_process(delta: float) -> void:
 		is_grabbing = false
 		desired_vel = knockback * 0.2
 		if _barricade_attack_cd <= 0.0 and _door_attack_house.has_method("take_door_damage"):
+			if kind == "breacher" or kind == "juggernaut_boss":
+				SoundFX.play("barricade_smash", 0.14, -6.0)
 			_door_attack_house.take_door_damage(120.0 if kind == "juggernaut_boss" else (72.0 if kind == "breacher" else 24.0))
 			_barricade_attack_cd = 0.55
 	elif is_boss and ai_state == AIState.CHASE:
@@ -542,7 +544,7 @@ func _trigger_screamer_shriek(player: Node2D, arena: Node) -> void:
 	tween.tween_property(ring, "scale", Vector2(44.0, 44.0), 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.parallel().tween_property(ring, "color:a", 0.0, 0.55)
 	tween.tween_callback(ring.queue_free)
-	SoundFX.play("zombie_groan", 0.18, -2.0)
+	SoundFX.play("screamer_shriek", 0.12, -3.0)
 	if is_instance_valid(arena) and arena.has_method("emit_noise"):
 		arena.emit_noise(global_position, 520.0, 4)
 	for other in get_tree().get_nodes_in_group("zombies"):
@@ -905,7 +907,7 @@ func _process_boss_attacks(delta: float, player: Node2D, to_p: Vector2, dist: fl
 			return
 		_boss_charge_dir = to_p.normalized() if dist > 1.0 else Vector2.RIGHT
 		_boss_charge_t = 0.78
-		SoundFX.play("zombie_groan", 0.16, -3.0)
+		SoundFX.play("juggernaut_charge", 0.10, -4.0)
 		return
 	if dist < 145.0:
 		_boss_slamming = true
@@ -1002,6 +1004,8 @@ func _die() -> void:
 	if is_dead:
 		return
 	is_dead = true
+	if is_boss:
+		AdManager.notify_happytime()
 	var arena := get_tree().current_scene
 	if arena and arena.has_method("_on_zombie_killed"):
 		arena._on_zombie_killed()

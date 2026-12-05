@@ -14,6 +14,9 @@ var _active_bgm_key: String = ""
 var _bgm_fade_tween: Tween = null
 
 const SFX_PATHS: Dictionary = {
+	"screamer_shriek": "res://assets/audio/boss_alarm.wav",
+	"barricade_smash": "res://assets/audio/explosion.wav",
+	"juggernaut_charge": "res://assets/audio/boss_alarm.wav",
 	"shotgun": "res://assets/audio/shotgun.wav",
 	"explosion": "res://assets/audio/explosion.wav",
 	"hurt": "res://assets/audio/hurt.wav",

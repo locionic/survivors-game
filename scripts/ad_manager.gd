@@ -5,6 +5,52 @@ extends Node
 var ad_active: bool = false
 var _prev_paused: bool = false
 var _prev_muted: bool = false
+var _gameplay_active: bool = false
+
+func notify_loading_finished() -> void:
+	if not is_web_sdk_available():
+		return
+	JavaScriptBridge.eval("""
+try {
+  if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game && window.CrazyGames.SDK.game.loadingStop) window.CrazyGames.SDK.game.loadingStop();
+  if (window.PokiSDK && window.PokiSDK.gameLoadingFinished) window.PokiSDK.gameLoadingFinished();
+} catch(e) {}
+""")
+
+func notify_gameplay_start() -> void:
+	if _gameplay_active:
+		return
+	_gameplay_active = true
+	if not is_web_sdk_available():
+		return
+	JavaScriptBridge.eval("""
+try {
+  if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game && window.CrazyGames.SDK.game.gameplayStart) window.CrazyGames.SDK.game.gameplayStart();
+  if (window.PokiSDK && window.PokiSDK.gameplayStart) window.PokiSDK.gameplayStart();
+} catch(e) {}
+""")
+
+func notify_gameplay_stop() -> void:
+	if not _gameplay_active:
+		return
+	_gameplay_active = false
+	if not is_web_sdk_available():
+		return
+	JavaScriptBridge.eval("""
+try {
+  if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game && window.CrazyGames.SDK.game.gameplayStop) window.CrazyGames.SDK.game.gameplayStop();
+  if (window.PokiSDK && window.PokiSDK.gameplayStop) window.PokiSDK.gameplayStop();
+} catch(e) {}
+""")
+
+func notify_happytime() -> void:
+	if not is_web_sdk_available():
+		return
+	JavaScriptBridge.eval("""
+try {
+  if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game && window.CrazyGames.SDK.game.happytime) window.CrazyGames.SDK.game.happytime();
+} catch(e) {}
+""")
 
 func is_web_sdk_available() -> bool:
 	if not OS.has_feature("web") or not Engine.has_singleton("JavaScriptBridge"):

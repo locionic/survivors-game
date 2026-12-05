@@ -43,6 +43,7 @@ func _ready() -> void:
 	GameData.locale_changed.connect(_on_locale_changed)
 	GameData.gold_updated.connect(func(_t, _r): _refresh())
 	_refresh()
+	AdManager.notify_loading_finished()
 
 func _build_ui() -> void:
 	root = Control.new()
@@ -590,9 +591,11 @@ func _refresh() -> void:
 			)
 		if is_instance_valid(district_summary_lbl):
 			var district: Dictionary = GameData.get_district_data()
-			district_summary_lbl.text = "%s  •  %s" % [
+			var best_wave: int = int(GameData.best_wave_by_district.get(GameData.selected_district, 0))
+			district_summary_lbl.text = "%s  •  %s  •  %s" % [
 				GameData.t(district["summary_en"], district["summary_vi"]),
-				GameData.t(district["loot_badge_en"], district["loot_badge_vi"])
+				GameData.t(district["loot_badge_en"], district["loot_badge_vi"]),
+				GameData.t("BEST WAVE %d", "ĐỢT TỐT NHẤT %d") % best_wave
 			]
 	deploy_btn.text = GameData.t("DEPLOY TO QUARANTINE ZONE", "TRIỂN KHAI CHIẾN ĐẤU")
 

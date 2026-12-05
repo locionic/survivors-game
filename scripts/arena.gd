@@ -63,6 +63,7 @@ var _hitstop_active: bool = false
 var _noise_horde_triggered: bool = false
 var _qa_visual_mode: bool = false
 var _qa_visual_state_timer: float = 0.0
+var _victory_pending: bool = false
 var _house_defs: Array[Dictionary] = [
 	{"pos": Vector2(-340, -260), "size": Vector2(280, 220), "label": "SAFEHOUSE", "hint": "WORKBENCH & SCRAP", "theme": "safehouse", "roof": Color("#2B2523")},
 	{"pos": Vector2(380, -240), "size": Vector2(260, 200), "label": "CLINIC", "hint": "MEDKITS & STIMS", "theme": "clinic", "roof": Color("#242B30")},
@@ -131,6 +132,7 @@ func _ready() -> void:
 		AdManager.request_interstitial_break(func(): _start_run())
 	)
 	hud.second_wind_pressed.connect(_on_second_wind_pressed)
+	hud.endless_mode_requested.connect(_start_endless_mode)
 	hud.return_lobby_pressed.connect(_return_to_lobby)
 	add_child(hud)
 	hud.add_to_group("game_hud")
@@ -583,7 +585,7 @@ func _spawn_burning_barrels() -> void:
 		glow.texture = UITheme.radial_light_texture()
 		glow.texture_scale = 2.4
 		glow.color = Color("#FF7A18")
-		glow.energy = 0.85
+		glow.energy = 0.38
 		glow.blend_mode = Light2D.BLEND_MODE_ADD
 		glow.range_z_min = -20
 		glow.range_z_max = 250
@@ -742,6 +744,7 @@ func _clear_entities() -> void:
 
 func _start_run() -> void:
 	get_tree().paused = false
+	AdManager.notify_gameplay_start()
 	if is_instance_valid(hud):
 		hud.set_pause_menu_visible(false)
 	_clear_entities()
@@ -1183,8 +1186,11 @@ func _process(delta: float) -> void:
 			spawn_timer -= delta
 			if spawn_timer <= 0.0:
 				var noise_spawn_mult := 1.25 if GameData.noiseRating > 50.0 else 1.0
-				spawn_timer = maxf(0.18, (0.58 - float(GameData.current_wave) * 0.04) / noise_spawn_mult)
+				var endless_scale := 1.35 if GameData.endless_mode else 1.0
+				spawn_timer = maxf(0.14, (0.58 - float(GameData.current_wave) * 0.04) / (noise_spawn_mult * endless_scale))
 				var batch := 2 + int(GameData.current_wave / 2)
+				if GameData.endless_mode:
+					batch += 1 + int(GameData.current_wave / 5)
 				for _b in range(batch):
 					_spawn_zombie()
 
@@ -1216,6 +1222,14 @@ func _process(delta: float) -> void:
 				if is_instance_valid(hud) and hud.has_method("show_radio_dispatch"):
 					hud.show_radio_dispatch("SENSOR", GameData.t("Apex Bio-Titan breached Sector 7! Aim for its glowing bio-core!", "Bio-Titan đã phá vỡ vành đai Khu 7! Nhắm vào lõi phát sáng của nó!"), UITheme.CRIMSON)
 				add_screen_shake(8.0)
+			if GameData.endless_mode and GameData.current_wave % 3 == 0 and boss_spawned_for_wave < GameData.current_wave and phase_time_left < 20.0:
+				boss_spawned_for_wave = GameData.current_wave
+				var endless_boss_kind := "juggernaut_boss" if GameData.selected_district == "industrial_yard" or GameData.current_wave % 6 == 0 else "boss"
+				_spawn_zombie(endless_boss_kind)
+				SoundFX.play("boss_alarm", 0.0, 0.0)
+				SoundFX.play_boss_bgm()
+				FloatingText.spawn(player.global_position + Vector2(0, -60), GameData.t("ENDLESS APEX INBOUND!", "TRÙM VÔ TẬN ĐANG TỚI!"), UITheme.CRIMSON, 22)
+				add_screen_shake(10.0)
 			_process_airdrop_timer(delta)
 			return
 
@@ -1422,6 +1436,16 @@ func _on_zombie_killed() -> void:
 func _complete_night() -> void:
 	hud.update_boss_bar(false, 0.0, 1.0)
 	SoundFX.stop_boss_bgm()
+	if GameData.endless_mode:
+		var next_endless_wave := GameData.current_wave + 1
+		GameData.current_wave = next_endless_wave
+		_begin_horde_phase()
+		phase_time_left = clampf(42.0 + float(next_endless_wave - 11) * 1.5, 42.0, 60.0)
+		wave_time_left = phase_time_left
+		boss_spawned_for_wave = 0
+		hud.update_phase("horde", next_endless_wave, phase_time_left)
+		FloatingText.spawn(player.global_position + Vector2(0, -58), GameData.t("ENDLESS — WAVE %d", "VÔ TẬN — ĐỢT %d") % next_endless_wave, UITheme.CRIMSON, 20)
+		return
 	if GameData.current_wave >= GameData.MAX_WAVES:
 		_start_extraction_lz()
 		return
@@ -1612,9 +1636,11 @@ func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0, from_que
 	if kind == "":
 		var r := randf()
 		var industrial := GameData.selected_district == "industrial_yard"
-		if GameData.current_wave >= 4 and r < (0.19 if industrial else 0.12):
+		var endless_breacher := 0.10 if GameData.endless_mode else 0.0
+		var endless_screamer := 0.10 if GameData.endless_mode else 0.0
+		if GameData.current_wave >= 4 and r < (0.19 + endless_breacher if industrial else 0.12 + endless_breacher):
 			kind = "breacher"
-		elif GameData.current_wave >= 3 and r < (0.38 if industrial else 0.28):
+		elif GameData.current_wave >= 3 and r < (0.38 + endless_screamer if industrial else 0.28 + endless_screamer):
 			kind = "screamer"
 		elif GameData.current_wave >= 4 and r < (0.58 if industrial else 0.52):
 			kind = "bloater"
@@ -1722,6 +1748,10 @@ func _toggle_pause() -> void:
 	var next_paused := not get_tree().paused
 	get_tree().paused = next_paused
 	hud.set_pause_menu_visible(next_paused)
+	if next_paused:
+		AdManager.notify_gameplay_stop()
+	else:
+		AdManager.notify_gameplay_start()
 
 func _on_player_died() -> void:
 	var loc_en := "THE STREETS"
@@ -1741,6 +1771,7 @@ func _on_player_died() -> void:
 	)
 	GameData.end_run(false)
 	get_tree().paused = true
+	AdManager.notify_gameplay_stop()
 	hud.show_end_screen(false, not second_wind_used)
 
 func _on_second_wind_pressed() -> void:
@@ -1759,20 +1790,49 @@ func _on_second_wind_pressed() -> void:
 		FloatingText.spawn(player.global_position + Vector2(0, -34), GameData.t("SECOND WIND! +50% HP +4 SHELLS", "HỒI SINH! +50% MÁU +4 ĐẠN"), UITheme.GREEN, 16)
 	)
 
+func _start_endless_mode() -> void:
+	if not _victory_pending:
+		return
+	_victory_pending = false
+	GameData.endless_mode = true
+	GameData.is_run_active = true
+	GameData.current_wave = 11
+	boss_spawned_for_wave = 0
+	if is_instance_valid(_lz_node):
+		_lz_node.queue_free()
+		_lz_node = null
+	_extraction_active = false
+	hud.hide_end_screen()
+	get_tree().paused = false
+	phase = "horde"
+	phase_time_left = 45.0
+	wave_time_left = 45.0
+	spawn_timer = 0.15
+	_set_phase_environment(true)
+	hud.update_phase("horde", GameData.current_wave, phase_time_left)
+	AdManager.notify_happytime()
+	AdManager.notify_gameplay_start()
+	FloatingText.spawn(player.global_position + Vector2(0, -60), GameData.t("ENDLESS MODE — HOLD THE LINE", "CHẾ ĐỘ VÔ TẬN — GIỮ PHỐ"), UITheme.CRIMSON, 22)
+
 func _on_victory() -> void:
+	_victory_pending = true
 	GameData.run_cause_of_death = GameData.t(
 		"EXTRACTED AT DAWN • DAY %d" % GameData.day_count,
 		"GIẢI CỨU LÚC BÌNH MINH • NGÀY %d" % GameData.day_count
 	)
-	GameData.end_run(true)
 	get_tree().paused = true
 	SoundFX.play("level_up")
+	AdManager.notify_happytime()
+	AdManager.notify_gameplay_stop()
 	hud.show_end_screen(true, false)
 	if lobby and lobby.story_modal and DisplayServer.get_name() != "headless":
 		lobby.story_modal.show_epilogue()
 
 func _return_to_lobby() -> void:
 	get_tree().paused = false
+	if GameData.is_run_active:
+		GameData.end_run(_victory_pending)
+	_victory_pending = false
 	GameData.is_run_active = false
 	_clear_entities()
 	hud.set_pause_menu_visible(false)
@@ -1780,3 +1840,4 @@ func _return_to_lobby() -> void:
 	hud.visible = false
 	lobby.visible = true
 	lobby._refresh()
+	AdManager.notify_gameplay_stop()

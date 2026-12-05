@@ -1,6 +1,6 @@
 # Z-Survivor: Outbreak
 
-Z-Survivor: Outbreak is a 960x540 tactical zombie survival game built with Godot 4.3. It combines scavenging, stealth, building defense, and 10-wave Day/Night survival across a quarantine street.
+Z-Survivor: Outbreak is a 960x540 tactical zombie survival game built with Godot 4.3. It combines scavenging, stealth, building defense, and Day/Night survival across two distinct quarantine districts.
 
 ## Core Loop
 
@@ -8,7 +8,10 @@ Z-Survivor: Outbreak is a 960x540 tactical zombie survival game built with Godot
 - **Night Horde:** survive escalating infected waves while managing noise, ammunition, fever, stamina, and rescue objectives.
 - **Fog of War:** flashlight cones, proximity light, building shadows, and line-of-sight effects control visibility.
 - **Stealth & Noise:** crouching, controlled movement, gunfire, alarms, and barricades affect how quickly hordes arrive.
-- **Extraction:** endure 10 waves, defeat boss threats, and reach extraction.
+- **Extraction:** endure 10 waves, defeat boss threats, and reach extraction—or choose Endless Mode to continue Wave 11+.
+- **Districts:** Sector 7 — Suburbs offers balanced loot and open sightlines; Sector 9 — Industrial Yard adds tighter alleys, more scrap/planks and barrels, heavier horde pressure, and a Juggernaut boss.
+- **Dawn Dilemmas:** 11 rotating bilingual risk/reward choices appear without repeating within a run.
+- **Special Threats:** Breachers smash doors and barricades, Screamers telegraph and emit noise spikes that pull nearby hordes, and Juggernauts charge and slam doors.
 - **Daily Seed:** run deterministic daily outbreaks or choose an unrestricted run seed.
 
 ## Playable Cast
@@ -35,6 +38,10 @@ Z-Survivor: Outbreak is a 960x540 tactical zombie survival game built with Godot
 | Switch weapon | 1 / 2 |
 
 Touch devices use the on-screen movement control and HUD actions.
+
+## Tactical Crafting
+
+The Safehouse workbench offers six recipes: Weapon, Gadget, Survival Stim, Barricade Kit, Suppressor Mod, and Antibiotic Pack. Barricade Kits repair a nearby door, Suppressor Mods reduce run noise, and Antibiotic Packs add bandages and antibiotics while easing fever.
 
 ## Run Locally
 

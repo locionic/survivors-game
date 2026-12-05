@@ -889,5 +889,15 @@ func take_door_damage(amount: float) -> void:
 		toggle_door()
 		FloatingText.spawn(get_door_center(), GameData.t("DOOR BROKEN!", "CỬA BỊ PHÁ!"), UITheme.CRIMSON, 14)
 
+func repair_door() -> void:
+	door_hp = 90.0
+	if is_instance_valid(_barricade):
+		_barricade.queue_free()
+		_barricade = null
+	if door_open:
+		toggle_door()
+	SoundFX.play("shop_buy", 0.08, -5.0)
+	FloatingText.spawn(get_door_center(), GameData.t("DOOR REPAIRED", "CỬA ĐÃ SỬA"), UITheme.GREEN, 14)
+
 func is_player_inside() -> bool:
 	return _player_inside

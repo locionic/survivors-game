@@ -12,6 +12,7 @@ signal weapon_drop_requested(slot_index: int)
 signal weapon_selected(slot_index: int)
 signal tool_pressed
 signal heal_pressed
+signal endless_mode_requested
 
 var hp_bar: ProgressBar
 var hp_lbl: Label
@@ -76,6 +77,7 @@ var end_stats_lbl: Label
 var second_wind_btn: Button
 var retry_btn: Button
 var lobby_btn: Button
+var endless_btn: Button
 
 var pause_overlay: PanelContainer
 var pause_title_lbl: Label
@@ -665,6 +667,13 @@ func _build_ui() -> void:
 	lobby_btn.pressed.connect(func(): emit_signal("return_lobby_pressed"))
 	end_hb.add_child(lobby_btn)
 
+	endless_btn = Button.new()
+	endless_btn.custom_minimum_size = Vector2(210, 44)
+	endless_btn.visible = false
+	UITheme.style_button(endless_btn, Color("#2A1A16"), UITheme.CRIMSON, UITheme.TEXT)
+	endless_btn.pressed.connect(func(): emit_signal("endless_mode_requested"))
+	end_vb.add_child(endless_btn)
+
 	# Pause Menu Overlay
 	pause_overlay = PanelContainer.new()
 	pause_overlay.visible = false
@@ -803,6 +812,9 @@ func update_wave(wave_num: int, time_left: float) -> void:
 	timer_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 
 func update_phase(phase: String, wave_num: int, time_left: float) -> void:
+	if GameData.endless_mode:
+		wave_lbl.text = GameData.t("ENDLESS — WAVE %d", "VÔ TẬN — ĐỢT %d") % wave_num
+		phase_lbl.text = GameData.t("ENDLESS — HORDE", "VÔ TẬN — BẦY ZOMBIE")
 	match phase:
 		"scavenge":
 			wave_lbl.text = GameData.t("NIGHT %d — SCAVENGE", "ĐÊM %d — LỤC SOÁT") % wave_num
@@ -825,6 +837,10 @@ func update_clock(day: int, hour_float: float, is_night: bool) -> void:
 	var m := int(floorf((hour_float - floorf(hour_float)) * 60.0)) % 60
 	if is_instance_valid(timer_lbl):
 		timer_lbl.visible = false
+	if GameData.endless_mode:
+		wave_lbl.text = GameData.t("ENDLESS — WAVE %d", "VÔ TẬN — ĐỢT %d") % GameData.current_wave
+		wave_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
+		return
 	if is_night:
 		wave_lbl.text = GameData.t("NIGHT %d • %02d:%02d — SURVIVE UNTIL 06:00", "ĐÊM %d • %02d:%02d — SỐNG TỚI 06:00") % [day, h, m]
 		wave_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
@@ -1267,6 +1283,11 @@ func show_end_screen(victory: bool, can_second_wind: bool = false) -> void:
 	_refresh_static_labels()
 	if is_instance_valid(retry_btn):
 		retry_btn.text = GameData.t("[R] RETRY SAME SEED", "[R] CHƠI LẠI MÃ NÀY")
+	if is_instance_valid(endless_btn):
+		endless_btn.visible = victory
+		endless_btn.text = GameData.t("HOLD OUT — ENDLESS MODE", "GIỮ THÀNH — CHẾ ĐỘ VÔ TẬN")
+	if is_instance_valid(lobby_btn):
+		lobby_btn.text = GameData.t("EXTRACT — RETURN TO LOBBY", "GIẢI CỨU — VỀ SẢNH") if victory else GameData.t("MAIN LOBBY", "VỀ SẢNH")
 
 func hide_end_screen() -> void:
 	end_overlay.visible = false

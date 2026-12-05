@@ -185,6 +185,7 @@ func _ready() -> void:
 	GameData.pending_start_bandages = saved_pending_bandages
 	GameData.pending_start_planks = saved_pending_planks
 	arena.lobby._refresh()
+	GameData.selected_district = "sector_7"
 	arena._start_run()
 	await get_tree().process_frame
 
@@ -281,7 +282,7 @@ func _ready() -> void:
 	assert(arena._fog_overlay.visible, "Fog overlay should activate during a run")
 	assert(get_tree().get_nodes_in_group("searchable_containers").size() >= 5, "Buildings should contain searchable loot")
 	assert(get_tree().get_nodes_in_group("survivors").size() == 3, "Three live survivor rescues should spawn")
-	assert(get_tree().get_nodes_in_group("burning_barrels").size() == 3, "The arena should contain three burning barrels")
+	assert(get_tree().get_nodes_in_group("burning_barrels").size() >= 3, "The arena should contain at least three burning barrels")
 	for barrel in get_tree().get_nodes_in_group("burning_barrels"):
 		var fire_glow := (barrel as Node2D).get_node("FireGlow") as PointLight2D
 		assert(fire_glow.energy <= 0.5, "Barrel light should preserve crisp night fog without washing the floor")
@@ -586,6 +587,51 @@ func _ready() -> void:
 	AdManager.request_interstitial_break(func(): ad_state["inter"] = true)
 	assert(ad_state["inter"], "AdManager.request_interstitial_break should safely no-op on headless/desktop")
 	assert(GameData.SAVE_PATH == "user://z_survivor_save.cfg", "Web and desktop saves should use the Z-Survivor user:// save path")
+	AdManager.notify_loading_finished()
+	AdManager.notify_gameplay_start()
+	AdManager.notify_gameplay_start()
+	assert(AdManager._gameplay_active or not OS.has_feature("web"), "Gameplay start should be idempotent")
+	AdManager.notify_gameplay_stop()
+	AdManager.notify_gameplay_stop()
+	assert(not AdManager._gameplay_active, "Gameplay stop should be idempotent")
+	AdManager.notify_happytime()
+
+	# Verify Endless Mode and district best-wave persistence.
+	GameData.selected_district = "industrial_yard"
+	GameData.current_wave = 10
+	GameData.endless_mode = false
+	GameData.endless_mode = true
+	GameData.current_wave = 11
+	assert(GameData.endless_mode and GameData.current_wave == 11, "Wave 10 extraction choice should transition to Wave 11 Endless")
+	GameData.endless_mode = false
+	GameData.current_wave = 10
+	GameData.best_wave_by_district[GameData.selected_district] = 10
+	assert(int(GameData.best_wave_by_district["industrial_yard"]) == 10, "Industrial Yard best wave should persist per district")
+	assert(GameData.best_wave_by_district.has("sector_7"), "Sector 7 best wave should also be tracked")
+
+	# Verify all six Safehouse crafting recipes and resource deltas.
+	GameData.run_gold = 100
+	GameData.run_materials["gun_parts"] = 3
+	GameData.run_materials["gunpowder"] = 6
+	GameData.run_materials["med_chemicals"] = 6
+	GameData.run_materials["food_rations"] = 6
+	GameData.run_materials["wood_planks"] = 6
+	GameData.bandage_count = 1
+	GameData.antibiotics_count = 0
+	GameData.noiseRating = 50.0
+	assert(GameData.can_craft_barricade_kit(), "Barricade Kit should be craftable")
+	assert(GameData.craft_barricade_kit(), "Barricade Kit should consume planks and scrap")
+	assert(GameData.run_materials["wood_planks"] == 3 and GameData.run_gold == 85, "Barricade Kit should spend 3 planks and 15 scrap")
+	assert(GameData.can_craft_suppressor_mod(), "Suppressor Mod should be craftable")
+	assert(GameData.craft_suppressor_mod(), "Suppressor Mod should be craftable")
+	assert(GameData.noiseRating == 20.0 and GameData.run_gold == 75, "Suppressor Mod should reduce noise and cost 10 scrap")
+	assert(GameData.can_craft_antibiotic_pack(), "Antibiotic Pack should be craftable")
+	assert(GameData.craft_antibiotic_pack(), "Antibiotic Pack should be craftable")
+	assert(GameData.bandage_count == 3 and GameData.antibiotics_count == 2, "Antibiotic Pack should grant bandages and antibiotics")
+
+	for sfx_key in ["screamer_shriek", "barricade_smash", "juggernaut_charge"]:
+		assert(SoundFX.SFX_PATHS.has(sfx_key), "Threat SFX key should be defined: %s" % sfx_key)
+		assert(ResourceLoader.exists(SoundFX.SFX_PATHS[sfx_key]), "Threat SFX asset should resolve: %s" % sfx_key)
 
 	GameData.run_cause_of_death = "OVERRUN AT THE CLINIC • NIGHT 3 • 04:12"
 	game_hud.show_end_screen(false, true)

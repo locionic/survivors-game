@@ -152,6 +152,9 @@ var rescued_survivors: Dictionary = {"vance": false, "ash": false, "kuro": false
 var abandoned_survivor_ids: Array[String] = []
 var selected_sector: String = "sector7"
 var selected_district: String = "sector_7"
+var best_wave_by_district: Dictionary = {"sector_7": 0, "industrial_yard": 0}
+var endless_mode: bool = false
+var barricade_kit_count: int = 0
 var unlocked_intel_logs: Array[String] = []
 var story_quest_stage: int = 0
 var story_containers_run: int = 0
@@ -673,6 +676,8 @@ func get_district_data() -> Dictionary:
 
 func start_new_run() -> void:
 	is_run_active = true
+	endless_mode = false
+	barricade_kit_count = 0
 	shown_dawn_dilemma_ids.clear()
 	run_gold = 55 # Enough to buy a 2nd gun or item right away!
 	run_kills = 0
@@ -778,6 +783,9 @@ func end_run(victory: bool) -> void:
 		high_score = score
 	if current_wave > best_wave:
 		best_wave = current_wave
+	var district_wave: int = int(best_wave_by_district.get(selected_district, 0))
+	if current_wave > district_wave:
+		best_wave_by_district[selected_district] = current_wave
 	save_game()
 	emit_signal("gold_updated", total_gold, run_gold)
 	emit_signal("run_ended", victory)
@@ -1113,6 +1121,62 @@ func craft_survival_stim() -> bool:
 	emit_signal("stats_updated")
 	return true
 
+func can_craft_barricade_kit() -> bool:
+	return run_gold >= 15 and has_craft_materials({"wood_planks": 3})
+
+func craft_barricade_kit() -> bool:
+	if not can_craft_barricade_kit():
+		return false
+	consume_craft_materials({"wood_planks": 3})
+	run_gold -= 15
+	barricade_kit_count += 1
+	var player := get_tree().get_first_node_in_group("player")
+	var nearest_house: Node2D = null
+	var nearest_distance := INF
+	for house in get_tree().get_nodes_in_group("houses"):
+		if is_instance_valid(house) and is_instance_valid(player):
+			var dist: float = player.global_position.distance_to(house.global_position)
+			if dist < nearest_distance:
+				nearest_distance = dist
+				nearest_house = house
+	if is_instance_valid(nearest_house):
+		if nearest_house.has_method("repair_door"):
+			nearest_house.repair_door()
+		elif nearest_house.has_method("take_door_damage") and nearest_house.door_hp < 90.0:
+			nearest_house.door_hp = 90.0
+	emit_signal("gold_updated", total_gold, run_gold)
+	emit_signal("survival_resources_updated")
+	return true
+
+func can_craft_suppressor_mod() -> bool:
+	return run_gold >= 10 and has_craft_materials({"gunpowder": 1})
+
+func craft_suppressor_mod() -> bool:
+	if not can_craft_suppressor_mod():
+		return false
+	consume_craft_materials({"gunpowder": 1})
+	run_gold -= 10
+	set_noise(maxf(0.0, noiseRating - 30.0))
+	run_bonuses["noise_resist"] = float(run_bonuses.get("noise_resist", 0.0)) + 0.30
+	emit_signal("gold_updated", total_gold, run_gold)
+	emit_signal("noise_updated", noiseRating)
+	return true
+
+func can_craft_antibiotic_pack() -> bool:
+	return run_gold >= 20 and has_craft_materials({"med_chemicals": 2, "food_rations": 1})
+
+func craft_antibiotic_pack() -> bool:
+	if not can_craft_antibiotic_pack():
+		return false
+	consume_craft_materials({"med_chemicals": 2, "food_rations": 1})
+	run_gold -= 20
+	add_bandages(2)
+	add_antibiotics(2)
+	fever_level = maxf(0.0, fever_level - 15.0)
+	emit_signal("fever_updated", fever_level, antibiotics_count)
+	emit_signal("gold_updated", total_gold, run_gold)
+	return true
+
 func swap_lowest_weapon(weapon_id: String, tier: int = 1) -> int:
 	if not loot_weapon_would_full(weapon_id, tier) or equipped_weapons.is_empty():
 		return -1
@@ -1250,6 +1314,7 @@ func save_game() -> void:
 	cfg.set_value("meta", "total_kills", total_kills)
 	cfg.set_value("meta", "selected_operator", selected_operator)
 	cfg.set_value("meta", "selected_district", selected_district)
+	cfg.set_value("meta", "best_wave_by_district", best_wave_by_district)
 	cfg.set_value("meta", "danger_level", danger_level)
 	for k in meta_upgrades.keys():
 		cfg.set_value("upgrades", k, meta_upgrades[k])
@@ -1268,6 +1333,7 @@ func save_game() -> void:
 			"intro_seen": intro_seen,
 			"selected_operator": selected_operator,
 			"selected_district": selected_district,
+			"best_wave_by_district": best_wave_by_district,
 			"danger_level": danger_level,
 			"meta_upgrades": meta_upgrades,
 			"quest_claimed": quest_claimed
@@ -1294,6 +1360,11 @@ func load_save() -> void:
 					selected_district = str(saved.get("selected_district", "sector_7"))
 					if not DISTRICTS.has(selected_district):
 						selected_district = "sector_7"
+					var saved_best_waves: Dictionary = saved.get("best_wave_by_district", {}) as Dictionary
+					if saved_best_waves is Dictionary:
+						for district_id in ["sector_7", "industrial_yard"]:
+							if saved_best_waves.has(district_id):
+								best_wave_by_district[district_id] = int(saved_best_waves[district_id])
 					danger_level = clampi(int(saved.get("danger_level", 0)), 0, 2)
 					for k in meta_upgrades.keys():
 						meta_upgrades[k] = int(saved.get("meta_upgrades", {}).get(k, 0))
@@ -1317,6 +1388,10 @@ func load_save() -> void:
 	selected_district = str(cfg.get_value("meta", "selected_district", "sector_7"))
 	if not DISTRICTS.has(selected_district):
 		selected_district = "sector_7"
+	var saved_best_waves: Variant = cfg.get_value("meta", "best_wave_by_district", {})
+	if saved_best_waves is Dictionary:
+		for district_id in ["sector_7", "industrial_yard"]:
+			best_wave_by_district[district_id] = int(saved_best_waves[district_id]) if saved_best_waves.has(district_id) else int(best_wave_by_district[district_id])
 	danger_level = clampi(int(cfg.get_value("meta", "danger_level", 0)), 0, 2)
 	meta_upgrades["ammo_scavenge"] = int(cfg.get_value("upgrades", "ammo_scavenge", cfg.get_value("upgrades", "damage", 0)))
 	meta_upgrades["stamina"] = int(cfg.get_value("upgrades", "stamina", cfg.get_value("upgrades", "magnet", 0)))

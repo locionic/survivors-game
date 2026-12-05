@@ -538,8 +538,8 @@ func _spawn_burning_barrels() -> void:
 		var ground_glow := Sprite2D.new()
 		ground_glow.name = "FireGroundGlow"
 		ground_glow.texture = UITheme.radial_light_texture()
-		ground_glow.scale = Vector2(2.8, 2.2)
-		ground_glow.modulate = Color(1.0, 0.54, 0.16, 0.42)
+		ground_glow.scale = Vector2(2.6, 2.0)
+		ground_glow.modulate = Color(1.0, 0.48, 0.14, 0.22)
 		var glow_mat := CanvasItemMaterial.new()
 		glow_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		ground_glow.material = glow_mat
@@ -605,7 +605,7 @@ void fragment() {
 		if (i < barrel_count) {
 			float bd = length(pixel - barrel_screens[i]);
 			float b_falloff = 1.0 - smoothstep(18.0, barrel_radius, bd);
-			visible = max(visible, 0.84 * pow(b_falloff, 1.4));
+			visible = max(visible, 0.78 * pow(b_falloff, 1.8));
 		}
 	}
 	if (fog_max_alpha > 0.7) {
@@ -617,8 +617,8 @@ void fragment() {
 					float dx = max(hr.x - pixel.x, pixel.x - hr.z);
 					float dy = max(hr.y - pixel.y, pixel.y - hr.w);
 					float inside_dist = -max(dx, dy);
-					if (inside_dist > -6.0) {
-						visible *= (1.0 - smoothstep(-6.0, 4.0, inside_dist));
+					if (inside_dist > -28.0) {
+						visible *= (1.0 - smoothstep(-28.0, 4.0, inside_dist));
 					}
 				}
 			}
@@ -1278,7 +1278,7 @@ func _update_fog_and_visibility(delta: float) -> void:
 						var glow := entity.get_node_or_null("FireGlow") as PointLight2D
 						if is_instance_valid(glow):
 							var t_sec := float(Time.get_ticks_msec()) * 0.009
-							glow.energy = 0.36 + 0.08 * absf(sin(t_sec + entity.position.x * 0.03))
+							glow.energy = 0.24 + 0.06 * absf(sin(t_sec + entity.position.x * 0.03))
 				else:
 					entity.visible = on_screen and is_world_point_visible_to_player(entity.global_position)
 

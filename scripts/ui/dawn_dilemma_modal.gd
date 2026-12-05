@@ -12,6 +12,7 @@ var _dilemma_idx: int = 0
 
 const DILEMMAS: Array[Dictionary] = [
 	{
+		"id": "wounded_newcomer",
 		"title_en": "DAWN AT SAFEHOUSE — WOUNDED NEWCOMER",
 		"title_vi": "BÌNH MINH — NGƯỜI BỊ THƯƠNG NGOÀI CỔNG",
 		"body_en": "A wounded scavenger knocks on the Safehouse gate begging for food and shelter.",
@@ -22,6 +23,7 @@ const DILEMMAS: Array[Dictionary] = [
 		"b_vi": "Từ Chối (Giữ Thức Ăn)"
 	},
 	{
+		"id": "generator_repair",
 		"title_en": "DAWN AT SAFEHOUSE — GENERATOR REPAIR",
 		"title_vi": "BÌNH MINH — SỬA MÁY PHÁT ĐIỆN",
 		"body_en": "The backup generator can power Safehouse floodlights, but testing it will draw walkers.",
@@ -32,6 +34,7 @@ const DILEMMAS: Array[Dictionary] = [
 		"b_vi": "Giữ Im Lặng Trong Bóng Tối (0 Tiếng Động)"
 	},
 	{
+		"id": "radio_convoy",
 		"title_en": "DAWN AT SAFEHOUSE — RADIO TRADE CONVOY",
 		"title_vi": "BÌNH MINH — ĐOÀN TRAO ĐỔI RADIO",
 		"body_en": "A passing convoy offers medical antibiotics and canned food in exchange for barricade planks.",
@@ -40,6 +43,94 @@ const DILEMMAS: Array[Dictionary] = [
 		"a_vi": "Đổi Ván Gỗ (-2 VÁN -> +2 THỨC ĂN, +1 KHÁNG SINH)",
 		"b_en": "Keep Barricades Intact",
 		"b_vi": "Giữ Lại Ván Gỗ"
+	},
+	{
+		"id": "clinic_surgery",
+		"title_en": "DAWN AT CLINIC — MAKE THE CUT",
+		"title_vi": "BÌNH MINH TẠI PHÒNG KHÁM — MỞ LỐI SINH TỒN",
+		"body_en": "Fever is spreading behind the barricades. The operating room is stocked, but it will consume your last bandages.",
+		"body_vi": "Sốt đang lan sau chướng ngại. Phòng mổ còn vật tư, nhưng sẽ tiêu tốn băng gạc cuối cùng.",
+		"a_en": "Triage the Sick (-2 BANDAGES -> -25 FEVER, +1 ANTIBIOTIC)",
+		"a_vi": "Sơ Cứu Người Ốm (-2 BĂNG GẠC -> -25 SỐT, +1 KHÁNG SINH)",
+		"b_en": "Save Supplies (Keep Fever)",
+		"b_vi": "Giữ Vật Tư (Để Sốt Được Tiếp Tục)"
+	},
+	{
+		"id": "burned_bus",
+		"title_en": "DAWN — BURNING BUS CACHE",
+		"title_vi": "BÌNH MINH — KHO ĐỒ TRÊN XE CHÁY",
+		"body_en": "A transit bus is loaded with ammunition, but cutting it open will startle the whole street.",
+		"body_vi": "Một xe buýt có kho đạn, nhưng cắt khoang xe sẽ khiến cả phố cảnh giác.",
+		"a_en": "Cut the Cache (+16 AMMO -> +20 NOISE)",
+		"a_vi": "Cắt Xe Để Lấy Kho (+16 ĐẠN -> +20 TIẾNG ĐỘNG)",
+		"b_en": "Leave It Sealed (+1 ANTIBIOTIC)",
+		"b_vi": "Để Nguyên (+1 KHÁNG SINH)"
+	},
+	{
+		"id": "storm_rations",
+		"title_en": "DAWN — COLD-RATION FIRE",
+		"title_vi": "BÌNH MINH — LÒ NƯỚNG KHẨU PHẦN",
+		"body_en": "The clinic kitchen is freezing. Burning the ration crates warms survivors but destroys emergency calories.",
+		"body_vi": "Bếp của phòng khám đang rét. Đốt thùng khẩu phần sẽ giữ ấm người sống sót nhưng mất đi đồ ăn dự trữ.",
+		"a_en": "Light the Stove (+10 MAX HP -> -2 FOOD)",
+		"a_vi": "Đốt Lò Sưởi (+10 MÁU TỐI ĐA -> -2 THỨC ĂN)",
+		"b_en": "Hoard Rations (+2 FOOD)",
+		"b_vi": "Dành Đồ Ăn (+2 THỨC ĂN)"
+	},
+	{
+		"id": "alarm_test",
+		"title_en": "DAWN — TEST THE DOOR ALARM",
+		"title_vi": "BÌNH MINH — THỬ CHUÔNG CỬA",
+		"body_en": "The perimeter alarm can reveal a supply drop route, but a test blast will echo across Sector 7.",
+		"body_vi": "Chuông chu vi có thể chỉ ra tuyến tiếp tế, nhưng tiếng thử sẽ vang khắp Khu 7.",
+		"a_en": "Test the Siren (+35 SCRAP -> +30 NOISE)",
+		"a_vi": "Thử Còi (+35 PHẾ LIỆU -> +30 TIẾNG ĐỘNG)",
+		"b_en": "Map it by Hand (+2 PLANKS)",
+		"b_vi": "Định Tuyến Thủ Công (+2 VÁN)"
+	},
+	{
+		"id": "pharmacy_trade",
+		"title_en": "DAWN — PHARMACY NIGHT WINDOW",
+		"title_vi": "BÌNH MINH — CỬA SỔ HIỆU THUỐC",
+		"body_en": "A pharmacist offers antibiotics for a barrel of ammunition, but the exchange may expose the clinic.",
+		"body_vi": "Nhà dược đề nghị đổi kháng sinh lấy đạn, nhưng cuộc trao đổi có thể lộ phòng khám.",
+		"a_en": "Trade Ammo (-12 AMMO -> +2 ANTIBIOTICS)",
+		"a_vi": "Đổi Đạn (-12 ĐẠN -> +2 KHÁNG SINH)",
+		"b_en": "Keep the Ammo (+1 BANDAGE)",
+		"b_vi": "Giữ Đạn (+1 BĂNG GẠC)"
+	},
+	{
+		"id": "diner_brew",
+		"title_en": "DAWN — DINER FIELD MEDICINE",
+		"title_vi": "BÌNH MINH — THUỐC TRONG QUÁN ĂN",
+		"body_en": "The diner has clean water and herbs. Brewing a fever tonic means losing rations for the patients.",
+		"body_vi": "Quán ăn có nước sạch và thảo mộc. Chế thuốc hạ sốt đồng nghĩa phải mất khẩu phần bệnh nhân.",
+		"a_en": "Brew Tonic (-2 FOOD -> -20 FEVER)",
+		"a_vi": "Pha Thuốc (-2 THỨC ĂN -> -20 SỐT)",
+		"b_en": "Serve Rations (+2 FOOD)",
+		"b_vi": "Phát Khẩu Phần (+2 THỨC ĂN)"
+	},
+	{
+		"id": "silent_recon",
+		"title_en": "DAWN — SCOUT THE NORTH GATE",
+		"title_vi": "BÌNH MINH — TRINH SÁT CỔNG BẮC",
+		"body_en": "A scout can mark a quiet path through the next street or stay in reserve and guard the door.",
+		"body_vi": "Một lính trinh sát có thể đánh dấu đường yên tĩnh sang khu phố kế hoặc ở lại canh cửa.",
+		"a_en": "Send Scout (+10% SPEED -> -1 BANDAGE)",
+		"a_vi": "Cử Trinh Sát (+10% TỐC ĐỘ -> -1 BĂNG GẠC)",
+		"b_en": "Hold the Gate (+2 PLANKS, -15 SCRAP)",
+		"b_vi": "Cố Thủ Cổng (+2 VÁN, -15 PHẾ LIỆU)"
+	},
+	{
+		"id": "police_armory",
+		"title_en": "DAWN — POLICE ARMORY LOCK",
+		"title_vi": "BÌNH MINH — KÉT TIỆM KHO CẢNH SÁT",
+		"body_en": "The armory lock is intact. Breaking it may yield shells and parts, but will increase the horde's awareness.",
+		"body_vi": "Ổ khóa kho cảnh sát vẫn nguyên. Đập khóa có thể lấy vỏ đạn và linh kiện, nhưng sẽ tăng nhận thức của bầy xác sống.",
+		"a_en": "Breach It (+12 AMMO, +2 GUN PARTS -> +15 NOISE)",
+		"a_vi": "Đập Cửa (+12 ĐẠN, +2 LINH KIỆN -> +15 TIẾNG ĐỘNG)",
+		"b_en": "Mark and Move On (+20 SCRAP)",
+		"b_vi": "Ghi Lại Rồi Đi (+20 PHẾ LIỆU)"
 	}
 ]
 
@@ -100,9 +191,17 @@ func _build_ui() -> void:
 	vb.add_child(btn_b)
 
 func open_dilemma(ration_report: Dictionary) -> void:
-	_dilemma_idx = (GameData.day_count - 2) % DILEMMAS.size()
-	if _dilemma_idx < 0:
-		_dilemma_idx = 0
+	var remaining: Array[Dictionary] = []
+	for dilemma in DILEMMAS:
+		var dilemma_id := str(dilemma["id"])
+		if not dilemma_id in GameData.shown_dawn_dilemma_ids:
+			remaining.append(dilemma)
+	if remaining.is_empty():
+		GameData.shown_dawn_dilemma_ids.clear()
+		remaining = DILEMMAS.duplicate(true)
+	var selected: Dictionary = remaining[randi() % remaining.size()]
+	_dilemma_idx = DILEMMAS.find(selected)
+	GameData.shown_dawn_dilemma_ids.append(str(selected["id"]))
 	var d: Dictionary = DILEMMAS[_dilemma_idx]
 	title_lbl.text = GameData.t(d["title_en"], d["title_vi"])
 	var starved := int(ration_report.get("starved", 0))
@@ -121,9 +220,10 @@ func open_dilemma(ration_report: Dictionary) -> void:
 	get_tree().paused = true
 
 func _choose(take_risk: bool) -> void:
+	var dilemma_id := str(DILEMMAS[_dilemma_idx].get("id", ""))
 	if take_risk:
-		match _dilemma_idx:
-			0:
+		match dilemma_id:
+			"wounded_newcomer":
 				var f := int(GameData.run_materials.get("food_rations", 0))
 				if f >= 2:
 					GameData.run_materials["food_rations"] = f - 2
@@ -131,19 +231,88 @@ func _choose(take_risk: bool) -> void:
 					GameData.run_bonuses["max_hp_bonus"] += 10.0
 					GameData.emit_signal("stats_updated")
 					GameData.emit_signal("survival_resources_updated")
-			1:
+			"generator_repair":
 				GameData.add_noise(40.0)
 				GameData.add_gold(30)
 				var pl := get_tree().get_first_node_in_group("player")
 				if is_instance_valid(pl) and pl.has_method("heal"):
 					pl.heal(15.0)
-			2:
+			"radio_convoy":
 				var p := int(GameData.run_materials.get("wood_planks", 0))
 				if p >= 2:
 					GameData.run_materials["wood_planks"] = p - 2
 					GameData.add_craft_material("food_rations", 2)
 					GameData.add_antibiotics(1)
 					GameData.emit_signal("survival_resources_updated")
+			"clinic_surgery":
+				if GameData.bandage_count >= 2:
+					GameData.bandage_count -= 2
+					GameData.add_fever(-25.0)
+					GameData.add_antibiotics(1)
+			"burned_bus":
+				var ammo_type := GameData.ammo_type_for_weapon(str(GameData.starting_firearm))
+				GameData.add_ammo(ammo_type, 16)
+				GameData.add_noise(20.0)
+			"storm_rations":
+				var f := int(GameData.run_materials.get("food_rations", 0))
+				if f >= 2:
+					GameData.run_materials["food_rations"] = f - 2
+					GameData.run_bonuses["max_hp_bonus"] = float(GameData.run_bonuses.get("max_hp_bonus", 0.0)) + 10.0
+					GameData.emit_signal("stats_updated")
+					GameData.emit_signal("survival_resources_updated")
+			"alarm_test":
+				GameData.add_gold(35)
+				GameData.add_noise(30.0)
+			"pharmacy_trade":
+				var ammo_type := GameData.ammo_type_for_weapon(str(GameData.starting_firearm))
+				if int(GameData.ammo_reserve.get(ammo_type, 0)) >= 12:
+					GameData.ammo_reserve[ammo_type] = int(GameData.ammo_reserve[ammo_type]) - 12
+					GameData.add_antibiotics(2)
+					GameData.emit_signal("survival_resources_updated")
+			"diner_brew":
+				var f := int(GameData.run_materials.get("food_rations", 0))
+				if f >= 2:
+					GameData.run_materials["food_rations"] = f - 2
+					GameData.add_fever(-20.0)
+					GameData.emit_signal("survival_resources_updated")
+			"silent_recon":
+				if GameData.bandage_count >= 1:
+					GameData.bandage_count -= 1
+					GameData.run_bonuses["speed_mult"] = float(GameData.run_bonuses.get("speed_mult", 1.0)) + 0.10
+					GameData.emit_signal("stats_updated")
+					GameData.emit_signal("survival_resources_updated")
+			"police_armory":
+				var ammo_type := GameData.ammo_type_for_weapon(str(GameData.starting_firearm))
+				GameData.add_ammo(ammo_type, 12)
+				GameData.add_craft_material("gun_parts", 2)
+				GameData.add_noise(15.0)
+	else:
+		match dilemma_id:
+			"wounded_newcomer":
+				GameData.add_craft_material("food_rations", 1)
+			"generator_repair":
+				GameData.run_bonuses["noise_decay_bonus"] = float(GameData.run_bonuses.get("noise_decay_bonus", 0.0)) + 0.12
+			"radio_convoy":
+				GameData.add_craft_material("wood_planks", 1)
+			"clinic_surgery":
+				GameData.add_fever(5.0)
+			"burned_bus":
+				GameData.add_antibiotics(1)
+			"storm_rations":
+				GameData.add_craft_material("food_rations", 2)
+			"alarm_test":
+				GameData.add_wood_planks(2)
+			"pharmacy_trade":
+				GameData.add_bandages(1)
+			"diner_brew":
+				GameData.add_craft_material("food_rations", 2)
+			"silent_recon":
+				var cost := mini(15, int(GameData.run_gold))
+				GameData.run_gold -= cost
+				GameData.add_wood_planks(2)
+				GameData.emit_signal("gold_updated", GameData.total_gold, GameData.run_gold)
+			"police_armory":
+				GameData.add_gold(20)
 	SoundFX.play("click")
 	visible = false
 	get_tree().paused = false

@@ -8,6 +8,7 @@ const CRATE_SCENE: PackedScene = preload("res://scenes/destructible_crate.tscn")
 const HOUSE_SCENE: PackedScene = preload("res://scenes/house_building.tscn")
 const SEARCHABLE_CONTAINER_SCRIPT: Script = preload("res://scripts/searchable_container.gd")
 const SCAVENGE_DURATION: float = 15.0
+const WAVE1_SCAVENGE_DURATION: float = 25.0
 const MAX_ACTIVE_ZOMBIES: int = 40
 const ZOMBIE_SPATIAL_CELL_SIZE: float = 72.0
 const SIGHT_AURA_RADIUS: float = 180.0
@@ -852,9 +853,14 @@ func on_story_container_searched() -> void:
 				UITheme.GREEN
 			)
 
+func _get_scavenge_duration() -> float:
+	if GameData.current_wave <= 1:
+		return WAVE1_SCAVENGE_DURATION
+	return maxf(18.0, 25.0 - float(GameData.current_wave - 1) * 2.0)
+
 func _begin_scavenge_phase(announce_survival: bool, survived_wave: int = 0) -> void:
 	phase = "scavenge"
-	phase_time_left = SCAVENGE_DURATION
+	phase_time_left = _get_scavenge_duration()
 	wave_time_left = phase_time_left
 	spawn_timer = 5.0
 	airdrop_timer = 11.0

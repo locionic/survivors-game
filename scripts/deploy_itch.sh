@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Deploy script for pushing latest Godot Web export to itch.io (locionic/survivorquest:html5)
-TARGET="${ITCH_TARGET:-locionic/survivorquest:html5}"
+# Deploy Z-Survivor: Outbreak to itch.io (locionic/z-survivor-outbreak:html5)
+TARGET="${ITCH_TARGET:-locionic/z-survivor-outbreak:html5}"
 BUTLER_BIN="${BUTLER_BIN:-/home/codespace/.local/bin/butler}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="$REPO_ROOT/build/web"
@@ -35,7 +35,7 @@ test -s "$BUILD_DIR/index.pck"
 python3 "$REPO_ROOT/tools/ai_dev/prepare_web_build.py"
 
 GIT_REV="$(git rev-parse --short HEAD 2>/dev/null || echo 'live')"
-VERSION="1.6.0-zombie-ui-${GIT_REV}"
+VERSION="z-survivor-outbreak-${GIT_REV}"
 
 echo "Pushing $BUILD_DIR to $TARGET (version: $VERSION)..."
 "$BUTLER_BIN" push --userversion "$VERSION" "$BUILD_DIR" "$TARGET"

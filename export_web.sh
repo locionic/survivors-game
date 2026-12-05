@@ -13,7 +13,7 @@ GODOT_BIN="${GODOT:-$(command -v godot || echo "$HOME/.local/bin/godot")}"
 
 mkdir -p "$BUILD_DIR"
 
-echo "=== Exporting SurvivorQuest for Web (CrazyGames / itch.io) ==="
+echo "=== Exporting Z-Survivor: Outbreak for Web (CrazyGames / Poki / itch.io) ==="
 
 TEMPLATES_DIR="$HOME/.local/share/godot/export_templates/4.3.stable"
 
@@ -49,8 +49,8 @@ with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for f in files:
             full_p = os.path.join(root, f)
             zf.write(full_p, os.path.relpath(full_p, build_dir))
-' "$BUILD_DIR" "$PROJECT_DIR/build/survivorquest_web.zip"
-    echo "Created upload package: $PROJECT_DIR/build/survivorquest_web.zip"
+' "$BUILD_DIR" "$PROJECT_DIR/build/z_survivor_outbreak_web.zip"
+    echo "Created upload package: $PROJECT_DIR/build/z_survivor_outbreak_web.zip"
     echo "Ready to upload to itch.io or CrazyGames!"
 else
     echo "Export exited. Ensure export templates are installed."

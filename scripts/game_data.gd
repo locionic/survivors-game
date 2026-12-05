@@ -140,6 +140,7 @@ var run_materials: Dictionary = {
 }
 var ammo_reserve: Dictionary = {"9mm": 0, "shells": 0, "rifle": 0, "bolts": 0}
 var bandage_count: int = 1
+var shown_dawn_dilemma_ids: Array[String] = []
 var starting_firearm: String = "pistol"
 var starting_magazine_rounds: int = 12
 var pending_start_ammo: Dictionary = {}
@@ -621,6 +622,7 @@ func get_operator_data() -> Dictionary:
 
 func start_new_run() -> void:
 	is_run_active = true
+	shown_dawn_dilemma_ids.clear()
 	run_gold = 55 # Enough to buy a 2nd gun or item right away!
 	run_kills = 0
 	run_time = 0.0
@@ -1205,10 +1207,42 @@ func save_game() -> void:
 	cfg.set_value("rewards", "pending_start_bandages", pending_start_bandages)
 	cfg.set_value("rewards", "pending_start_planks", pending_start_planks)
 	cfg.save(SAVE_PATH)
+	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
+		var payload := JSON.stringify({
+			"locale": locale,
+			"total_gold": total_gold,
+			"high_score": high_score,
+			"best_wave": best_wave,
+			"intro_seen": intro_seen,
+			"selected_operator": selected_operator,
+			"danger_level": danger_level,
+			"meta_upgrades": meta_upgrades,
+			"quest_claimed": quest_claimed
+		}).replace("\\", "\\\\").replace("'", "\\'")
+		JavaScriptBridge.eval("try { localStorage.setItem('z_survivor_save', '%s'); } catch(e) {}" % payload)
 
 func load_save() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
+		if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
+			var saved_text := str(JavaScriptBridge.eval("try { localStorage.getItem('z_survivor_save') || ''; } catch(e) { ''; }"))
+			if not saved_text.is_empty():
+				var parsed: Variant = JSON.parse_string(saved_text)
+				if parsed is Dictionary:
+					var saved: Dictionary = parsed
+					locale = str(saved.get("locale", "en"))
+					total_gold = int(saved.get("total_gold", 100))
+					high_score = int(saved.get("high_score", 0))
+					best_wave = int(saved.get("best_wave", 0))
+					intro_seen = bool(saved.get("intro_seen", false))
+					selected_operator = str(saved.get("selected_operator", "swat"))
+					if not OPERATORS.has(selected_operator):
+						selected_operator = "swat"
+					danger_level = clampi(int(saved.get("danger_level", 0)), 0, 2)
+					for k in meta_upgrades.keys():
+						meta_upgrades[k] = int(saved.get("meta_upgrades", {}).get(k, 0))
+					for qk in quest_claimed.keys():
+						quest_claimed[qk] = bool(saved.get("quest_claimed", {}).get(qk, false))
 		return
 	locale = str(cfg.get_value("meta", "locale", "en"))
 	total_gold = int(cfg.get_value("meta", "total_gold", 100))

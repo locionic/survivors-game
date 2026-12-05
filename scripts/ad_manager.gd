@@ -9,7 +9,13 @@ var _prev_muted: bool = false
 func is_web_sdk_available() -> bool:
 	if not OS.has_feature("web") or not Engine.has_singleton("JavaScriptBridge"):
 		return false
-	var has_sdk = JavaScriptBridge.eval("Boolean(window.CrazyGames && window.CrazyGames.SDK) || Boolean(window.PokiSDK)")
+	var has_sdk = JavaScriptBridge.eval("""
+try {
+  !!((window.CrazyGames && window.CrazyGames.SDK) || window.PokiSDK);
+} catch (e) {
+  false;
+}
+""")
 	return bool(has_sdk)
 
 func request_rewarded_revive(on_reward: Callable) -> void:
@@ -21,11 +27,23 @@ func request_rewarded_revive(on_reward: Callable) -> void:
 		return
 	_begin_ad_break()
 	var completed := false
-	if bool(JavaScriptBridge.eval("Boolean(window.PokiSDK && window.PokiSDK.rewardedBreak)")):
-		JavaScriptBridge.eval("window.PokiSDK.rewardedBreak().then(function(ok){ window.__agyAdResult = ok ? 1 : 0; }).catch(function(){ window.__agyAdResult = 0; });")
+	if bool(JavaScriptBridge.eval("try { Boolean(window.PokiSDK && window.PokiSDK.rewardedBreak); } catch(e) { false; }")):
+		JavaScriptBridge.eval("""
+try {
+  window.PokiSDK.rewardedBreak().then(function(ok){ window.__agyAdResult = ok ? 1 : 0; }).catch(function(){ window.__agyAdResult = 0; });
+} catch(e) {
+  window.__agyAdResult = 0;
+}
+""")
 		completed = await _await_js_ad_result()
-	elif bool(JavaScriptBridge.eval("Boolean(window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.ad)")):
-		JavaScriptBridge.eval("window.CrazyGames.SDK.ad.requestAd('rewarded', { adFinished: function(){ window.__agyAdResult = 1; }, adError: function(){ window.__agyAdResult = 0; } });")
+	elif bool(JavaScriptBridge.eval("try { Boolean(window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.ad); } catch(e) { false; }")):
+		JavaScriptBridge.eval("""
+try {
+  window.CrazyGames.SDK.ad.requestAd('rewarded', { adFinished: function(){ window.__agyAdResult = 1; }, adError: function(){ window.__agyAdResult = 0; } });
+} catch(e) {
+  window.__agyAdResult = 0;
+}
+""")
 		completed = await _await_js_ad_result()
 	_end_ad_break()
 	if completed and on_reward.is_valid():
@@ -39,11 +57,23 @@ func request_interstitial_break(on_done: Callable) -> void:
 			on_done.call()
 		return
 	_begin_ad_break()
-	if bool(JavaScriptBridge.eval("Boolean(window.PokiSDK && window.PokiSDK.commercialBreak)")):
-		JavaScriptBridge.eval("window.PokiSDK.commercialBreak().then(function(){ window.__agyAdResult = 1; }).catch(function(){ window.__agyAdResult = 1; });")
+	if bool(JavaScriptBridge.eval("try { Boolean(window.PokiSDK && window.PokiSDK.commercialBreak); } catch(e) { false; }")):
+		JavaScriptBridge.eval("""
+try {
+  window.PokiSDK.commercialBreak().then(function(){ window.__agyAdResult = 1; }).catch(function(){ window.__agyAdResult = 1; });
+} catch(e) {
+  window.__agyAdResult = 1;
+}
+""")
 		await _await_js_ad_result()
-	elif bool(JavaScriptBridge.eval("Boolean(window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.ad)")):
-		JavaScriptBridge.eval("window.CrazyGames.SDK.ad.requestAd('midgame', { adFinished: function(){ window.__agyAdResult = 1; }, adError: function(){ window.__agyAdResult = 1; } });")
+	elif bool(JavaScriptBridge.eval("try { Boolean(window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.ad); } catch(e) { false; }")):
+		JavaScriptBridge.eval("""
+try {
+  window.CrazyGames.SDK.ad.requestAd('midgame', { adFinished: function(){ window.__agyAdResult = 1; }, adError: function(){ window.__agyAdResult = 1; } });
+} catch(e) {
+  window.__agyAdResult = 1;
+}
+""")
 		await _await_js_ad_result()
 	_end_ad_break()
 	if on_done.is_valid():
@@ -68,7 +98,13 @@ func _await_js_ad_result() -> bool:
 	while elapsed < 30.0:
 		await get_tree().create_timer(0.1, true).timeout
 		elapsed += 0.1
-		var res := int(JavaScriptBridge.eval("typeof window.__agyAdResult === 'number' ? window.__agyAdResult : -1"))
+		var res := int(JavaScriptBridge.eval("""
+try {
+  typeof window.__agyAdResult === 'number' ? window.__agyAdResult : -1;
+} catch(e) {
+  -1;
+}
+"""))
 		if res >= 0:
 			return res == 1
 	return false

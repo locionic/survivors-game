@@ -330,6 +330,8 @@ func _ready() -> void:
 	# Verify exact 960x540 HUD bounding rects & spacing
 	await get_tree().process_frame
 	var game_hud := arena.hud as GameHUD
+	assert(game_hud.controls_hint_lbl != null, "Gameplay HUD should display a first-run controls hint")
+	assert(game_hud.controls_hint_lbl.text.contains("WASD") and "F" in game_hud.controls_hint_lbl.text and "B" in game_hud.controls_hint_lbl.text, "Controls hint should cover move, interact, and barricade")
 	var hud_hp_rect: Rect2 = game_hud.hp_bar.get_global_rect()
 	var hud_stam_rect: Rect2 = game_hud.stamina_bar.get_global_rect()
 	var hud_noise_rect: Rect2 = game_hud.noise_state_lbl.get_global_rect()
@@ -493,6 +495,34 @@ func _ready() -> void:
 	alarm_z.queue_free()
 	test_car.queue_free()
 
+	# Verify Dawn Dilemmas are bilingual, uniquely identified, non-repeating, and the Wave 1 scavenge window is forgiving.
+	var dilemma_script := load("res://scripts/ui/dawn_dilemma_modal.gd") as Script
+	var dilemma_count := 0
+	var dilemma_ids: Dictionary = {}
+	for dilemma in dilemma_script.get_script_constant_map().get("DILEMMAS", []):
+		dilemma_count += 1
+		var dilemma_id := str(dilemma.get("id", ""))
+		assert(dilemma_id != "" and not dilemma_ids.has(dilemma_id), "Dawn Dilemma IDs should be unique")
+		dilemma_ids[dilemma_id] = true
+		for key in ["title_en", "title_vi", "body_en", "body_vi", "a_en", "a_vi", "b_en", "b_vi"]:
+			assert(str(dilemma.get(key, "")).strip_edges().length() > 0, "Dawn Dilemma %s should have valid %s text" % [dilemma_id, key])
+	assert(dilemma_count >= 10, "A 10-wave run should have at least 10 distinct Dawn Dilemmas")
+	GameData.shown_dawn_dilemma_ids.clear()
+	var selected_ids: Array[String] = []
+	for _dilemma_pass in range(dilemma_count):
+		arena.dawn_modal.open_dilemma({"survivors": 1, "consumed": 1, "starved": 0})
+		var selected_id := str(dilemma_script.get_script_constant_map()["DILEMMAS"][arena.dawn_modal._dilemma_idx]["id"])
+		assert(not selected_id in selected_ids, "Dawn Dilemmas should not repeat until the pool is exhausted")
+		selected_ids.append(selected_id)
+		arena.dawn_modal._choose(false)
+	assert(selected_ids.size() == dilemma_count, "All Dawn Dilemma pool entries should be eligible for a full run")
+	GameData.shown_dawn_dilemma_ids.clear()
+	GameData.current_wave = 1
+	assert(arena._get_scavenge_duration() == 25.0, "Wave 1 should grant a 25-second scavenge window")
+	GameData.current_wave = 10
+	assert(arena._get_scavenge_duration() == 18.0, "Later waves should taper to an 18-second scavenge window")
+	GameData.current_wave = 1
+
 	var daily_info := GameData.get_utc_daily_seed_info()
 	assert(str(daily_info["label"]).length() == 10 and int(daily_info["seed"]) > 0, "Daily seed should format UTC YYYY-MM-DD")
 
@@ -501,6 +531,7 @@ func _ready() -> void:
 	assert(ad_state["revive"], "AdManager.request_rewarded_revive should safely no-op on headless/desktop")
 	AdManager.request_interstitial_break(func(): ad_state["inter"] = true)
 	assert(ad_state["inter"], "AdManager.request_interstitial_break should safely no-op on headless/desktop")
+	assert(GameData.SAVE_PATH == "user://z_survivor_save.cfg", "Web and desktop saves should use the Z-Survivor user:// save path")
 
 	GameData.run_cause_of_death = "OVERRUN AT THE CLINIC • NIGHT 3 • 04:12"
 	game_hud.show_end_screen(false, true)

@@ -57,6 +57,7 @@ var bim_btn: Button
 var dash_bar: ProgressBar
 var dash_lbl: Label
 var reload_hint_lbl: Label
+var controls_hint_lbl: Label
 var boss_panel: PanelContainer
 var boss_bar: ProgressBar
 var boss_lbl: Label
@@ -128,6 +129,22 @@ func _build_ui() -> void:
 	left_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left_backdrop.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.05, 0.08, 0.12, 0.78), UITheme.BORDER, 8, 1))
 	root.add_child(left_backdrop)
+
+	var controls_hint := PanelContainer.new()
+	controls_hint.position = Vector2(12, 126)
+	controls_hint.custom_minimum_size = Vector2(296, 24)
+	controls_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	controls_hint.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.05, 0.08, 0.12, 0.82), UITheme.BORDER, 5, 1))
+	root.add_child(controls_hint)
+
+	controls_hint_lbl = Label.new()
+	controls_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	controls_hint_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	controls_hint_lbl.add_theme_font_size_override("font_size", 9)
+	controls_hint_lbl.add_theme_color_override("font_color", UITheme.TEXT)
+	if UITheme.bold_font():
+		controls_hint_lbl.add_theme_font_override("font", UITheme.bold_font())
+	controls_hint.add_child(controls_hint_lbl)
 
 	# Top HUD Bar
 	var top_margin := MarginContainer.new()
@@ -720,6 +737,11 @@ func _build_ui() -> void:
 	_refresh_static_labels()
 
 func _refresh_static_labels() -> void:
+	if is_instance_valid(controls_hint_lbl):
+		controls_hint_lbl.text = GameData.t(
+			"WASD MOVE • CTRL/C CROUCH • F SEARCH/DOOR • B BARRICADE • MOUSE AIM",
+			"WASD DI CHUYỂN • CTRL/C NGỒI • F LỤC SOÁT/CỬA • B ĐÓNG VÁN • CHUỘT NGẮM"
+		)
 	if is_instance_valid(noise_label):
 		noise_label.text = GameData.t("NOISE", "TIẾNG ĐỘNG")
 	if is_instance_valid(stamina_lbl):

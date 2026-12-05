@@ -72,15 +72,25 @@ window.SURVIVOR_BUILD_STAMP = {stamp_json};
 (function () {{
   const buildKey = {cache_key_json};
   const originalFetch = window.fetch.bind(window);
+  window.Z_SURVIVOR_PORTAL_READY = true;
+  try {{
+    window.localStorage.setItem("z_survivor_portal_check", "ok");
+  }} catch (e) {{
+    // Sandbox portals may disable storage; Godot user:// remains the desktop fallback.
+  }}
   window.fetch = function (input, init) {{
-    const requestUrl = input instanceof Request ? input.url : String(input);
-    const url = new URL(requestUrl, window.location.href);
-    if (url.origin === window.location.origin && /\\.(pck|wasm)$/.test(url.pathname)) {{
-      url.searchParams.set("build", buildKey);
-      const request = input instanceof Request ? new Request(url.href, input) : url.href;
-      return originalFetch(request, Object.assign({{}}, init || {{}}, {{ cache: "no-store" }}));
+    try {{
+      const requestUrl = input instanceof Request ? input.url : String(input);
+      const url = new URL(requestUrl, window.location.href);
+      if (url.origin === window.location.origin && /\\.(pck|wasm)$/.test(url.pathname)) {{
+        url.searchParams.set("build", buildKey);
+        const request = input instanceof Request ? new Request(url.href, input) : url.href;
+        return originalFetch(request, Object.assign({{}}, init || {{}}, {{ cache: "no-store" }}));
+      }}
+      return originalFetch(input, init);
+    }} catch (e) {{
+      return originalFetch(input, init);
     }}
-    return originalFetch(input, init);
   }};
 }})();
 </script>

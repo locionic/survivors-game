@@ -601,13 +601,6 @@ void fragment() {
 	float cone_base = smoothstep(8.0, 84.0, distance_to_player);
 	float cone = cone_base * smoothstep(cone_cos_outer, cone_cos_inner, cone_dot) * pow(1.0 - smoothstep(cone_range * 0.42, cone_range, distance_to_player), 1.35);
 	float visible = clamp(awareness + cone * (1.0 - awareness * 0.55), 0.0, 1.0);
-	for (int i = 0; i < 8; i++) {
-		if (i < barrel_count) {
-			float bd = length(pixel - barrel_screens[i]);
-			float b_falloff = 1.0 - smoothstep(10.0, barrel_radius, bd);
-			visible = max(visible, 0.72 * pow(b_falloff, 2.0));
-		}
-	}
 	if (fog_max_alpha > 0.7) {
 		for (int h = 0; h < 6; h++) {
 			if (h < house_count) {
@@ -1274,7 +1267,7 @@ func _update_fog_and_visibility(delta: float) -> void:
 				var screen_position: Vector2 = xform * entity.global_position
 				var on_screen := Rect2(Vector2.ZERO, get_viewport_rect().size).grow(48.0).has_point(screen_position)
 				if group == "burning_barrels":
-					entity.visible = on_screen
+					entity.visible = on_screen and (not is_night or is_world_point_visible_to_player(entity.global_position))
 					if entity.visible:
 						var glow := entity.get_node_or_null("FireGlow") as PointLight2D
 						if is_instance_valid(glow):

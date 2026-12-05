@@ -171,7 +171,7 @@ func _update_flashlight(delta: float) -> void:
 		z_index = clampi(int(global_position.y * 0.05) + 100, 1, 240)
 		var op_sprite_id := str(GameData.get_operator_data().get("sprite_id", ""))
 		if is_instance_valid(sprite) and not is_stealthing() and _hurt_anim_t <= 0.0:
-			sprite.modulate = Color(1.24, 1.30, 1.38, 1.0)
+			sprite.modulate = Color(1.38, 1.44, 1.54, 1.0)
 		var active_wid := ""
 		if selected_weapon_slot >= 0 and selected_weapon_slot < _gun_slots.size():
 			active_wid = str(_gun_slots[selected_weapon_slot].get("id", ""))
@@ -280,7 +280,7 @@ func _apply_survivor_spriteframes(sp: AnimatedSprite2D, op: Dictionary) -> void:
 	var outline_shader := Shader.new()
 	outline_shader.code = """
 shader_type canvas_item;
-uniform vec4 outline_color : source_color = vec4(0.38, 0.50, 0.66, 0.52);
+uniform vec4 outline_color : source_color = vec4(0.68, 0.78, 0.90, 0.66);
 void fragment() {
 	vec4 c = texture(TEXTURE, UV);
 	if (c.a < 0.1) {

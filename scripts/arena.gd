@@ -581,8 +581,8 @@ uniform vec2 viewport_size = vec2(960.0, 540.0);
 uniform vec2 player_screen = vec2(480.0, 270.0);
 uniform vec2 flashlight_direction = vec2(1.0, 0.0);
 uniform float fog_max_alpha = 0.42;
-uniform float aura_inner = 18.0;
-uniform float aura_outer = 175.0;
+uniform float aura_inner = 48.0;
+uniform float aura_outer = 210.0;
 uniform float cone_range = 260.0;
 uniform float cone_cos_inner = 0.89;
 uniform float cone_cos_outer = 0.73;
@@ -595,7 +595,7 @@ void fragment() {
 	vec2 pixel = UV * viewport_size;
 	vec2 to_pixel = pixel - player_screen;
 	float distance_to_player = length(to_pixel);
-	float awareness = 0.90 * pow(1.0 - smoothstep(aura_inner, aura_outer, distance_to_player), 1.45);
+	float awareness = 0.92 * pow(1.0 - smoothstep(aura_inner, aura_outer, distance_to_player), 1.25);
 	vec2 direction = distance_to_player > 0.001 ? (to_pixel / distance_to_player) : normalize(flashlight_direction);
 	float cone_dot = dot(direction, normalize(flashlight_direction));
 	float cone_base = smoothstep(8.0, 84.0, distance_to_player);
@@ -610,14 +610,14 @@ void fragment() {
 					float dx = max(hr.x - pixel.x, pixel.x - hr.z);
 					float dy = max(hr.y - pixel.y, pixel.y - hr.w);
 					float inside_dist = -max(dx, dy);
-					if (inside_dist > -10.0) {
-						visible *= (1.0 - smoothstep(-10.0, -2.0, inside_dist));
+					if (inside_dist > 14.0) {
+						visible *= (1.0 - smoothstep(14.0, 42.0, inside_dist));
 					}
 				}
 			}
 		}
 	}
-	float dither = (fract(sin(dot(pixel, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+	float dither = (fract(sin(dot(pixel, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 1.5 / 255.0;
 	float darkness = clamp(fog_max_alpha * (1.0 - clamp(visible, 0.0, 1.0)) + dither, 0.0, 1.0);
 	COLOR = vec4(vec3(0.024, 0.035, 0.063), darkness);
 }

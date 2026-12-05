@@ -290,12 +290,10 @@ void fragment() {
 			max(texture(TEXTURE, UV + vec2(0.0, px.y)).a, texture(TEXTURE, UV - vec2(0.0, px.y)).a)
 		);
 		if (na > 0.2) {
-			COLOR = outline_color * MODULATE;
+			COLOR = outline_color;
 		} else {
 			COLOR = vec4(0.0);
 		}
-	} else {
-		COLOR = c * MODULATE;
 	}
 }
 """

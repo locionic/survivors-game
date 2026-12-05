@@ -581,8 +581,8 @@ uniform vec2 viewport_size = vec2(960.0, 540.0);
 uniform vec2 player_screen = vec2(480.0, 270.0);
 uniform vec2 flashlight_direction = vec2(1.0, 0.0);
 uniform float fog_max_alpha = 0.42;
-uniform float aura_inner = 78.0;
-uniform float aura_outer = 145.0;
+uniform float aura_inner = 64.0;
+uniform float aura_outer = 165.0;
 uniform float cone_range = 340.0;
 uniform float cone_cos_inner = 0.92;
 uniform float cone_cos_outer = 0.72;
@@ -600,7 +600,7 @@ void fragment() {
 	float cone_dot = dot(direction, normalize(flashlight_direction));
 	float cone_base = smoothstep(14.0, 82.0, distance_to_player);
 	float cone = cone_base * smoothstep(cone_cos_outer, cone_cos_inner, cone_dot) * (1.0 - smoothstep(cone_range * 0.62, cone_range, distance_to_player));
-	float visible = max(awareness, cone);
+	float visible = clamp(awareness + cone * 0.92, 0.0, 1.0);
 	for (int i = 0; i < 8; i++) {
 		if (i < barrel_count) {
 			float bd = length(pixel - barrel_screens[i]);

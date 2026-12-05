@@ -103,7 +103,7 @@ func _ready() -> void:
 	rim.name = "PlayerRimGlow"
 	rim.texture = UITheme.radial_light_texture()
 	rim.scale = Vector2(0.9, 1.0)
-	rim.modulate = Color(0.48, 0.76, 1.0, 0.24)
+	rim.modulate = Color(0.55, 0.82, 1.0, 0.32)
 	rim.position = Vector2(0.0, -14.0)
 	var rim_mat := CanvasItemMaterial.new()
 	rim_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -171,7 +171,7 @@ func _update_flashlight(delta: float) -> void:
 		z_index = clampi(int(global_position.y * 0.05) + 100, 1, 240)
 		var op_sprite_id := str(GameData.get_operator_data().get("sprite_id", ""))
 		if is_instance_valid(sprite) and not is_stealthing() and _hurt_anim_t <= 0.0:
-			sprite.modulate = Color(1.18, 1.24, 1.32, 1.0)
+			sprite.modulate = Color(1.24, 1.30, 1.38, 1.0)
 		var active_wid := ""
 		if selected_weapon_slot >= 0 and selected_weapon_slot < _gun_slots.size():
 			active_wid = str(_gun_slots[selected_weapon_slot].get("id", ""))

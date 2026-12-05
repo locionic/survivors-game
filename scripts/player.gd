@@ -171,7 +171,7 @@ func _update_flashlight(delta: float) -> void:
 		z_index = clampi(int(global_position.y * 0.05) + 100, 1, 240)
 		var op_sprite_id := str(GameData.get_operator_data().get("sprite_id", ""))
 		if is_instance_valid(sprite) and not is_stealthing() and _hurt_anim_t <= 0.0:
-			sprite.modulate = Color(1.30, 1.36, 1.44, 1.0)
+			sprite.modulate = Color(1.46, 1.54, 1.66, 1.0)
 		var active_wid := ""
 		if selected_weapon_slot >= 0 and selected_weapon_slot < _gun_slots.size():
 			active_wid = str(_gun_slots[selected_weapon_slot].get("id", ""))
@@ -280,7 +280,7 @@ func _apply_survivor_spriteframes(sp: AnimatedSprite2D, op: Dictionary) -> void:
 	var outline_shader := Shader.new()
 	outline_shader.code = """
 shader_type canvas_item;
-uniform vec4 outline_color : source_color = vec4(0.86, 0.93, 1.0, 0.72);
+uniform vec4 outline_color : source_color = vec4(0.84, 0.93, 1.0, 0.85);
 void fragment() {
 	vec4 c = texture(TEXTURE, UV);
 	if (c.a < 0.1) {
@@ -294,6 +294,8 @@ void fragment() {
 		} else {
 			COLOR = vec4(0.0);
 		}
+	} else {
+		COLOR = vec4(clamp(COLOR.rgb * vec3(1.10, 1.16, 1.26) + vec3(0.04, 0.06, 0.10) * COLOR.a, 0.0, 1.0), COLOR.a);
 	}
 }
 """
@@ -1141,9 +1143,9 @@ func _spawn_muzzle_flash(pos: Vector2, dir: Vector2, col: Color) -> void:
 	flash.z_index = 7
 	var flash_light := PointLight2D.new()
 	flash_light.texture = UITheme.radial_light_texture()
-	flash_light.texture_scale = 1.4
-	flash_light.color = Color("#FDE68A").lerp(col, 0.25)
-	flash_light.energy = 0.85
+	flash_light.texture_scale = 1.8
+	flash_light.color = Color("#FFF3D6").lerp(col, 0.20)
+	flash_light.energy = 0.34
 	flash_light.blend_mode = Light2D.BLEND_MODE_ADD
 	flash.add_child(flash_light)
 	get_tree().current_scene.add_child(flash)

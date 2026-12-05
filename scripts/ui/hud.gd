@@ -305,24 +305,28 @@ func _build_ui() -> void:
 	# Right: Scrap, Kills, Mute, Pause
 	var right_hb := HBoxContainer.new()
 	right_hb.name = "CombatHeaderControls"
-	right_hb.custom_minimum_size = Vector2(320, 32)
+	right_hb.custom_minimum_size = Vector2(0, 22)
 	right_hb.alignment = BoxContainer.ALIGNMENT_END
 	var right_pill := PanelContainer.new()
 	right_pill.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	right_pill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	right_pill.offset_left = -248
+	right_pill.offset_left = -20
 	right_pill.offset_right = -20
 	right_pill.offset_top = 52
 	right_pill.offset_bottom = 80
 	right_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right_pill.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.05, 0.08, 0.12, 0.78), UITheme.BORDER, 6, 1))
+	var pill_style := UITheme.make_panel(Color(0.05, 0.08, 0.12, 0.82), UITheme.BORDER, 6, 1)
+	pill_style.content_margin_left = 10
+	pill_style.content_margin_right = 10
+	pill_style.content_margin_top = 3
+	pill_style.content_margin_bottom = 3
+	right_pill.add_theme_stylebox_override("panel", pill_style)
 	root.add_child(right_pill)
 
 	right_hb.add_theme_constant_override("separation", 6)
 	right_pill.add_child(right_hb)
 
 	planks_lbl = Label.new()
-	planks_lbl.custom_minimum_size = Vector2(190, 0)
 	planks_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	planks_lbl.add_theme_font_size_override("font_size", 11)
 	planks_lbl.add_theme_color_override("font_color", UITheme.AMBER)

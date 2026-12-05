@@ -498,7 +498,7 @@ func _spawn_burning_barrels() -> void:
 	if not ResourceLoader.exists(barrel_sf_path):
 		return
 	var barrel_sf := load(barrel_sf_path) as SpriteFrames
-	var spots := [Vector2(-190.0, -145.0), Vector2(215.0, 115.0), Vector2(-65.0, 265.0)]
+	var spots := [Vector2(-320.0, 95.0), Vector2(245.0, 135.0), Vector2(-65.0, 295.0)]
 	for i in range(spots.size()):
 		var bpos: Vector2 = spots[i]
 		if _inside_any_house(bpos, 45.0):
@@ -581,31 +581,31 @@ uniform vec2 viewport_size = vec2(960.0, 540.0);
 uniform vec2 player_screen = vec2(480.0, 270.0);
 uniform vec2 flashlight_direction = vec2(1.0, 0.0);
 uniform float fog_max_alpha = 0.42;
-uniform float aura_inner = 64.0;
-uniform float aura_outer = 165.0;
+uniform float aura_inner = 24.0;
+uniform float aura_outer = 185.0;
 uniform float cone_range = 340.0;
-uniform float cone_cos_inner = 0.92;
-uniform float cone_cos_outer = 0.72;
+uniform float cone_cos_inner = 0.90;
+uniform float cone_cos_outer = 0.56;
 uniform int barrel_count = 0;
 uniform vec2 barrel_screens[8];
-uniform float barrel_radius = 130.0;
+uniform float barrel_radius = 108.0;
 uniform int house_count = 0;
 uniform vec4 house_rects[6];
 void fragment() {
 	vec2 pixel = UV * viewport_size;
 	vec2 to_pixel = pixel - player_screen;
 	float distance_to_player = length(to_pixel);
-	float awareness = 1.0 - smoothstep(aura_inner, aura_outer, distance_to_player);
+	float awareness = 0.84 * pow(1.0 - smoothstep(aura_inner, aura_outer, distance_to_player), 1.4);
 	vec2 direction = distance_to_player > 0.001 ? (to_pixel / distance_to_player) : normalize(flashlight_direction);
 	float cone_dot = dot(direction, normalize(flashlight_direction));
-	float cone_base = smoothstep(14.0, 82.0, distance_to_player);
-	float cone = cone_base * smoothstep(cone_cos_outer, cone_cos_inner, cone_dot) * (1.0 - smoothstep(cone_range * 0.62, cone_range, distance_to_player));
-	float visible = clamp(awareness + cone * 0.92, 0.0, 1.0);
+	float cone_base = smoothstep(8.0, 96.0, distance_to_player);
+	float cone = cone_base * smoothstep(cone_cos_outer, cone_cos_inner, cone_dot) * (1.0 - smoothstep(cone_range * 0.50, cone_range, distance_to_player));
+	float visible = clamp(awareness + cone * (1.0 - awareness * 0.55), 0.0, 1.0);
 	for (int i = 0; i < 8; i++) {
 		if (i < barrel_count) {
 			float bd = length(pixel - barrel_screens[i]);
-			float b_falloff = 1.0 - smoothstep(18.0, barrel_radius, bd);
-			visible = max(visible, 0.78 * pow(b_falloff, 1.8));
+			float b_falloff = 1.0 - smoothstep(10.0, barrel_radius, bd);
+			visible = max(visible, 0.72 * pow(b_falloff, 2.0));
 		}
 	}
 	if (fog_max_alpha > 0.7) {
@@ -617,8 +617,8 @@ void fragment() {
 					float dx = max(hr.x - pixel.x, pixel.x - hr.z);
 					float dy = max(hr.y - pixel.y, pixel.y - hr.w);
 					float inside_dist = -max(dx, dy);
-					if (inside_dist > -6.0) {
-						visible *= (1.0 - smoothstep(-6.0, 0.0, inside_dist));
+					if (inside_dist > -10.0) {
+						visible *= (1.0 - smoothstep(-10.0, -2.0, inside_dist));
 					}
 				}
 			}

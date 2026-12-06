@@ -589,6 +589,55 @@ const WEAPONS: Dictionary = {
 		"bullet_color": Color("#F97316"),
 		"sfx": "shotgun"
 	},
+	"flare_gun": {
+		"id": "flare_gun",
+		"name_en": "Emergency Flare Gun",
+		"name_vi": "Súng Pháo Sáng Khẩn Cấp",
+		"desc_en": "Blazing flare lights up the fog, burns infected, and draws nearby walkers.",
+		"desc_vi": "Pháo sáng xé tan sương mù, thiêu zombie và thu hút bầy đàn xung quanh.",
+		"texture": "res://assets/textures/gun_pistol.png",
+		"price": 75,
+		"airdrop_only": true,
+		"is_flare": true,
+		"damage": 36.0,
+		"noise_rating": 12,
+		"cooldown": 1.15,
+		"mag_size": 2,
+		"reload_time": 1.6,
+		"range": 520.0,
+		"pellets": 1,
+		"spread_deg": 0.0,
+		"speed": 310.0,
+		"pierce": 1,
+		"explosion_radius": 95.0,
+		"bullet_color": Color("#FB7185"),
+		"sfx": "shotgun"
+	},
+	"sawblade": {
+		"id": "sawblade",
+		"name_en": "Ricochet Sawblade Launcher",
+		"name_vi": "Súng Phóng Lưỡi Cưa Dội Tường",
+		"desc_en": "Low-noise piercing sawblade that bounces up to 3 times off walls.",
+		"desc_vi": "Lưỡi cưa xuyên phá ít tiếng động, dội tường tối đa 3 lần.",
+		"texture": "res://assets/textures/gun_crossbow.png",
+		"price": 80,
+		"airdrop_only": true,
+		"is_sawblade": true,
+		"ricochet_bounces": 3,
+		"damage": 44.0,
+		"noise_rating": 2,
+		"cooldown": 0.72,
+		"mag_size": 4,
+		"reload_time": 1.35,
+		"range": 680.0,
+		"pellets": 1,
+		"spread_deg": 0.0,
+		"speed": 520.0,
+		"pierce": 4,
+		"explosion_radius": 0.0,
+		"bullet_color": Color("#38BDF8"),
+		"sfx": "reload"
+	},
 	"baton": {
 		"id": "baton",
 		"name_en": "Tactical Baton",
@@ -945,14 +994,28 @@ func ammo_type_for_weapon(weapon_id: String) -> String:
 	match weapon_id:
 		"pistol", "smg":
 			return "9mm"
-		"shotgun", "sawed_off":
+		"shotgun", "sawed_off", "flare_gun":
 			return "shells"
 		"rifle":
 			return "rifle"
-		"crossbow":
+		"crossbow", "sawblade":
 			return "bolts"
 		_:
 			return ""
+
+func get_shop_weapon_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for wid in WEAPONS.keys():
+		if not bool(WEAPONS[wid].get("airdrop_only", false)):
+			ids.append(str(wid))
+	return ids
+
+func get_airdrop_wildcard_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for wid in WEAPONS.keys():
+		if bool(WEAPONS[wid].get("airdrop_only", false)):
+			ids.append(str(wid))
+	return ids
 
 func add_ammo(ammo_type: String, amount: int) -> void:
 	if amount <= 0 or not ammo_reserve.has(ammo_type):

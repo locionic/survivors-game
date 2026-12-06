@@ -63,6 +63,13 @@ var _hitstop_active: bool = false
 var _noise_horde_triggered: bool = false
 var _qa_visual_mode: bool = false
 var _qa_visual_state_timer: float = 0.0
+var _blackout_active: bool = false
+var _blackout_pending: bool = false
+var _blackout_delay_timer: float = 0.0
+var _blackout_timer: float = 0.0
+var _lightning_timer: float = 0.0
+var _lightning_flash_timer: float = 0.0
+var _lightning_flash_rect: ColorRect = null
 var _victory_pending: bool = false
 var _onboarding_active: bool = false
 var _onboarding_steps_done: Array[bool] = [false, false, false]
@@ -689,6 +696,13 @@ void fragment() {
 	fog_canvas.material = _fog_material
 	_fog_overlay.visible = false
 	fog_layer.add_child(_fog_overlay)
+	_lightning_flash_rect = ColorRect.new()
+	_lightning_flash_rect.name = "LightningFlashOverlay"
+	_lightning_flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_lightning_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lightning_flash_rect.color = Color(0.88, 0.94, 1.0, 0.0)
+	_lightning_flash_rect.visible = false
+	fog_layer.add_child(_lightning_flash_rect)
 	get_viewport().size_changed.connect(_resize_fog_viewport)
 	_resize_fog_viewport()
 
@@ -769,6 +783,7 @@ func _start_run() -> void:
 		if bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_night') === '1'")):
 			GameData.time_of_day = 19.0
 	_noise_horde_triggered = false
+	_end_grid_blackout()
 
 	player = PLAYER_SCENE.instantiate()
 	player.position = Vector2.ZERO
@@ -936,6 +951,7 @@ func _get_scavenge_duration() -> float:
 	return maxf(18.0, 25.0 - float(GameData.current_wave - 1) * 2.0)
 
 func _begin_scavenge_phase(announce_survival: bool, survived_wave: int = 0) -> void:
+	_end_grid_blackout()
 	phase = "scavenge"
 	phase_time_left = _get_scavenge_duration()
 	wave_time_left = phase_time_left
@@ -953,6 +969,8 @@ func _begin_scavenge_phase(announce_survival: bool, survived_wave: int = 0) -> v
 	if not _qa_visual_mode:
 		for _i in range(2):
 			_spawn_zombie("runner", randf_range(360.0, 440.0))
+		if GameData.current_wave >= 2:
+			_spawn_house_sleepers()
 	if announce_survival and is_instance_valid(player):
 		FloatingText.spawn(
 			player.global_position + Vector2(0, -70),
@@ -978,6 +996,55 @@ func _begin_horde_phase() -> void:
 	_set_phase_environment(true)
 	SoundFX.play("boss_alarm", 0.0, -1.0)
 	hud.update_phase("horde", GameData.current_wave, phase_time_left)
+	if GameData.current_wave >= 2 and randf() < (0.42 if GameData.current_wave == 2 else 0.52):
+		_blackout_pending = true
+		_blackout_delay_timer = randf_range(3.5, 7.0)
+
+func trigger_grid_blackout(duration: float = -1.0) -> void:
+	_blackout_active = true
+	_blackout_pending = false
+	_blackout_timer = duration if duration > 0.0 else randf_range(16.0, 20.0)
+	_lightning_timer = randf_range(2.0, 3.8)
+	for i in range(_streetlamp_lights.size()):
+		if is_instance_valid(_streetlamp_lights[i]):
+			_streetlamp_lights[i].energy = 0.0
+	if is_instance_valid(_canvas_modulate):
+		_canvas_modulate.color = Color(0.28, 0.31, 0.42)
+	SoundFX.play("blackout", 0.05, -2.0)
+	if is_instance_valid(hud) and hud.has_method("show_event_banner"):
+		hud.show_event_banner(
+			GameData.t("⚡ GRID BLACKOUT — STAY IN THE LIGHT", "⚡ MẤT ĐIỆN TOÀN KHU — GIỮ ÁNH ĐÈN"),
+			UITheme.AMBER,
+			4.0
+		)
+
+func trigger_lightning_flash() -> void:
+	_lightning_flash_timer = 0.18
+	_visibility_update_timer = 0.0
+	SoundFX.play_thunder()
+	add_screen_shake(4.5)
+	if is_instance_valid(_lightning_flash_rect):
+		_lightning_flash_rect.visible = true
+		_lightning_flash_rect.color = Color(0.88, 0.94, 1.0, 0.42)
+
+func _end_grid_blackout() -> void:
+	var was_active := _blackout_active or _blackout_pending
+	_blackout_active = false
+	_blackout_pending = false
+	_blackout_delay_timer = 0.0
+	_blackout_timer = 0.0
+	_lightning_timer = 0.0
+	_lightning_flash_timer = 0.0
+	if is_instance_valid(_lightning_flash_rect):
+		_lightning_flash_rect.visible = false
+		_lightning_flash_rect.color.a = 0.0
+	if was_active:
+		_set_phase_environment(phase == "horde" or GameData.is_night_time())
+	else:
+		var target_energy := 0.32 if (phase == "horde" or GameData.is_night_time()) else 0.5
+		for i in range(_streetlamp_lights.size()):
+			if is_instance_valid(_streetlamp_lights[i]):
+				_streetlamp_lights[i].energy = target_energy
 
 func _set_phase_environment(horde_night: bool) -> void:
 	if _canvas_modulate:
@@ -1120,10 +1187,31 @@ func _process(delta: float) -> void:
 			_spawn_zombie("walker", randf_range(500.0, 660.0))
 
 	_light_clock += delta
+	if _blackout_pending and phase == "horde":
+		_blackout_delay_timer -= delta
+		if _blackout_delay_timer <= 0.0:
+			trigger_grid_blackout()
+	if _blackout_active:
+		_blackout_timer -= delta
+		_lightning_timer -= delta
+		if _lightning_timer <= 0.0:
+			trigger_lightning_flash()
+			_lightning_timer = randf_range(3.5, 5.5)
+		if _blackout_timer <= 0.0:
+			_end_grid_blackout()
+	if _lightning_flash_timer > 0.0:
+		_lightning_flash_timer = maxf(0.0, _lightning_flash_timer - delta)
+		if is_instance_valid(_lightning_flash_rect):
+			_lightning_flash_rect.color.a = 0.42 * (_lightning_flash_timer / 0.18)
+			if _lightning_flash_timer <= 0.0:
+				_lightning_flash_rect.visible = false
 	for i in range(_streetlamp_lights.size()):
 		if is_instance_valid(_streetlamp_lights[i]):
-			var lamp_base := 0.29 if phase == "horde" or phase == "clear" else 0.45
-			_streetlamp_lights[i].energy = lamp_base + 0.04 * sin(_light_clock * (5.0 + float(i) * 0.4) + float(i))
+			if _blackout_active:
+				_streetlamp_lights[i].energy = 0.0
+			else:
+				var lamp_base := 0.29 if phase == "horde" or phase == "clear" else 0.45
+				_streetlamp_lights[i].energy = lamp_base + 0.04 * sin(_light_clock * (5.0 + float(i) * 0.4) + float(i))
 
 	# Sync virtual joystick
 	player.virtual_joy = hud.joy_vector
@@ -1263,9 +1351,11 @@ func has_unobstructed_sight(from_pos: Vector2, to_pos: Vector2) -> bool:
 	return space.intersect_ray(query).is_empty()
 
 func is_world_point_visible_to_player(world_pos: Vector2) -> bool:
-	## Unified visibility test shared by night/day culling and enemy reveal (aura + sight cone + barrels).
+	## Unified visibility test shared by night/day culling and enemy reveal (aura + sight cone + barrels + lightning).
 	if not is_instance_valid(player):
 		return false
+	if _lightning_flash_timer > 0.0:
+		return true
 	var p_pos := player.global_position
 	var offset := world_pos - p_pos
 	var dist := offset.length()
@@ -1282,6 +1372,11 @@ func is_world_point_visible_to_player(world_pos: Vector2) -> bool:
 		if is_instance_valid(barrel) and (barrel as Node2D).visible:
 			var b_pos := (barrel as Node2D).global_position
 			if b_pos.distance_to(world_pos) <= BARREL_LIGHT_RADIUS and has_unobstructed_sight(b_pos, world_pos):
+				return true
+	for fl in get_tree().get_nodes_in_group("flare_lights"):
+		if is_instance_valid(fl):
+			var fl_pos := (fl as Node2D).global_position
+			if fl_pos.distance_to(world_pos) <= BARREL_LIGHT_RADIUS and has_unobstructed_sight(fl_pos, world_pos):
 				return true
 	return false
 
@@ -1315,6 +1410,10 @@ func _update_fog_and_visibility(delta: float) -> void:
 		dusk_fog = 1.0
 	elif GameData.time_of_day >= 17.0:
 		dusk_fog = lerpf(0.0, 0.45, clampf((GameData.time_of_day - 17.0) / 2.0, 0.0, 1.0))
+	if _blackout_active and dusk_fog < 1.0:
+		dusk_fog = maxf(dusk_fog, 0.92)
+	if _lightning_flash_timer > 0.0:
+		dusk_fog = 0.12
 	var cone_range := SIGHT_CONE_RANGE_NIGHT if is_night else SIGHT_CONE_RANGE_DAY
 	_fog_material.set_shader_parameter("viewport_size", get_viewport_rect().size)
 	_fog_material.set_shader_parameter("player_screen", player_screen)
@@ -1617,17 +1716,34 @@ func _sync_boss_and_nav_hud() -> void:
 func _spawn_supply_airdrop() -> void:
 	if not is_instance_valid(player):
 		return
-	var drop_pos := player.global_position + Vector2.from_angle(randf() * TAU) * randf_range(200.0, 340.0)
+	var is_night_flare := GameData.current_wave >= 3 and phase == "horde"
+	var drop_pos := player.global_position + Vector2.from_angle(randf() * TAU) * randf_range(240.0, 380.0)
+	for _attempt in range(16):
+		var candidate := player.global_position + Vector2.from_angle(randf() * TAU) * randf_range(240.0, 420.0)
+		if not _inside_any_house(candidate, 36.0):
+			drop_pos = candidate
+			break
 	var flare := Polygon2D.new()
 	flare.polygon = PackedVector2Array([
 		Vector2(-24, 0), Vector2(-17, -17), Vector2(0, -24), Vector2(17, -17),
 		Vector2(24, 0), Vector2(17, 17), Vector2(0, 24), Vector2(-17, 17)
 	])
-	flare.color = Color(0.13, 0.77, 0.37, 0.45)
+	flare.color = Color(0.98, 0.25, 0.35, 0.65) if is_night_flare else Color(0.13, 0.77, 0.37, 0.45)
 	flare.global_position = drop_pos
 	flare.z_index = -2
 	world_layer.add_child(flare)
-	FloatingText.spawn(drop_pos + Vector2(0, -24), GameData.t("SUPPLY DROP!", "TIẾP TẾ RƠI!"), UITheme.GREEN, 18)
+	FloatingText.spawn(
+		drop_pos + Vector2(0, -24),
+		GameData.t("FLARE CRATE!", "THÙNG PHÁO SÁNG!") if is_night_flare else GameData.t("SUPPLY DROP!", "TIẾP TẾ RƠI!"),
+		UITheme.CRIMSON if is_night_flare else UITheme.GREEN,
+		18
+	)
+	if is_night_flare and is_instance_valid(hud) and hud.has_method("show_event_banner"):
+		hud.show_event_banner(
+			GameData.t("🔥 EMERGENCY FLARE DROP — HIGH RISK LOOT", "🔥 THÙNG PHÁO SÁNG KHẨN CẤP — RỦI RO CAO"),
+			UITheme.CRIMSON,
+			3.8
+		)
 
 	var tw := flare.create_tween()
 	tw.tween_property(flare, "scale", Vector2(1.4, 1.4), 0.35)
@@ -1638,10 +1754,40 @@ func _spawn_supply_airdrop() -> void:
 		var c: DestructibleCrate = CRATE_SCENE.instantiate()
 		c.is_barrel = false
 		c.is_airdrop = true
+		c.is_flare_airdrop = is_night_flare
 		c.global_position = drop_pos
 		world_layer.add_child(c)
+		if is_night_flare:
+			emit_noise(drop_pos, 520.0, 4)
 		add_screen_shake(4.0)
 	)
+
+func _spawn_house_sleepers() -> Array[Zombie]:
+	var spawned: Array[Zombie] = []
+	if GameData.current_wave < 2:
+		return spawned
+	var candidates: Array[HouseBuilding] = []
+	for h in _houses:
+		if is_instance_valid(h) and not h.is_safehouse():
+			candidates.append(h)
+	if candidates.is_empty():
+		return spawned
+	var chosen: HouseBuilding = candidates[randi() % candidates.size()]
+	var interior: Rect2 = chosen.get_interior_rect().grow(-40.0)
+	var count: int = 1 if GameData.current_wave == 2 else randi_range(1, 2)
+	for _i in range(count):
+		var z: Zombie = ZOMBIE_SCENE.instantiate() as Zombie
+		var pos := Vector2(
+			randf_range(interior.position.x, interior.end.x),
+			randf_range(interior.position.y, interior.end.y)
+		)
+		var kind := "runner" if (GameData.current_wave >= 3 and randf() < 0.35) else "walker"
+		z.global_position = pos
+		world_layer.add_child(z)
+		z.setup(kind, GameData.current_wave, GameData.danger_level)
+		z.set_dormant_sleeper(chosen)
+		spawned.append(z)
+	return spawned
 
 func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0, from_queue: bool = false) -> void:
 	var kind := forced_kind

@@ -26,6 +26,9 @@ const SFX_PATHS: Dictionary = {
 	"powerup": "res://assets/audio/powerup.wav",
 	"fanfare": "res://assets/audio/fanfare.wav",
 	"boss_alarm": "res://assets/audio/boss_alarm.wav",
+	"thunder": "res://assets/audio/explosion.wav",
+	"blackout": "res://assets/audio/ui_deny.wav",
+	"sleeper_wake": "res://assets/audio/boss_alarm.wav",
 	"click": "res://assets/audio/ui_click.wav",
 	"shop_buy": "res://assets/audio/ui_buy.wav",
 	"deny": "res://assets/audio/ui_deny.wav",
@@ -155,6 +158,20 @@ func play(cue: String, pitch_jitter: float = 0.08, vol_db: float = -4.0) -> void
 			p.stream = stream
 			p.pitch_scale = clampf(1.0 + randf_range(-jitter, jitter), 0.92, 1.08)
 			p.volume_db = vol_db
+			p.play()
+			return
+
+func play_thunder() -> void:
+	if is_muted:
+		return
+	var stream: AudioStream = _sfx.get("thunder")
+	if stream == null:
+		return
+	for p in _pool:
+		if not p.playing:
+			p.stream = stream
+			p.pitch_scale = randf_range(0.52, 0.68)
+			p.volume_db = -2.0
 			p.play()
 			return
 

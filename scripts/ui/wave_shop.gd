@@ -409,7 +409,7 @@ func _draft_weapon_choice() -> Dictionary:
 		weapon_id = str(selected["id"])
 		tier = int(selected["tier"])
 	else:
-		var weapon_keys := GameData.WEAPONS.keys()
+		var weapon_keys := GameData.get_shop_weapon_ids()
 		weapon_id = str(weapon_keys[randi() % weapon_keys.size()])
 	return {"type": "weapon", "id": weapon_id, "tier": tier}
 

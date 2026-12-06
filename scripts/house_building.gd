@@ -5,6 +5,7 @@ extends Node2D
 
 signal workbench_requested
 signal craft_requested
+signal door_opened
 
 const BARRICADE_SCRIPT: Script = preload("res://scripts/door_barricade.gd")
 
@@ -153,6 +154,7 @@ func _build_house() -> void:
 	area.body_entered.connect(func(b):
 		if b.is_in_group("player"):
 			_player_inside = true
+			wake_sleepers(b.global_position)
 	)
 	area.body_exited.connect(func(b):
 		if b.is_in_group("player"):
@@ -725,6 +727,10 @@ func toggle_door() -> void:
 		var tw := create_tween()
 		tw.tween_property(_door_leaf, "rotation", -PI * 0.48 if door_open else 0.0, 0.16)
 	SoundFX.play("click", 0.08, -4.0)
+	if door_open:
+		emit_signal("door_opened")
+		var pl := get_tree().get_first_node_in_group("player") as Node2D
+		wake_sleepers(pl.global_position if is_instance_valid(pl) else get_door_center())
 	if not door_open and is_player_inside():
 		var rect := get_interior_rect()
 		for node in get_tree().get_nodes_in_group("survivors"):
@@ -790,6 +796,8 @@ func _process(delta: float) -> void:
 		if _bench_prompt:
 			_bench_prompt.visible = false
 		return
+	if get_interior_rect().has_point(player.global_position):
+		wake_sleepers(player.global_position)
 	if _door_prompt:
 		var door_position := to_global(Vector2(0.0, house_size.y * 0.5))
 		_door_prompt.visible = (
@@ -903,3 +911,18 @@ func repair_door() -> void:
 
 func is_player_inside() -> bool:
 	return _player_inside
+
+func is_safehouse() -> bool:
+	return house_label == "SAFEHOUSE"
+
+func wake_sleepers(target_pos: Vector2 = Vector2.ZERO) -> void:
+	if not get_tree():
+		return
+	var wake_target := target_pos if target_pos != Vector2.ZERO else get_door_center()
+	var interior := get_interior_rect()
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if not is_instance_valid(z) or not bool(z.get("is_sleeper")):
+			continue
+		if z.get("sleeper_house") == self or interior.has_point((z as Node2D).global_position):
+			if z.has_method("wake_sleeper"):
+				z.wake_sleeper(wake_target)

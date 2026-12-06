@@ -1045,6 +1045,8 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 		b.pierce = int(wdata["pierce"]) + (2 if modifier == "piercing" else 0)
 		b.is_crit = is_crit
 		b.is_flame = wid == "flamer" or modifier == "incendiary"
+		b.is_flare = bool(wdata.get("is_flare", false))
+		b.bounces_left = int(wdata.get("ricochet_bounces", 0))
 		b.chain_shock = modifier == "chain_shock"
 		b.explosion_radius = float(wdata["explosion_radius"])
 		b.lifesteal = lifesteal

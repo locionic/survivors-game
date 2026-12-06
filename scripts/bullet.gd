@@ -14,9 +14,12 @@ var knockback_force: float = 140.0
 var chain_shock: bool = false
 var bullet_color: Color = Color("#FACC15")
 var is_flame: bool = false
+var is_flare: bool = false
+var bounces_left: int = 0
 var _hit_ids: Dictionary = {}
 var _age: float = 0.0
 var _trail: Line2D = null
+var _flare_detonated: bool = false
 
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
 
@@ -40,8 +43,16 @@ func _ready() -> void:
 
 	if sprite:
 		sprite.visible = false
+	if is_flare:
+		add_to_group("flare_lights")
+		var f_light := PointLight2D.new()
+		f_light.color = Color("#FB7185")
+		f_light.energy = 0.85
+		f_light.texture = UITheme.radial_light_texture()
+		f_light.texture_scale = 2.4
+		add_child(f_light)
 	queue_redraw()
-	get_tree().create_timer(1.8).timeout.connect(queue_free)
+	get_tree().create_timer(2.4 if bounces_left > 0 else 1.8).timeout.connect(queue_free)
 
 func _draw() -> void:
 	if explosion_radius > 0.0:
@@ -55,6 +66,16 @@ func _draw() -> void:
 		var alpha := clampf(1.0 - _age * 1.6, 0.15, 0.9)
 		draw_circle(Vector2.ZERO, r, Color(bullet_color.r, bullet_color.g, bullet_color.b, alpha * 0.45))
 		draw_circle(Vector2.ZERO, r * 0.55, Color(1.0, 0.92, 0.55, alpha))
+	elif is_flare:
+		draw_circle(Vector2.ZERO, 8.5, Color(1.0, 0.35, 0.45, 0.45))
+		draw_circle(Vector2.ZERO, 4.5, Color("#FFF1F2"))
+	elif bounces_left > 0 or bullet_color == Color("#38BDF8"):
+		var spin := _age * 22.0
+		draw_circle(Vector2.ZERO, 7.5, Color("#94A3B8"))
+		for ti in range(6):
+			var ang := spin + float(ti) * (TAU / 6.0)
+			draw_line(Vector2.from_angle(ang) * 5.0, Vector2.from_angle(ang) * 10.5, Color("#E2E8F0"), 2.2, true)
+		draw_circle(Vector2.ZERO, 3.0, Color("#38BDF8"))
 	else:
 		# High-visibility ballistic tracer bolt (outer glow + bright hot core)
 		var len_px := 16.0 if is_crit else 12.0
@@ -81,12 +102,48 @@ func _physics_process(delta: float) -> void:
 			if pierce <= 0:
 				return
 			break
+	if bounces_left > 0:
+		var bounced := false
+		var space := get_world_2d().direct_space_state if get_world_2d() else null
+		if space:
+			var rq := PhysicsRayQueryParameters2D.create(previous_position, next_position)
+			rq.collision_mask = 2
+			rq.collide_with_areas = false
+			rq.collide_with_bodies = true
+			var rhit := space.intersect_ray(rq)
+			if not rhit.is_empty() and rhit.get("collider") is StaticBody2D:
+				var normal: Vector2 = rhit.get("normal", -direction).normalized()
+				if normal.length_squared() > 0.01:
+					direction = direction.bounce(normal).normalized()
+					next_position = Vector2(rhit["position"]) + normal * 3.0
+					bounced = true
+		if not bounced:
+			if absf(next_position.x) > 980.0:
+				direction.x = -direction.x
+				next_position.x = clampf(next_position.x, -978.0, 978.0)
+				bounced = true
+			elif absf(next_position.y) > 980.0:
+				direction.y = -direction.y
+				next_position.y = clampf(next_position.y, -978.0, 978.0)
+				bounced = true
+		if bounced:
+			_apply_ricochet_bounce()
+			if bounces_left < 0:
+				queue_free()
+				return
 	global_position = next_position
+	if bounces_left > 0:
+		queue_redraw()
 	if is_instance_valid(_trail):
 		_trail.add_point(global_position)
 		if _trail.get_point_count() > 6:
 			_trail.remove_point(0)
-	if is_flame:
+	if is_flare:
+		queue_redraw()
+		if _age >= 0.85:
+			_detonate_flare()
+			queue_free()
+	elif is_flame:
 		queue_redraw()
 		if _age > 0.65:
 			queue_free()
@@ -115,15 +172,26 @@ func _on_body_entered(body: Node2D) -> void:
 		return
 
 	if body is StaticBody2D:
+		if bounces_left > 0:
+			_apply_ricochet_bounce(-direction)
+			if bounces_left < 0:
+				queue_free()
+			return
 		var arena_hit := get_tree().current_scene
 		if arena_hit and arena_hit.has_method("spawn_impact_sparks"):
 			arena_hit.spawn_impact_sparks(global_position, direction, Color("#FDE68A"), 4)
-		if explosion_radius > 0.0:
+		if is_flare:
+			_detonate_flare()
+		elif explosion_radius > 0.0:
 			_explode()
 		queue_free()
 		return
 
 	if body.is_in_group("zombies") and body.has_method("take_damage"):
+		if is_flare:
+			_detonate_flare()
+			queue_free()
+			return
 		if explosion_radius > 0.0:
 			_explode()
 			queue_free()
@@ -163,6 +231,44 @@ func _consume_pierce() -> void:
 	pierce -= 1
 	if pierce <= 0:
 		queue_free()
+
+func _apply_ricochet_bounce(fallback_normal: Vector2 = Vector2.ZERO) -> void:
+	bounces_left -= 1
+	if fallback_normal.length_squared() > 0.01:
+		direction = direction.bounce(fallback_normal.normalized()).normalized()
+	rotation = direction.angle()
+	_hit_ids.clear()
+	var arena_hit := get_tree().current_scene
+	if arena_hit and arena_hit.has_method("spawn_impact_sparks"):
+		arena_hit.spawn_impact_sparks(global_position, direction, Color("#38BDF8"), 4)
+
+func _detonate_flare() -> void:
+	if _flare_detonated:
+		return
+	_flare_detonated = true
+	var radius := maxf(80.0, explosion_radius)
+	var arena_scene := get_tree().current_scene if get_tree() else null
+	if is_instance_valid(arena_scene) and arena_scene.has_method("emit_noise"):
+		arena_scene.emit_noise(global_position, 520.0, 3)
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if is_instance_valid(z) and z.global_position.distance_to(global_position) <= radius:
+			if z.has_method("take_damage"):
+				z.take_damage(damage, global_position, is_crit, 80.0)
+	if is_instance_valid(arena_scene):
+		var flare_pool := Node2D.new()
+		flare_pool.global_position = global_position
+		flare_pool.add_to_group("flare_lights")
+		var glow := PointLight2D.new()
+		glow.color = Color("#FB7185")
+		glow.energy = 0.9
+		glow.texture = UITheme.radial_light_texture()
+		glow.texture_scale = 2.8
+		flare_pool.add_child(glow)
+		arena_scene.add_child(flare_pool)
+		var tw := flare_pool.create_tween()
+		tw.tween_interval(2.0)
+		tw.tween_property(glow, "energy", 0.0, 0.5)
+		tw.tween_callback(flare_pool.queue_free)
 
 func _explode() -> void:
 	SoundFX.play("explosion", 0.1, -2.0)

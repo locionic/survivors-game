@@ -76,6 +76,8 @@ var _vis_alpha: float = 0.0
 var _target_visible: bool = false
 var _alert_jolt_t: float = 0.0
 var _alert_snarl_cd: float = 0.0
+var is_sleeper: bool = false
+var sleeper_house: HouseBuilding = null
 
 const MAX_CORPSES: int = 25
 static var _corpse_pool: Array[Node2D] = []
@@ -215,6 +217,31 @@ func set_horde_sector_alert(player_pos: Vector2) -> void:
 	var sector := player_pos + Vector2.from_angle(randf() * TAU) * randf_range(0.0, 88.0)
 	enter_investigate(sector, 2, 22.0 if is_boss else 14.0, false)
 
+func set_dormant_sleeper(house: HouseBuilding = null) -> void:
+	is_sleeper = true
+	sleeper_house = house
+	ai_state = AIState.IDLE
+	velocity = Vector2.ZERO
+	if is_instance_valid(visual_pivot):
+		visual_pivot.scale = Vector2(1.06, 0.72)
+
+func wake_sleeper(target_pos: Vector2 = Vector2.ZERO) -> void:
+	if not is_sleeper or is_dead:
+		return
+	is_sleeper = false
+	if is_instance_valid(visual_pivot):
+		visual_pivot.scale = Vector2.ONE
+	var p := get_tree().get_first_node_in_group("player") as Node2D
+	var chase_pos := target_pos if target_pos != Vector2.ZERO else (p.global_position if is_instance_valid(p) else global_position)
+	var lunge_dir := (chase_pos - global_position).normalized()
+	if lunge_dir.length_squared() > 0.01:
+		velocity = lunge_dir * speed * 1.85
+	_alert_jolt_t = 0.25
+	SoundFX.play("sleeper_wake", 0.08, -3.0)
+	enter_chase(chase_pos, true)
+	if visible:
+		FloatingText.spawn(global_position + Vector2(0, -34), GameData.t("AMBUSH!", "PHỤC KÍCH!"), UITheme.CRIMSON, 18)
+
 func enter_investigate(pos: Vector2, priority: int = 1, duration: float = 5.5, show_telegraph: bool = true) -> void:
 	## Transitions the zombie to investigate a noise or last-seen coordinate with an amber telegraph.
 	if is_dead:
@@ -253,6 +280,10 @@ func hear_noise(noise_pos: Vector2, radius: float, priority: int = 1) -> void:
 	if is_dead:
 		return
 	var raw_dist := global_position.distance_to(noise_pos)
+	if is_sleeper:
+		if raw_dist <= radius and (priority >= 2 or raw_dist <= 220.0):
+			wake_sleeper(noise_pos)
+		return
 	var arena := get_tree().current_scene if get_tree() else null
 	if is_instance_valid(arena) and arena.has_method("has_unobstructed_sight"):
 		if not arena.has_unobstructed_sight(global_position, noise_pos) and raw_dist * 1.45 > radius:
@@ -327,12 +358,20 @@ func _physics_process(delta: float) -> void:
 		modulate.a = 0.0
 		visible = false
 	else:
-		modulate.a = _vis_alpha
+		modulate.a = _vis_alpha * (0.76 if is_sleeper else 1.0)
 		visible = _vis_alpha > 0.02
 	if is_instance_valid(sprite):
 		sprite.visible = visible
 	if is_instance_valid(_shadow_node):
 		_shadow_node.visible = visible
+	if is_sleeper:
+		var dist_to_player := global_position.distance_to(player.global_position)
+		if dist_to_player <= 68.0 and _can_see_player(player, dist_to_player, arena):
+			wake_sleeper(player.global_position)
+		else:
+			velocity = Vector2.ZERO
+			_animate_zombie(delta, Vector2.ZERO)
+			return
 	if not visible:
 		_sound_ripple_timer -= delta
 		if _sound_ripple_timer <= 0.0 and global_position.distance_to(player.global_position) < 520.0:
@@ -975,7 +1014,10 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 	_hit_jitter_t = 0.08
 	_hit_sheet_timer = 0.22
 	if from_pos != Vector2.ZERO and ai_state != AIState.CHASE:
-		enter_investigate(from_pos, 3, 6.0, false)
+		if is_sleeper:
+			wake_sleeper(from_pos)
+		else:
+			enter_investigate(from_pos, 3, 6.0, false)
 	var hit_arena := get_tree().current_scene
 	if hit_arena and hit_arena.has_method("trigger_hitstop"):
 		hit_arena.trigger_hitstop(0.035)

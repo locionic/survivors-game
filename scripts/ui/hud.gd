@@ -63,6 +63,9 @@ var boss_panel: PanelContainer
 var boss_bar: ProgressBar
 var boss_lbl: Label
 var _radio_panel: PanelContainer
+var _event_banner_panel: PanelContainer
+var _event_banner_lbl: Label
+var _event_banner_tween: Tween
 var _radio_speaker_lbl: Label
 var _radio_msg_lbl: Label
 var _radio_tween: Tween
@@ -627,6 +630,27 @@ func _build_ui() -> void:
 	_radio_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_radio_panel)
 
+	_event_banner_panel = PanelContainer.new()
+	_event_banner_panel.name = "EventBannerPanel"
+	_event_banner_panel.visible = false
+	_event_banner_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_event_banner_panel.offset_left = -260
+	_event_banner_panel.offset_right = 260
+	_event_banner_panel.offset_top = 48
+	_event_banner_panel.offset_bottom = 80
+	_event_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_event_banner_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 8, 2))
+	root.add_child(_event_banner_panel)
+
+	_event_banner_lbl = Label.new()
+	_event_banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_event_banner_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_event_banner_lbl.add_theme_font_size_override("font_size", 14)
+	_event_banner_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	if UITheme.bold_font():
+		_event_banner_lbl.add_theme_font_override("font", UITheme.bold_font())
+	_event_banner_panel.add_child(_event_banner_lbl)
+
 	var radio_hb := HBoxContainer.new()
 	radio_hb.add_theme_constant_override("separation", 8)
 	radio_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -942,6 +966,24 @@ func show_radio_dispatch(speaker: String, message: String, accent: Color = UIThe
 	_radio_tween.tween_callback(func():
 		if is_instance_valid(_radio_panel):
 			_radio_panel.visible = false
+	)
+
+func show_event_banner(message: String, accent: Color = UITheme.AMBER, duration: float = 3.8) -> void:
+	if not is_instance_valid(_event_banner_panel):
+		return
+	if _event_banner_tween and _event_banner_tween.is_valid():
+		_event_banner_tween.kill()
+	_event_banner_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, accent, 8, 2))
+	_event_banner_lbl.text = message
+	_event_banner_lbl.add_theme_color_override("font_color", accent)
+	_event_banner_panel.modulate.a = 1.0
+	_event_banner_panel.visible = true
+	_event_banner_tween = create_tween()
+	_event_banner_tween.tween_interval(maxf(0.5, duration))
+	_event_banner_tween.tween_property(_event_banner_panel, "modulate:a", 0.0, 0.5)
+	_event_banner_tween.tween_callback(func():
+		if is_instance_valid(_event_banner_panel):
+			_event_banner_panel.visible = false
 	)
 
 func update_dash(cd: float, max_cd: float) -> void:

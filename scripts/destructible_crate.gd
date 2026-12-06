@@ -6,6 +6,7 @@ extends StaticBody2D
 
 @export var is_barrel: bool = false
 @export var is_airdrop: bool = false
+@export var is_flare_airdrop: bool = false
 @export var loot_theme: String = "street"
 var hp: float = 16.0
 var is_broken: bool = false
@@ -36,6 +37,33 @@ func _ready() -> void:
 			sprite.scale = Vector2(0.65, 0.65)
 	if is_barrel:
 		add_to_group("explosive_barrels")
+	if is_flare_airdrop:
+		_attach_flare_beacon()
+
+func _attach_flare_beacon() -> void:
+	var flare_light := PointLight2D.new()
+	flare_light.name = "FlareBeaconLight"
+	flare_light.color = Color("#FB7185")
+	flare_light.energy = 0.85
+	flare_light.texture = UITheme.radial_light_texture()
+	flare_light.texture_scale = 2.8
+	add_child(flare_light)
+	var tw := flare_light.create_tween().set_loops()
+	tw.tween_property(flare_light, "energy", 0.45, 0.35).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(flare_light, "energy", 0.95, 0.35).set_trans(Tween.TRANS_SINE)
+
+	var sparks := CPUParticles2D.new()
+	sparks.amount = 14
+	sparks.lifetime = 0.9
+	sparks.direction = Vector2(0, -1)
+	sparks.spread = 28.0
+	sparks.initial_velocity_min = 24.0
+	sparks.initial_velocity_max = 58.0
+	sparks.gravity = Vector2(0, -12)
+	sparks.scale_amount_min = 2.5
+	sparks.scale_amount_max = 4.5
+	sparks.color = Color("#FB7185")
+	add_child(sparks)
 
 func _process(delta: float) -> void:
 	if not is_airdrop or is_broken:
@@ -164,10 +192,21 @@ func _drop_loot() -> void:
 			for _i in range(3):
 				_spawn_pickup("gold", 8.0, {}, Vector2(randf_range(-16, 16), randf_range(-16, 16)))
 		"airdrop":
-			var all_guns := GameData.WEAPONS.keys()
-			_spawn_pickup("weapon", 1.0, {"weapon_id": all_guns[randi() % all_guns.size()], "tier": 2}, Vector2(-14, 0))
-			_spawn_pickup("gear", 1.0, {"gear": GameData.SHOP_ITEMS[randi() % GameData.SHOP_ITEMS.size()]}, Vector2(16, 4))
-			_spawn_pickup("bim", 1.0, {"bim_id": ["molotov", "nail_bomb", "firecracker"][randi() % 3], "bim_upgrade": true}, Vector2(0, 16))
+			if is_flare_airdrop:
+				for _i in range(4):
+					_spawn_pickup("gold", 10.0, {}, Vector2(randf_range(-20, 20), randf_range(-16, 16)))
+				_spawn_pickup("ammo", 6.0, {"ammo_type": "shells" if randf() < 0.5 else "bolts"}, Vector2(18, -8))
+				var wildcards := GameData.get_airdrop_wildcard_ids()
+				if not wildcards.is_empty() and randf() < 0.70:
+					_spawn_pickup("weapon", 1.0, {"weapon_id": wildcards[randi() % wildcards.size()], "tier": 2}, Vector2(-16, 0))
+				else:
+					var all_guns := GameData.WEAPONS.keys()
+					_spawn_pickup("weapon", 1.0, {"weapon_id": all_guns[randi() % all_guns.size()], "tier": 2}, Vector2(-16, 0))
+			else:
+				var all_guns := GameData.WEAPONS.keys()
+				_spawn_pickup("weapon", 1.0, {"weapon_id": all_guns[randi() % all_guns.size()], "tier": 2}, Vector2(-14, 0))
+				_spawn_pickup("gear", 1.0, {"gear": GameData.SHOP_ITEMS[randi() % GameData.SHOP_ITEMS.size()]}, Vector2(16, 4))
+				_spawn_pickup("bim", 1.0, {"bim_id": ["molotov", "nail_bomb", "firecracker"][randi() % 3], "bim_upgrade": true}, Vector2(0, 16))
 		_:
 			var roll := randf()
 			if roll < 0.42:
@@ -176,7 +215,7 @@ func _drop_loot() -> void:
 				for _i in range(3):
 					_spawn_pickup("gold", 6.0, {}, Vector2(randf_range(-16, 16), randf_range(-16, 16)))
 			elif roll < 0.78:
-				var wkeys := GameData.WEAPONS.keys()
+				var wkeys := GameData.get_shop_weapon_ids()
 				_spawn_pickup("weapon", 1.0, {"weapon_id": wkeys[randi() % wkeys.size()], "tier": 1})
 			elif roll < 0.83:
 				_spawn_pickup("material", 1.0, {"material_id": ["gun_parts", "gunpowder", "med_chemicals", "food_rations"][randi() % 4]})

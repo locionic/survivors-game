@@ -988,6 +988,55 @@ func _ready() -> void:
 	assert(is_equal_approx(float(GameData.run_bonuses["search_speed_mult"]), float(op_info["search_speed_mult"])), "Daily Seed should disable Scavenger's Eye bonus")
 	GameData.end_run(false)
 
+	# Verify Surprise Factor 1: Grid Blackout + Lightning Storm
+	arena._start_run()
+	await get_tree().process_frame
+	arena.trigger_grid_blackout(18.0)
+	assert(arena._blackout_active, "trigger_grid_blackout should activate blackout state")
+	for lamp in arena._streetlamp_lights:
+		if is_instance_valid(lamp):
+			assert(is_equal_approx(lamp.energy, 0.0), "Blackout should turn off all streetlamps")
+	arena.trigger_lightning_flash()
+	assert(arena._lightning_flash_timer > 0.0, "Lightning flash should start flash timer")
+	assert(arena.is_world_point_visible_to_player(arena.player.global_position + Vector2(650.0, 0.0)), "Lightning flash should temporarily reveal distant off-cone targets")
+	arena._end_grid_blackout()
+	assert(not arena._blackout_active, "Ending blackout should clear blackout state")
+	for lamp in arena._streetlamp_lights:
+		if is_instance_valid(lamp):
+			assert(lamp.energy > 0.0, "Ending blackout should restore streetlamp energy")
+
+	# Verify Surprise Factor 2: Airdrop-only Wildcard Weapons & Sawblade Ricochet
+	for wid in ["flare_gun", "sawblade"]:
+		assert(GameData.WEAPONS.has(wid), "GameData.WEAPONS should include %s" % wid)
+		var wd: Dictionary = GameData.WEAPONS[wid]
+		assert(bool(wd.get("airdrop_only", false)), "%s must be marked airdrop_only" % wid)
+		assert(not str(wd.get("name_en", "")).is_empty() and not str(wd.get("name_vi", "")).is_empty(), "%s must have EN/VI names" % wid)
+		assert(not str(wd.get("desc_en", "")).is_empty() and not str(wd.get("desc_vi", "")).is_empty(), "%s must have EN/VI descriptions" % wid)
+		assert(not (wid in GameData.get_shop_weapon_ids()), "%s must be excluded from normal shop rolls" % wid)
+	var saw_bullet: Bullet = load("res://scenes/bullet.tscn").instantiate() as Bullet
+	saw_bullet.direction = Vector2.RIGHT
+	saw_bullet.bounces_left = 3
+	saw_bullet.bullet_color = Color("#38BDF8")
+	arena.add_child(saw_bullet)
+	saw_bullet._apply_ricochet_bounce(Vector2.LEFT)
+	assert(saw_bullet.bounces_left == 2 and saw_bullet.direction.x < 0.0, "Sawblade ricochet should reflect direction and decrement bounces_left")
+	saw_bullet.queue_free()
+
+	# Verify Surprise Factor 3: House Sleeper Ambushes (Wave 1 free, non-Safehouse, wakes into CHASE)
+	GameData.current_wave = 1
+	assert(arena._spawn_house_sleepers().is_empty(), "Wave 1 must remain sleeper-free")
+	GameData.current_wave = 2
+	var sleepers: Array[Zombie] = arena._spawn_house_sleepers()
+	assert(sleepers.size() >= 1, "Wave 2+ should spawn at least 1 house sleeper")
+	for sz in sleepers:
+		assert(sz.is_sleeper and is_instance_valid(sz.sleeper_house) and not sz.sleeper_house.is_safehouse(), "Sleepers must never spawn inside the Safehouse")
+	sleepers[0].sleeper_house.wake_sleepers(arena.player.global_position)
+	assert(not sleepers[0].is_sleeper and sleepers[0].ai_state == Zombie.AIState.CHASE, "Waking a house sleeper must transition it into CHASE state")
+	for sz in sleepers:
+		if is_instance_valid(sz):
+			sz.queue_free()
+	GameData.end_run(false)
+
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")
 	GameData.total_containers_searched = int(saved_objective_counts[0])
 	GameData.total_survivors_rescued = int(saved_objective_counts[1])

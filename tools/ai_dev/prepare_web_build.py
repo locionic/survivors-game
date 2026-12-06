@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import subprocess
@@ -13,6 +14,49 @@ ROOT = Path(__file__).resolve().parents[2]
 WEB_DIR = ROOT / "build" / "web"
 HTML_PATH = WEB_DIR / "index.html"
 PCK_PATH = WEB_DIR / "index.pck"
+PORTAL_SDK_MARKERS = ("<!-- PORTAL_SDK_START -->", "<!-- PORTAL_SDK_END -->")
+
+
+def _inject_portal_sdk(html: str, portal: str) -> str:
+    sdk_blocks = {
+        "itch": "",
+        "crazygames": """<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+<script>
+(function () {
+  try {
+    if (!window.CrazyGames || !window.CrazyGames.SDK) return;
+    Promise.resolve(window.CrazyGames.SDK.init())
+      .then(function () {
+        return Promise.resolve(window.CrazyGames.SDK.game.loadingStart());
+      })
+      .catch(function () {});
+  } catch (e) {}
+})();
+</script>""",
+        "poki": """<script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script>
+<script>
+(function () {
+  try {
+    if (!window.PokiSDK) return;
+    Promise.resolve(window.PokiSDK.init()).catch(function () {});
+  } catch (e) {}
+})();
+</script>""",
+    }
+    if portal not in sdk_blocks:
+        raise ValueError(f"Unsupported portal: {portal}")
+
+    html = re.sub(
+        r"\s*" + re.escape(PORTAL_SDK_MARKERS[0]) + r".*?" + re.escape(PORTAL_SDK_MARKERS[1]) + r"\s*",
+        "",
+        html,
+        flags=re.DOTALL,
+    )
+    block = f"{PORTAL_SDK_MARKERS[0]}\n{sdk_blocks[portal]}\n{PORTAL_SDK_MARKERS[1]}"
+    head_match = re.search(r"<head\b[^>]*>", html, flags=re.IGNORECASE)
+    if not head_match:
+        raise SystemExit("Could not locate <head> in build/web/index.html")
+    return html[: head_match.end()] + "\n" + block + "\n" + html[head_match.end() :]
 
 
 def _short_sha() -> str:
@@ -25,6 +69,10 @@ def _short_sha() -> str:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--portal", choices=("itch", "crazygames", "poki"), default="itch")
+    args = parser.parse_args()
+
     if not HTML_PATH.is_file() or not PCK_PATH.is_file():
         raise SystemExit(f"Missing Web export input: {HTML_PATH} or {PCK_PATH}")
 
@@ -100,9 +148,11 @@ window.SURVIVOR_BUILD_STAMP = {stamp_json};
         f'<script src="index.js?v={cache_key}"></script>\n{cache_bootstrap}',
         1,
     )
+    html = _inject_portal_sdk(html, args.portal)
     HTML_PATH.write_text(html, encoding="utf-8")
     print(f"Web build stamp: {stamp}")
     print(f"Synced build/web/index.html fileSizes.index.pck = {PCK_PATH.stat().st_size}")
+    print(f"Portal SDK configuration: {args.portal}")
     return 0
 
 

@@ -58,6 +58,8 @@ The executable verification scene is [tests/verify_game.gd](tests/verify_game.gd
 
 ```bash
 ./export_web.sh
+./export_web.sh crazygames
+./export_web.sh poki
 ./scripts/dev_verify.sh
 ```
 

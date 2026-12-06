@@ -1,6 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [ "$#" -gt 1 ]; then
+    echo "Usage: $0 [itch|crazygames|poki]" >&2
+    exit 2
+fi
+
+PORTAL="${1:-itch}"
+case "$PORTAL" in
+    itch) ZIP_NAME="z_survivor_outbreak_web.zip" ;;
+    crazygames|poki) ZIP_NAME="z_survivor_outbreak_${PORTAL}.zip" ;;
+    *)
+        echo "Unsupported portal: $PORTAL (expected itch, crazygames, or poki)" >&2
+        exit 2
+        ;;
+esac
+
 # Derived from this script's own location, the same way scripts/ci.sh:19 does it.
 # It used to be the hardcoded absolute path /home/renovibe79/survivors-game, which
 # only ever resolved on the machine that wrote it -- so on any other machine this
@@ -14,6 +29,7 @@ GODOT_BIN="${GODOT:-$(command -v godot || echo "$HOME/.local/bin/godot")}"
 mkdir -p "$BUILD_DIR"
 
 echo "=== Exporting Z-Survivor: Outbreak for Web (CrazyGames / Poki / itch.io) ==="
+echo "Portal target: $PORTAL"
 
 TEMPLATES_DIR="$HOME/.local/share/godot/export_templates/4.3.stable"
 
@@ -37,7 +53,7 @@ echo "Importing latest assets before the Web export..."
 "$GODOT_BIN" --headless --path "$PROJECT_DIR" --import
 if "$GODOT_BIN" --headless --path "$PROJECT_DIR" --export-release "Web" "$BUILD_DIR/index.html"; then
     echo "Export succeeded! Web files located at: $BUILD_DIR"
-    python3 "$PROJECT_DIR/tools/ai_dev/prepare_web_build.py"
+    python3 "$PROJECT_DIR/tools/ai_dev/prepare_web_build.py" --portal "$PORTAL"
     # Both paths arrive as argv rather than being baked into the script text. They
     # used to be hardcoded a second and third time inside this heredoc, so fixing
     # the shell variable alone would still have zipped the old VM's build dir.
@@ -49,9 +65,9 @@ with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for f in files:
             full_p = os.path.join(root, f)
             zf.write(full_p, os.path.relpath(full_p, build_dir))
-' "$BUILD_DIR" "$PROJECT_DIR/build/z_survivor_outbreak_web.zip"
-    echo "Created upload package: $PROJECT_DIR/build/z_survivor_outbreak_web.zip"
-    echo "Ready to upload to itch.io or CrazyGames!"
+' "$BUILD_DIR" "$PROJECT_DIR/build/$ZIP_NAME"
+echo "Created upload package: $PROJECT_DIR/build/$ZIP_NAME"
+echo "Ready to upload to $PORTAL!"
 else
     echo "Export exited. Ensure export templates are installed."
     exit 1

@@ -140,6 +140,11 @@ func _attach_flashlight() -> void:
 	_flashlight.texture_scale = 3.90
 	add_child(_flashlight)
 
+func get_flashlight_target_scale() -> float:
+	var is_night := GameData.is_night_time()
+	var vision_mult := float(GameData.run_bonuses.get("vision_range_mult", 1.0))
+	return ((260.0 / (128.0 * 0.92)) if is_night else (460.0 / (128.0 * 0.92))) * vision_mult
+
 func _update_flashlight(delta: float) -> void:
 	if not is_instance_valid(_flashlight):
 		return
@@ -153,7 +158,7 @@ func _update_flashlight(delta: float) -> void:
 	_aim_direction = aim_dir.normalized()
 	_flashlight.rotation = lerp_angle(_flashlight.rotation, _aim_direction.angle(), clampf(24.0 * delta, 0.0, 1.0))
 	var is_night := GameData.is_night_time()
-	var target_cone_scale := (260.0 / (128.0 * 0.92)) if is_night else (460.0 / (128.0 * 0.92))
+	var target_cone_scale := get_flashlight_target_scale()
 	_flashlight.texture_scale = lerpf(_flashlight.texture_scale, target_cone_scale, clampf(10.0 * delta, 0.0, 1.0))
 	var base_energy := 0.46 if is_night else 0.04
 	if hp < max_hp * 0.30 and is_night:
@@ -227,6 +232,8 @@ func apply_operator() -> void:
 		_apply_survivor_spriteframes(sprite, op)
 	refresh_stats()
 	hp = max_hp
+	if is_instance_valid(_flashlight):
+		_flashlight.texture_scale = get_flashlight_target_scale()
 	emit_signal("hp_changed", hp, max_hp)
 	emit_signal("xp_changed", xp, xp_req, level)
 	_rebuild_weapon_rig(GameData.equipped_weapons)
@@ -513,20 +520,21 @@ func _physics_process(delta: float) -> void:
 		_step_noise_t -= delta
 		if _step_noise_t <= 0.0:
 			var arena_node := get_tree().current_scene
+			var move_noise_mult := float(GameData.run_bonuses.get("move_noise_mult", 1.0))
 			if sprinting:
 				_step_noise_t = 0.25
-				GameData.add_noise(1.2)
+				GameData.add_noise(1.2 * move_noise_mult)
 				if arena_node and arena_node.has_method("emit_noise"):
-					arena_node.emit_noise(global_position, 190.0, 2)
-				_spawn_noise_ring(46.0, Color(1.0, 0.76, 0.32, 0.36))
+					arena_node.emit_noise(global_position, 190.0 * move_noise_mult, 2)
+				_spawn_noise_ring(46.0 * move_noise_mult, Color(1.0, 0.76, 0.32, 0.36))
 			elif is_stealthing():
 				_step_noise_t = 0.44
 				if arena_node and arena_node.has_method("emit_noise"):
-					arena_node.emit_noise(global_position, 45.0, 0)
+					arena_node.emit_noise(global_position, 45.0 * move_noise_mult, 0)
 			else:
 				_step_noise_t = 0.33
 				if arena_node and arena_node.has_method("emit_noise"):
-					arena_node.emit_noise(global_position, 130.0, 1)
+					arena_node.emit_noise(global_position, 130.0 * move_noise_mult, 1)
 	else:
 		_step_noise_t = 0.08
 
@@ -1008,9 +1016,9 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 			arena.add_camera_recoil(-dir * kick_px)
 		if wid == "shotgun" or wid == "sawed_off" or wid == "rpg":
 			if arena.has_method("add_screen_shake"):
-				arena.add_screen_shake(2.2 if wid == "shotgun" else (2.6 if wid == "sawed_off" else 3.4))
+				arena.add_screen_shake(2.4 if wid == "shotgun" else (2.8 if wid == "sawed_off" else 3.6))
 			if arena.has_method("trigger_hitstop"):
-				arena.trigger_hitstop(0.038)
+				arena.trigger_hitstop(0.030)
 	var barrel_tip := muzzle_pos + dir * 16.0
 	_spawn_muzzle_flash(barrel_tip, dir, wdata["bullet_color"])
 	if wid != "flamer" and wid != "rpg":
@@ -1070,8 +1078,16 @@ func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, d
 		if zombie.has_method("take_damage"):
 			zombie.take_damage(damage * (1.5 if is_crit else 1.0), global_position, is_crit, 340.0 if is_axe else (220.0 if str(wdata["id"]) == "machete" else 100.0))
 			_spawn_melee_hit_slash(zombie.global_position, direction)
-			if arena and arena.has_method("trigger_hitstop") and (is_crit or is_axe):
-				arena.trigger_hitstop(0.04)
+			if arena:
+				if arena.has_method("spawn_impact_sparks"):
+					arena.spawn_impact_sparks(zombie.global_position, direction, Color("#FEF08A") if is_crit else Color("#FCA5A5"), 5 if is_crit else 3)
+				if is_crit or is_axe:
+					if arena.has_method("trigger_hitstop"):
+						arena.trigger_hitstop(0.032 if is_crit else 0.024)
+					if arena.has_method("add_camera_recoil"):
+						arena.add_camera_recoil(direction * (6.0 if is_crit else 3.5))
+					if arena.has_method("add_screen_shake") and is_crit:
+						arena.add_screen_shake(2.6)
 	for barricade in get_tree().get_nodes_in_group("barricades"):
 		if is_instance_valid(barricade) and barricade.global_position.distance_to(global_position) <= radius and barricade.has_method("take_damage"):
 			barricade.take_damage(float(wdata["damage"]) * damage_mult)
@@ -1136,25 +1152,44 @@ func drop_weapon_slot(index: int) -> void:
 func _spawn_muzzle_flash(pos: Vector2, dir: Vector2, col: Color) -> void:
 	var flash := Polygon2D.new()
 	flash.polygon = PackedVector2Array([
-		Vector2(0, -4), Vector2(14, 0), Vector2(0, 4), Vector2(-3, 0)
+		Vector2(0, -5), Vector2(16, 0), Vector2(0, 5), Vector2(-3, 0)
 	])
 	flash.color = Color(1.0, 0.96, 0.7, 0.95).lerp(col, 0.35)
 	flash.global_position = pos
 	flash.rotation = dir.angle()
 	flash.z_index = 7
+	var core := Polygon2D.new()
+	core.polygon = PackedVector2Array([
+		Vector2(0, -2.2), Vector2(9, 0), Vector2(0, 2.2), Vector2(-1.5, 0)
+	])
+	core.color = Color(1.0, 1.0, 0.94, 0.98)
+	flash.add_child(core)
 	var flash_light := PointLight2D.new()
 	flash_light.texture = UITheme.radial_light_texture()
-	flash_light.texture_scale = 1.8
+	flash_light.texture_scale = 1.9
 	flash_light.color = Color("#FFF3D6").lerp(col, 0.20)
-	flash_light.energy = 0.34
+	flash_light.energy = 0.38
 	flash_light.blend_mode = Light2D.BLEND_MODE_ADD
 	flash.add_child(flash_light)
 	get_tree().current_scene.add_child(flash)
 	var tw := flash.create_tween()
-	tw.tween_property(flash, "scale", Vector2(1.5, 1.5), 0.03)
-	tw.parallel().tween_property(flash, "modulate:a", 0.0, 0.07)
-	tw.parallel().tween_property(flash_light, "energy", 0.0, 0.07)
+	tw.tween_property(flash, "scale", Vector2(1.55, 1.55), 0.025)
+	tw.parallel().tween_property(flash, "modulate:a", 0.0, 0.065)
+	tw.parallel().tween_property(flash_light, "energy", 0.0, 0.065)
 	tw.tween_callback(flash.queue_free)
+	for _i in range(3):
+		var spark := ColorRect.new()
+		spark.size = Vector2(4.0, 1.5)
+		spark.color = Color("#FDE68A").lerp(col, 0.25)
+		spark.global_position = pos
+		spark.rotation = dir.angle() + randf_range(-0.45, 0.45)
+		spark.z_index = 7
+		get_tree().current_scene.add_child(spark)
+		var vel := dir.rotated(randf_range(-0.45, 0.45)) * randf_range(16.0, 30.0)
+		var stw := spark.create_tween()
+		stw.tween_property(spark, "global_position", pos + vel, 0.08)
+		stw.parallel().tween_property(spark, "modulate:a", 0.0, 0.09)
+		stw.tween_callback(spark.queue_free)
 
 func _spawn_shell_casing(pos: Vector2, dir: Vector2) -> void:
 	var shell := ColorRect.new()

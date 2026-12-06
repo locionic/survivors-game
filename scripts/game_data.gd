@@ -8,6 +8,7 @@ signal gold_updated(total_gold: int, run_gold: int)
 signal locale_changed(new_locale: String)
 signal arsenal_updated(weapons: Array)
 signal stats_updated
+signal meta_scrap_updated(meta_scrap: int)
 signal bim_updated(bim_id: String, charges: int, max_charges: int)
 signal materials_updated(materials: Dictionary)
 signal noise_updated(noise_rating: float)
@@ -22,6 +23,8 @@ const MAX_WAVES: int = 10
 
 var locale: String = "en" # "en" default, "vi" optional
 var total_gold: int = 100
+var meta_scrap: int = 0
+var last_banked_meta_scrap: int = 0
 var high_score: int = 0
 var best_wave: int = 0
 var intro_seen: bool = false
@@ -123,6 +126,67 @@ var meta_upgrades: Dictionary = {
 	"stamina": 0,
 	"armor": 0,
 	"greed": 0
+}
+
+const SAFEHOUSE_UPGRADES: Array[Dictionary] = [
+	{
+		"id": "reinforced_timber",
+		"name_en": "Reinforced Timber",
+		"name_vi": "Gỗ Gia Cố",
+		"desc_en": "+1 starting wood plank per rank",
+		"desc_vi": "+1 ván gỗ khởi đầu mỗi cấp",
+		"max_rank": 3,
+		"base_cost": 30,
+		"cost_step": 25
+	},
+	{
+		"id": "tactical_flashlight",
+		"name_en": "Tactical Flashlight",
+		"name_vi": "Đèn Pin Chiến Thuật",
+		"desc_en": "+10% vision cone range per rank",
+		"desc_vi": "+10% tầm chiếu đèn pin mỗi cấp",
+		"max_rank": 3,
+		"base_cost": 35,
+		"cost_step": 25
+	},
+	{
+		"id": "quiet_boots",
+		"name_en": "Quiet Boots",
+		"name_vi": "Giày Êm",
+		"desc_en": "-8% movement noise per rank",
+		"desc_vi": "-8% tiếng bước chân mỗi cấp",
+		"max_rank": 3,
+		"base_cost": 35,
+		"cost_step": 25
+	},
+	{
+		"id": "field_vest",
+		"name_en": "Field Vest",
+		"name_vi": "Áo Giáp Dã Chiến",
+		"desc_en": "+10 starting max HP per rank",
+		"desc_vi": "+10 máu tối đa khởi đầu mỗi cấp",
+		"max_rank": 4,
+		"base_cost": 30,
+		"cost_step": 25
+	},
+	{
+		"id": "scavengers_eye",
+		"name_en": "Scavenger's Eye",
+		"name_vi": "Mắt Lục Soát",
+		"desc_en": "+15% container search speed per rank",
+		"desc_vi": "+15% tốc độ lục thùng mỗi cấp",
+		"max_rank": 3,
+		"base_cost": 35,
+		"cost_step": 25
+	}
+]
+
+var camp_upgrades: Dictionary = {
+	"reinforced_timber": 0,
+	"tactical_flashlight": 0,
+	"quiet_boots": 0,
+	"field_vest": 0,
+	"scavengers_eye": 0
 }
 
 # Active run state
@@ -687,7 +751,7 @@ func start_new_run() -> void:
 	scavenged_levels = 0
 	run_materials = {
 		"gun_parts": 0, "gunpowder": 0, "med_chemicals": 0, "food_rations": 2,
-		"wood_planks": pending_start_planks
+		"wood_planks": pending_start_planks + get_active_safehouse_rank("reinforced_timber")
 	}
 	ammo_reserve = {"9mm": 0, "shells": 0, "rifle": 0, "bolts": 0}
 	bandage_count = 1
@@ -739,12 +803,14 @@ func start_new_run() -> void:
 		"scrap_mult": 1.0,
 		"ammo_scavenge_mult": 1.0 + float(meta_upgrades["ammo_scavenge"]) * 0.15,
 		"max_stamina_bonus": float(op["max_stamina_bonus"]) + float(meta_upgrades["stamina"]) * 20.0,
-		"search_speed_mult": float(op["search_speed_mult"]),
+		"search_speed_mult": float(op["search_speed_mult"]) + float(get_active_safehouse_rank("scavengers_eye")) * 0.15,
+		"vision_range_mult": 1.0 + float(get_active_safehouse_rank("tactical_flashlight")) * 0.10,
+		"move_noise_mult": maxf(0.25, 1.0 - float(get_active_safehouse_rank("quiet_boots")) * 0.08),
 		"bleed_resist": float(op["bleed_resist"]),
 		"hp_regen_inside": 0.0,
 		"fire_rate_mult": 1.0,
 		"speed_mult": float(op["speed_mult"]) + float(meta_upgrades["speed"]) * 0.08,
-		"max_hp_bonus": float(op["hp_bonus"]) + float(meta_upgrades["hp"]) * 20.0,
+		"max_hp_bonus": float(op["hp_bonus"]) + float(meta_upgrades["hp"]) * 20.0 + float(get_active_safehouse_rank("field_vest")) * 10.0,
 		"armor_bonus": int(op["armor"]) + int(meta_upgrades["armor"]),
 		"crit_chance": 0.05,
 		"heal_mult": float(op["heal_mult"]),
@@ -778,6 +844,8 @@ func end_run(victory: bool) -> void:
 	is_run_active = false
 	var bonus := 200 if victory else 0
 	total_gold += run_gold + bonus
+	last_banked_meta_scrap = maxi(0, int(round(float(run_gold) * 0.25))) + (50 if victory else 0)
+	meta_scrap += last_banked_meta_scrap
 	var score := run_kills * 15 + int(run_time) * 5 + (500 if victory else 0)
 	if score > high_score:
 		high_score = score
@@ -788,6 +856,7 @@ func end_run(victory: bool) -> void:
 		best_wave_by_district[selected_district] = current_wave
 	save_game()
 	emit_signal("gold_updated", total_gold, run_gold)
+	emit_signal("meta_scrap_updated", meta_scrap)
 	emit_signal("run_ended", victory)
 
 func add_gold(amount: int) -> void:
@@ -1273,6 +1342,47 @@ func buy_meta_upgrade(stat_key: String) -> bool:
 	emit_signal("gold_updated", total_gold, run_gold)
 	return true
 
+func get_safehouse_upgrade_def(upgrade_id: String) -> Dictionary:
+	for entry in SAFEHOUSE_UPGRADES:
+		if str(entry["id"]) == upgrade_id:
+			return entry
+	return {}
+
+func get_safehouse_upgrade_rank(upgrade_id: String) -> int:
+	var def := get_safehouse_upgrade_def(upgrade_id)
+	if def.is_empty():
+		return 0
+	return clampi(int(camp_upgrades.get(upgrade_id, 0)), 0, int(def["max_rank"]))
+
+func get_active_safehouse_rank(upgrade_id: String) -> int:
+	if is_daily_outbreak:
+		return 0
+	return get_safehouse_upgrade_rank(upgrade_id)
+
+func get_safehouse_upgrade_cost(upgrade_id: String) -> int:
+	var def := get_safehouse_upgrade_def(upgrade_id)
+	if def.is_empty():
+		return 0
+	var rank := get_safehouse_upgrade_rank(upgrade_id)
+	return int(def["base_cost"]) + rank * int(def["cost_step"])
+
+func buy_safehouse_upgrade(upgrade_id: String) -> bool:
+	var def := get_safehouse_upgrade_def(upgrade_id)
+	if def.is_empty():
+		return false
+	var rank := get_safehouse_upgrade_rank(upgrade_id)
+	if rank >= int(def["max_rank"]):
+		return false
+	var cost := get_safehouse_upgrade_cost(upgrade_id)
+	if meta_scrap < cost:
+		return false
+	meta_scrap -= cost
+	camp_upgrades[upgrade_id] = rank + 1
+	save_game()
+	emit_signal("meta_scrap_updated", meta_scrap)
+	emit_signal("gold_updated", total_gold, run_gold)
+	return true
+
 func get_quest_progress(npc_id: String) -> int:
 	match npc_id:
 		"vanguard_radio": return total_containers_searched
@@ -1306,6 +1416,7 @@ func save_game() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("meta", "locale", locale)
 	cfg.set_value("meta", "total_gold", total_gold)
+	cfg.set_value("meta", "meta_scrap", meta_scrap)
 	cfg.set_value("meta", "high_score", high_score)
 	cfg.set_value("meta", "best_wave", best_wave)
 	cfg.set_value("meta", "intro_seen", intro_seen)
@@ -1321,6 +1432,8 @@ func save_game() -> void:
 	cfg.set_value("meta", "danger_level", danger_level)
 	for k in meta_upgrades.keys():
 		cfg.set_value("upgrades", k, meta_upgrades[k])
+	for sk in camp_upgrades.keys():
+		cfg.set_value("safehouse", sk, get_safehouse_upgrade_rank(sk))
 	for qk in quest_claimed.keys():
 		cfg.set_value("quests", qk, quest_claimed[qk])
 	cfg.set_value("rewards", "pending_start_ammo", pending_start_ammo)
@@ -1331,6 +1444,7 @@ func save_game() -> void:
 		var payload := JSON.stringify({
 			"locale": locale,
 			"total_gold": total_gold,
+			"meta_scrap": meta_scrap,
 			"high_score": high_score,
 			"best_wave": best_wave,
 			"intro_seen": intro_seen,
@@ -1339,6 +1453,7 @@ func save_game() -> void:
 			"best_wave_by_district": best_wave_by_district,
 			"danger_level": danger_level,
 			"meta_upgrades": meta_upgrades,
+			"camp_upgrades": camp_upgrades,
 			"quest_claimed": quest_claimed
 		}).replace("\\", "\\\\").replace("'", "\\'")
 		JavaScriptBridge.eval("try { localStorage.setItem('z_survivor_save', '%s'); } catch(e) {}" % payload)
@@ -1354,6 +1469,7 @@ func load_save() -> void:
 					var saved: Dictionary = parsed
 					locale = str(saved.get("locale", "en"))
 					total_gold = int(saved.get("total_gold", 100))
+					meta_scrap = maxi(0, int(saved.get("meta_scrap", 0)))
 					high_score = int(saved.get("high_score", 0))
 					best_wave = int(saved.get("best_wave", 0))
 					intro_seen = bool(saved.get("intro_seen", false))
@@ -1371,11 +1487,16 @@ func load_save() -> void:
 					danger_level = clampi(int(saved.get("danger_level", 0)), 0, 2)
 					for k in meta_upgrades.keys():
 						meta_upgrades[k] = int(saved.get("meta_upgrades", {}).get(k, 0))
+					var saved_camp: Dictionary = saved.get("camp_upgrades", {}) as Dictionary
+					for entry in SAFEHOUSE_UPGRADES:
+						var sk: String = str(entry["id"])
+						camp_upgrades[sk] = clampi(int(saved_camp.get(sk, 0)), 0, int(entry["max_rank"]))
 					for qk in quest_claimed.keys():
 						quest_claimed[qk] = bool(saved.get("quest_claimed", {}).get(qk, false))
 		return
 	locale = str(cfg.get_value("meta", "locale", "en"))
 	total_gold = int(cfg.get_value("meta", "total_gold", 100))
+	meta_scrap = maxi(0, int(cfg.get_value("meta", "meta_scrap", 0)))
 	high_score = int(cfg.get_value("meta", "high_score", 0))
 	best_wave = int(cfg.get_value("meta", "best_wave", 0))
 	intro_seen = bool(cfg.get_value("meta", "intro_seen", false))
@@ -1400,6 +1521,9 @@ func load_save() -> void:
 	meta_upgrades["stamina"] = int(cfg.get_value("upgrades", "stamina", cfg.get_value("upgrades", "magnet", 0)))
 	for k in ["hp", "speed", "armor", "greed"]:
 		meta_upgrades[k] = int(cfg.get_value("upgrades", k, 0))
+	for entry in SAFEHOUSE_UPGRADES:
+		var sk: String = str(entry["id"])
+		camp_upgrades[sk] = clampi(int(cfg.get_value("safehouse", sk, 0)), 0, int(entry["max_rank"]))
 	for qk in quest_claimed.keys():
 		quest_claimed[qk] = bool(cfg.get_value("quests", qk, false))
 	var saved_pending_ammo: Variant = cfg.get_value("rewards", "pending_start_ammo", {})

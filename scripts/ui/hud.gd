@@ -93,6 +93,13 @@ var joy_touch_id: int = -1
 var joy_center: Vector2 = Vector2.ZERO
 var joy_vector: Vector2 = Vector2.ZERO
 var _vignette_material: ShaderMaterial
+var _noise_hb: HBoxContainer
+var _noise_pulse_tween: Tween
+var onboarding_panel: PanelContainer
+var _onboarding_step_pills: Array[PanelContainer] = []
+var _onboarding_step_labels: Array[Label] = []
+var _onboarding_done: Array[bool] = [false, false, false]
+var _onboarding_active: bool = false
 
 func _ready() -> void:
 	layer = 10
@@ -101,9 +108,11 @@ func _ready() -> void:
 	GameData.gold_updated.connect(func(_t, rg): update_gold(rg))
 	GameData.arsenal_updated.connect(func(w): update_guns(w))
 	GameData.bim_updated.connect(func(bid, ch, mch): update_bim(bid, ch, mch))
+	GameData.fever_updated.connect(func(fever_lvl, _ab): update_fever(fever_lvl))
 	GameData.locale_changed.connect(func(_l):
 		_refresh_static_labels()
 		update_radio_objective()
+		_refresh_onboarding_labels()
 	)
 
 func _build_ui() -> void:
@@ -116,7 +125,7 @@ func _build_ui() -> void:
 	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var vignette_shader := Shader.new()
-	vignette_shader.code = "shader_type canvas_item;\nuniform float intensity = 0.0;\nvoid fragment() {\n\tfloat edge_dist = min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y));\n\tfloat vignette = 1.0 - smoothstep(0.0, 0.26, edge_dist);\n\tfloat pulse = 0.76 + 0.24 * sin(TIME * 4.8);\n\tCOLOR = vec4(0.82, 0.025, 0.018, vignette * intensity * pulse);\n}"
+	vignette_shader.code = "shader_type canvas_item;\nuniform float hp_intensity = 0.0;\nuniform float fever_intensity = 0.0;\nvoid fragment() {\n\tfloat edge_dist = min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y));\n\tfloat vignette = 1.0 - smoothstep(0.0, 0.28, edge_dist);\n\tfloat hp_pulse = 0.76 + 0.24 * sin(TIME * 4.8);\n\tfloat fever_pulse = 0.72 + 0.28 * sin(TIME * 3.1);\n\tfloat hp_a = hp_intensity * hp_pulse;\n\tfloat fv_a = fever_intensity * fever_pulse;\n\tfloat total_a = clamp(vignette * max(hp_a, fv_a * 0.85), 0.0, 0.85);\n\tvec3 hp_col = vec3(0.84, 0.04, 0.03);\n\tvec3 fv_col = vec3(0.45, 0.78, 0.08);\n\tfloat mix_t = (hp_a + fv_a > 0.001) ? (fv_a / (hp_a + fv_a)) : 0.0;\n\tCOLOR = vec4(mix(hp_col, fv_col, mix_t), total_a);\n}"
 	_vignette_material = ShaderMaterial.new()
 	_vignette_material.shader = vignette_shader
 	vignette.material = _vignette_material
@@ -217,9 +226,11 @@ func _build_ui() -> void:
 	stamina_bar.add_theme_stylebox_override("background", stamina_track)
 	stamina_hb.add_child(stamina_bar)
 
-	var noise_hb := HBoxContainer.new()
-	noise_hb.add_theme_constant_override("separation", 4)
-	bars_vb.add_child(noise_hb)
+	_noise_hb = HBoxContainer.new()
+	_noise_hb.add_theme_constant_override("separation", 4)
+	_noise_hb.pivot_offset = Vector2(90, 8)
+	bars_vb.add_child(_noise_hb)
+	var noise_hb := _noise_hb
 	noise_label = Label.new()
 	noise_label.text = GameData.t("NOISE", "TIẾNG")
 	noise_label.custom_minimum_size = Vector2(44, 0)
@@ -320,6 +331,52 @@ func _build_ui() -> void:
 	if UITheme.bold_font():
 		timer_lbl.add_theme_font_override("font", UITheme.bold_font())
 	center_vb.add_child(timer_lbl)
+
+	# Wave 1 Guided Onboarding Strip (top-center below survival clock, non-blocking)
+	onboarding_panel = PanelContainer.new()
+	onboarding_panel.name = "OnboardingStrip"
+	onboarding_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	onboarding_panel.offset_left = -225
+	onboarding_panel.offset_right = 225
+	onboarding_panel.offset_top = 46
+	onboarding_panel.offset_bottom = 72
+	onboarding_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ob_style := UITheme.make_panel(Color(0.04, 0.07, 0.11, 0.84), UITheme.CYAN, 6, 1)
+	ob_style.content_margin_left = 8
+	ob_style.content_margin_right = 8
+	ob_style.content_margin_top = 3
+	ob_style.content_margin_bottom = 3
+	onboarding_panel.add_theme_stylebox_override("panel", ob_style)
+	onboarding_panel.visible = false
+	root.add_child(onboarding_panel)
+
+	var ob_row := HBoxContainer.new()
+	ob_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	ob_row.add_theme_constant_override("separation", 6)
+	ob_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	onboarding_panel.add_child(ob_row)
+
+	_onboarding_step_pills.clear()
+	_onboarding_step_labels.clear()
+	for _i in range(3):
+		var step_pill := PanelContainer.new()
+		step_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var step_style := UITheme.make_panel(Color(0.08, 0.12, 0.18, 0.9), UITheme.BORDER, 4, 1)
+		step_style.content_margin_left = 6
+		step_style.content_margin_right = 6
+		step_style.content_margin_top = 2
+		step_style.content_margin_bottom = 2
+		step_pill.add_theme_stylebox_override("panel", step_style)
+		var step_lbl := Label.new()
+		step_lbl.add_theme_font_size_override("font_size", 9)
+		step_lbl.add_theme_color_override("font_color", UITheme.TEXT)
+		if UITheme.bold_font():
+			step_lbl.add_theme_font_override("font", UITheme.bold_font())
+		step_pill.add_child(step_lbl)
+		ob_row.add_child(step_pill)
+		_onboarding_step_pills.append(step_pill)
+		_onboarding_step_labels.append(step_lbl)
+	_refresh_onboarding_labels()
 
 	# Right: Scrap, Kills, Mute, Pause
 	var right_hb := HBoxContainer.new()
@@ -795,7 +852,11 @@ func update_hp(cur: float, max_hp: float) -> void:
 	hp_lbl.text = "%d / %d HP" % [int(ceil(cur)), int(ceil(max_hp))]
 	if _vignette_material:
 		var hp_ratio := cur / maxf(1.0, max_hp)
-		_vignette_material.set_shader_parameter("intensity", clampf((0.35 - hp_ratio) / 0.25, 0.0, 1.0) * 0.7)
+		_vignette_material.set_shader_parameter("hp_intensity", clampf((0.40 - hp_ratio) / 0.30, 0.0, 1.0) * 0.78)
+
+func update_fever(fever_level: float) -> void:
+	if _vignette_material:
+		_vignette_material.set_shader_parameter("fever_intensity", clampf((fever_level - 35.0) / 65.0, 0.0, 1.0) * 0.68)
 
 func update_aim_mode(mouse_aim: bool) -> void:
 	aim_mouse_mode = mouse_aim
@@ -1017,6 +1078,77 @@ func update_noise(rating: float, stealth_active: bool = false) -> void:
 	if is_instance_valid(stealth_badge_lbl):
 		stealth_badge_lbl.visible = stealth_active
 		stealth_badge_lbl.text = GameData.t("[C] STEALTH • LOW NOISE", "[C] LÉN LÚT • ÍT ỒN")
+
+func pulse_noise_meter(strength: float = 1.0) -> void:
+	if not is_instance_valid(_noise_hb):
+		return
+	if is_instance_valid(_noise_pulse_tween):
+		_noise_pulse_tween.kill()
+	var peak := clampf(1.0 + 0.08 * strength, 1.05, 1.16)
+	_noise_hb.scale = Vector2(peak, peak)
+	_noise_pulse_tween = create_tween()
+	_noise_pulse_tween.tween_property(_noise_hb, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+func setup_onboarding(active: bool) -> void:
+	_onboarding_active = active
+	_onboarding_done = [false, false, false]
+	if not is_instance_valid(onboarding_panel):
+		return
+	onboarding_panel.visible = active
+	onboarding_panel.modulate.a = 1.0
+	for pill in _onboarding_step_pills:
+		if is_instance_valid(pill):
+			pill.visible = true
+			pill.modulate = Color.WHITE
+	_refresh_onboarding_labels()
+
+func complete_onboarding_step(step_idx: int) -> void:
+	if step_idx < 0 or step_idx >= 3 or _onboarding_done[step_idx]:
+		return
+	_onboarding_done[step_idx] = true
+	_refresh_onboarding_labels()
+	if step_idx < _onboarding_step_pills.size() and is_instance_valid(_onboarding_step_pills[step_idx]):
+		var pill := _onboarding_step_pills[step_idx]
+		var tw := create_tween()
+		tw.tween_property(pill, "modulate", Color(0.75, 1.35, 0.85, 1.0), 0.12)
+		tw.tween_interval(0.55)
+		tw.tween_property(pill, "modulate:a", 0.0, 0.22)
+		tw.tween_callback(func():
+			if is_instance_valid(pill):
+				pill.visible = false
+			if _onboarding_done[0] and _onboarding_done[1] and _onboarding_done[2]:
+				_onboarding_active = false
+				if is_instance_valid(onboarding_panel):
+					onboarding_panel.visible = false
+		)
+
+func _refresh_onboarding_labels() -> void:
+	if _onboarding_step_labels.size() < 3:
+		return
+	var texts := [
+		GameData.t("1. SEARCH CONTAINER [F]", "1. LỤC THÙNG [F]"),
+		GameData.t("2. SAFEHOUSE & BARRICADE [B]", "2. NHÀ AN TOÀN & ĐÓNG VÁN [B]"),
+		GameData.t("3. SURVIVE NIGHT 1", "3. SỐNG QUA ĐÊM 1")
+	]
+	var active_idx := 0
+	for i in range(3):
+		if not _onboarding_done[i]:
+			active_idx = i
+			break
+	for i in range(3):
+		var lbl := _onboarding_step_labels[i]
+		var pill := _onboarding_step_pills[i]
+		if not is_instance_valid(lbl) or not is_instance_valid(pill):
+			continue
+		if _onboarding_done[i]:
+			lbl.text = "✓ " + texts[i]
+			lbl.add_theme_color_override("font_color", UITheme.GREEN)
+		elif i == active_idx:
+			lbl.text = "▸ " + texts[i]
+			lbl.add_theme_color_override("font_color", UITheme.AMBER)
+		else:
+			lbl.text = texts[i]
+			lbl.add_theme_color_override("font_color", UITheme.MUTED)
 
 func update_combo(combo: int, time_left: float = 0.0) -> void:
 	pass

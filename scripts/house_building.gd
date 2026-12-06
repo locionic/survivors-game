@@ -880,12 +880,14 @@ func take_door_damage(amount: float) -> void:
 		tw.tween_property(_door_leaf, "position", Vector2(-34.0, -5.0), 0.1)
 	var arena := get_tree().current_scene
 	if arena and arena.has_method("spawn_wood_splinters"):
-		arena.spawn_wood_splinters(get_door_center(), Vector2.DOWN, 4)
+		arena.spawn_wood_splinters(get_door_center(), Vector2.DOWN, 5)
 	var hud := get_tree().get_first_node_in_group("game_hud")
 	if is_instance_valid(hud) and hud.has_method("add_sound_ripple"):
 		hud.add_sound_ripple(get_door_center(), UITheme.AMBER)
 	if door_hp <= 0.0:
 		door_hp = 90.0
+		if arena and arena.has_method("spawn_wood_splinters"):
+			arena.spawn_wood_splinters(get_door_center(), Vector2.DOWN, 14)
 		toggle_door()
 		FloatingText.spawn(get_door_center(), GameData.t("DOOR BROKEN!", "CỬA BỊ PHÁ!"), UITheme.CRIMSON, 14)
 

@@ -72,10 +72,12 @@ func take_damage(amount: float) -> void:
 		flash.parallel().tween_property(_visual, "position", Vector2.ZERO, 0.1)
 	var arena := get_tree().current_scene
 	if arena and arena.has_method("spawn_wood_splinters"):
-		arena.spawn_wood_splinters(global_position, Vector2.DOWN, 5)
+		arena.spawn_wood_splinters(global_position, Vector2.DOWN, 6)
 	_spawn_hit_sparks()
 	if hp <= 0.0:
 		collision_layer = 0
+		if arena and arena.has_method("spawn_wood_splinters"):
+			arena.spawn_wood_splinters(global_position, Vector2.DOWN, 14)
 		SoundFX.play("explosion", 0.08, -8.0)
 		queue_free()
 

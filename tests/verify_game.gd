@@ -85,6 +85,9 @@ func _ready() -> void:
 		GameData.total_barricades_built
 	]
 	var saved_claims := GameData.quest_claimed.duplicate(true)
+	var saved_meta_scrap := GameData.meta_scrap
+	var saved_camp_upgrades := GameData.camp_upgrades.duplicate(true)
+	var saved_daily_outbreak := GameData.is_daily_outbreak
 	GameData.total_containers_searched = 0
 	GameData.total_survivors_rescued = 0
 	GameData.total_barricades_built = 0
@@ -871,6 +874,35 @@ func _ready() -> void:
 		v_seam_sum += absf(st_img.get_pixel(sx, 0).get_luminance() - st_img.get_pixel(sx, st_h - 1).get_luminance())
 	assert((h_seam_sum / float(st_h)) < 0.04 and (v_seam_sum / float(st_w)) < 0.04, "street_tile.png border seam must wrap smoothly")
 
+	# Verify Wave 1 onboarding strip, vignette (HP & fever), noise pulse, and combat juice helpers
+	var saved_best_wave := GameData.best_wave
+	GameData.best_wave = 0
+	arena._init_onboarding()
+	assert(arena._onboarding_active and game_hud.onboarding_panel.visible, "Wave 1 onboarding strip should appear when best_wave == 0")
+	assert(not game_hud.onboarding_panel.get_global_rect().intersects(hud_clock_rect), "Onboarding strip must not overlap top survival clock")
+	GameData.locale = "vi"
+	game_hud._refresh_onboarding_labels()
+	assert("LỤC THÙNG" in game_hud._onboarding_step_labels[0].text, "Onboarding strip should localize to Vietnamese")
+	GameData.locale = "en"
+	game_hud._refresh_onboarding_labels()
+	arena._complete_onboarding_step(0)
+	assert(arena._onboarding_steps_done[0] and "✓" in game_hud._onboarding_step_labels[0].text, "Completing onboarding step should mark checkmark")
+	arena._complete_onboarding_step(1)
+	arena._complete_onboarding_step(2)
+	assert(not arena._onboarding_active, "Completing all 3 steps should finish onboarding")
+	GameData.best_wave = saved_best_wave
+
+	game_hud.update_hp(20.0, 100.0)
+	assert(float(game_hud._vignette_material.get_shader_parameter("hp_intensity")) > 0.3, "Low HP should activate red vignette intensity")
+	game_hud.update_fever(85.0)
+	assert(float(game_hud._vignette_material.get_shader_parameter("fever_intensity")) > 0.3, "High fever should activate fever vignette intensity")
+	game_hud.update_fever(0.0)
+	game_hud.pulse_noise_meter(1.35)
+	assert(game_hud._noise_hb.scale.x > 1.0, "Noise spike should pulse the noise meter")
+	arena.spawn_impact_sparks(arena.player.global_position, Vector2.RIGHT, Color.YELLOW, 3)
+	arena.spawn_wood_splinters(arena.player.global_position, Vector2.DOWN, 4)
+	arena.trigger_hitstop(0.028)
+
 	# Verify pause menu opens and Return to Lobby exits run cleanly
 	assert(not game_hud.pause_overlay.visible, "Pause overlay should start hidden during active run")
 	game_hud.pause_btn.emit_signal("pressed")
@@ -879,6 +911,82 @@ func _ready() -> void:
 	game_hud.pause_lobby_btn.emit_signal("pressed")
 	await get_tree().process_frame
 	assert(not get_tree().paused and not GameData.is_run_active and not game_hud.pause_overlay.visible and not game_hud.visible and arena.lobby.visible, "Main Lobby from Pause Menu should unpause and return to lobby")
+
+	# Verify Safehouse Meta-Upgrade Shop (UI, purchase deduction, rank cap, banking, save/load, run start stats, Daily Seed fairness)
+	assert(is_instance_valid(arena.lobby.camp_upgrades_btn) and arena.lobby.camp_upgrades_btn.get_global_rect().end.x <= 960.0, "Lobby should show Camp Upgrades button inside viewport")
+	assert(not arena.lobby.camp_modal.visible, "Camp Upgrades modal should start hidden")
+	GameData.meta_scrap = 500
+	for entry in GameData.SAFEHOUSE_UPGRADES:
+		GameData.camp_upgrades[str(entry["id"])] = 0
+	arena.lobby.camp_upgrades_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert(arena.lobby.camp_modal.visible, "Pressing Camp Upgrades should open the modal")
+	assert(arena.lobby.camp_upgrade_rows.size() == 5, "Camp Upgrades modal should display all 5 upgrades")
+	assert("500" in arena.lobby.camp_scrap_lbl.text, "Camp Upgrades modal should show current meta_scrap")
+	GameData.locale = "vi"
+	arena.lobby._refresh()
+	assert("Gỗ Gia Cố" in (arena.lobby.camp_upgrade_rows["reinforced_timber"]["name"] as Label).text, "Camp Upgrades modal should localize to Vietnamese")
+	GameData.locale = "en"
+	arena.lobby._refresh()
+	assert("Reinforced Timber" in (arena.lobby.camp_upgrade_rows["reinforced_timber"]["name"] as Label).text, "Camp Upgrades modal should localize to English")
+	arena.lobby.camp_close_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert(not arena.lobby.camp_modal.visible, "Close button should hide Camp Upgrades modal")
+
+	# Purchase cost deduction & rank capping
+	var timber_cost_0 := GameData.get_safehouse_upgrade_cost("reinforced_timber")
+	assert(GameData.buy_safehouse_upgrade("reinforced_timber") and GameData.meta_scrap == 500 - timber_cost_0, "Buying rank 1 should deduct exact cost")
+	assert(GameData.buy_safehouse_upgrade("reinforced_timber") and GameData.buy_safehouse_upgrade("reinforced_timber"), "Should allow buying up to max rank 3")
+	assert(GameData.get_safehouse_upgrade_rank("reinforced_timber") == 3, "Reinforced Timber should reach rank 3")
+	var scrap_at_cap := GameData.meta_scrap
+	assert(not GameData.buy_safehouse_upgrade("reinforced_timber") and GameData.meta_scrap == scrap_at_cap, "Purchase above max rank must fail without deducting meta_scrap")
+	GameData.meta_scrap = 5
+	assert(not GameData.buy_safehouse_upgrade("field_vest") and GameData.get_safehouse_upgrade_rank("field_vest") == 0, "Purchase with insufficient meta_scrap must fail")
+
+	# End-run meta_scrap banking
+	GameData.configure_run_seed(false)
+	GameData.start_new_run()
+	GameData.run_gold = 100
+	var scrap_before_bank := GameData.meta_scrap
+	GameData.end_run(false)
+	assert(GameData.meta_scrap == scrap_before_bank + 25, "Ending a run should bank 25%% of run scrap into meta_scrap")
+
+	# Save/load persistence
+	GameData.meta_scrap = 240
+	GameData.camp_upgrades["reinforced_timber"] = 2
+	GameData.camp_upgrades["tactical_flashlight"] = 2
+	GameData.camp_upgrades["quiet_boots"] = 2
+	GameData.camp_upgrades["field_vest"] = 3
+	GameData.camp_upgrades["scavengers_eye"] = 2
+	GameData.save_game()
+	GameData.meta_scrap = 0
+	for entry in GameData.SAFEHOUSE_UPGRADES:
+		GameData.camp_upgrades[str(entry["id"])] = 0
+	GameData.load_save()
+	assert(GameData.meta_scrap == 240 and GameData.get_safehouse_upgrade_rank("reinforced_timber") == 2 and GameData.get_safehouse_upgrade_rank("field_vest") == 3, "meta_scrap and camp_upgrades should persist across save/load")
+
+	# Stat application on normal run start
+	GameData.pending_start_planks = 0
+	GameData.configure_run_seed(false)
+	GameData.start_new_run()
+	var op_info := GameData.get_operator_data()
+	var expected_base_hp := float(op_info["hp_bonus"]) + float(GameData.meta_upgrades["hp"]) * 20.0
+	assert(int(GameData.run_materials["wood_planks"]) == 2, "Reinforced Timber rank 2 should grant +2 starting wood planks")
+	assert(is_equal_approx(float(GameData.run_bonuses["vision_range_mult"]), 1.20), "Tactical Flashlight rank 2 should grant +20%% vision cone range")
+	assert(is_equal_approx(float(GameData.run_bonuses["move_noise_mult"]), 0.84), "Quiet Boots rank 2 should grant -16%% movement noise")
+	assert(is_equal_approx(float(GameData.run_bonuses["max_hp_bonus"]), expected_base_hp + 30.0), "Field Vest rank 3 should grant +30 starting max HP")
+	assert(is_equal_approx(float(GameData.run_bonuses["search_speed_mult"]), float(op_info["search_speed_mult"]) + 0.30), "Scavenger's Eye rank 2 should grant +30%% search speed")
+	GameData.end_run(false)
+
+	# Daily Seed fairness: Safehouse meta bonuses disabled on Daily Outbreak
+	GameData.configure_run_seed(true)
+	GameData.start_new_run()
+	assert(int(GameData.run_materials["wood_planks"]) == 0, "Daily Seed should disable Reinforced Timber bonus planks")
+	assert(is_equal_approx(float(GameData.run_bonuses["vision_range_mult"]), 1.0), "Daily Seed should disable Tactical Flashlight bonus")
+	assert(is_equal_approx(float(GameData.run_bonuses["move_noise_mult"]), 1.0), "Daily Seed should disable Quiet Boots bonus")
+	assert(is_equal_approx(float(GameData.run_bonuses["max_hp_bonus"]), expected_base_hp), "Daily Seed should disable Field Vest bonus")
+	assert(is_equal_approx(float(GameData.run_bonuses["search_speed_mult"]), float(op_info["search_speed_mult"])), "Daily Seed should disable Scavenger's Eye bonus")
+	GameData.end_run(false)
 
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")
 	GameData.total_containers_searched = int(saved_objective_counts[0])
@@ -890,6 +998,10 @@ func _ready() -> void:
 	GameData.pending_start_planks = saved_pending_planks
 	GameData.locale = saved_locale
 	GameData.selected_operator = saved_operator
+	GameData.meta_scrap = saved_meta_scrap
+	GameData.camp_upgrades = saved_camp_upgrades
+	GameData.total_gold = saved_total_gold
+	GameData.is_daily_outbreak = saved_daily_outbreak
 	GameData.save_game()
 	arena.queue_free()
 	await get_tree().process_frame

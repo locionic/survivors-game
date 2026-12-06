@@ -456,6 +456,14 @@ func _physics_process(delta: float) -> void:
 		if _barricade_attack_cd <= 0.0 and _door_attack_house.has_method("take_door_damage"):
 			if kind == "breacher" or kind == "juggernaut_boss":
 				SoundFX.play("barricade_smash", 0.14, -6.0)
+				if is_instance_valid(arena):
+					if arena.has_method("trigger_hitstop"):
+						arena.trigger_hitstop(0.026 if kind == "breacher" else 0.034)
+					if arena.has_method("add_camera_recoil"):
+						var smash_dir: Vector2 = (_door_attack_house.get_door_center() - global_position).normalized()
+						arena.add_camera_recoil(smash_dir * (6.5 if kind == "breacher" else 10.0))
+					if arena.has_method("add_screen_shake"):
+						arena.add_screen_shake(4.5 if kind == "breacher" else 7.5)
 			_door_attack_house.take_door_damage(120.0 if kind == "juggernaut_boss" else (72.0 if kind == "breacher" else 24.0))
 			_barricade_attack_cd = 0.55
 	elif is_boss and ai_state == AIState.CHASE:
@@ -508,6 +516,15 @@ func _physics_process(delta: float) -> void:
 		for i in range(get_slide_collision_count()):
 			var collider := get_slide_collision(i).get_collider()
 			if is_instance_valid(collider) and collider.is_in_group("barricades"):
+				if (kind == "breacher" or kind == "juggernaut_boss") and is_instance_valid(arena):
+					SoundFX.play("barricade_smash", 0.14, -6.0)
+					if arena.has_method("trigger_hitstop"):
+						arena.trigger_hitstop(0.026 if kind == "breacher" else 0.034)
+					if arena.has_method("add_camera_recoil"):
+						var smash_dir: Vector2 = (collider.global_position - global_position).normalized()
+						arena.add_camera_recoil(smash_dir * (6.5 if kind == "breacher" else 10.0))
+					if arena.has_method("add_screen_shake"):
+						arena.add_screen_shake(4.5 if kind == "breacher" else 7.5)
 				collider.take_damage(120.0 if kind == "juggernaut_boss" else (72.0 if kind == "breacher" else 24.0))
 				_barricade_attack_cd = 0.55
 				break

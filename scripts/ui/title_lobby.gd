@@ -36,12 +36,20 @@ var sector_buttons: Dictionary = {}
 var district_buttons: Dictionary = {}
 var district_summary_lbl: Label
 var armory_panel: PanelContainer
+var camp_upgrades_btn: Button
+var camp_modal: Control
+var camp_modal_title_lbl: Label
+var camp_scrap_lbl: Label
+var camp_daily_badge_lbl: Label
+var camp_close_btn: Button
+var camp_upgrade_rows: Dictionary = {}
 
 func _ready() -> void:
 	layer = 20
 	_build_ui()
 	GameData.locale_changed.connect(_on_locale_changed)
 	GameData.gold_updated.connect(func(_t, _r): _refresh())
+	GameData.meta_scrap_updated.connect(func(_s): _refresh())
 	_refresh()
 	AdManager.notify_loading_finished()
 
@@ -489,6 +497,17 @@ func _build_ui() -> void:
 	)
 	cta_row.add_child(deploy_btn)
 
+	camp_upgrades_btn = Button.new()
+	camp_upgrades_btn.name = "CampUpgradesButton"
+	camp_upgrades_btn.custom_minimum_size = Vector2(185, 44)
+	camp_upgrades_btn.add_theme_font_size_override("font_size", 14)
+	UITheme.style_button(camp_upgrades_btn, Color("#122620"), UITheme.CYAN, UITheme.CYAN)
+	camp_upgrades_btn.pressed.connect(func():
+		SoundFX.play("click")
+		open_camp_upgrades_modal()
+	)
+	cta_row.add_child(camp_upgrades_btn)
+
 	daily_btn = Button.new()
 	daily_btn.custom_minimum_size = Vector2(260, 44)
 	daily_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -510,6 +529,156 @@ func _build_ui() -> void:
 	build_stamp_lbl.position = Vector2(420, 45)
 	build_stamp_lbl.size = Vector2(242, 12)
 	root.add_child(build_stamp_lbl)
+	_build_camp_modal()
+
+func _build_camp_modal() -> void:
+	camp_modal = Control.new()
+	camp_modal.name = "CampUpgradesModal"
+	camp_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
+	camp_modal.visible = false
+	root.add_child(camp_modal)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.02, 0.03, 0.05, 0.86)
+	camp_modal.add_child(dim)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -380
+	panel.offset_right = 380
+	panel.offset_top = -225
+	panel.offset_bottom = 225
+	panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.CYAN, 12, 2))
+	dim.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	panel.add_child(vb)
+
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 10)
+	vb.add_child(hdr)
+
+	camp_modal_title_lbl = Label.new()
+	camp_modal_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	camp_modal_title_lbl.add_theme_font_size_override("font_size", 18)
+	camp_modal_title_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+	if UITheme.bold_font():
+		camp_modal_title_lbl.add_theme_font_override("font", UITheme.bold_font())
+	hdr.add_child(camp_modal_title_lbl)
+
+	camp_scrap_lbl = Label.new()
+	camp_scrap_lbl.add_theme_font_size_override("font_size", 15)
+	camp_scrap_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	if UITheme.bold_font():
+		camp_scrap_lbl.add_theme_font_override("font", UITheme.bold_font())
+	hdr.add_child(camp_scrap_lbl)
+
+	camp_close_btn = Button.new()
+	camp_close_btn.custom_minimum_size = Vector2(88, 30)
+	camp_close_btn.add_theme_font_size_override("font_size", 13)
+	UITheme.style_button(camp_close_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
+	camp_close_btn.pressed.connect(func():
+		SoundFX.play("click")
+		close_camp_upgrades_modal()
+	)
+	hdr.add_child(camp_close_btn)
+
+	camp_daily_badge_lbl = Label.new()
+	camp_daily_badge_lbl.add_theme_font_size_override("font_size", 11)
+	camp_daily_badge_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+	camp_daily_badge_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(camp_daily_badge_lbl)
+
+	var list_vb := VBoxContainer.new()
+	list_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list_vb.add_theme_constant_override("separation", 6)
+	vb.add_child(list_vb)
+
+	for entry in GameData.SAFEHOUSE_UPGRADES:
+		var uid: String = str(entry["id"])
+		var max_rank: int = int(entry["max_rank"])
+		var card := PanelContainer.new()
+		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER))
+		list_vb.add_child(card)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		card.add_child(row)
+
+		var text_vb := VBoxContainer.new()
+		text_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		text_vb.add_theme_constant_override("separation", 2)
+		row.add_child(text_vb)
+
+		var name_lbl := Label.new()
+		name_lbl.add_theme_font_size_override("font_size", 14)
+		name_lbl.add_theme_color_override("font_color", UITheme.TEXT)
+		if UITheme.bold_font():
+			name_lbl.add_theme_font_override("font", UITheme.bold_font())
+		text_vb.add_child(name_lbl)
+
+		var desc_lbl := Label.new()
+		desc_lbl.add_theme_font_size_override("font_size", 12)
+		desc_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+		text_vb.add_child(desc_lbl)
+
+		var rank_vb := VBoxContainer.new()
+		rank_vb.custom_minimum_size = Vector2(110, 0)
+		rank_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		rank_vb.add_theme_constant_override("separation", 4)
+		row.add_child(rank_vb)
+
+		var rank_lbl := Label.new()
+		rank_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rank_lbl.add_theme_font_size_override("font_size", 11)
+		rank_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+		rank_vb.add_child(rank_lbl)
+
+		var pips_row := HBoxContainer.new()
+		pips_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		pips_row.add_theme_constant_override("separation", 4)
+		rank_vb.add_child(pips_row)
+		var pips: Array[ColorRect] = []
+		for _r in range(max_rank):
+			var pip := ColorRect.new()
+			pip.custom_minimum_size = Vector2(18, 6)
+			pips_row.add_child(pip)
+			pips.append(pip)
+
+		var buy_btn := Button.new()
+		buy_btn.custom_minimum_size = Vector2(118, 36)
+		buy_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		buy_btn.add_theme_font_size_override("font_size", 12)
+		var upgrade_id := uid
+		buy_btn.pressed.connect(func():
+			if GameData.buy_safehouse_upgrade(upgrade_id):
+				SoundFX.play("shop_buy")
+				_refresh()
+			else:
+				SoundFX.play("hit")
+		)
+		row.add_child(buy_btn)
+
+		camp_upgrade_rows[uid] = {
+			"name": name_lbl,
+			"desc": desc_lbl,
+			"rank": rank_lbl,
+			"pips": pips,
+			"buy": buy_btn
+		}
+
+func open_camp_upgrades_modal() -> void:
+	if is_instance_valid(camp_modal):
+		camp_modal.visible = true
+		_refresh()
+
+func close_camp_upgrades_modal() -> void:
+	if is_instance_valid(camp_modal):
+		camp_modal.visible = false
 
 func _on_locale_changed(_loc: String) -> void:
 	_refresh()
@@ -682,6 +851,44 @@ func _refresh() -> void:
 
 	if is_instance_valid(deploy_btn):
 		deploy_btn.text = GameData.t("PLAY NOW", "CHƠI NGAY")
+	if is_instance_valid(camp_upgrades_btn):
+		camp_upgrades_btn.text = GameData.t("CAMP UPGRADES (%d)", "NÂNG CẤP TRẠI (%d)") % GameData.meta_scrap
+	if is_instance_valid(camp_modal_title_lbl):
+		camp_modal_title_lbl.text = GameData.t("SAFEHOUSE META-UPGRADES", "NÂNG CẤP NHÀ AN TOÀN")
+	if is_instance_valid(camp_scrap_lbl):
+		camp_scrap_lbl.text = GameData.t("META SCRAP: %d", "PHẾ LIỆU TRẠI: %d") % GameData.meta_scrap
+	if is_instance_valid(camp_close_btn):
+		camp_close_btn.text = GameData.t("CLOSE", "ĐÓNG")
+	if is_instance_valid(camp_daily_badge_lbl):
+		camp_daily_badge_lbl.text = GameData.t(
+			"Daily Outbreak uses a fair seed: Safehouse upgrades are disabled during Daily runs.",
+			"Dịch Hằng Ngày dùng seed công bằng: Nâng cấp Nhà An Toàn sẽ tắt trong chế độ này."
+		)
+	for entry in GameData.SAFEHOUSE_UPGRADES:
+		var uid: String = str(entry["id"])
+		if not camp_upgrade_rows.has(uid):
+			continue
+		var row_ui: Dictionary = camp_upgrade_rows[uid]
+		var rank: int = GameData.get_safehouse_upgrade_rank(uid)
+		var max_rank: int = int(entry["max_rank"])
+		var cost: int = GameData.get_safehouse_upgrade_cost(uid)
+		(row_ui["name"] as Label).text = GameData.t(str(entry["name_en"]), str(entry["name_vi"]))
+		(row_ui["desc"] as Label).text = GameData.t(str(entry["desc_en"]), str(entry["desc_vi"]))
+		(row_ui["rank"] as Label).text = GameData.t("Rank %d/%d", "Cấp %d/%d") % [rank, max_rank]
+		var pips: Array = row_ui["pips"]
+		for pi in range(pips.size()):
+			(pips[pi] as ColorRect).color = UITheme.CYAN if pi < rank else Color("#334155")
+		var buy_btn: Button = row_ui["buy"]
+		var is_max: bool = rank >= max_rank
+		var can_afford: bool = not is_max and GameData.meta_scrap >= cost
+		buy_btn.text = GameData.t("MAX", "TỐI ĐA") if is_max else GameData.t("%d META", "%d TRẠI") % cost
+		buy_btn.disabled = not can_afford
+		UITheme.style_button(
+			buy_btn,
+			Color("#13312B") if can_afford else UITheme.CARD_BG,
+			UITheme.CYAN if can_afford else UITheme.BORDER,
+			UITheme.CYAN if can_afford else UITheme.MUTED
+		)
 	if is_instance_valid(daily_btn):
 		var seed_info := GameData.get_utc_daily_seed_info()
 		daily_btn.text = GameData.t("DAILY OUTBREAK (%s)", "DỊCH HẰNG NGÀY (%s)") % str(seed_info["label"])

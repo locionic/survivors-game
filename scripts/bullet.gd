@@ -115,6 +115,9 @@ func _on_body_entered(body: Node2D) -> void:
 		return
 
 	if body is StaticBody2D:
+		var arena_hit := get_tree().current_scene
+		if arena_hit and arena_hit.has_method("spawn_impact_sparks"):
+			arena_hit.spawn_impact_sparks(global_position, direction, Color("#FDE68A"), 4)
 		if explosion_radius > 0.0:
 			_explode()
 		queue_free()
@@ -126,6 +129,15 @@ func _on_body_entered(body: Node2D) -> void:
 			queue_free()
 			return
 		body.take_damage(damage, global_position, is_crit, knockback_force)
+		var arena_z := get_tree().current_scene
+		if arena_z:
+			if arena_z.has_method("spawn_impact_sparks"):
+				arena_z.spawn_impact_sparks(global_position, direction, Color("#FEF08A") if is_crit else bullet_color, 4 if is_crit else 2)
+			if is_crit or knockback_force >= 250.0:
+				if arena_z.has_method("trigger_hitstop"):
+					arena_z.trigger_hitstop(0.024)
+				if arena_z.has_method("add_camera_recoil"):
+					arena_z.add_camera_recoil(direction * 3.0)
 		if chain_shock:
 			_chain_to_nearby(body)
 		if lifesteal > 0.0:
@@ -168,10 +180,15 @@ func _explode() -> void:
 		if is_instance_valid(c) and c.global_position.distance_to(global_position) <= explosion_radius:
 			if c.has_method("take_damage"):
 				c.take_damage(damage)
-	if GameData.run_kills - kills_before >= 2:
-		var arena := get_tree().current_scene
-		if arena and arena.has_method("trigger_hitstop"):
-			arena.trigger_hitstop()
+	var arena := get_tree().current_scene
+	if arena:
+		if arena.has_method("trigger_hitstop"):
+			arena.trigger_hitstop(0.032 if GameData.run_kills - kills_before >= 2 else 0.025)
+		if arena.has_method("add_camera_recoil") and is_instance_valid(arena.get("player")):
+			var kick_dir: Vector2 = (arena.player.global_position - global_position).normalized()
+			arena.add_camera_recoil(kick_dir * 8.0)
+		if arena.has_method("add_screen_shake"):
+			arena.add_screen_shake(7.5)
 
 	# Lightweight Polygon2D shockwave ring (zero runtime Image/Texture allocation)
 	var ring := Polygon2D.new()

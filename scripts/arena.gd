@@ -64,6 +64,12 @@ var _noise_horde_triggered: bool = false
 var _qa_visual_mode: bool = false
 var _qa_visual_state_timer: float = 0.0
 var _victory_pending: bool = false
+var _onboarding_active: bool = false
+var _onboarding_steps_done: Array[bool] = [false, false, false]
+var _onboarding_start_containers: int = 0
+var _onboarding_start_barricades: int = 0
+var _onboarding_entered_safehouse: bool = false
+var _onboarding_indicator: Polygon2D = null
 var _house_defs: Array[Dictionary] = [
 	{"pos": Vector2(-340, -260), "size": Vector2(280, 220), "label": "SAFEHOUSE", "hint": "WORKBENCH & SCRAP", "theme": "safehouse", "roof": Color("#2B2523")},
 	{"pos": Vector2(380, -240), "size": Vector2(260, 200), "label": "CLINIC", "hint": "MEDKITS & STIMS", "theme": "clinic", "roof": Color("#242B30")},
@@ -814,6 +820,7 @@ func _start_run() -> void:
 	hud.update_radio_objective()
 
 	boss_spawned_for_wave = 0
+	_init_onboarding()
 	_begin_wave(1)
 
 func _begin_wave(wave_num: int, announce_survival: bool = false, survived_wave: int = 0) -> void:
@@ -1101,6 +1108,8 @@ func _process(delta: float) -> void:
 	GameData.tick_noise(delta)
 	var stealthing: bool = player.has_method("is_stealthing") and player.is_stealthing()
 	hud.update_noise(GameData.noiseRating, stealthing)
+	if _onboarding_active:
+		_update_onboarding()
 	if GameData.noiseRating < 75.0:
 		_noise_horde_triggered = false
 	elif GameData.noiseRating >= 100.0 and not _noise_horde_triggered:
@@ -1286,8 +1295,11 @@ func emit_noise(noise_pos: Vector2, radius: float, priority: int = 1) -> void:
 			continue
 		if z.global_position.distance_squared_to(noise_pos) <= r_sq and z.has_method("hear_noise"):
 			z.hear_noise(noise_pos, radius, priority)
-	if priority >= 3 and is_instance_valid(hud) and hud.has_method("add_sound_ripple"):
-		hud.add_sound_ripple(noise_pos, UITheme.CRIMSON if priority >= 4 else UITheme.AMBER)
+	if priority >= 3 and is_instance_valid(hud):
+		if hud.has_method("add_sound_ripple"):
+			hud.add_sound_ripple(noise_pos, UITheme.CRIMSON if priority >= 4 else UITheme.AMBER)
+		if hud.has_method("pulse_noise_meter"):
+			hud.pulse_noise_meter(1.35 if priority >= 4 else 1.0)
 
 func _update_fog_and_visibility(delta: float) -> void:
 	if not is_instance_valid(_fog_material) or not is_instance_valid(player):
@@ -1720,27 +1732,133 @@ func spawn_blood_decal(pos: Vector2, dir: Vector2) -> void:
 func spawn_wood_splinters(pos: Vector2, dir: Vector2, count: int = 5) -> void:
 	if not is_instance_valid(props_layer):
 		return
-	for _i in range(count):
+	var base_dir := dir.normalized() if dir.length_squared() > 0.001 else Vector2.DOWN
+	var wood_palette := [Color("#B27B46"), Color("#8D5B32"), Color("#D49B64")]
+	for i in range(count):
 		var sp := ColorRect.new()
-		sp.size = Vector2(5.0, 2.0)
-		sp.color = Color("#B27B46")
-		sp.position = pos
-		sp.rotation = dir.angle() + randf_range(-0.6, 0.6)
-		sp.z_index = 4
+		sp.size = Vector2(randf_range(4.0, 7.5), randf_range(1.6, 2.6))
+		sp.color = wood_palette[i % wood_palette.size()]
+		sp.position = pos + Vector2(randf_range(-10.0, 10.0), randf_range(-6.0, 6.0))
+		sp.rotation = base_dir.angle() + randf_range(-0.7, 0.7)
+		sp.z_index = 5
 		props_layer.add_child(sp)
-		var vel := dir.rotated(randf_range(-0.7, 0.7)) * randf_range(16.0, 34.0)
+		var vel := base_dir.rotated(randf_range(-0.95, 0.95)) * randf_range(18.0, 44.0)
 		var tw := sp.create_tween()
-		tw.tween_property(sp, "position", pos + vel, 0.22)
-		tw.parallel().tween_property(sp, "modulate:a", 0.0, 0.26)
+		tw.tween_property(sp, "position", sp.position + vel, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(sp, "rotation", sp.rotation + randf_range(-2.2, 2.2), 0.24)
+		tw.parallel().tween_property(sp, "modulate:a", 0.0, 0.28)
 		tw.tween_callback(sp.queue_free)
 
-func trigger_hitstop(duration: float = 0.03) -> void:
+func spawn_impact_sparks(pos: Vector2, dir: Vector2, col: Color = Color("#FFD166"), count: int = 4) -> void:
+	if not is_instance_valid(props_layer):
+		return
+	var base_dir := (-dir).normalized() if dir.length_squared() > 0.001 else Vector2.UP
+	for _i in range(count):
+		var spark := ColorRect.new()
+		spark.size = Vector2(randf_range(2.5, 4.5), 2.0)
+		spark.color = col
+		spark.position = pos
+		spark.rotation = base_dir.angle() + randf_range(-0.85, 0.85)
+		spark.z_index = 6
+		props_layer.add_child(spark)
+		var vel := base_dir.rotated(randf_range(-0.9, 0.9)) * randf_range(14.0, 34.0)
+		var tw := spark.create_tween()
+		tw.tween_property(spark, "position", pos + vel, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(spark, "modulate:a", 0.0, 0.16)
+		tw.tween_callback(spark.queue_free)
+
+func trigger_hitstop(duration: float = 0.028) -> void:
 	if Engine.time_scale < 0.1:
 		return
+	var clamped_duration := clampf(duration, 0.020, 0.035)
 	var previous_scale := Engine.time_scale
 	Engine.time_scale = 0.08
-	var timer := get_tree().create_timer(duration, true, false, true)
+	var timer := get_tree().create_timer(clamped_duration, true, false, true)
 	timer.timeout.connect(func(): Engine.time_scale = previous_scale)
+
+func _init_onboarding() -> void:
+	_onboarding_active = (GameData.best_wave == 0 and not _qa_visual_mode)
+	_onboarding_steps_done = [false, false, false]
+	_onboarding_start_containers = GameData.total_containers_searched
+	_onboarding_start_barricades = GameData.total_barricades_built
+	_onboarding_entered_safehouse = false
+	if is_instance_valid(_onboarding_indicator):
+		_onboarding_indicator.queue_free()
+		_onboarding_indicator = null
+	if _onboarding_active:
+		_onboarding_indicator = Polygon2D.new()
+		_onboarding_indicator.polygon = PackedVector2Array([
+			Vector2(10.0, 0.0), Vector2(-5.0, -6.0), Vector2(-2.0, 0.0), Vector2(-5.0, 6.0)
+		])
+		_onboarding_indicator.color = UITheme.AMBER
+		_onboarding_indicator.z_index = 12
+		_onboarding_indicator.visible = false
+		world_layer.add_child(_onboarding_indicator)
+	if is_instance_valid(hud) and hud.has_method("setup_onboarding"):
+		hud.setup_onboarding(_onboarding_active)
+
+func _get_safehouse() -> HouseBuilding:
+	for h in _houses:
+		if is_instance_valid(h) and str(h.get("house_theme")) == "safehouse":
+			return h
+	return _houses[0] if not _houses.is_empty() and is_instance_valid(_houses[0]) else null
+
+func _get_onboarding_target_pos() -> Variant:
+	if not _onboarding_steps_done[0]:
+		var best_dist := 1e9
+		var best_pos: Variant = null
+		for c in get_tree().get_nodes_in_group("searchable_containers"):
+			if is_instance_valid(c) and not bool(c.get("_searched")):
+				var d := player.global_position.distance_squared_to(c.global_position)
+				if d < best_dist:
+					best_dist = d
+					best_pos = c.global_position
+		return best_pos
+	if not _onboarding_steps_done[1]:
+		var safehouse := _get_safehouse()
+		if is_instance_valid(safehouse):
+			return safehouse.get_door_center()
+	if not _onboarding_steps_done[2]:
+		var safehouse := _get_safehouse()
+		if is_instance_valid(safehouse) and not safehouse.is_player_inside():
+			return safehouse.get_door_center()
+	return null
+
+func _update_onboarding() -> void:
+	if not is_instance_valid(player):
+		return
+	if not _onboarding_steps_done[0] and GameData.total_containers_searched > _onboarding_start_containers:
+		_complete_onboarding_step(0)
+	var safehouse := _get_safehouse()
+	if is_instance_valid(safehouse) and safehouse.is_player_inside():
+		_onboarding_entered_safehouse = true
+	if not _onboarding_steps_done[1] and _onboarding_entered_safehouse and GameData.total_barricades_built > _onboarding_start_barricades:
+		_complete_onboarding_step(1)
+	if not _onboarding_steps_done[2] and GameData.current_wave >= 2:
+		_complete_onboarding_step(2)
+	if is_instance_valid(_onboarding_indicator):
+		var target: Variant = _get_onboarding_target_pos()
+		if target is Vector2 and player.global_position.distance_to(target) > 46.0:
+			var dir: Vector2 = (target - player.global_position).normalized()
+			_onboarding_indicator.visible = true
+			_onboarding_indicator.global_position = player.global_position + dir * 40.0
+			_onboarding_indicator.rotation = dir.angle()
+			_onboarding_indicator.modulate.a = 0.65 + 0.35 * sin(_light_clock * 6.0)
+			_onboarding_indicator.color = UITheme.CYAN if not _onboarding_steps_done[0] else UITheme.AMBER
+		else:
+			_onboarding_indicator.visible = false
+
+func _complete_onboarding_step(step_idx: int) -> void:
+	if step_idx < 0 or step_idx >= 3 or _onboarding_steps_done[step_idx]:
+		return
+	_onboarding_steps_done[step_idx] = true
+	SoundFX.play("gem", 0.04, -5.0)
+	if is_instance_valid(hud) and hud.has_method("complete_onboarding_step"):
+		hud.complete_onboarding_step(step_idx)
+	if _onboarding_steps_done[0] and _onboarding_steps_done[1] and _onboarding_steps_done[2]:
+		_onboarding_active = false
+		if is_instance_valid(_onboarding_indicator):
+			_onboarding_indicator.visible = false
 
 func _toggle_pause() -> void:
 	if not GameData.is_run_active or wave_shop.visible or (is_instance_valid(dawn_modal) and dawn_modal.visible):

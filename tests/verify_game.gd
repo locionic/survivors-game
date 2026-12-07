@@ -216,7 +216,10 @@ func _ready() -> void:
 	for facing in [Vector2.UP, Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN]:
 		arena.player._facing = facing
 		arena.player._update_flashlight(0.016)
-		assert(arena.player.weapon_rig.z_index == (-1 if facing == Vector2.UP else 1), "Weapon rig should pass behind the 64px body only when facing up")
+		assert(arena.player.weapon_rig.z_index == (-1 if facing == Vector2.UP else 2), "Weapon rig should pass behind the 64px body only when facing up")
+	assert(arena.player._weapon_target_length("shotgun") >= 34.0, "Long firearms like shotgun should render at >=34px target length")
+	var test_muzzle: Vector2 = arena.player._get_weapon_muzzle_global_pos("shotgun", Vector2.RIGHT)
+	assert(test_muzzle.distance_to(arena.player.weapon_rig.global_position) >= 20.0 and test_muzzle.x > arena.player.weapon_rig.global_position.x, "_get_weapon_muzzle_global_pos should track weapon_rig.global_position along aim dir")
 	assert(arena.hud.weapon_slot_widgets.size() == 2, "HUD should show two weapon slots")
 	assert(arena.hud.stamina_bar != null and arena.hud.noise_bar != null, "HUD should expose stamina and noise")
 	assert(arena.hud.combo_box == null or not arena.hud.combo_box.visible, "Arcade combo should not be shown")
@@ -425,12 +428,12 @@ func _ready() -> void:
 		var wsp: Sprite2D = slot["sprite"]
 		var w_rendered: Vector2 = wsp.texture.get_size() * wsp.scale
 		var max_len: float = maxf(w_rendered.x, w_rendered.y)
-		assert(max_len <= p_tex_h * 0.70, "Held weapon rendered size must not exceed 70% of player height")
-		if str(slot["id"]) == "knife" or str(slot["id"]) == "pistol":
-			assert(max_len <= 16.5, "Compact weapon should render at ~14-16px")
+		assert(max_len <= 42.5, "Held weapon rendered size must not exceed 42px cap")
+		if str(slot["id"]) in ["pistol", "knife", "baton", "flare_gun"]:
+			assert(max_len <= 27.0, "Light weapon should render at ~26px")
 		else:
-			assert(max_len <= 24.5, "Medium weapon should render at ~20-24px")
-		assert(wsp.position.x >= 6.0 and wsp.position.x <= 10.0, "Weapon grip mount should sit 6-10px forward")
+			assert(max_len <= 39.0, "Medium/Heavy weapon should render at ~32-38px")
+		assert(wsp.position.x >= 3.0 and wsp.position.x <= 10.0, "Weapon grip mount should sit 3-10px forward")
 
 	var drop_w: Pickup = arena.player.PICKUP_SCENE.instantiate() as Pickup
 	arena.world_layer.add_child(drop_w)

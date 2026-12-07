@@ -188,7 +188,7 @@ func _update_flashlight(delta: float) -> void:
 		if op_sprite_id == "survivor":
 			_sync_swat_weapon_spriteframes(active_wid)
 		var aiming_left := _aim_direction.x < 0.0
-		weapon_rig.z_index = -1 if _aim_direction.y < -0.25 else 1
+		weapon_rig.z_index = -1 if _aim_direction.y < -0.25 else 2
 		var reload_tilt := (0.24 if not aiming_left else -0.24) if is_reloading else 0.0
 		var reload_dip := sin(float(Time.get_ticks_msec()) * 0.015) * 2.5 if is_reloading else 0.0
 		var walk_bob := absf(sin(_step_phase)) * 1.5 if velocity.length() >= 10.0 else 0.0
@@ -196,7 +196,7 @@ func _update_flashlight(delta: float) -> void:
 		weapon_rig.rotation = _aim_direction.angle() + _melee_swing_offset + (_gun_recoil_tilt + _equip_draw_tilt) * (-1.0 if aiming_left else 1.0) + reload_tilt
 		var aim_reach := _aim_direction * 2.5
 		var side_sign := 1.0 if _aim_direction.x >= 0.0 else -1.0
-		var shoulder_anchor := Vector2(2.0 * side_sign, -10.0) if _aim_direction.y < -0.25 else (Vector2(3.0 * side_sign, -5.0) if _aim_direction.y > 0.35 else Vector2(3.0 * side_sign, -7.0))
+		var shoulder_anchor := Vector2(3.0 * side_sign, -20.0) if _aim_direction.y < -0.25 else (Vector2(5.0 * side_sign, -13.0) if _aim_direction.y > 0.35 else Vector2(5.0 * side_sign, -16.0))
 		weapon_rig.position = shoulder_anchor + aim_reach + _lunge_offset - _aim_direction * _gun_recoil_offset + Vector2(0.0, reload_dip - _current_hop - walk_bob + crouch_dip)
 		for slot in _gun_slots:
 			var sp: Sprite2D = slot.get("sprite")
@@ -330,15 +330,18 @@ func refresh_stats() -> void:
 			shape.shape.radius = 125.0 * float(GameData.run_bonuses.get("magnet_mult", 1.0))
 
 func _weapon_target_length(weapon_id: String) -> float:
-	if weapon_id == "knife" or weapon_id == "pistol" or weapon_id == "baton":
-		return 15.0
-	return 19.0
+	if weapon_id in ["pistol", "knife", "baton", "flare_gun"]:
+		return 26.0
+	if weapon_id in ["smg", "sawed_off", "machete"]:
+		return 32.0
+	if weapon_id in ["shotgun", "rifle", "crossbow", "flamer", "rpg", "sawblade", "fire_axe"]:
+		return 38.0
+	return 32.0
 
 func _normalized_weapon_scale(tex: Texture2D, weapon_id: String) -> Vector2:
 	var tex_size := tex.get_size() if tex else Vector2(16.0, 16.0)
 	var max_dim := maxf(1.0, maxf(tex_size.x, tex_size.y))
-	var player_h := 48.0
-	var target_len := minf(_weapon_target_length(weapon_id), player_h * 0.68)
+	var target_len := minf(_weapon_target_length(weapon_id), 42.0)
 	var s := target_len / max_dim
 	return Vector2(s, s)
 
@@ -386,9 +389,9 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 			sp.texture = load(wdata["texture"])
 		sp.scale = _normalized_weapon_scale(sp.texture, str(w["id"]))
 		var tex_size := sp.texture.get_size() if sp.texture else Vector2(16.0, 16.0)
-		sp.offset = Vector2(tex_size.x * 0.14, 0.0)
+		sp.offset = Vector2(tex_size.x * 0.18, 0.0)
 		sp.modulate = Color.WHITE
-		sp.position = Vector2(7.0, 0.0)
+		sp.position = Vector2(4.0, 0.0)
 		var is_melee_tex := str(wdata.get("mode", "")) == "melee"
 		if is_melee_tex:
 			sp.rotation = -PI * 0.25
@@ -983,7 +986,7 @@ func select_weapon_slot(slot_index: int) -> void:
 		active_sp.position = Vector2(2.0, 0.0)
 		var tw := create_tween()
 		tw.tween_property(active_sp, "scale", base_sc * 1.12, 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(active_sp, "position", Vector2(7.0, 0.0), 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(active_sp, "position", Vector2(4.0, 0.0), 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(active_sp, "scale", base_sc, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	_equip_draw_tilt = deg_to_rad(-18.0)
 	var tilt_tw := create_tween()
@@ -1076,6 +1079,11 @@ func _find_nearest_target(zombies: Array, crates: Array, max_range: float) -> No
 				best = c
 	return best
 
+func _get_weapon_muzzle_global_pos(weapon_id: String, dir: Vector2) -> Vector2:
+	var origin := weapon_rig.global_position if is_instance_valid(weapon_rig) else (global_position + Vector2(0.0, -16.0))
+	var horiz_offset := Vector2(0.0, -2.0) if absf(dir.x) >= absf(dir.y) else Vector2.ZERO
+	return origin + dir.normalized() * (_weapon_target_length(weapon_id) * 0.58 + 4.0) + horiz_offset
+
 func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Vector2) -> void:
 	slot["recoil"] = 9.0
 	slot["ammo"] = maxi(0, int(slot["ammo"]) - 1)
@@ -1122,10 +1130,11 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 				arena.add_screen_shake(2.4 if wid == "shotgun" else (2.8 if wid == "sawed_off" else 3.6))
 			if arena.has_method("trigger_hitstop"):
 				arena.trigger_hitstop(0.030)
-	var barrel_tip := muzzle_pos + dir * 16.0
+	var barrel_tip := _get_weapon_muzzle_global_pos(wid, dir)
 	_spawn_muzzle_flash(barrel_tip, dir, wdata["bullet_color"])
 	if wid != "flamer" and wid != "rpg":
-		_spawn_shell_casing(muzzle_pos, dir)
+		var breech_pos := (weapon_rig.global_position if is_instance_valid(weapon_rig) else muzzle_pos) + dir * 4.0
+		_spawn_shell_casing(breech_pos, dir)
 
 	var tier_mult := pow(1.45, float(slot["tier"] - 1))
 	var modifier_damage := 1.15 if modifier == "crit_boost" else 1.0
@@ -1285,9 +1294,9 @@ func _spawn_muzzle_flash(pos: Vector2, dir: Vector2, col: Color) -> void:
 	flash.add_child(flash_light)
 	get_tree().current_scene.add_child(flash)
 	var tw := flash.create_tween()
-	tw.tween_property(flash, "scale", Vector2(1.45, 1.45), 0.018)
-	tw.parallel().tween_property(flash, "modulate:a", 0.0, 0.045)
-	tw.parallel().tween_property(flash_light, "energy", 0.0, 0.045)
+	tw.tween_property(flash, "scale", Vector2(1.45, 1.45), 0.020)
+	tw.parallel().tween_property(flash, "modulate:a", 0.0, 0.055)
+	tw.parallel().tween_property(flash_light, "energy", 0.0, 0.055)
 	tw.tween_callback(flash.queue_free)
 	for _i in range(3):
 		var spark := ColorRect.new()

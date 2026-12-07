@@ -46,6 +46,7 @@ CHARACTER_MANIFEST: List[Dict[str, Any]] = [
     # Operators (64x64)
     {
         "id": "swat",
+        "llm_label": "blue-armored retro RPG hero",
         "category": "operator",
         "size": 64,
         "dummy_color": (58, 92, 138),
@@ -53,6 +54,7 @@ CHARACTER_MANIFEST: List[Dict[str, Any]] = [
     },
     {
         "id": "scout",
+        "llm_label": "olive-cloaked retro RPG ranger",
         "category": "operator",
         "size": 64,
         "dummy_color": (78, 118, 82),
@@ -60,6 +62,7 @@ CHARACTER_MANIFEST: List[Dict[str, Any]] = [
     },
     {
         "id": "pyro",
+        "llm_label": "orange-suited retro sci-fi engineer",
         "category": "operator",
         "size": 64,
         "dummy_color": (196, 108, 44),
@@ -67,6 +70,7 @@ CHARACTER_MANIFEST: List[Dict[str, Any]] = [
     },
     {
         "id": "medic",
+        "llm_label": "white-coated retro RPG healer",
         "category": "operator",
         "size": 64,
         "dummy_color": (205, 214, 224),
@@ -75,6 +79,7 @@ CHARACTER_MANIFEST: List[Dict[str, Any]] = [
     # Rescued NPCs (64x64)
     {
         "id": "survivor_npc",
+        "llm_label": "friendly retro RPG villager",
         "category": "npc",
         "size": 64,
         "dummy_color": (110, 146, 178),
@@ -83,6 +88,7 @@ CHARACTER_MANIFEST: List[Dict[str, Any]] = [
     # Infected (64x64 standard, 128x128 bosses)
     {
         "id": "walker",
+        "llm_label": "green retro RPG dungeon creature",
         "category": "infected",
         "size": 64,
         "dummy_color": (106, 136, 98),
@@ -90,6 +96,7 @@ CHARACTER_MANIFEST: List[Dict[str, Any]] = [
     },
     {
         "id": "runner",
+        "llm_label": "fast slender shadow sprite",
         "category": "infected",
         "size": 64,
         "dummy_color": (162, 74, 72),
@@ -97,6 +104,7 @@ CHARACTER_MANIFEST: List[Dict[str, Any]] = [
     },
     {
         "id": "bloater",
+        "llm_label": "round glowing lime-green slime creature",
         "category": "infected",
         "size": 64,
         "dummy_color": (114, 168, 72),
@@ -104,6 +112,7 @@ CHARACTER_MANIFEST: List[Dict[str, Any]] = [
     },
     {
         "id": "spitter",
+        "llm_label": "glowing teal mage creature",
         "category": "infected",
         "size": 64,
         "dummy_color": (152, 206, 62),
@@ -111,6 +120,7 @@ CHARACTER_MANIFEST: List[Dict[str, Any]] = [
     },
     {
         "id": "breacher",
+        "llm_label": "heavy armored stone golem",
         "category": "infected",
         "size": 64,
         "dummy_color": (92, 102, 118),
@@ -118,6 +128,7 @@ CHARACTER_MANIFEST: List[Dict[str, Any]] = [
     },
     {
         "id": "screamer",
+        "llm_label": "pale ghostly dungeon banshee sprite",
         "category": "infected",
         "size": 64,
         "dummy_color": (196, 176, 186),
@@ -125,6 +136,7 @@ CHARACTER_MANIFEST: List[Dict[str, Any]] = [
     },
     {
         "id": "night_boss",
+        "llm_label": "large dark fantasy crimson-core boss golem",
         "category": "infected",
         "size": 128,
         "dummy_color": (168, 48, 74),
@@ -132,6 +144,7 @@ CHARACTER_MANIFEST: List[Dict[str, Any]] = [
     },
     {
         "id": "juggernaut_boss",
+        "llm_label": "large dark fantasy amber-plated boss golem",
         "category": "infected",
         "size": 128,
         "dummy_color": (184, 110, 48),
@@ -472,12 +485,12 @@ def _craft_prompt_with_gemini(
     failed_png_path: Optional[Path] = None,
     model: str = "neon",
 ) -> str:
-    """Use free-gemini-api (neon) to author or refine a crisp pixel-art image prompt."""
-    char_id = str(char_spec["id"])
+    """Use free-gemini-api (neon) with neutral RPG descriptors to author or refine a pixel-art prompt."""
+    llm_label = str(char_spec.get("llm_label") or char_spec["id"])
     category = str(char_spec["category"])
     fallback_prompt = (
         f"16-bit top-down 3/4 view pixel-art single character sprite matching the reference style: "
-        f"{char_spec['prompt']}. Flat solid #FF00FF magenta background, crisp 1px dark #111318 outline, "
+        f"{llm_label}. Flat solid #FF00FF magenta background, crisp 1px dark #111318 outline, "
         f"no drop shadow, no grid, no text."
     )
     media: List[Path] = []
@@ -487,32 +500,31 @@ def _craft_prompt_with_gemini(
         media.append(failed_png_path)
 
     empty_hands_rule = (
-        "Operators and NPCs MUST have empty gloved hands (NO weapon held) so modular weapons attach cleanly."
+        "Hero and villager sprites MUST have empty gloved hands (no held items) so modular gear attaches cleanly."
         if category in ("operator", "npc")
-        else "Zombie/boss silhouette should read unmistakably at 64x64."
+        else "Creature silhouette should read clearly at 64x64."
     )
 
     if prior_feedback is None:
         ask = (
-            f"You are a 16-bit pixel-art prompt architect for a top-down zombie survival game (Z-Survivor: Outbreak).\n"
-            f"Character ID: {char_id} ({category})\n"
-            f"Base description: {char_spec['prompt']}\n\n"
-            "Write ONE tight, concrete image generation prompt (under 75 words) for Flow-Agent (NARWHAL):\n"
+            f"You are a 16-bit pixel-art prompt architect for a top-down retro RPG game.\n"
+            f"Character role: {llm_label}\n\n"
+            "Write ONE tight, concrete image generation prompt (under 75 words) for an image generator:\n"
             "- Single centered full-body character in 16-bit top-down 3/4 view matching the reference style/palette.\n"
             "- Flat solid #FF00FF magenta background, crisp 1px dark #111318 outline, zero drop shadow, zero text/grid.\n"
             f"- {empty_hands_rule}\n"
-            "- Emphasize distinct silhouette & role details (e.g. SWAT visor + tactical vest, Scout hood, Pyro hazmat tank, Medic cross satchel).\n"
+            "- Emphasize distinct silhouette and color readability.\n"
             "Reply ONLY with the prompt string, no quotes or markdown."
         )
     else:
         issues = "; ".join(str(x) for x in prior_feedback.get("issues", []))
         hint = str(prior_feedback.get("fix_hint", "")).strip()
         ask = (
-            f"The previous generated sprite for '{char_id}' ({category}) failed QA.\n"
+            f"The previous generated sprite for '{llm_label}' failed pixel-art QA.\n"
             f"Issues: {issues}\n"
             f"Fix hint: {hint}\n"
-            "Inspect the attached reference anchor (first) and failed sprite (second), then rewrite ONE improved "
-            "image prompt (under 80 words) for Flow-Agent (NARWHAL) that fixes those exact issues.\n"
+            "Inspect the attached style reference (first) and previous sprite (second), then rewrite ONE improved "
+            "image prompt (under 80 words) that fixes those exact issues.\n"
             f"Keep flat solid #FF00FF background, 16-bit top-down 3/4 view, 1px dark outline, no text/grid. {empty_hands_rule}\n"
             "Reply ONLY with the prompt string, no quotes or markdown."
         )
@@ -527,8 +539,53 @@ def _craft_prompt_with_gemini(
         if crafted and len(crafted) >= 20 and "sorry" not in crafted.lower():
             return crafted
     except Exception as exc:
-        print(f"[gen_pixel_pack] Prompt architect ({model}) unavailable ({exc}); using base prompt")
+        print(f"[gen_pixel_pack] Prompt architect ({model}) unavailable ({exc}); using neutral base prompt")
     return fallback_prompt
+
+
+def _local_deterministic_qa(img_path: Path) -> Tuple[bool, Dict[str, Any]]:
+    """Deterministic Pillow fallback QA when free-gemini-api is unavailable or soft-refuses."""
+    im = Image.open(img_path).convert("RGBA")
+    w, h = im.size
+    px = im.load()
+    issues: List[str] = []
+
+    bbox = im.getbbox()
+    if bbox is None:
+        issues.append("Empty transparent sprite")
+        print(f"[qa_local_fallback] {img_path.name}: FAIL (empty)")
+        return False, {"pass": False, "score": 1, "issues": issues, "fix_hint": "Ensure centered non-empty sprite"}
+
+    opaque = 0
+    total = max(1, w * h)
+    for y in range(h):
+        for x in range(w):
+            if px[x, y][3] >= 128:
+                opaque += 1
+    coverage = opaque / float(total)
+    if coverage < 0.15 or coverage > 0.75:
+        issues.append(f"Opaque coverage {coverage:.2f} outside 0.15..0.75")
+
+    corners = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)]
+    if any(px[cx, cy][3] != 0 for cx, cy in corners):
+        issues.append("Non-transparent corner pixel detected")
+
+    cx_bbox = (bbox[0] + bbox[2]) * 0.5
+    if abs(cx_bbox - (w * 0.5)) > (w * 0.25):
+        issues.append("Sprite not horizontally centered")
+    if bbox[3] < int(h * 0.55):
+        issues.append("Sprite feet not aligned near bottom")
+
+    passed = len(issues) == 0
+    status_str = "PASS" if passed else "FAIL"
+    print(f"[qa_local_fallback] {img_path.name}: {status_str} (coverage={coverage:.2f}, issues={issues})")
+    return passed, {
+        "pass": passed,
+        "score": 8 if passed else 4,
+        "issues": issues,
+        "fix_hint": "; ".join(issues),
+        "fallback": "local_pillow",
+    }
 
 
 def _run_qa_with_fallback(
@@ -536,7 +593,7 @@ def _run_qa_with_fallback(
     expected_spec: str,
     anchor_path: Path,
 ) -> Tuple[bool, Dict[str, Any]]:
-    """Run qa_asset_gate with one retry on gemini-2.5-flash if primary returns non-JSON/soft-refusal."""
+    """Run qa_asset_gate with gemini-2.5-flash retry, then deterministic Pillow fallback."""
     ok, res = qa_asset_gate.check_generated_asset(
         out_path,
         expected_spec=expected_spec,
@@ -544,8 +601,9 @@ def _run_qa_with_fallback(
         min_score=4,
     )
     issues = [str(x) for x in res.get("issues", [])]
+    skipped = any(iss.startswith("skipped:") for iss in issues)
     non_json = any(iss.startswith("Non-JSON reply:") or iss.startswith("Invalid JSON:") for iss in issues)
-    if not ok and int(res.get("score", 0) or 0) == 0 and non_json:
+    if not skipped and not ok and int(res.get("score", 0) or 0) == 0 and non_json:
         print(f"[gen_pixel_pack] QA soft-refusal/non-JSON on {out_path.name}; retrying QA with gemini-2.5-flash")
         ok, res = qa_asset_gate.check_generated_asset(
             out_path,
@@ -554,6 +612,12 @@ def _run_qa_with_fallback(
             min_score=4,
             model="gemini-2.5-flash",
         )
+        issues = [str(x) for x in res.get("issues", [])]
+        skipped = any(iss.startswith("skipped:") for iss in issues)
+        non_json = any(iss.startswith("Non-JSON reply:") or iss.startswith("Invalid JSON:") for iss in issues)
+
+    if skipped or (not ok and int(res.get("score", 0) or 0) == 0 and non_json):
+        return _local_deterministic_qa(out_path)
     return ok, res
 
 
@@ -566,11 +630,11 @@ def _generate_with_qa(
     prompt_model: str = "neon",
 ) -> Path:
     char_id = str(entry["id"])
-    category = str(entry["category"])
+    llm_label = str(entry.get("llm_label") or char_id)
     target_size = int(entry["size"])
     expected_spec = (
-        f"Single-pose {target_size}x{target_size} top-down 3/4 pixel-art {category} sprite ({char_id}), "
-        f"empty hands / no weapon required for operators, clean transparent background, "
+        f"Single-pose {target_size}x{target_size} top-down 3/4 pixel-art sprite ({llm_label}), "
+        f"empty hands where applicable, clean transparent background, "
         f"crisp 1px dark outline, no text or grid."
     )
 

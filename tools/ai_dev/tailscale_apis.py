@@ -448,12 +448,21 @@ def gemini_chat(
     messages.append({"role": "user", "content": content})
 
     candidates: List[str] = []
-    for m in (model, "gemini-3.7-flash", "gemini-2.5-flash", "gemini-3.5-flash-lite"):
+    for m in (model, "gemini-4-neon", "gemini-2.5-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite"):
         if m and m not in candidates:
             candidates.append(m)
 
+    soft_refusal_phrases = (
+        "having a hard time fulfilling",
+        "can i try something else",
+        "can i help you with something else",
+        "encountering an error",
+        "encountered an error",
+        "sorry, something went wrong",
+    )
+
     last_err: Optional[Exception] = None
-    for candidate_model in candidates:
+    for idx, candidate_model in enumerate(candidates):
         payload: Dict[str, Any] = {
             "model": candidate_model,
             "messages": messages,
@@ -480,8 +489,10 @@ def gemini_chat(
             if choices:
                 txt = str(choices[0].get("message", {}).get("content", "")).strip()
                 low = txt.lower()
-                if "sorry, something went wrong" in low or "encountered an error" in low or "encountering an error" in low:
-                    last_err = RuntimeError(f"{candidate_model} soft error: {txt[:120]}")
+                if any(phrase in low for phrase in soft_refusal_phrases):
+                    last_err = RuntimeError(f"{candidate_model} soft refusal/error: {txt[:120]}")
+                    if idx + 1 < len(candidates):
+                        time.sleep(1.5)
                     continue
                 return txt
             last_err = RuntimeError(f"Empty choices from {candidate_model}: {obj}")

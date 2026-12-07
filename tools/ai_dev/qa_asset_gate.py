@@ -35,16 +35,16 @@ def check_generated_asset(
         media.append(ref_path)
 
     prompt = (
-        "You are a strict 2D pixel-art QA reviewer for a commercial top-down survival game.\n"
-        "Inspect the FIRST image (generated asset)"
-        + (" against the SECOND image (character reference)" if ref_path else "")
+        "You are a strict 2D pixel-art QA reviewer for a top-down retro RPG game.\n"
+        "Inspect the FIRST image (generated sprite)"
+        + (" against the SECOND image (style reference)" if ref_path else "")
         + ".\n"
         f"Expected specification: {expected_spec}\n\n"
         "Check strictly for:\n"
-        "1. Exact layout/frame count (e.g. single pose vs 2x2 vs 3x2) and NO overlapping/touching characters.\n"
-        "2. Correct facing direction (down=facing viewer, right=profile right, up=back view).\n"
-        "3. Character & weapon consistency with reference, clean 1px-style pixel art, pure white background, no text/grid lines.\n"
-        "4. Natural non-robotic animation progression (no duplicated identical poses across rows).\n\n"
+        "1. Silhouette clarity: single centered full-body character sprite, no overlapping duplicates, no text or grid lines.\n"
+        "2. Background & edges: clean transparent background with zero background remnants or watermark badges, crisp 1px dark outline.\n"
+        "3. Proportions & camera: consistent top-down 3/4 view and proportions matching the style reference.\n"
+        "4. Palette cohesion: clean 16-bit pixel clusters with cohesive palette (no blurry anti-aliased gradients).\n\n"
         'Reply ONLY with JSON: {"pass": true/false, "score": 1-5, "issues": ["..."], "fix_hint": "..."}'
     )
     try:

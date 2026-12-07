@@ -31,6 +31,19 @@ func _ready() -> void:
 	_build_ui()
 	GameData.locale_changed.connect(func(_l): if visible: _refresh())
 
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	var is_esc: bool = event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE)
+	if not is_esc:
+		return
+	if is_instance_valid(craft_panel) and craft_panel.visible:
+		craft_panel.visible = false
+		get_viewport().set_input_as_handled()
+	elif is_instance_valid(shop_root) and shop_root.visible:
+		_on_next_wave()
+		get_viewport().set_input_as_handled()
+
 func _build_ui() -> void:
 	shop_root = ColorRect.new()
 	shop_root.set_anchors_preset(Control.PRESET_FULL_RECT)

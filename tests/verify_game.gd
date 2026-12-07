@@ -1093,7 +1093,29 @@ func _ready() -> void:
 	arena.player.select_weapon_slot(1)
 	assert(arena.player.selected_weapon_slot == 1, "select_weapon_slot(1) should switch to firearm slot")
 	arena.player.select_weapon_slot(0)
-	assert(arena.player.selected_weapon_slot == 0, "select_weapon_slot(0) should switch back to melee slot")
+	assert(arena.player.selected_weapon_slot == 0, "select_weapon_slot(0) should switch to melee slot")
+
+	# Verify v1.1 Combat Balance: Firearms out-DPS melee, flamer is capped ~100 DPS, Esc closes modals
+	var max_melee_dps := 0.0
+	for mw in ["knife", "baton", "machete", "fire_axe"]:
+		var md: Dictionary = GameData.WEAPONS[mw]
+		max_melee_dps = maxf(max_melee_dps, float(md["damage"]) / float(md["cooldown"]))
+	var min_gun_dps := INF
+	for gw in ["pistol", "smg", "crossbow", "rifle", "shotgun", "sawed_off", "flamer", "rpg"]:
+		var gd: Dictionary = GameData.WEAPONS[gw]
+		var gdps: float = float(gd["damage"]) * float(gd["pellets"]) / float(gd["cooldown"])
+		min_gun_dps = minf(min_gun_dps, gdps)
+	assert(min_gun_dps > max_melee_dps, "Every standard firearm must out-DPS every melee weapon (gun=%.1f vs melee=%.1f)" % [min_gun_dps, max_melee_dps])
+	var flamer_dps: float = float(GameData.WEAPONS["flamer"]["damage"]) * float(GameData.WEAPONS["flamer"]["pellets"]) / float(GameData.WEAPONS["flamer"]["cooldown"])
+	assert(flamer_dps <= 105.0, "Flamer DPS should be capped ~100 DPS (got %.1f)" % flamer_dps)
+
+	var esc_ev := InputEventKey.new()
+	esc_ev.keycode = KEY_ESCAPE
+	esc_ev.pressed = true
+	arena.dawn_modal.open_dilemma({"day": 2, "food_before": 4, "food_consumed": 1, "food_left": 3, "starving": false})
+	assert(arena.dawn_modal.visible and get_tree().paused, "Dawn modal should pause when open")
+	arena.dawn_modal._unhandled_input(esc_ev)
+	assert(not arena.dawn_modal.visible and not get_tree().paused, "Esc should close Dawn modal and resume")
 	arena.player.is_crouching = true
 	arena.player._animate_body(0.016, Vector2.ZERO)
 	arena.player.is_crouching = false
@@ -1125,6 +1147,22 @@ func _ready() -> void:
 	npc.state = SurvivorRescue.STATE_FOLLOWING
 	npc._animate_npc(0.016, 95.0)
 	npc.queue_free()
+
+	var bite_z := z_scene.instantiate() as Zombie
+	bite_z.setup("walker", 1, 1)
+	arena.add_child(bite_z)
+	var hp_before_bite: float = arena.player.hp
+	arena.player.invuln_timer = 0.0
+	bite_z.global_position = arena.player.global_position + Vector2(32.0, 0.0)
+	bite_z._dmg_cd = 0.0
+	bite_z._attack_telegraph_t = 0.0
+	bite_z._physics_process(0.016)
+	assert(bite_z._attack_telegraph_t > 0.0, "Zombie at dist=32.0 should trigger bite telegraph")
+	bite_z._physics_process(0.20)
+	assert(arena.player.hp < hp_before_bite, "Zombie at dist=32.0 should deal contact damage (hp %.1f -> %.1f)" % [hp_before_bite, arena.player.hp])
+	arena.player.hp = hp_before_bite
+	arena.player.invuln_timer = 0.0
+	bite_z.queue_free()
 
 	GameData.end_run(false)
 

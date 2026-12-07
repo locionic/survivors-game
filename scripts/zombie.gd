@@ -506,8 +506,8 @@ func _physics_process(delta: float) -> void:
 						arena.add_camera_recoil(smash_dir * (6.5 if kind == "breacher" else 10.0))
 					if arena.has_method("add_screen_shake"):
 						arena.add_screen_shake(4.5 if kind == "breacher" else 7.5)
-			_door_attack_house.take_door_damage(120.0 if kind == "juggernaut_boss" else (72.0 if kind == "breacher" else 24.0))
-			_barricade_attack_cd = 0.55
+			_door_attack_house.take_door_damage(85.0 if kind == "juggernaut_boss" else (52.0 if kind == "breacher" else 24.0))
+			_barricade_attack_cd = 0.75
 	elif is_boss and ai_state == AIState.CHASE:
 		_process_boss_attacks(delta, player, to_p, dist)
 		if _boss_slamming:
@@ -549,7 +549,7 @@ func _physics_process(delta: float) -> void:
 	velocity = velocity.move_toward(desired_vel, 540.0 * delta)
 	knockback = knockback.move_toward(Vector2.ZERO, 600.0 * delta)
 	move_and_slide()
-	var min_p_sep := 66.0 if is_boss else 50.0
+	var min_p_sep := 48.0 if is_boss else 32.0
 	var p_delta := global_position - player.global_position
 	var p_len := p_delta.length()
 	if p_len > 0.001 and p_len < min_p_sep:
@@ -567,25 +567,25 @@ func _physics_process(delta: float) -> void:
 						arena.add_camera_recoil(smash_dir * (6.5 if kind == "breacher" else 10.0))
 					if arena.has_method("add_screen_shake"):
 						arena.add_screen_shake(4.5 if kind == "breacher" else 7.5)
-				collider.take_damage(120.0 if kind == "juggernaut_boss" else (72.0 if kind == "breacher" else 24.0))
-				_barricade_attack_cd = 0.55
+				collider.take_damage(85.0 if kind == "juggernaut_boss" else (52.0 if kind == "breacher" else 24.0))
+				_barricade_attack_cd = 0.75
 				break
 
 	if dir.length_squared() > 0.01:
 		_last_dir = dir
 	_animate_zombie(delta, dir)
 
-	is_grabbing = (not is_boss and stagger_t <= 0.0 and dist < 28.0 and not is_instance_valid(_cached_decoy))
+	is_grabbing = (not is_boss and stagger_t <= 0.0 and dist < 36.0 and not is_instance_valid(_cached_decoy))
 	if _attack_telegraph_t > 0.0:
 		_attack_telegraph_t -= delta
 		if _attack_telegraph_t <= 0.0:
 			_attack_lunge_t = 0.10
 			_attack_anim_t = 0.26
 			_dmg_cd = 0.5
-			if dist < (46.0 if is_boss else 28.0) and stagger_t <= 0.0 and player.has_method("take_damage"):
+			if dist < (60.0 if is_boss else 40.0) and stagger_t <= 0.0 and player.has_method("take_damage"):
 				SoundFX.play("zombie_bite", 0.10, -7.0)
 				player.take_damage(contact_dmg)
-	elif dist < (42.0 if is_boss else 26.0) and stagger_t <= 0.0 and _dmg_cd <= 0.0:
+	elif dist < (54.0 if is_boss else 36.0) and stagger_t <= 0.0 and _dmg_cd <= 0.0:
 		_attack_telegraph_t = 0.14
 		if randf() < 0.45:
 			SoundFX.play("zombie_attack", 0.12, -8.0)
@@ -992,7 +992,7 @@ func _process_boss_attacks(delta: float, player: Node2D, to_p: Vector2, dist: fl
 						player.take_damage(contact_dmg * 1.5)
 				for barricade in get_tree().get_nodes_in_group("barricades"):
 					if is_instance_valid(barricade) and barricade.global_position.distance_to(slam_pos) <= 185.0 and barricade.has_method("take_damage"):
-						barricade.take_damage(120.0)
+						barricade.take_damage(85.0)
 			)
 			return
 		_boss_charge_dir = to_p.normalized() if dist > 1.0 else Vector2.RIGHT

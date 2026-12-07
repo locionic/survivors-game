@@ -391,7 +391,7 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 		var tex_size := sp.texture.get_size() if sp.texture else Vector2(16.0, 16.0)
 		sp.offset = Vector2(tex_size.x * 0.18, 0.0)
 		sp.modulate = Color.WHITE
-		sp.position = Vector2(4.0, 0.0)
+		sp.position = Vector2(7.0, 0.0)
 		var is_melee_tex := str(wdata.get("mode", "")) == "melee"
 		if is_melee_tex:
 			sp.rotation = -PI * 0.25
@@ -986,7 +986,7 @@ func select_weapon_slot(slot_index: int) -> void:
 		active_sp.position = Vector2(2.0, 0.0)
 		var tw := create_tween()
 		tw.tween_property(active_sp, "scale", base_sc * 1.12, 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(active_sp, "position", Vector2(4.0, 0.0), 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(active_sp, "position", Vector2(7.0, 0.0), 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(active_sp, "scale", base_sc, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	_equip_draw_tilt = deg_to_rad(-18.0)
 	var tilt_tw := create_tween()
@@ -1224,7 +1224,7 @@ func _spawn_slash_arc(direction: Vector2, radius: float, half_arc: float, color:
 	var arc := Node2D.new()
 	arc.global_position = global_position + direction.normalized() * 8.0
 	arc.rotation = direction.angle()
-	arc.z_index = 9
+	arc.z_index = z_index + 8
 	var fan := Polygon2D.new()
 	var outer_r := maxf(24.0, radius * 0.86 - 8.0)
 	var inner_r := maxf(12.0, outer_r - 12.0)
@@ -1273,12 +1273,12 @@ func drop_weapon_slot(index: int) -> void:
 func _spawn_muzzle_flash(pos: Vector2, dir: Vector2, col: Color) -> void:
 	var flash := Polygon2D.new()
 	flash.polygon = PackedVector2Array([
-		Vector2(0, -5), Vector2(16, 0), Vector2(0, 5), Vector2(-3, 0)
+		Vector2(0, -6), Vector2(18, 0), Vector2(0, 6), Vector2(-3.5, 0)
 	])
-	flash.color = Color(1.0, 0.96, 0.7, 0.95).lerp(col, 0.35)
+	flash.color = Color(1.0, 0.96, 0.7, 0.98).lerp(col, 0.30)
 	flash.global_position = pos
 	flash.rotation = dir.angle()
-	flash.z_index = 7
+	flash.z_index = z_index + 8
 	var core := Polygon2D.new()
 	core.polygon = PackedVector2Array([
 		Vector2(0, -2.2), Vector2(9, 0), Vector2(0, 2.2), Vector2(-1.5, 0)
@@ -1304,7 +1304,7 @@ func _spawn_muzzle_flash(pos: Vector2, dir: Vector2, col: Color) -> void:
 		spark.color = Color("#FDE68A").lerp(col, 0.25)
 		spark.global_position = pos
 		spark.rotation = dir.angle() + randf_range(-0.45, 0.45)
-		spark.z_index = 7
+		spark.z_index = z_index + 8
 		get_tree().current_scene.add_child(spark)
 		var vel := dir.rotated(randf_range(-0.45, 0.45)) * randf_range(16.0, 30.0)
 		var stw := spark.create_tween()
@@ -1317,7 +1317,7 @@ func _spawn_shell_casing(pos: Vector2, dir: Vector2) -> void:
 	shell.size = Vector2(4, 2)
 	shell.color = Color("#FBBF24")
 	shell.global_position = pos
-	shell.z_index = 4
+	shell.z_index = z_index + 2
 	get_tree().current_scene.add_child(shell)
 	var eject := dir.rotated(PI * 0.5 * (1.0 if randf() > 0.5 else -1.0)) * randf_range(16.0, 28.0) + Vector2(0, randf_range(-10.0, 10.0))
 	var tw := shell.create_tween()
@@ -1373,7 +1373,7 @@ func _spawn_shove_arc(direction: Vector2) -> void:
 	arc.color = Color(0.95, 0.98, 1.0, 0.72)
 	arc.global_position = global_position + direction * 6.0
 	arc.rotation = direction.angle()
-	arc.z_index = 9
+	arc.z_index = z_index + 8
 	scene.add_child(arc)
 	var tw := arc.create_tween()
 	tw.tween_property(arc, "scale", Vector2(1.45, 1.25), 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

@@ -140,6 +140,14 @@ func _ready() -> void:
 	visible = false
 	_build_ui()
 
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	var is_esc: bool = event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE)
+	if is_esc:
+		_choose(false)
+		get_viewport().set_input_as_handled()
+
 func _build_ui() -> void:
 	var dim := ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)

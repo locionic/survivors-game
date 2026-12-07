@@ -43,6 +43,9 @@ var weapon_slot_widgets: Array[Dictionary] = []
 var active_weapon_slot: int = 0
 var tool_slot_lbl: Label
 var heal_slot_lbl: Label
+var _controls_hint_panel: PanelContainer
+var _controls_hint_move_t: float = 0.0
+var _controls_hint_hidden: bool = false
 var tool_slot_panel: PanelContainer
 var heal_slot_panel: PanelContainer
 var radio_objective_icon: TextureRect
@@ -144,12 +147,12 @@ func _build_ui() -> void:
 	left_backdrop.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.BORDER, 6, 1))
 	root.add_child(left_backdrop)
 
-	var controls_hint := PanelContainer.new()
-	controls_hint.position = Vector2(12, 126)
-	controls_hint.custom_minimum_size = Vector2(296, 24)
-	controls_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	controls_hint.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.BORDER, 4, 1))
-	root.add_child(controls_hint)
+	_controls_hint_panel = PanelContainer.new()
+	_controls_hint_panel.position = Vector2(12, 126)
+	_controls_hint_panel.custom_minimum_size = Vector2(296, 24)
+	_controls_hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_controls_hint_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.BORDER, 4, 1))
+	root.add_child(_controls_hint_panel)
 
 	controls_hint_lbl = Label.new()
 	controls_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -158,7 +161,7 @@ func _build_ui() -> void:
 	controls_hint_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 	if UITheme.bold_font():
 		controls_hint_lbl.add_theme_font_override("font", UITheme.bold_font())
-	controls_hint.add_child(controls_hint_lbl)
+	_controls_hint_panel.add_child(controls_hint_lbl)
 
 	# Top HUD Bar
 	var top_margin := MarginContainer.new()
@@ -896,7 +899,29 @@ func update_wave(wave_num: int, time_left: float) -> void:
 	timer_lbl.text = "%ds" % int(ceil(maxf(0.0, time_left)))
 	timer_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 
+func _process(delta: float) -> void:
+	if not _controls_hint_hidden and is_instance_valid(_controls_hint_panel):
+		var player := get_tree().get_first_node_in_group("player") as CharacterBody2D
+		if is_instance_valid(player) and player.velocity.length() > 10.0:
+			_controls_hint_move_t += delta
+			if _controls_hint_move_t >= 12.0:
+				_fade_controls_hint()
+
+func _fade_controls_hint() -> void:
+	if _controls_hint_hidden:
+		return
+	_controls_hint_hidden = true
+	if is_instance_valid(_controls_hint_panel) and _controls_hint_panel.visible:
+		var tw := _controls_hint_panel.create_tween()
+		tw.tween_property(_controls_hint_panel, "modulate:a", 0.0, 0.45)
+		tw.tween_callback(func():
+			if is_instance_valid(_controls_hint_panel):
+				_controls_hint_panel.visible = false
+		)
+
 func update_phase(phase: String, wave_num: int, time_left: float) -> void:
+	if (phase != "scavenge" or wave_num > 1) and not _controls_hint_hidden:
+		_fade_controls_hint()
 	if GameData.endless_mode:
 		wave_lbl.text = GameData.t("ENDLESS — WAVE %d", "VÔ TẬN — ĐỢT %d") % wave_num
 		phase_lbl.text = GameData.t("ENDLESS — HORDE", "VÔ TẬN — BẦY ZOMBIE")
@@ -1488,7 +1513,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			emit_signal("retry_pressed")
 			get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+	if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE):
 		emit_signal("pause_pressed")
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenTouch:

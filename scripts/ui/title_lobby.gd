@@ -53,6 +53,14 @@ func _ready() -> void:
 	_refresh()
 	AdManager.notify_loading_finished()
 
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	var is_esc: bool = event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE)
+	if is_esc and is_instance_valid(camp_modal) and camp_modal.visible:
+		camp_modal.visible = false
+		get_viewport().set_input_as_handled()
+
 func _build_ui() -> void:
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)

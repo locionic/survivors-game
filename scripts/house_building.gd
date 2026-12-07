@@ -844,12 +844,14 @@ func _draw() -> void:
 func _update_world_label_visibility() -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	var in_sight: bool = is_instance_valid(player) and (not player.has_method("is_world_position_visible") or bool(player.is_world_position_visible(global_position)))
-	_title_label.visible = in_sight
+	_title_label.visible = in_sight and _world_label_fits_viewport(_title_label)
 	_hint_label.visible = in_sight and _world_label_fits_viewport(_hint_label)
 
 func _world_label_fits_viewport(label: Control) -> bool:
 	var label_rect := Rect2(label.get_global_transform_with_canvas().origin, label.size)
 	if not get_viewport().get_visible_rect().encloses(label_rect):
+		return false
+	if label_rect.position.y < 64.0:
 		return false
 	# Hide world-space building signage when it scrolls behind top HUD panels
 	if Rect2(0.0, 0.0, 250.0, 145.0).intersects(label_rect):

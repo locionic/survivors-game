@@ -1408,6 +1408,13 @@ func update_guns(weapons: Array) -> void:
 func set_active_weapon_slot(slot_index: int) -> void:
 	active_weapon_slot = slot_index
 	update_guns(GameData.equipped_weapons)
+	if slot_index >= 0 and slot_index < weapon_slot_widgets.size():
+		var panel: PanelContainer = weapon_slot_widgets[slot_index].get("panel")
+		if is_instance_valid(panel):
+			panel.pivot_offset = panel.size * 0.5
+			panel.scale = Vector2(1.08, 1.08)
+			var tw := panel.create_tween()
+			tw.tween_property(panel, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func update_weapon_status(slots: Array) -> void:
 	for i in range(mini(slots.size(), weapon_slot_widgets.size())):

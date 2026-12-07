@@ -67,6 +67,9 @@ var _facing_dir_str: String = "down"
 var _step_noise_t: float = 0.0
 var _noise_rings: Array[Dictionary] = []
 var _base_sprite_modulate: Color = Color.WHITE
+var _last_facing_left: bool = false
+var _current_hop: float = 0.0
+var _equip_draw_tilt: float = 0.0
 
 var _gun_slots: Array[Dictionary] = [] # { "id": String, "tier": int, "sprite": Sprite2D, "cd": float, "recoil": float }
 
@@ -175,8 +178,6 @@ func _update_flashlight(delta: float) -> void:
 	if is_instance_valid(weapon_rig):
 		z_index = clampi(int(global_position.y * 0.05) + 100, 1, 240)
 		var op_sprite_id := str(GameData.get_operator_data().get("sprite_id", ""))
-		if is_instance_valid(sprite) and not is_stealthing() and _hurt_anim_t <= 0.0:
-			sprite.modulate = Color(1.38, 1.44, 1.54, 1.0)
 		var active_wid := ""
 		if selected_weapon_slot >= 0 and selected_weapon_slot < _gun_slots.size():
 			active_wid = str(_gun_slots[selected_weapon_slot].get("id", ""))
@@ -190,11 +191,11 @@ func _update_flashlight(delta: float) -> void:
 		var reload_dip := sin(float(Time.get_ticks_msec()) * 0.015) * 2.5 if is_reloading else 0.0
 		var walk_bob := absf(sin(_step_phase)) * 1.5 if velocity.length() >= 10.0 else 0.0
 		var crouch_dip := 4.5 if is_stealthing() else 0.0
-		weapon_rig.rotation = _aim_direction.angle() + _melee_swing_offset + _gun_recoil_tilt * (-1.0 if aiming_left else 1.0) + reload_tilt
+		weapon_rig.rotation = _aim_direction.angle() + _melee_swing_offset + (_gun_recoil_tilt + _equip_draw_tilt) * (-1.0 if aiming_left else 1.0) + reload_tilt
 		var aim_reach := _aim_direction * 2.5
 		var side_sign := 1.0 if _aim_direction.x >= 0.0 else -1.0
 		var shoulder_anchor := Vector2(2.0 * side_sign, -10.0) if _aim_direction.y < -0.25 else (Vector2(3.0 * side_sign, -5.0) if _aim_direction.y > 0.35 else Vector2(3.0 * side_sign, -7.0))
-		weapon_rig.position = shoulder_anchor + aim_reach - _aim_direction * _gun_recoil_offset + Vector2(0.0, reload_dip - walk_bob + crouch_dip)
+		weapon_rig.position = shoulder_anchor + aim_reach + _lunge_offset - _aim_direction * _gun_recoil_offset + Vector2(0.0, reload_dip - _current_hop - walk_bob + crouch_dip)
 		for slot in _gun_slots:
 			var sp: Sprite2D = slot.get("sprite")
 			if is_instance_valid(sp):
@@ -357,28 +358,9 @@ func _get_glove_grip_texture() -> Texture2D:
 	_glove_grip_tex = ImageTexture.create_from_image(img)
 	return _glove_grip_tex
 
-func _attach_grip_hands(weapon_sprite: Sprite2D, weapon_id: String, is_melee: bool) -> void:
-	var tex := _get_glove_grip_texture()
-	var tex_sz := weapon_sprite.texture.get_size() if weapon_sprite.texture else Vector2(16.0, 16.0)
-	var inv_scale := Vector2(
-		1.0 / maxf(0.05, weapon_sprite.scale.x),
-		1.0 / maxf(0.05, weapon_sprite.scale.y)
-	)
-	var rear_hand := Sprite2D.new()
-	rear_hand.name = "RearGripHand"
-	rear_hand.texture = tex
-	rear_hand.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	rear_hand.scale = inv_scale
-	rear_hand.position = Vector2(-tex_sz.x * 0.14, tex_sz.y * 0.14) if is_melee else Vector2(-tex_sz.x * 0.12, tex_sz.y * 0.12)
-	weapon_sprite.add_child(rear_hand)
-	if not is_melee and weapon_id in ["shotgun", "sawed_off", "ak47", "smg", "flamer", "minigun", "rpg"]:
-		var fore_hand := Sprite2D.new()
-		fore_hand.name = "ForeGripHand"
-		fore_hand.texture = tex
-		fore_hand.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		fore_hand.scale = inv_scale
-		fore_hand.position = Vector2(tex_sz.x * 0.22, tex_sz.y * 0.10)
-		weapon_sprite.add_child(fore_hand)
+func _attach_grip_hands(_weapon_sprite: Sprite2D, _weapon_id: String, _is_melee: bool) -> void:
+	## Disabled floating procedural dots so crisp pixel-art weapons render cleanly.
+	return
 
 func _rebuild_weapon_rig(weapons: Array) -> void:
 	if not weapon_rig:
@@ -419,6 +401,7 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 			"tier": int(w.get("tier", 1)),
 			"modifier": str(w.get("modifier", "")),
 			"sprite": sp,
+			"base_scale": sp.scale,
 			"cd": 0.0,
 			"recoil": 0.0,
 			"is_melee": is_melee,
@@ -607,6 +590,13 @@ func throw_bim(aim_world_pos: Vector2 = Vector2.INF) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not GameData.is_run_active or get_tree().paused:
 		return
+	if event is InputEventMouseButton and event.pressed:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			if _gun_slots.size() > 1:
+				select_weapon_slot(1 if selected_weapon_slot == 0 else 0)
+				get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_1:
 			select_weapon_slot(0)
@@ -614,6 +604,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_2:
 			select_weapon_slot(1)
 			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_X:
+			if _gun_slots.size() > 1:
+				select_weapon_slot(1 if selected_weapon_slot == 0 else 0)
+				get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_E:
 			throw_bim(get_global_mouse_position())
 			get_viewport().set_input_as_handled()
@@ -687,6 +681,13 @@ func _resolve_facing_dir_str(face_vec: Vector2, delta: float) -> String:
 	_dir_switch_hold = 0.08
 	return _facing_dir_str
 
+func _is_single_pose_frames(sf: SpriteFrames) -> bool:
+	if sf == null:
+		return false
+	if not sf.has_animation("walk_left") or not sf.has_animation("walk_right"):
+		return true
+	return sf.get_frame_texture("walk_left", 0) == sf.get_frame_texture("walk_right", 0)
+
 func _animate_body(delta: float, move_vec: Vector2) -> void:
 	_anim_time += delta
 	_melee_sheet_timer = maxf(0.0, _melee_sheet_timer - delta)
@@ -729,25 +730,30 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 			visual_pivot.rotation = lerpf(visual_pivot.rotation, melee_lean + recoil_kick + hurt_tilt, clampf(14.0 * delta, 0.0, 1.0))
 			visual_pivot.scale = b_scale * stance_scale * _squash_scale
 	else:
-		_step_phase += delta * maxf(5.5, spd / 13.5)
+		_step_phase += delta * maxf(6.2, spd / 12.5)
 		var s := sin(_step_phase)
-		hop = absf(s) * (1.3 if stealth_active else 2.5)
+		hop = absf(s) * (1.4 if stealth_active else 3.0)
 		if _prev_step_sin * s <= 0.0:
-			_squash_scale = Vector2(1.07, 0.93)
+			_squash_scale = Vector2(1.09, 0.91)
 			if is_sprinting_now and not stealth_active and spd > base_speed * 1.15:
 				_spawn_dust_puff()
 		_prev_step_sin = s
-		var peak_stretch := Vector2(0.97, 1.04) if (absf(s) > 0.72 and not stealth_active) else Vector2.ONE
+		var peak_stretch := Vector2(0.96, 1.05) if (absf(s) > 0.72 and not stealth_active) else Vector2.ONE
 		var lean_dir := clampf(velocity.x / maxf(1.0, base_speed), -1.0, 1.0)
 		if is_instance_valid(visual_pivot):
 			visual_pivot.position = Vector2(0.0, 16.0 + stance_y - hop) + _lunge_offset + recoil_offset + hurt_jitter
-			visual_pivot.rotation = (s * deg_to_rad(4.5) + lean_dir * deg_to_rad(5.0)) * (0.5 if stealth_active else 1.0) + melee_lean + recoil_kick + hurt_tilt
+			visual_pivot.rotation = (s * deg_to_rad(6.0) + lean_dir * deg_to_rad(5.0)) * (0.5 if stealth_active else 1.0) + melee_lean + recoil_kick + hurt_tilt
 			visual_pivot.scale = stance_scale * peak_stretch * _squash_scale
+	_current_hop = hop
 	if sprite.sprite_frames != null:
 		var use_aim_facing := is_mouse_aim_enabled() and virtual_joy.length() <= 0.1 and Input.get_connected_joypads().is_empty()
 		var face_vec := _aim_direction if (use_aim_facing and _aim_direction.length_squared() > 0.01) else (_facing if _facing.length_squared() > 0.01 else _aim_direction)
-		if not sprite.sprite_frames.has_animation("walk_left"):
-			sprite.flip_h = face_vec.x < -0.1
+		if _is_single_pose_frames(sprite.sprite_frames):
+			if absf(face_vec.x) > 0.08:
+				_last_facing_left = face_vec.x < -0.08
+			sprite.flip_h = _last_facing_left
+		else:
+			sprite.flip_h = false
 		var dir_str := _resolve_facing_dir_str(face_vec, delta)
 		var walk_anim := "walk_%s" % dir_str
 		var state_name := "idle"
@@ -926,10 +932,27 @@ func _firearm_slot() -> Dictionary:
 	return {}
 
 func select_weapon_slot(slot_index: int) -> void:
-	if slot_index < 0 or slot_index >= _gun_slots.size():
+	if slot_index < 0 or slot_index >= _gun_slots.size() or slot_index == selected_weapon_slot:
 		return
+	for slot in _gun_slots:
+		if float(slot.get("reload_timer", 0.0)) > 0.0:
+			slot["reload_timer"] = 0.0
+			slot["reload_amount"] = 0
+	if is_instance_valid(_reload_bar):
+		_reload_bar.visible = false
 	selected_weapon_slot = slot_index
 	_update_weapon_visibility()
+	var active_sp: Sprite2D = _gun_slots[slot_index].get("sprite")
+	var base_sc: Vector2 = _gun_slots[slot_index].get("base_scale", Vector2.ONE)
+	if is_instance_valid(active_sp):
+		active_sp.scale = base_sc * 0.72
+		var tw := create_tween()
+		tw.tween_property(active_sp, "scale", base_sc * 1.12, 0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(active_sp, "scale", base_sc, 0.065).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	_equip_draw_tilt = deg_to_rad(-18.0)
+	var tilt_tw := create_tween()
+	tilt_tw.tween_property(self, "_equip_draw_tilt", 0.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	SoundFX.play("click", 0.08, -4.0)
 	emit_signal("active_weapon_changed", slot_index)
 	_emit_survival_state()
 

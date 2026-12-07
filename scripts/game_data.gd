@@ -346,7 +346,7 @@ var bim_max_charges: int = 2
 const BIMS: Dictionary = {
 	"molotov": {"id": "molotov", "name_en": "Molotov Cocktail", "name_vi": "Chai Xăng Molotov", "desc_en": "Ignites a lingering fire; moderate noise.", "desc_vi": "Tạo vùng cháy kéo dài; tiếng động vừa.", "damage": 38.0, "radius": 130.0, "noise_rating": 8, "price": 32},
 	"nail_bomb": {"id": "nail_bomb", "name_en": "Nail Bomb", "name_vi": "Bom Đinh", "desc_en": "Loud shrapnel blast that wounds walkers.", "desc_vi": "Nổ mảnh đinh gây thương tích; tiếng nổ lớn.", "damage": 145.0, "radius": 165.0, "noise_rating": 28, "price": 40},
-	"firecracker": {"id": "firecracker", "name_en": "Firecracker Decoy", "name_vi": "Pháo Dụ Zombie", "desc_en": "Silent throw; attracts walkers for four seconds.", "desc_vi": "Ném im lặng; dụ zombie trong bốn giây.", "damage": 0.0, "radius": 165.0, "noise_rating": 0, "price": 25}
+	"firecracker": {"id": "firecracker", "name_en": "Firecracker Decoy", "name_vi": "Pháo Dụ Zombie", "desc_en": "Silent throw; attracts walkers for four seconds.", "desc_vi": "Ném im lặng; dụ zombie trong bốn giây.", "texture": "res://assets/textures/firecracker.png", "damage": 0.0, "radius": 165.0, "noise_rating": 0, "price": 25}
 }
 
 # Fixed tactical loadout: melee at index 0 and firearm at index 1.
@@ -573,7 +573,7 @@ const WEAPONS: Dictionary = {
 		"name_vi": "Shotgun Cưa Ngắn",
 		"desc_en": "Close-range buckshot with heavy recoil.",
 		"desc_vi": "Đạn chùm tầm gần, độ giật mạnh.",
-		"texture": "res://assets/textures/gun_shotgun.png",
+		"texture": "res://assets/textures/gun_sawed_off.png",
 		"price": 42,
 		"damage": 12.0,
 		"noise_rating": 26,
@@ -595,7 +595,7 @@ const WEAPONS: Dictionary = {
 		"name_vi": "Súng Pháo Sáng Khẩn Cấp",
 		"desc_en": "Blazing flare lights up the fog, burns infected, and draws nearby walkers.",
 		"desc_vi": "Pháo sáng xé tan sương mù, thiêu zombie và thu hút bầy đàn xung quanh.",
-		"texture": "res://assets/textures/gun_pistol.png",
+		"texture": "res://assets/textures/gun_flare.png",
 		"price": 75,
 		"airdrop_only": true,
 		"is_flare": true,
@@ -619,7 +619,7 @@ const WEAPONS: Dictionary = {
 		"name_vi": "Súng Phóng Lưỡi Cưa Dội Tường",
 		"desc_en": "Low-noise piercing sawblade that bounces up to 3 times off walls.",
 		"desc_vi": "Lưỡi cưa xuyên phá ít tiếng động, dội tường tối đa 3 lần.",
-		"texture": "res://assets/textures/gun_crossbow.png",
+		"texture": "res://assets/textures/gun_sawblade.png",
 		"price": 80,
 		"airdrop_only": true,
 		"is_sawblade": true,
@@ -644,7 +644,7 @@ const WEAPONS: Dictionary = {
 		"name_vi": "Gậy Chiến Thuật",
 		"desc_en": "Durable silent blunt weapon.",
 		"desc_vi": "Vũ khí cùn bền, gần như im lặng.",
-		"texture": "res://assets/textures/combat_machete.png",
+		"texture": "res://assets/textures/melee_baton.png",
 		"price": 30,
 		"mode": "melee",
 		"damage": 34.0,
@@ -665,7 +665,7 @@ const WEAPONS: Dictionary = {
 	"knife": {
 		"id": "knife", "name_en": "Combat Knife", "name_vi": "Dao Chiến Đấu",
 		"desc_en": "Fast, silent close-range stab.", "desc_vi": "Đâm cận chiến nhanh và im lặng.",
-		"texture": "res://assets/textures/combat_machete.png", "price": 28, "mode": "melee",
+		"texture": "res://assets/textures/melee_knife.png", "price": 28, "mode": "melee",
 		"damage": 26.0, "noise_rating": 0, "cooldown": 0.34, "mag_size": 999, "reload_time": 0.1,
 		"range": 62.0, "melee_arc": 45.0, "speed": 0.0, "pellets": 1, "spread_deg": 0.0,
 		"pierce": 1, "explosion_radius": 0.0, "bullet_color": Color("#E2E8F0"), "sfx": "hit"
@@ -689,7 +689,7 @@ const WEAPONS: Dictionary = {
 	"crossbow": {
 		"id": "crossbow", "name_en": "Hunting Crossbow", "name_vi": "Nỏ Săn",
 		"desc_en": "Silent piercing bolt with high critical damage.", "desc_vi": "Nỏ im lặng, xuyên phá và chí mạng cao.",
-		"texture": "res://assets/textures/gun_rifle.png", "price": 62, "mode": "ranged",
+		"texture": "res://assets/textures/gun_crossbow.png", "price": 62, "mode": "ranged",
 		"damage": 42.0, "noise_rating": 0, "cooldown": 1.0, "mag_size": 1, "reload_time": 1.6,
 		"range": 520.0, "pellets": 1, "spread_deg": 0.5, "speed": 900.0, "pierce": 4,
 		"explosion_radius": 0.0, "bullet_color": Color("#E2E8F0"), "sfx": "hit", "crit_bonus": 0.3

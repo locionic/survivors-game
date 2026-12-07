@@ -51,6 +51,7 @@ var _walk_hframes: int = 1
 var _hit_sheet: Texture2D = null
 var _hit_sheet_timer: float = 0.0
 var _last_dir: Vector2 = Vector2.DOWN
+var _last_facing_left: bool = false
 var _attack_anim_t: float = 0.0
 var _boss_facing_right: bool = true
 var _screamer_telegraph: float = 0.0
@@ -632,6 +633,13 @@ func _resolve_dir_str(v: Vector2, delta: float) -> String:
 	_dir_switch_hold = 0.08
 	return _facing_dir_str
 
+func _is_single_pose_frames(sf: SpriteFrames) -> bool:
+	if sf == null:
+		return false
+	if not sf.has_animation("walk_left") or not sf.has_animation("walk_right"):
+		return true
+	return sf.get_frame_texture("walk_left", 0) == sf.get_frame_texture("walk_right", 0)
+
 func _animate_zombie(delta: float, dir: Vector2) -> void:
 	_anim_t += delta
 	_hit_sheet_timer = maxf(0.0, _hit_sheet_timer - delta)
@@ -717,10 +725,13 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 		var shadow_base := 1.06 if is_sleeper else 1.0
 		_shadow_node.scale = Vector2.ONE * shadow_base * clampf(1.0 - hop * 0.05, 0.75, 1.08)
 	if sprite.sprite_frames != null:
-		if not sprite.sprite_frames.has_animation("walk_left"):
+		if _is_single_pose_frames(sprite.sprite_frames):
 			var flip_dir := velocity.x if absf(velocity.x) > 4.0 else dir.x
-			if absf(flip_dir) > 0.05:
-				sprite.flip_h = flip_dir < 0.0
+			if absf(flip_dir) > 0.08:
+				_last_facing_left = flip_dir < -0.08
+			sprite.flip_h = _last_facing_left
+		else:
+			sprite.flip_h = false
 		if is_boss:
 			if absf(velocity.x) > 6.0:
 				_boss_facing_right = velocity.x >= 0.0

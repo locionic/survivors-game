@@ -1080,7 +1080,17 @@ func _ready() -> void:
 
 	# Verify Procedural Animation ticks: Player, all Zombie kinds, and SurvivorRescue
 	arena.player.velocity = Vector2(120.0, 0.0)
+	arena.player._aim_mode_mouse = false
+	arena.player._facing = Vector2.LEFT
+	arena.player._animate_body(0.016, Vector2.LEFT)
+	assert(arena.player.sprite.flip_h, "Single-pose player should flip_h = true when facing left")
+	arena.player._facing = Vector2.RIGHT
 	arena.player._animate_body(0.016, Vector2.RIGHT)
+	assert(not arena.player.sprite.flip_h, "Single-pose player should flip_h = false when facing right")
+	arena.player.select_weapon_slot(1)
+	assert(arena.player.selected_weapon_slot == 1, "select_weapon_slot(1) should switch to firearm slot")
+	arena.player.select_weapon_slot(0)
+	assert(arena.player.selected_weapon_slot == 0, "select_weapon_slot(0) should switch back to melee slot")
 	arena.player.is_crouching = true
 	arena.player._animate_body(0.016, Vector2.ZERO)
 	arena.player.is_crouching = false
@@ -1091,8 +1101,12 @@ func _ready() -> void:
 		var z_inst := z_scene.instantiate() as Zombie
 		z_inst.setup(z_kind, 3, 1)
 		arena.add_child(z_inst)
+		z_inst.velocity = Vector2(-85.0, 0.0)
+		z_inst._animate_zombie(0.016, Vector2.LEFT)
+		assert(z_inst.sprite.flip_h, "%s single-pose sprite should flip_h = true when moving left" % z_kind)
 		z_inst.velocity = Vector2(85.0, 0.0)
 		z_inst._animate_zombie(0.016, Vector2.RIGHT)
+		assert(not z_inst.sprite.flip_h, "%s single-pose sprite should flip_h = false when moving right" % z_kind)
 		if z_kind == "screamer":
 			z_inst._screamer_pending_shriek = true
 			z_inst._screamer_telegraph = 0.4

@@ -17,6 +17,7 @@ var prompt: WorldInteractionPrompt
 var portrait: Polygon2D
 var anim_sprite: AnimatedSprite2D
 var _last_dir: Vector2 = Vector2.DOWN
+var _last_facing_left: bool = false
 var visual_pivot: Node2D
 var _shadow_node: Polygon2D
 var _breath_phase: float = randf() * TAU
@@ -223,6 +224,13 @@ func _refresh_prompt() -> void:
 		return
 	prompt.set_prompt(GameData.t("[F] HELP %s" % survivor_name.to_upper(), "[F] CỨU %s" % survivor_name.to_upper()))
 
+func _is_single_pose_frames(sf: SpriteFrames) -> bool:
+	if sf == null:
+		return false
+	if not sf.has_animation("walk_left") or not sf.has_animation("walk_right"):
+		return true
+	return sf.get_frame_texture("walk_left", 0) == sf.get_frame_texture("walk_right", 0)
+
 func _animate_npc(delta: float, spd: float) -> void:
 	if not is_instance_valid(visual_pivot):
 		return
@@ -248,8 +256,12 @@ func _animate_npc(delta: float, spd: float) -> void:
 		var stretch := 1.0 + (absf(s) - 0.5) * 0.06
 		visual_pivot.scale = Vector2(1.0 / stretch, stretch)
 	if is_instance_valid(anim_sprite) and anim_sprite.sprite_frames != null:
-		if not anim_sprite.sprite_frames.has_animation("walk_left") and absf(_last_dir.x) > 0.1:
-			anim_sprite.flip_h = _last_dir.x < 0.0
+		if _is_single_pose_frames(anim_sprite.sprite_frames):
+			if absf(_last_dir.x) > 0.08:
+				_last_facing_left = _last_dir.x < -0.08
+			anim_sprite.flip_h = _last_facing_left
+		else:
+			anim_sprite.flip_h = false
 		var dir_str := "right" if absf(_last_dir.x) > absf(_last_dir.y) and _last_dir.x >= 0.0 else ("left" if absf(_last_dir.x) > absf(_last_dir.y) else ("down" if _last_dir.y >= 0.0 else "up"))
 		var walk_anim := "walk_%s" % dir_str
 		if anim_sprite.sprite_frames.has_animation(walk_anim):

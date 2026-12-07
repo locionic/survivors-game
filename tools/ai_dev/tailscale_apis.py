@@ -14,14 +14,25 @@ import mimetypes
 import os
 import socket
 import struct
+import threading
 import time
+import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _LAST_IMAGE_CALL_TS: float = 0.0
 _IMAGE_COOLDOWN_SEC: float = 15.0
+_NEON_LOCK = threading.Lock()
+_SOFT_REFUSAL_PHRASES = (
+    "having a hard time fulfilling",
+    "can i try something else",
+    "can i help you with something else",
+    "encountering an error",
+    "encountered an error",
+    "sorry, something went wrong",
+)
 
 
 def load_env_local() -> None:
@@ -140,11 +151,12 @@ def _http_request(
     timeout: float = 120.0,
     host: Optional[str] = None,
     use_https: bool = False,
+    raw_body: Optional[bytes] = None,
 ) -> tuple[int, bytes, Dict[str, str]]:
     target_host = host or get_ai_host()
     req_headers = dict(headers or {})
-    body: Optional[bytes] = None
-    if payload is not None:
+    body: Optional[bytes] = raw_body
+    if body is None and payload is not None:
         body = json.dumps(payload).encode("utf-8")
         req_headers.setdefault("Content-Type", "application/json")
     conn = (
@@ -430,7 +442,7 @@ def gemini_chat(
     prompt: str,
     media_path: Optional[str | Path | List[str | Path]] = None,
     system: str = "",
-    model: str = "gemini-3.7-flash",
+    model: str = "gemini-4-neon-low",
     reasoning_effort: Optional[str] = None,
     timeout: float = 45.0,
 ) -> str:
@@ -448,18 +460,9 @@ def gemini_chat(
     messages.append({"role": "user", "content": content})
 
     candidates: List[str] = []
-    for m in (model, "gemini-4-neon", "gemini-2.5-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite"):
+    for m in (model, "gemini-4-neon-low", "gemini-4-hydrogen", "gemini-2.5-flash", "gemini-3.5-flash-lite"):
         if m and m not in candidates:
             candidates.append(m)
-
-    soft_refusal_phrases = (
-        "having a hard time fulfilling",
-        "can i try something else",
-        "can i help you with something else",
-        "encountering an error",
-        "encountered an error",
-        "sorry, something went wrong",
-    )
 
     last_err: Optional[Exception] = None
     for idx, candidate_model in enumerate(candidates):
@@ -471,14 +474,25 @@ def gemini_chat(
         if reasoning_effort:
             payload["reasoning_effort"] = reasoning_effort
         try:
-            status, data, _ = _http_request(
-                8001,
-                "/v1/chat/completions",
-                method="POST",
-                payload=payload,
-                headers={"X-Stateless": "true"},
-                timeout=timeout,
-            )
+            if "neon" in candidate_model.lower():
+                with _NEON_LOCK:
+                    status, data, _ = _http_request(
+                        8001,
+                        "/v1/chat/completions",
+                        method="POST",
+                        payload=payload,
+                        headers={"X-Stateless": "true"},
+                        timeout=timeout,
+                    )
+            else:
+                status, data, _ = _http_request(
+                    8001,
+                    "/v1/chat/completions",
+                    method="POST",
+                    payload=payload,
+                    headers={"X-Stateless": "true"},
+                    timeout=timeout,
+                )
             if status >= 400:
                 last_err = RuntimeError(
                     f"{candidate_model} returned {status}: {data.decode('utf-8', errors='replace')}"
@@ -489,7 +503,7 @@ def gemini_chat(
             if choices:
                 txt = str(choices[0].get("message", {}).get("content", "")).strip()
                 low = txt.lower()
-                if any(phrase in low for phrase in soft_refusal_phrases):
+                if any(phrase in low for phrase in _SOFT_REFUSAL_PHRASES):
                     last_err = RuntimeError(f"{candidate_model} soft refusal/error: {txt[:120]}")
                     if idx + 1 < len(candidates):
                         time.sleep(1.5)
@@ -499,6 +513,92 @@ def gemini_chat(
         except Exception as exc:
             last_err = exc
     raise RuntimeError(f"All Gemini models failed ({candidates}): {last_err}")
+
+
+def _encode_multipart_form(
+    fields: Dict[str, str],
+    file_field: Optional[Tuple[str, Path]] = None,
+) -> Tuple[bytes, str]:
+    boundary = f"----AntigravityBoundary{uuid.uuid4().hex}"
+    chunks: List[bytes] = []
+    for key, val in fields.items():
+        chunks.append(f"--{boundary}\r\n".encode("utf-8"))
+        chunks.append(f'Content-Disposition: form-data; name="{key}"\r\n\r\n'.encode("utf-8"))
+        chunks.append(f"{val}\r\n".encode("utf-8"))
+    if file_field is not None:
+        field_name, file_path = file_field
+        mime = mimetypes.guess_type(str(file_path))[0] or "application/octet-stream"
+        chunks.append(f"--{boundary}\r\n".encode("utf-8"))
+        chunks.append(
+            f'Content-Disposition: form-data; name="{field_name}"; filename="{file_path.name}"\r\n'.encode("utf-8")
+        )
+        chunks.append(f"Content-Type: {mime}\r\n\r\n".encode("utf-8"))
+        chunks.append(file_path.read_bytes())
+        chunks.append(b"\r\n")
+    chunks.append(f"--{boundary}--\r\n".encode("utf-8"))
+    return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
+
+
+def gemini_generate_image(
+    prompt: str,
+    out_path: str | Path,
+    ref_path: Optional[str | Path] = None,
+    model: str = "gemini-4-neon-low",
+    timeout: float = 150.0,
+) -> Path:
+    """Generate an image via Free-Gemini-API (:8001) multipart POST /chat."""
+    fields = {
+        "prompt": prompt,
+        "model": model,
+        "new_chat": "true",
+        "stateless": "true",
+    }
+    file_arg: Optional[Tuple[str, Path]] = None
+    if ref_path is not None and Path(ref_path).is_file():
+        file_arg = ("image", Path(ref_path))
+
+    body, content_type = _encode_multipart_form(fields, file_field=file_arg)
+    headers = {"Content-Type": content_type, "X-Stateless": "true"}
+
+    if "neon" in model.lower():
+        with _NEON_LOCK:
+            status, data, _ = _http_request(
+                8001, "/chat", method="POST", headers=headers, timeout=timeout, raw_body=body
+            )
+    else:
+        status, data, _ = _http_request(
+            8001, "/chat", method="POST", headers=headers, timeout=timeout, raw_body=body
+        )
+
+    if status >= 400:
+        raise RuntimeError(f"Gemini /chat image failed ({status}): {data.decode('utf-8', errors='replace')}")
+
+    obj = json.loads(data.decode("utf-8"))
+    resp_text = str(obj.get("response") or obj.get("text") or obj.get("content") or "").strip()
+    if resp_text and any(phrase in resp_text.lower() for phrase in _SOFT_REFUSAL_PHRASES):
+        raise RuntimeError(f"Gemini /chat soft refusal: {resp_text[:160]}")
+
+    images = obj.get("images") or []
+    if not images:
+        raise RuntimeError(f"Gemini /chat returned no images: {obj}")
+
+    first = images[0]
+    img_url = str(first.get("url") or first.get("path") or "") if isinstance(first, dict) else str(first)
+    if not img_url:
+        raise RuntimeError(f"Gemini /chat returned empty image entry: {first}")
+
+    if img_url.startswith("http://") or img_url.startswith("https://"):
+        img_bytes = _download_url(img_url, timeout=timeout)
+    else:
+        rel_path = img_url if img_url.startswith("/") else (f"/{img_url}" if "/" in img_url else f"/output/{img_url}")
+        st2, img_bytes, _ = _http_request(8001, rel_path, method="GET", timeout=timeout)
+        if st2 >= 400:
+            raise RuntimeError(f"Gemini image download failed ({st2}): {rel_path}")
+
+    out_file = Path(out_path)
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    out_file.write_bytes(img_bytes)
+    return out_file
 
 
 if __name__ == "__main__":

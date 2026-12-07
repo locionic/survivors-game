@@ -621,13 +621,45 @@ def _run_qa_with_fallback(
     return ok, res
 
 
+def _generate_raw_image(
+    prompt: str,
+    out_path: Path,
+    ref_path: Optional[Path],
+    image_backend: str,
+    model: str,
+    prompt_model: str,
+) -> Path:
+    """Route raw sprite/anchor generation through Gemini /chat or Flow-Agent."""
+    if image_backend == "gemini":
+        gemini_prompt = prompt
+        if not gemini_prompt.lower().startswith("generate a pixel-art image:"):
+            gemini_prompt = f"Generate a pixel-art image: {gemini_prompt}"
+        gemini_model = prompt_model if "neon" in prompt_model.lower() else "gemini-4-neon-low"
+        return tailscale_apis.gemini_generate_image(
+            prompt=gemini_prompt,
+            out_path=out_path,
+            ref_path=ref_path,
+            model=gemini_model,
+            timeout=150.0,
+        )
+    return tailscale_apis.generate_image(
+        prompt=prompt,
+        out_path=out_path,
+        aspect="square",
+        model=model,
+        ref_path=ref_path,
+        timeout=180.0,
+    )
+
+
 def _generate_with_qa(
     entry: Dict[str, Any],
     anchor_path: Path,
     palette_img: Image.Image,
     out_path: Path,
     model: str,
-    prompt_model: str = "neon",
+    prompt_model: str = "gemini-4-neon-low",
+    image_backend: str = "gemini",
 ) -> Path:
     char_id = str(entry["id"])
     llm_label = str(entry.get("llm_label") or char_id)
@@ -644,13 +676,13 @@ def _generate_with_qa(
 
     for attempt in range(1, 4):
         raw_path = out_path.with_name(f"{char_id}.raw.try{attempt}.png")
-        tailscale_apis.generate_image(
+        _generate_raw_image(
             prompt=cur_prompt,
             out_path=raw_path,
-            aspect="square",
-            model=model,
             ref_path=anchor_path,
-            timeout=180.0,
+            image_backend=image_backend,
+            model=model,
+            prompt_model=prompt_model,
         )
         raw_img = Image.open(raw_path)
         processed = postprocess_sprite(raw_img, target_size, palette_img)
@@ -686,8 +718,9 @@ def run_pipeline(
     only_ids: Optional[List[str]],
     dry_run: bool,
     model: str,
-    prompt_model: str = "neon",
+    prompt_model: str = "gemini-4-neon-low",
     regenerate_anchor: bool = False,
+    image_backend: str = "gemini",
 ) -> int:
     selected = CHARACTER_MANIFEST
     if only_ids:
@@ -718,13 +751,14 @@ def run_pipeline(
             run_anchor_path.unlink()
 
         if not run_anchor_path.is_file():
-            print(f"[gen_pixel_pack] Step A: Generating Master Style Anchor -> {run_anchor_path}")
-            tailscale_apis.generate_image(
+            print(f"[gen_pixel_pack] Step A ({image_backend}): Generating Master Style Anchor -> {run_anchor_path}")
+            _generate_raw_image(
                 prompt=STYLE_ANCHOR_PROMPT,
                 out_path=run_anchor_path,
-                aspect="square",
+                ref_path=None,
+                image_backend=image_backend,
                 model=model,
-                timeout=180.0,
+                prompt_model=prompt_model,
             )
         anchor_img = Image.open(run_anchor_path)
 
@@ -741,8 +775,16 @@ def run_pipeline(
             processed.save(out_png)
             print(f"[dry-run] {char_id}: {processed.size[0]}x{processed.size[1]} -> {out_png}")
         else:
-            print(f"[gen_pixel_pack] Generating {char_id} ({target_size}x{target_size})...")
-            _generate_with_qa(entry, run_anchor_path, palette_img, out_png, model=model, prompt_model=prompt_model)
+            print(f"[gen_pixel_pack] Generating {char_id} ({target_size}x{target_size}) via {image_backend}...")
+            _generate_with_qa(
+                entry,
+                run_anchor_path,
+                palette_img,
+                out_png,
+                model=model,
+                prompt_model=prompt_model,
+                image_backend=image_backend,
+            )
         sheet_entries.append((char_id, target_size, out_png))
 
     sheet_path = build_contact_sheet(sheet_entries, run_sheet_path)
@@ -893,7 +935,8 @@ def main() -> int:
     parser.add_argument("--only", type=str, default="", help="Comma-separated character IDs to process")
     parser.add_argument("--dry-run", action="store_true", help="Preview actions without API calls or modifying assets/")
     parser.add_argument("--model", type=str, default="NARWHAL", help="Flow-Agent image model")
-    parser.add_argument("--prompt-model", type=str, default="neon", help="free-gemini-api model for prompt authoring & retry refinement")
+    parser.add_argument("--image-backend", choices=["gemini", "flow_agent"], default="gemini", help="Image generation backend (default: gemini)")
+    parser.add_argument("--prompt-model", type=str, default="gemini-4-neon-low", help="free-gemini-api model for prompt authoring & retry refinement")
     parser.add_argument("--regenerate-anchor", action="store_true", help="Delete any existing anchor and regenerate a fresh Master Style Anchor")
     parser.add_argument("--install", action="store_true", help="Install already-generated PNGs into assets/textures/ and update SpriteFrames .tres")
     parser.add_argument("--from-dir", type=Path, default=OUT_DIR, help="Directory containing approved <id>.png files for --install")
@@ -917,6 +960,7 @@ def main() -> int:
         model=args.model,
         prompt_model=args.prompt_model,
         regenerate_anchor=args.regenerate_anchor,
+        image_backend=args.image_backend,
     )
 
 

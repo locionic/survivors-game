@@ -70,6 +70,8 @@ var _base_sprite_modulate: Color = Color.WHITE
 var _last_facing_left: bool = false
 var _current_hop: float = 0.0
 var _equip_draw_tilt: float = 0.0
+var _back_holster_sprite: Sprite2D = null
+var _holster_base_scale: Vector2 = Vector2.ONE
 
 var _gun_slots: Array[Dictionary] = [] # { "id": String, "tier": int, "sprite": Sprite2D, "cd": float, "recoil": float }
 
@@ -415,6 +417,7 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 			"reload_amount": 0
 		})
 	_update_weapon_visibility()
+	_update_back_holster()
 
 func _physics_process(delta: float) -> void:
 	if hp <= 0.0:
@@ -681,6 +684,11 @@ func _resolve_facing_dir_str(face_vec: Vector2, delta: float) -> String:
 	_dir_switch_hold = 0.08
 	return _facing_dir_str
 
+func _has_distinct_multi_frame_walk(sf: SpriteFrames) -> bool:
+	if sf == null or not sf.has_animation("walk_down") or sf.get_frame_count("walk_down") <= 1:
+		return false
+	return sf.get_frame_texture("walk_down", 0) != sf.get_frame_texture("walk_down", 1)
+
 func _is_single_pose_frames(sf: SpriteFrames) -> bool:
 	if sf == null:
 		return false
@@ -732,7 +740,8 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 	else:
 		_step_phase += delta * maxf(6.2, spd / 12.5)
 		var s := sin(_step_phase)
-		hop = absf(s) * (1.4 if stealth_active else 3.0)
+		var base_hop := 1.4 if (stealth_active or _has_distinct_multi_frame_walk(sprite.sprite_frames)) else 3.0
+		hop = absf(s) * base_hop
 		if _prev_step_sin * s <= 0.0:
 			_squash_scale = Vector2(1.09, 0.91)
 			if is_sprinting_now and not stealth_active and spd > base_speed * 1.15:
@@ -754,6 +763,7 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 			sprite.flip_h = _last_facing_left
 		else:
 			sprite.flip_h = false
+		_sync_back_holster_facing()
 		var dir_str := _resolve_facing_dir_str(face_vec, delta)
 		var walk_anim := "walk_%s" % dir_str
 		var state_name := "idle"
@@ -919,6 +929,29 @@ func _start_reload(slot: Dictionary) -> void:
 	GameData.ammo_reserve[ammo_type] = available - amount
 	GameData.emit_signal("survival_resources_updated")
 	SoundFX.play("reload", 0.05, -6.0)
+	_spawn_spent_magazine()
+
+func _spawn_spent_magazine() -> void:
+	var scene := get_tree().current_scene
+	if not scene:
+		return
+	var mag := ColorRect.new()
+	mag.size = Vector2(4.0, 6.0)
+	mag.pivot_offset = Vector2(2.0, 3.0)
+	mag.color = Color("#334155")
+	mag.global_position = global_position + Vector2(-4.0 if (is_instance_valid(sprite) and sprite.flip_h) else 4.0, -4.0)
+	mag.z_index = 6
+	scene.add_child(mag)
+	var side := -1.0 if _aim_direction.x >= 0.0 else 1.0
+	var drop_x := mag.global_position.x + side * randf_range(6.0, 12.0)
+	var floor_y := global_position.y + randf_range(10.0, 15.0)
+	var tw := mag.create_tween()
+	tw.tween_property(mag, "global_position", Vector2(drop_x, floor_y), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(mag, "rotation", randf_range(3.5, 6.5) * side, 0.22)
+	tw.tween_property(mag, "global_position:y", floor_y - 3.5, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mag, "global_position:y", floor_y, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(mag, "modulate:a", 0.0, 0.14)
+	tw.tween_callback(mag.queue_free)
 
 func _reload_all() -> void:
 	var firearm := _firearm_slot()
@@ -942,19 +975,66 @@ func select_weapon_slot(slot_index: int) -> void:
 		_reload_bar.visible = false
 	selected_weapon_slot = slot_index
 	_update_weapon_visibility()
+	_update_back_holster()
 	var active_sp: Sprite2D = _gun_slots[slot_index].get("sprite")
 	var base_sc: Vector2 = _gun_slots[slot_index].get("base_scale", Vector2.ONE)
 	if is_instance_valid(active_sp):
 		active_sp.scale = base_sc * 0.72
+		active_sp.position = Vector2(2.0, 0.0)
 		var tw := create_tween()
-		tw.tween_property(active_sp, "scale", base_sc * 1.12, 0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(active_sp, "scale", base_sc, 0.065).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(active_sp, "scale", base_sc * 1.12, 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(active_sp, "position", Vector2(7.0, 0.0), 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(active_sp, "scale", base_sc, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	_equip_draw_tilt = deg_to_rad(-18.0)
 	var tilt_tw := create_tween()
-	tilt_tw.tween_property(self, "_equip_draw_tilt", 0.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tilt_tw.tween_property(self, "_equip_draw_tilt", 0.0, 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_update_back_holster(true)
 	SoundFX.play("click", 0.08, -4.0)
 	emit_signal("active_weapon_changed", slot_index)
 	_emit_survival_state()
+
+func _ensure_back_holster_sprite() -> void:
+	if is_instance_valid(_back_holster_sprite):
+		return
+	var parent_node: Node2D = visual_pivot if is_instance_valid(visual_pivot) else self
+	_back_holster_sprite = Sprite2D.new()
+	_back_holster_sprite.name = "BackHolsterWeapon"
+	_back_holster_sprite.z_index = -1
+	_back_holster_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_back_holster_sprite.modulate = Color(0.82, 0.85, 0.90, 0.95)
+	_back_holster_sprite.visible = false
+	parent_node.add_child(_back_holster_sprite)
+
+func _sync_back_holster_facing() -> void:
+	if not is_instance_valid(_back_holster_sprite) or not _back_holster_sprite.visible:
+		return
+	var facing_left := is_instance_valid(sprite) and sprite.flip_h
+	_back_holster_sprite.flip_h = facing_left
+	_back_holster_sprite.position = Vector2(5.0 if facing_left else -5.0, -24.0)
+	_back_holster_sprite.rotation = deg_to_rad(-128.0) if facing_left else deg_to_rad(-52.0)
+
+func _update_back_holster(flash_holster: bool = false) -> void:
+	_ensure_back_holster_sprite()
+	if _gun_slots.size() <= 1:
+		_back_holster_sprite.visible = false
+		return
+	var inactive_idx := 1 if selected_weapon_slot == 0 else 0
+	var inactive_sp: Sprite2D = _gun_slots[inactive_idx].get("sprite")
+	if not is_instance_valid(inactive_sp) or inactive_sp.texture == null:
+		_back_holster_sprite.visible = false
+		return
+	var base_sc: Vector2 = _gun_slots[inactive_idx].get("base_scale", inactive_sp.scale)
+	_holster_base_scale = base_sc * 0.78
+	_back_holster_sprite.texture = inactive_sp.texture
+	_back_holster_sprite.scale = _holster_base_scale
+	_back_holster_sprite.visible = true
+	_sync_back_holster_facing()
+	if flash_holster:
+		_back_holster_sprite.modulate = Color(1.35, 1.35, 1.40, 1.0)
+		_back_holster_sprite.scale = _holster_base_scale * 1.15
+		var tw := create_tween()
+		tw.tween_property(_back_holster_sprite, "modulate", Color(0.82, 0.85, 0.90, 0.95), 0.14)
+		tw.parallel().tween_property(_back_holster_sprite, "scale", _holster_base_scale, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _update_weapon_visibility() -> void:
 	for i in range(_gun_slots.size()):

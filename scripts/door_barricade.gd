@@ -22,7 +22,7 @@ func _ready() -> void:
 	_visual.polygon = PackedVector2Array([
 		Vector2(-34, -9), Vector2(34, -9), Vector2(34, 9), Vector2(-34, 9)
 	])
-	_visual.color = Color("#80502B")
+	_visual.color = Color("#9C6638")
 	_visual.z_index = 2
 	add_child(_visual)
 	_hp_bar = ProgressBar.new()
@@ -46,7 +46,7 @@ func _ready() -> void:
 		var plank := ColorRect.new()
 		plank.position = Vector2(-33.0, plank_y)
 		plank.size = Vector2(66.0, 2.0)
-		plank.color = Color("#B27B46")
+		plank.color = Color("#D99B5E")
 		plank.z_index = 3
 		add_child(plank)
 		_planks.append(plank)

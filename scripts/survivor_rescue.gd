@@ -226,18 +226,28 @@ func _animate_npc(delta: float, spd: float) -> void:
 		return
 	var hop := 0.0
 	if spd < 10.0:
-		var breath := sin(_anim_t * 2.5 + _breath_phase)
-		visual_pivot.position.y = lerpf(visual_pivot.position.y, 12.0, clampf(10.0 * delta, 0.0, 1.0))
-		visual_pivot.rotation = lerpf(visual_pivot.rotation, 0.0, clampf(10.0 * delta, 0.0, 1.0))
-		visual_pivot.scale = Vector2(1.0 - breath * 0.01, 1.0 + breath * 0.015)
+		if state == STATE_TRAPPED:
+			var panic := sin(_anim_t * 5.2 + _breath_phase)
+			hop = absf(panic) * 1.1
+			visual_pivot.position.y = 12.0 - hop
+			visual_pivot.rotation = panic * deg_to_rad(2.5)
+			visual_pivot.scale = Vector2(1.0 - absf(panic) * 0.02, 1.0 + absf(panic) * 0.03)
+		else:
+			var breath := sin(_anim_t * 2.5 + _breath_phase)
+			visual_pivot.position.y = lerpf(visual_pivot.position.y, 12.0, clampf(10.0 * delta, 0.0, 1.0))
+			visual_pivot.rotation = lerpf(visual_pivot.rotation, 0.0, clampf(10.0 * delta, 0.0, 1.0))
+			visual_pivot.scale = Vector2(1.0 - breath * 0.01, 1.0 + breath * 0.015)
 	else:
-		_step_phase += delta * maxf(6.0, spd / 15.0)
+		_step_phase += delta * maxf(7.5, spd / 13.0)
 		var s := sin(_step_phase)
-		hop = absf(s) * 1.2
+		hop = absf(s) * 2.4
 		visual_pivot.position.y = 12.0 - hop
-		visual_pivot.rotation = s * 0.03
-		visual_pivot.scale = Vector2.ONE
+		visual_pivot.rotation = s * deg_to_rad(5.0)
+		var stretch := 1.0 + (absf(s) - 0.5) * 0.06
+		visual_pivot.scale = Vector2(1.0 / stretch, stretch)
 	if is_instance_valid(anim_sprite) and anim_sprite.sprite_frames != null:
+		if not anim_sprite.sprite_frames.has_animation("walk_left") and absf(_last_dir.x) > 0.1:
+			anim_sprite.flip_h = _last_dir.x < 0.0
 		var dir_str := "right" if absf(_last_dir.x) > absf(_last_dir.y) and _last_dir.x >= 0.0 else ("left" if absf(_last_dir.x) > absf(_last_dir.y) else ("down" if _last_dir.y >= 0.0 else "up"))
 		var walk_anim := "walk_%s" % dir_str
 		if anim_sprite.sprite_frames.has_animation(walk_anim):

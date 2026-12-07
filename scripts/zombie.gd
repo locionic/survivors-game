@@ -648,6 +648,13 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 	var tilt := 0.0
 	var breath := 0.0
 	var lunge_off := Vector2.ZERO
+	var screamer_swell := Vector2.ONE
+	var screamer_tremble := Vector2.ZERO
+	if kind == "screamer" and _screamer_pending_shriek and _screamer_telegraph > 0.0:
+		var tel_frac := 1.0 - clampf(_screamer_telegraph / 0.85, 0.0, 1.0)
+		var pulse := 1.0 + 0.12 * tel_frac + sin(_anim_t * 28.0) * 0.04
+		screamer_swell = Vector2(pulse, pulse)
+		screamer_tremble = Vector2(randf_range(-1.8, 1.8), randf_range(-1.2, 1.2))
 	if _attack_telegraph_t > 0.0:
 		lunge_off = -dir * 3.0
 		tilt = -0.06 * signf(dir.x if absf(dir.x) > 0.05 else 1.0)
@@ -657,47 +664,61 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 	elif _alert_jolt_t > 0.0:
 		hop = 3.0 * (_alert_jolt_t / 0.16)
 
-	var moving := spd >= 10.0
-	if not moving:
+	var moving := spd >= 10.0 and not is_sleeper
+	if is_sleeper:
+		breath = sin(_anim_t * 1.4 + _breath_phase)
+		if is_instance_valid(visual_pivot):
+			visual_pivot.scale = Vector2(1.08 - breath * 0.015, 0.72 + breath * 0.015)
+			visual_pivot.rotation = deg_to_rad(6.0)
+			visual_pivot.position = Vector2(0.0, 20.0)
+	elif not moving:
 		var breath_amp := 0.036 if kind == "bloater" else 0.025
 		breath = sin(_anim_t * (2.2 if kind == "bloater" else 2.6) + _breath_phase)
 		if is_instance_valid(visual_pivot):
 			var jitter := Vector2(randf_range(-2.0, 2.0), randf_range(-1.0, 1.0)) if _hit_jitter_t > 0.0 else Vector2.ZERO
-			visual_pivot.scale = Vector2(1.0 - breath * breath_amp * 0.6, 1.0 + breath * breath_amp) * _squash_scale
+			visual_pivot.scale = Vector2(1.0 - breath * breath_amp * 0.6, 1.0 + breath * breath_amp) * _squash_scale * screamer_swell
 			visual_pivot.rotation = lerpf(visual_pivot.rotation, tilt, clampf(10.0 * delta, 0.0, 1.0)) + _hit_lean_angle
-			visual_pivot.position = Vector2(0.0, 16.0 - hop) + lunge_off + jitter
+			visual_pivot.position = Vector2(0.0, 16.0 - hop) + lunge_off + jitter + screamer_tremble
 	else:
-		var cadence := 7.0 if is_boss else (14.0 if kind == "runner" else (5.5 if kind == "bloater" else 11.0))
+		var cadence := 7.0 if (is_boss or kind == "breacher") else (14.0 if kind == "runner" else (5.5 if kind == "bloater" else 11.0))
 		_step_phase += delta * maxf(4.5, spd / cadence)
 		var s := sin(_step_phase)
-		if is_boss:
-			hop = maxf(hop, absf(s) * 2.4)
-			tilt += s * 0.04
+		if is_boss or kind == "breacher":
+			hop = maxf(hop, absf(s) * (2.8 if is_boss else 2.4))
+			tilt += s * deg_to_rad(4.5)
 			if _prev_step_sin * s <= 0.0:
-				_squash_scale = Vector2(1.06, 0.94)
+				_squash_scale = Vector2(1.10, 0.90)
 		elif kind == "runner":
-			hop = maxf(hop, absf(sin(_step_phase * 1.35)) * 2.0)
-			tilt += s * deg_to_rad(4.0)
+			hop = maxf(hop, absf(sin(_step_phase * 1.35)) * 2.4)
+			var forward_lean := deg_to_rad(6.5) * signf(velocity.x if absf(velocity.x) > 4.0 else 1.0)
+			tilt += forward_lean + s * deg_to_rad(5.5)
 			if _prev_step_sin * s <= 0.0:
 				_squash_scale = Vector2(1.06, 0.94)
 				_spawn_runner_dust()
 		elif kind == "bloater":
 			hop = maxf(hop, absf(s) * 1.2)
-			tilt += sin(_step_phase * 0.7) * deg_to_rad(3.5)
-			var swell := sin(_anim_t * 3.0 + _breath_phase) * 0.03
+			tilt += sin(_step_phase * 0.7) * deg_to_rad(4.5)
+			var swell := sin(_anim_t * 3.0 + _breath_phase) * 0.035
 			_squash_scale = Vector2(1.0 - swell, 1.0 + swell)
 		else:
-			hop = maxf(hop, absf(s) * 1.8)
-			tilt += s * deg_to_rad(4.0)
+			hop = maxf(hop, absf(s) * 1.7)
+			tilt += s * deg_to_rad(5.0)
 			if _prev_step_sin * s <= 0.0:
 				_squash_scale = Vector2(1.06, 0.94)
 		_prev_step_sin = s
 		if is_instance_valid(visual_pivot):
 			var jitter := Vector2(randf_range(-2.0, 2.0), randf_range(-1.0, 1.0)) if _hit_jitter_t > 0.0 else Vector2.ZERO
-			visual_pivot.position = Vector2(0.0, 16.0 - hop) + lunge_off + jitter
+			visual_pivot.position = Vector2(0.0, 16.0 - hop) + lunge_off + jitter + screamer_tremble
 			visual_pivot.rotation = tilt + _hit_lean_angle
-			visual_pivot.scale = _squash_scale
+			visual_pivot.scale = _squash_scale * screamer_swell
+	if is_instance_valid(_shadow_node):
+		var shadow_base := 1.06 if is_sleeper else 1.0
+		_shadow_node.scale = Vector2.ONE * shadow_base * clampf(1.0 - hop * 0.05, 0.75, 1.08)
 	if sprite.sprite_frames != null:
+		if not sprite.sprite_frames.has_animation("walk_left"):
+			var flip_dir := velocity.x if absf(velocity.x) > 4.0 else dir.x
+			if absf(flip_dir) > 0.05:
+				sprite.flip_h = flip_dir < 0.0
 		if is_boss:
 			if absf(velocity.x) > 6.0:
 				_boss_facing_right = velocity.x >= 0.0

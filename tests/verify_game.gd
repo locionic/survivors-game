@@ -1035,6 +1035,80 @@ func _ready() -> void:
 	for sz in sleepers:
 		if is_instance_valid(sz):
 			sz.queue_free()
+
+	# Verify Fog-of-War vision_range_mult & DebugPinTool (F8 Spatial Bug-Pin)
+	var saved_tod := GameData.time_of_day
+	var saved_vision_mult := float(GameData.run_bonuses.get("vision_range_mult", 1.0))
+	GameData.time_of_day = 22.0
+	var aim_dir: Vector2 = arena.player.get_aim_direction().normalized()
+	var far_cone_pt: Vector2 = arena.player.global_position + aim_dir * 320.0
+	var near_light := false
+	for b in get_tree().get_nodes_in_group("burning_barrels"):
+		if is_instance_valid(b) and (b as Node2D).global_position.distance_to(far_cone_pt) <= 165.0:
+			near_light = true
+			break
+	if not near_light and arena._lightning_flash_timer <= 0.0 and arena.has_unobstructed_sight(arena.player.global_position, far_cone_pt):
+		GameData.run_bonuses["vision_range_mult"] = 1.0
+		assert(not arena.is_world_point_visible_to_player(far_cone_pt), "320px cone point should be outside base night sight range (260px)")
+		GameData.run_bonuses["vision_range_mult"] = 1.5
+		assert(arena.is_world_point_visible_to_player(far_cone_pt), "vision_range_mult=1.5 should expand night sight range to 390px")
+	GameData.time_of_day = saved_tod
+	GameData.run_bonuses["vision_range_mult"] = saved_vision_mult
+
+	assert(arena.debug_pin_tool != null, "DebugPinTool should be attached in debug builds")
+	arena.debug_pin_tool.clear_history()
+	for i in range(35):
+		var snap: Dictionary = arena.debug_pin_tool.capture_run_state()
+		snap["sample_idx"] = i
+		arena.debug_pin_tool.record_snapshot(snap)
+	var pin_history: Array[Dictionary] = arena.debug_pin_tool.get_history()
+	assert(pin_history.size() == 30, "DebugPinTool rolling history buffer must cap at 30 entries")
+	assert(int(pin_history[0].get("sample_idx", -1)) == 5, "DebugPinTool ring buffer should evict oldest snapshots first")
+	var pin_res: Dictionary = arena.debug_pin_tool.save_pin(Vector2(120.0, -80.0), Vector2(480.0, 270.0), "test QA pin")
+	var json_path := str(pin_res.get("json_path", ""))
+	assert(FileAccess.file_exists(json_path), "save_pin should write JSON file to user://qa_pins/")
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(json_path))
+	assert(parsed is Dictionary, "Saved QA pin JSON must parse as a Dictionary")
+	assert(parsed.has("world_pos") and parsed.has("comment") and parsed.has("history"), "Saved QA pin JSON must include world_pos, comment, and history")
+	assert(str(parsed["comment"]) == "test QA pin", "Saved QA pin JSON should preserve comment")
+	assert(parsed["history"] is Array and (parsed["history"] as Array).size() == 30, "Saved QA pin JSON should include full 30-entry history")
+	DirAccess.remove_absolute(json_path)
+	var png_path := str(pin_res.get("png_path", ""))
+	if not png_path.is_empty() and FileAccess.file_exists(png_path):
+		DirAccess.remove_absolute(png_path)
+	arena.debug_pin_tool.clear_history()
+
+	# Verify Procedural Animation ticks: Player, all Zombie kinds, and SurvivorRescue
+	arena.player.velocity = Vector2(120.0, 0.0)
+	arena.player._animate_body(0.016, Vector2.RIGHT)
+	arena.player.is_crouching = true
+	arena.player._animate_body(0.016, Vector2.ZERO)
+	arena.player.is_crouching = false
+	arena.player.velocity = Vector2.ZERO
+
+	var z_scene := load("res://scenes/zombie.tscn") as PackedScene
+	for z_kind in ["walker", "runner", "bloater", "spitter", "breacher", "screamer", "boss", "juggernaut_boss"]:
+		var z_inst := z_scene.instantiate() as Zombie
+		z_inst.setup(z_kind, 3, 1)
+		arena.add_child(z_inst)
+		z_inst.velocity = Vector2(85.0, 0.0)
+		z_inst._animate_zombie(0.016, Vector2.RIGHT)
+		if z_kind == "screamer":
+			z_inst._screamer_pending_shriek = true
+			z_inst._screamer_telegraph = 0.4
+			z_inst._animate_zombie(0.016, Vector2.RIGHT)
+		z_inst.set_dormant_sleeper(null)
+		z_inst._animate_zombie(0.016, Vector2.ZERO)
+		z_inst.queue_free()
+
+	var npc := SurvivorRescue.new()
+	npc.setup("vance", "Dr. Vance", "CLINIC", Vector2(200.0, 200.0), Vector2(-340.0, -260.0))
+	arena.add_child(npc)
+	npc._animate_npc(0.016, 0.0)
+	npc.state = SurvivorRescue.STATE_FOLLOWING
+	npc._animate_npc(0.016, 95.0)
+	npc.queue_free()
+
 	GameData.end_run(false)
 
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")

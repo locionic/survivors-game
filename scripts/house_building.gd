@@ -122,9 +122,9 @@ func _build_house() -> void:
 
 	var interior_light := PointLight2D.new()
 	interior_light.texture = UITheme.radial_light_texture()
-	interior_light.color = _house_accent_color()
-	interior_light.energy = 0.62
-	interior_light.texture_scale = 1.9
+	interior_light.color = Color("#FFB454") if is_safehouse() else _house_accent_color()
+	interior_light.energy = 0.52 if is_safehouse() else 0.62
+	interior_light.texture_scale = 2.1 if is_safehouse() else 1.9
 	interior_light.z_index = -2
 	add_child(interior_light)
 
@@ -413,9 +413,9 @@ func _add_workbench() -> void:
 	var glow := Polygon2D.new()
 	var points := PackedVector2Array()
 	for i in range(20):
-		points.append(Vector2.from_angle(TAU * float(i) / 20.0) * 28.0)
+		points.append(Vector2.from_angle(TAU * float(i) / 20.0) * 32.0)
 	glow.polygon = points
-	glow.color = Color(0.18, 0.74, 0.42, 0.16)
+	glow.color = Color(1.0, 0.71, 0.33, 0.20)
 	station.add_child(glow)
 
 	var bench := ColorRect.new()
@@ -426,9 +426,9 @@ func _add_workbench() -> void:
 
 	var light := PointLight2D.new()
 	light.texture = UITheme.radial_light_texture()
-	light.color = Color("#8AFFB0")
-	light.energy = 0.7
-	light.texture_scale = 1.2
+	light.color = Color("#FFB454")
+	light.energy = 0.55
+	light.texture_scale = 2.3
 	station.add_child(light)
 
 	var toolbox := ColorRect.new()
@@ -499,8 +499,8 @@ func _add_doorway_highlight(house_half_height: float) -> void:
 		glow.name = "DoorwayGlow"
 		glow.position = Vector2(-31.0, house_half_height - 10.0)
 		glow.size = Vector2(62.0, 16.0)
-		var accent := _house_accent_color()
-		glow.color = Color(accent.r, accent.g, accent.b, 0.18)
+		var accent := _house_accent_color().lightened(0.22)
+		glow.color = Color(accent.r, accent.g, accent.b, 0.26)
 		glow.z_index = -4
 		add_child(glow)
 
@@ -508,7 +508,8 @@ func _add_doorway_highlight(house_half_height: float) -> void:
 	highlight.name = "DoorwayThreshold"
 	highlight.position = Vector2(-24.0, house_half_height - 5.0)
 	highlight.size = Vector2(48.0, 7.0)
-	highlight.color = Color(_house_accent_color().r, _house_accent_color().g, _house_accent_color().b, 0.62)
+	var thresh_col := _house_accent_color().lightened(0.28)
+	highlight.color = Color(thresh_col.r, thresh_col.g, thresh_col.b, 0.85)
 	highlight.z_index = -3
 	add_child(highlight)
 

@@ -706,9 +706,9 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 	_lunge_offset = _lunge_offset.lerp(Vector2.ZERO, clampf(16.0 * delta, 0.0, 1.0))
 	_squash_scale = _squash_scale.lerp(Vector2.ONE, clampf(14.0 * delta, 0.0, 1.0))
 	var stealth_active := is_stealthing()
-	var stance_scale := Vector2(1.0, 0.94) if stealth_active else Vector2.ONE
-	var stance_y := 3.0 if stealth_active else 0.0
-	var target_tint := Color(0.88, 0.94, 1.04, 0.90) if stealth_active else _base_sprite_modulate
+	var stance_scale := Vector2(1.06, 0.88) if stealth_active else Vector2.ONE
+	var stance_y := 3.5 if stealth_active else 0.0
+	var target_tint := Color(0.76, 0.84, 0.94, 0.88) if stealth_active else _base_sprite_modulate
 	sprite.modulate = sprite.modulate.lerp(target_tint, clampf(12.0 * delta, 0.0, 1.0))
 
 	var hop := 0.0
@@ -717,7 +717,9 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 	var hurt_jitter := Vector2(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5)) * hurt_frac if _hurt_anim_t > 0.0 else Vector2.ZERO
 	var hurt_tilt := (-0.10 if _aim_direction.x >= 0.0 else 0.10) * hurt_frac if _hurt_anim_t > 0.0 else 0.0
 	var melee_lean := _melee_swing_offset * 0.14 if _melee_animating else 0.0
-	var recoil_kick := (-0.05 * clampf(_gun_recoil_offset / 6.0, 0.0, 1.0) * (1.0 if _aim_direction.x >= 0.0 else -1.0)) if _gun_recoil_offset > 0.5 else 0.0
+	var recoil_frac := clampf(_gun_recoil_offset / 6.0, 0.0, 1.0)
+	var recoil_kick := (-0.07 * recoil_frac * (1.0 if _aim_direction.x >= 0.0 else -1.0)) if _gun_recoil_offset > 0.5 else 0.0
+	var recoil_offset := (-_aim_direction.normalized() * (3.0 * recoil_frac)) if _gun_recoil_offset > 0.5 else Vector2.ZERO
 	var moving := spd >= 10.0 and not is_searching
 	if is_searching:
 		if is_instance_valid(visual_pivot):
@@ -728,26 +730,29 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 		breath = sin(_anim_time * 2.5 + _breath_phase)
 		var b_scale := Vector2(1.0 - breath * 0.018, 1.0 + breath * 0.03)
 		if is_instance_valid(visual_pivot):
-			visual_pivot.position = Vector2(0.0, 16.0 + stance_y) + _lunge_offset + hurt_jitter
+			visual_pivot.position = Vector2(0.0, 16.0 + stance_y) + _lunge_offset + recoil_offset + hurt_jitter
 			visual_pivot.rotation = lerpf(visual_pivot.rotation, melee_lean + recoil_kick + hurt_tilt, clampf(14.0 * delta, 0.0, 1.0))
 			visual_pivot.scale = b_scale * stance_scale * _squash_scale
 	else:
 		_step_phase += delta * maxf(5.5, spd / 13.5)
 		var s := sin(_step_phase)
-		hop = absf(s) * (1.2 if stealth_active else 2.0)
+		hop = absf(s) * (1.3 if stealth_active else 2.5)
 		if _prev_step_sin * s <= 0.0:
-			_squash_scale = Vector2(1.06, 0.94)
+			_squash_scale = Vector2(1.07, 0.93)
 			if is_sprinting_now and not stealth_active and spd > base_speed * 1.15:
 				_spawn_dust_puff()
 		_prev_step_sin = s
+		var peak_stretch := Vector2(0.97, 1.04) if (absf(s) > 0.72 and not stealth_active) else Vector2.ONE
 		var lean_dir := clampf(velocity.x / maxf(1.0, base_speed), -1.0, 1.0)
 		if is_instance_valid(visual_pivot):
-			visual_pivot.position = Vector2(0.0, 16.0 + stance_y - hop) + _lunge_offset + hurt_jitter
-			visual_pivot.rotation = (s * deg_to_rad(3.0) + lean_dir * deg_to_rad(4.0)) * (0.5 if stealth_active else 1.0) + melee_lean + recoil_kick + hurt_tilt
-			visual_pivot.scale = stance_scale * _squash_scale
+			visual_pivot.position = Vector2(0.0, 16.0 + stance_y - hop) + _lunge_offset + recoil_offset + hurt_jitter
+			visual_pivot.rotation = (s * deg_to_rad(4.5) + lean_dir * deg_to_rad(5.0)) * (0.5 if stealth_active else 1.0) + melee_lean + recoil_kick + hurt_tilt
+			visual_pivot.scale = stance_scale * peak_stretch * _squash_scale
 	if sprite.sprite_frames != null:
 		var use_aim_facing := is_mouse_aim_enabled() and virtual_joy.length() <= 0.1 and Input.get_connected_joypads().is_empty()
 		var face_vec := _aim_direction if (use_aim_facing and _aim_direction.length_squared() > 0.01) else (_facing if _facing.length_squared() > 0.01 else _aim_direction)
+		if not sprite.sprite_frames.has_animation("walk_left"):
+			sprite.flip_h = face_vec.x < -0.1
 		var dir_str := _resolve_facing_dir_str(face_vec, delta)
 		var walk_anim := "walk_%s" % dir_str
 		var state_name := "idle"
@@ -782,8 +787,8 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 	_publish_visual_qa_state(delta)
 	if is_instance_valid(_shadow_node):
 		var shadow_base := 0.88 if stealth_active else 1.0
-		var shadow_mod := (1.0 - hop * 0.04) if moving else (1.0 - breath * 0.04)
-		_shadow_node.scale = Vector2.ONE * shadow_base * clampf(shadow_mod, 0.78, 1.08)
+		var shadow_mod := (1.0 - hop * 0.055) if moving else (1.0 - breath * 0.04)
+		_shadow_node.scale = Vector2.ONE * shadow_base * clampf(shadow_mod, 0.76, 1.08)
 
 func _publish_visual_qa_state(delta: float) -> void:
 	if not _qa_visual_enabled or not is_instance_valid(sprite) or sprite.sprite_frames == null:

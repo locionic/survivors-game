@@ -34,7 +34,7 @@ func _ready() -> void:
 func _build_ui() -> void:
 	shop_root = ColorRect.new()
 	shop_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shop_root.color = Color(0, 0, 0, 0.72)
+	shop_root.color = Color(0.015, 0.024, 0.04, 0.84)
 	add_child(shop_root)
 
 	panel = PanelContainer.new()
@@ -43,11 +43,11 @@ func _build_ui() -> void:
 	panel.offset_right = 460
 	panel.offset_top = -245
 	panel.offset_bottom = 245
-	panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 12, 2))
+	panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 1))
 	shop_root.add_child(panel)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
+	vb.add_theme_constant_override("separation", 10)
 	panel.add_child(vb)
 
 	# Header
@@ -85,8 +85,8 @@ func _build_ui() -> void:
 	offers_grid = GridContainer.new()
 	offers_grid.columns = 4
 	offers_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	offers_grid.add_theme_constant_override("h_separation", 8)
-	offers_grid.add_theme_constant_override("v_separation", 8)
+	offers_grid.add_theme_constant_override("h_separation", 12)
+	offers_grid.add_theme_constant_override("v_separation", 12)
 	vb.add_child(offers_grid)
 
 	# Footer Actions
@@ -112,7 +112,7 @@ func _build_ui() -> void:
 
 	next_btn = Button.new()
 	next_btn.custom_minimum_size = Vector2(260, 42)
-	UITheme.style_button(next_btn, UITheme.GREEN, Color("#15803D"), Color("#052E16"))
+	UITheme.style_button(next_btn, UITheme.AMBER, Color("#B45309"), Color("#080B10"))
 	next_btn.pressed.connect(_on_next_wave)
 	bot.add_child(next_btn)
 	_build_draft_ui()
@@ -518,7 +518,7 @@ func _refresh() -> void:
 		var has_w := i < GameData.equipped_weapons.size()
 		var tier := int(GameData.equipped_weapons[i]["tier"]) if has_w else 1
 		var bcol := UITheme.TIER_COLORS[clampi(tier - 1, 0, 3)] if has_w else UITheme.BORDER
-		slot.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.CARD_BG, bcol, 8, 2))
+		slot.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.CARD_BG, bcol, 6, 1))
 		arsenal_box.add_child(slot)
 
 		var svb := VBoxContainer.new()

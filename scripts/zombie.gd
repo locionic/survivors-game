@@ -197,12 +197,14 @@ func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
 	if kind == "runner":
 		sp.modulate = Color(1.55, 1.34, 1.36, 1.0)
 	elif kind == "screamer":
-		sp.modulate = Color(1.40, 0.58, 0.62, 1.0)
+		sp.modulate = Color(1.52, 0.72, 0.78, 1.0)
 	elif kind == "breacher":
-		sp.modulate = Color(0.72, 0.82, 1.18, 1.0)
+		sp.modulate = Color(0.86, 0.98, 1.34, 1.0)
 		sp.scale = Vector2(1.28, 1.28)
-	elif kind in ["bloater", "spitter"]:
-		sp.modulate = Color(1.06, 1.06, 1.10, 1.0)
+	elif kind == "spitter":
+		sp.modulate = Color(1.12, 1.48, 0.94, 1.0)
+	elif kind == "bloater":
+		sp.modulate = Color(1.26, 1.34, 0.88, 1.0)
 	else:
 		sp.modulate = Color(1.24, 1.24, 1.28, 1.0)
 	sp.visible = true
@@ -1025,7 +1027,8 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 	hp -= amount
 	if from_pos != Vector2.ZERO:
 		_death_direction = (global_position - from_pos).normalized()
-		var push := _death_direction * (35.0 if is_boss else knockback_force)
+		var kb_cap := 35.0 if is_boss else (55.0 if kind == "breacher" else knockback_force)
+		var push := _death_direction * kb_cap
 		knockback += push
 		var arena := get_tree().current_scene
 		if arena and arena.has_method("spawn_blood_decal"):

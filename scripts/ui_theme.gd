@@ -4,9 +4,9 @@ extends RefCounted
 ## Tactical Zombie Roguelite design tokens (physical bevels, ballistic slate, clean typography).
 
 const BG_DARK: Color = Color("#080B10")
-const PANEL_BG: Color = Color("#0F141D")
-const CARD_BG: Color = Color("#131A26")
-const BORDER: Color = Color("#243044")
+const PANEL_BG: Color = Color(0.059, 0.078, 0.106, 0.92) # #0F141B @ 92% alpha
+const CARD_BG: Color = Color("#18212C")
+const BORDER: Color = Color("#2E3D4F")
 const GREEN: Color = Color("#22C55E")
 const AMBER: Color = Color("#F59E0B")
 const CYAN: Color = Color("#38BDF8")
@@ -87,29 +87,29 @@ static func make_ground_shadow(radii: Vector2, y_offset: float = 7.0, opacity: f
 	shadow.z_index = -1
 	return shadow
 
-static func make_panel(bg: Color = PANEL_BG, border: Color = BORDER, radius: int = 10, bw: int = 2) -> StyleBoxFlat:
+static func make_panel(bg: Color = PANEL_BG, border: Color = BORDER, radius: int = 6, bw: int = 1) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.set_border_width_all(bw)
 	sb.set_corner_radius_all(radius)
-	sb.shadow_color = Color(0, 0, 0, 0.55)
-	sb.shadow_size = 8
-	sb.shadow_offset = Vector2(0, 4)
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0, 3)
 	sb.content_margin_left = 14
 	sb.content_margin_right = 14
 	sb.content_margin_top = 12
 	sb.content_margin_bottom = 12
 	return sb
 
-static func make_btn(bg: Color = CARD_BG, border: Color = BORDER, radius: int = 8) -> StyleBoxFlat:
+static func make_btn(bg: Color = CARD_BG, border: Color = BORDER, radius: int = 4) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.border_width_left = 1
 	sb.border_width_top = 1
 	sb.border_width_right = 1
-	sb.border_width_bottom = 4
+	sb.border_width_bottom = 2
 	sb.set_corner_radius_all(radius)
 	sb.content_margin_left = 14
 	sb.content_margin_right = 14
@@ -117,18 +117,27 @@ static func make_btn(bg: Color = CARD_BG, border: Color = BORDER, radius: int = 
 	sb.content_margin_bottom = 8
 	return sb
 
+static func apply_label(lbl: Label, is_bold: bool = false, font_size: int = 13, color: Color = TEXT) -> void:
+	if not lbl:
+		return
+	var f := bold_font() if is_bold else reg_font()
+	if f:
+		lbl.add_theme_font_override("font", f)
+	lbl.add_theme_font_size_override("font_size", font_size)
+	lbl.add_theme_color_override("font_color", color)
+
 static func style_button(btn: Button, bg: Color = CARD_BG, border: Color = BORDER, txt: Color = TEXT) -> void:
 	if not btn:
 		return
 	if bold_font():
 		btn.add_theme_font_override("font", bold_font())
 	btn.add_theme_color_override("font_color", txt)
-	btn.add_theme_color_override("font_hover_color", txt)
+	btn.add_theme_color_override("font_hover_color", txt.lightened(0.08))
 	btn.add_theme_color_override("font_pressed_color", txt)
 	btn.add_theme_stylebox_override("normal", make_btn(bg, border))
-	btn.add_theme_stylebox_override("hover", make_btn(bg.lightened(0.12), border.lightened(0.2)))
-	var pressed := make_btn(bg.darkened(0.15), border)
-	pressed.border_width_bottom = 2
+	btn.add_theme_stylebox_override("hover", make_btn(bg.lightened(0.14), border.lightened(0.24)))
+	var pressed := make_btn(bg.darkened(0.14), border)
+	pressed.border_width_bottom = 1
 	btn.add_theme_stylebox_override("pressed", pressed)
-	btn.add_theme_stylebox_override("disabled", make_btn(Color("#0A0D12"), Color("#1E293B")))
+	btn.add_theme_stylebox_override("disabled", make_btn(Color("#0D1219"), Color("#1E293B")))
 	btn.add_theme_color_override("font_disabled_color", Color("#475569"))

@@ -191,8 +191,10 @@ func _update_flashlight(delta: float) -> void:
 		var walk_bob := absf(sin(_step_phase)) * 1.5 if velocity.length() >= 10.0 else 0.0
 		var crouch_dip := 4.5 if is_stealthing() else 0.0
 		weapon_rig.rotation = _aim_direction.angle() + _melee_swing_offset + _gun_recoil_tilt * (-1.0 if aiming_left else 1.0) + reload_tilt
-		var aim_reach := _aim_direction * 3.0
-		weapon_rig.position = aim_reach - _aim_direction * _gun_recoil_offset + Vector2(0.0, -7.0 + reload_dip - walk_bob + crouch_dip)
+		var aim_reach := _aim_direction * 2.5
+		var side_sign := 1.0 if _aim_direction.x >= 0.0 else -1.0
+		var shoulder_anchor := Vector2(2.0 * side_sign, -10.0) if _aim_direction.y < -0.25 else (Vector2(3.0 * side_sign, -5.0) if _aim_direction.y > 0.35 else Vector2(3.0 * side_sign, -7.0))
+		weapon_rig.position = shoulder_anchor + aim_reach - _aim_direction * _gun_recoil_offset + Vector2(0.0, reload_dip - walk_bob + crouch_dip)
 		for slot in _gun_slots:
 			var sp: Sprite2D = slot.get("sprite")
 			if is_instance_valid(sp):
@@ -389,6 +391,7 @@ func _attach_grip_hands(weapon_sprite: Sprite2D, weapon_id: String, is_melee: bo
 func _rebuild_weapon_rig(weapons: Array) -> void:
 	if not weapon_rig:
 		return
+	weapon_rig.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var old_slots: Dictionary = {}
 	for slot in _gun_slots:
 		old_slots[str(slot["id"])] = slot
@@ -407,9 +410,9 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 			sp.texture = load(wdata["texture"])
 		sp.scale = _normalized_weapon_scale(sp.texture, str(w["id"]))
 		var tex_size := sp.texture.get_size() if sp.texture else Vector2(16.0, 16.0)
-		sp.offset = Vector2(tex_size.x * 0.16, 0.0)
+		sp.offset = Vector2(tex_size.x * 0.14, 0.0)
 		sp.modulate = Color.WHITE
-		sp.position = Vector2(9.0, 0.0)
+		sp.position = Vector2(7.0, 0.0)
 		var is_melee_tex := str(wdata.get("mode", "")) == "melee"
 		if is_melee_tex:
 			sp.rotation = -PI * 0.25
@@ -1119,20 +1122,27 @@ func _spawn_slash_arc(direction: Vector2, radius: float, half_arc: float, color:
 	arc.rotation = direction.angle()
 	arc.z_index = 9
 	var fan := Polygon2D.new()
-	var arc_radius := maxf(24.0, radius * 0.86 - 8.0)
-	var points := PackedVector2Array([Vector2.ZERO])
+	var outer_r := maxf(24.0, radius * 0.86 - 8.0)
+	var inner_r := maxf(12.0, outer_r - 12.0)
+	var points := PackedVector2Array()
 	for i in range(13):
 		var angle := -half_arc + (2.0 * half_arc * float(i) / 12.0)
-		points.append(Vector2.from_angle(angle) * arc_radius)
+		points.append(Vector2.from_angle(angle) * outer_r)
+	for i in range(12, -1, -1):
+		var t := float(i) / 12.0
+		var angle := -half_arc + (2.0 * half_arc * t)
+		var taper := sin(t * PI)
+		var r := lerpf(outer_r, inner_r, taper)
+		points.append(Vector2.from_angle(angle) * r)
 	fan.polygon = points
-	fan.color = Color(color.r, color.g, color.b, 0.52)
+	fan.color = Color(color.r, color.g, color.b, 0.56)
 	arc.add_child(fan)
 	var rim := Line2D.new()
-	rim.width = 3.2
-	rim.default_color = Color(1.0, 0.98, 0.88, 0.92)
+	rim.width = 3.0
+	rim.default_color = Color(1.0, 0.98, 0.88, 0.94)
 	for i in range(13):
 		var angle := -half_arc + (2.0 * half_arc * float(i) / 12.0)
-		rim.add_point(Vector2.from_angle(angle) * arc_radius)
+		rim.add_point(Vector2.from_angle(angle) * outer_r)
 	arc.add_child(rim)
 	get_tree().current_scene.add_child(arc)
 	arc.scale = Vector2(0.92, 0.92)
@@ -1180,9 +1190,9 @@ func _spawn_muzzle_flash(pos: Vector2, dir: Vector2, col: Color) -> void:
 	flash.add_child(flash_light)
 	get_tree().current_scene.add_child(flash)
 	var tw := flash.create_tween()
-	tw.tween_property(flash, "scale", Vector2(1.55, 1.55), 0.025)
-	tw.parallel().tween_property(flash, "modulate:a", 0.0, 0.065)
-	tw.parallel().tween_property(flash_light, "energy", 0.0, 0.065)
+	tw.tween_property(flash, "scale", Vector2(1.45, 1.45), 0.018)
+	tw.parallel().tween_property(flash, "modulate:a", 0.0, 0.045)
+	tw.parallel().tween_property(flash_light, "energy", 0.0, 0.045)
 	tw.tween_callback(flash.queue_free)
 	for _i in range(3):
 		var spark := ColorRect.new()

@@ -32,7 +32,11 @@ func _ready() -> void:
 	_trail = Line2D.new()
 	_trail.top_level = true
 	_trail.z_index = 5
-	_trail.width = 7.0 if explosion_radius > 0.0 else (10.0 if is_flame else 4.0)
+	_trail.width = 7.0 if explosion_radius > 0.0 else (10.0 if is_flame else 3.6)
+	var width_curve := Curve.new()
+	width_curve.add_point(Vector2(0.0, 0.15))
+	width_curve.add_point(Vector2(1.0, 1.0))
+	_trail.width_curve = width_curve
 	var grad := Gradient.new()
 	grad.colors = PackedColorArray([Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.0), bullet_color])
 	grad.offsets = PackedFloat32Array([0.0, 1.0])

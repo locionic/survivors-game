@@ -143,7 +143,7 @@ func _ready() -> void:
 func _build_ui() -> void:
 	var dim := ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.02, 0.03, 0.05, 0.78)
+	dim.color = Color(0.015, 0.024, 0.04, 0.84)
 	add_child(dim)
 
 	var panel := PanelContainer.new()
@@ -152,11 +152,11 @@ func _build_ui() -> void:
 	panel.offset_right = 330
 	panel.offset_top = -170
 	panel.offset_bottom = 170
-	panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 10, 2))
+	panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 1))
 	dim.add_child(panel)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 14)
 	panel.add_child(vb)
 
 	title_lbl = Label.new()

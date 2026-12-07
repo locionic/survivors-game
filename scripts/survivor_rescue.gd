@@ -60,11 +60,11 @@ func _ready() -> void:
 	anim_sprite.position = Vector2(0.0, -30.0)
 	anim_sprite.visible = true
 	var tints := {
-		"vance": Color("#BAE6FD"),
-		"ash": Color("#FDE68A"),
-		"kuro": Color("#CBD5E1"),
+		"vance": Color(0.88, 1.10, 1.24),
+		"ash": Color(1.20, 1.12, 0.82),
+		"kuro": Color(1.02, 1.08, 1.18),
 	}
-	anim_sprite.modulate = tints.get(survivor_id, Color.WHITE)
+	anim_sprite.modulate = tints.get(survivor_id, Color(1.12, 1.16, 1.22))
 	anim_sprite.play("walk_down")
 	visual_pivot.add_child(anim_sprite)
 

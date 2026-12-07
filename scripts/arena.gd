@@ -963,6 +963,32 @@ func _start_run() -> void:
 	boss_spawned_for_wave = 0
 	_init_onboarding()
 	_begin_wave(1)
+	if OS.has_feature("web") and _qa_visual_mode:
+		_apply_qa_visual_state()
+
+func _apply_qa_visual_state() -> void:
+	var qa_state := str(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_state') || ''"))
+	match qa_state:
+		"safehouse":
+			for h in _houses:
+				if is_instance_valid(h) and h.is_safehouse():
+					if not h.door_open:
+						h.toggle_door()
+					h._player_inside = true
+					player.global_position = h.global_position + Vector2(-24.0, 24.0)
+					cam.global_position = player.global_position
+					break
+		"night_combat":
+			GameData.time_of_day = 21.0
+			_begin_horde_phase()
+			player.select_weapon_slot(1)
+			hud.set_active_weapon_slot(1)
+			for i in range(3):
+				_spawn_zombie("walker" if i < 2 else "runner", 130.0 + float(i) * 32.0)
+		"wave_shop":
+			wave_shop.open_shop()
+		"dawn_dilemma":
+			dawn_modal.open_dilemma({"day": 2, "food_before": 4, "food_consumed": 1, "food_left": 3, "starving": false})
 
 func _begin_wave(wave_num: int, announce_survival: bool = false, survived_wave: int = 0) -> void:
 	GameData.current_wave = wave_num

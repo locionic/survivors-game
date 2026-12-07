@@ -69,19 +69,19 @@ func _build_ui() -> void:
 		bg_tex.texture = load("res://assets/textures/lobby_bg.webp")
 		bg_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		bg_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		bg_tex.modulate = Color(1, 1, 1, 0.54)
+		bg_tex.modulate = Color(1, 1, 1, 0.62)
 		root.add_child(bg_tex)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 18)
-	margin.add_theme_constant_override("margin_right", 18)
-	margin.add_theme_constant_override("margin_top", 10)
-	margin.add_theme_constant_override("margin_bottom", 6)
+	margin.add_theme_constant_override("margin_left", 20)
+	margin.add_theme_constant_override("margin_right", 20)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 10)
 	root.add_child(margin)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 6)
+	vbox.add_theme_constant_override("separation", 8)
 	margin.add_child(vbox)
 
 	# Top Bar
@@ -101,8 +101,7 @@ func _build_ui() -> void:
 	title_box.add_child(title_lbl)
 
 	subtitle_lbl = Label.new()
-	subtitle_lbl.add_theme_font_size_override("font_size", 13)
-	subtitle_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+	UITheme.apply_label(subtitle_lbl, false, 12, UITheme.MUTED)
 	title_box.add_child(subtitle_lbl)
 
 	best_lbl = Label.new()
@@ -191,7 +190,7 @@ func _build_ui() -> void:
 		op_buttons[op_id] = btn
 
 	var info_box := PanelContainer.new()
-	info_box.add_theme_stylebox_override("panel", _make_compact_panel(Color(0.085, 0.118, 0.175, 0.84), UITheme.BORDER))
+	info_box.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER))
 	left_vb.add_child(info_box)
 
 	var preview_row := HBoxContainer.new()
@@ -243,14 +242,12 @@ func _build_ui() -> void:
 	info_vb.add_child(op_role_lbl)
 
 	op_stats_lbl = Label.new()
-	op_stats_lbl.add_theme_font_size_override("font_size", 13)
-	op_stats_lbl.add_theme_color_override("font_color", UITheme.TEXT)
+	UITheme.apply_label(op_stats_lbl, false, 12, UITheme.TEXT)
 	op_stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_vb.add_child(op_stats_lbl)
 
 	op_weapon_lbl = Label.new()
-	op_weapon_lbl.add_theme_font_size_override("font_size", 12)
-	op_weapon_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	UITheme.apply_label(op_weapon_lbl, true, 12, UITheme.AMBER)
 	op_weapon_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_vb.add_child(op_weapon_lbl)
 
@@ -430,7 +427,7 @@ func _build_ui() -> void:
 
 	var camp_box := PanelContainer.new()
 	camp_box.name = "RadioContactPanel"
-	camp_box.add_theme_stylebox_override("panel", _make_compact_panel(Color(0.085, 0.118, 0.175, 0.84), UITheme.BORDER))
+	camp_box.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER))
 	right_vb.add_child(camp_box)
 
 	var q_hb := HBoxContainer.new()
@@ -487,8 +484,8 @@ func _build_ui() -> void:
 	deploy_btn.custom_minimum_size = Vector2(0, 44)
 	deploy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	deploy_btn.size_flags_stretch_ratio = 1.4
-	deploy_btn.add_theme_font_size_override("font_size", 20)
-	UITheme.style_button(deploy_btn, UITheme.GREEN, Color("#15803D"), Color("#052E16"))
+	deploy_btn.add_theme_font_size_override("font_size", 19)
+	UITheme.style_button(deploy_btn, UITheme.AMBER, Color("#B45309"), Color("#080B10"))
 	deploy_btn.pressed.connect(func():
 		SoundFX.play("click")
 		GameData.configure_run_seed(false)
@@ -500,8 +497,8 @@ func _build_ui() -> void:
 	camp_upgrades_btn = Button.new()
 	camp_upgrades_btn.name = "CampUpgradesButton"
 	camp_upgrades_btn.custom_minimum_size = Vector2(185, 44)
-	camp_upgrades_btn.add_theme_font_size_override("font_size", 14)
-	UITheme.style_button(camp_upgrades_btn, Color("#122620"), UITheme.CYAN, UITheme.CYAN)
+	camp_upgrades_btn.add_theme_font_size_override("font_size", 13)
+	UITheme.style_button(camp_upgrades_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
 	camp_upgrades_btn.pressed.connect(func():
 		SoundFX.play("click")
 		open_camp_upgrades_modal()
@@ -511,8 +508,8 @@ func _build_ui() -> void:
 	daily_btn = Button.new()
 	daily_btn.custom_minimum_size = Vector2(260, 44)
 	daily_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	daily_btn.add_theme_font_size_override("font_size", 15)
-	UITheme.style_button(daily_btn, Color("#271A0C"), UITheme.AMBER, UITheme.AMBER)
+	daily_btn.add_theme_font_size_override("font_size", 14)
+	UITheme.style_button(daily_btn, UITheme.CARD_BG, UITheme.CYAN, UITheme.CYAN)
 	daily_btn.pressed.connect(func():
 		SoundFX.play("click")
 		GameData.configure_run_seed(true)
@@ -685,19 +682,19 @@ func _on_locale_changed(_loc: String) -> void:
 
 func _make_lobby_panel() -> StyleBoxFlat:
 	## Translucent main lobby container allowing quarantine street art to show behind crisp 1px borders.
-	return UITheme.make_panel(Color(0.067, 0.094, 0.145, 0.82), UITheme.BORDER, 10, 1)
+	return UITheme.make_panel(UITheme.PANEL_BG, UITheme.BORDER, 6, 1)
 
 func _make_compact_panel(bg: Color, border: Color) -> StyleBoxFlat:
-	var panel := UITheme.make_panel(bg, border, 8, 1)
-	panel.content_margin_left = 8
-	panel.content_margin_right = 8
-	panel.content_margin_top = 6
-	panel.content_margin_bottom = 6
+	var panel := UITheme.make_panel(bg, border, 6, 1)
+	panel.content_margin_left = 10
+	panel.content_margin_right = 10
+	panel.content_margin_top = 8
+	panel.content_margin_bottom = 8
 	panel.shadow_size = 0
 	return panel
 
 func _style_meta_card(button: Button) -> void:
-	var normal := UITheme.make_btn(UITheme.CARD_BG, UITheme.BORDER, 7)
+	var normal := UITheme.make_btn(UITheme.CARD_BG, UITheme.BORDER, 4)
 	normal.border_width_bottom = 1
 	normal.content_margin_left = 8
 	normal.content_margin_right = 8

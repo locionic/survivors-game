@@ -141,14 +141,14 @@ func _build_ui() -> void:
 	left_backdrop.offset_right = 218
 	left_backdrop.offset_bottom = 68
 	left_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left_backdrop.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.05, 0.08, 0.12, 0.78), UITheme.BORDER, 8, 1))
+	left_backdrop.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.BORDER, 6, 1))
 	root.add_child(left_backdrop)
 
 	var controls_hint := PanelContainer.new()
 	controls_hint.position = Vector2(12, 126)
 	controls_hint.custom_minimum_size = Vector2(296, 24)
 	controls_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	controls_hint.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.05, 0.08, 0.12, 0.82), UITheme.BORDER, 5, 1))
+	controls_hint.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.BORDER, 4, 1))
 	root.add_child(controls_hint)
 
 	controls_hint_lbl = Label.new()
@@ -394,7 +394,7 @@ func _build_ui() -> void:
 	right_pill.offset_top = 52
 	right_pill.offset_bottom = 80
 	right_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pill_style := UITheme.make_panel(Color(0.05, 0.08, 0.12, 0.82), UITheme.BORDER, 6, 1)
+	var pill_style := UITheme.make_panel(UITheme.PANEL_BG, UITheme.BORDER, 6, 1)
 	pill_style.content_margin_left = 10
 	pill_style.content_margin_right = 10
 	pill_style.content_margin_top = 3
@@ -626,7 +626,7 @@ func _build_ui() -> void:
 	_radio_panel.offset_right = 250
 	_radio_panel.offset_top = -126
 	_radio_panel.offset_bottom = -84
-	_radio_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 8, 1))
+	_radio_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 1))
 	_radio_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_radio_panel)
 
@@ -639,7 +639,7 @@ func _build_ui() -> void:
 	_event_banner_panel.offset_top = 48
 	_event_banner_panel.offset_bottom = 80
 	_event_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_event_banner_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 8, 2))
+	_event_banner_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 1))
 	root.add_child(_event_banner_panel)
 
 	_event_banner_lbl = Label.new()
@@ -686,7 +686,7 @@ func _build_ui() -> void:
 	end_overlay.offset_right = 250
 	end_overlay.offset_top = -170
 	end_overlay.offset_bottom = 170
-	end_overlay.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 12, 3))
+	end_overlay.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 2))
 	root.add_child(end_overlay)
 
 	var end_vb := VBoxContainer.new()
@@ -764,7 +764,7 @@ func _build_ui() -> void:
 	pause_overlay.offset_right = 180
 	pause_overlay.offset_top = -125
 	pause_overlay.offset_bottom = 125
-	pause_overlay.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 12, 3))
+	pause_overlay.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 2))
 	root.add_child(pause_overlay)
 
 	var pause_vb := VBoxContainer.new()
@@ -1351,10 +1351,10 @@ func _make_quick_slot(title: String) -> PanelContainer:
 
 func _weapon_slot_style(border: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.035, 0.05, 0.075, 0.88)
+	style.bg_color = UITheme.PANEL_BG
 	style.border_color = border
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(5)
+	style.set_corner_radius_all(4)
 	style.content_margin_left = 1
 	style.content_margin_right = 1
 	style.content_margin_top = 1

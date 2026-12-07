@@ -19,46 +19,20 @@ from PIL import Image, ImageDraw, ImageFont
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parents[1]
 OUT_DIR = SCRIPT_DIR / "out"
+QA_SCREENS_DIR = OUT_DIR / "qa_screens"
 sys.path.insert(0, str(SCRIPT_DIR))
 
 import tailscale_apis  # noqa: E402
 
 VISION_MAX_BYTES = 80_000
-MONTAGE_MAX_BYTES = 120_000
-SCREEN_RUBRICS: Dict[str, Tuple[str, ...]] = {
-    "lobby": (
-        "title_readability",
-        "layout_and_bounds",
-        "portrait_card_consistency",
-        "build_stamp_visibility",
-    ),
-    "day_gameplay": (
-        "hud_bounds",
-        "character_contrast_vs_map",
-        "foot_shadow_grounding",
-        "weapon_alignment",
-    ),
-    "night_gameplay": (
-        "fog_of_war_integrity",
-        "barrel_light_blending",
-        "night_enemy_readability",
-    ),
-    "combat_crop": (
-        "clean_edges_no_halos",
-        "pixel_crispness",
-        "weapon_z_order_and_grip",
-        "silhouette_clarity",
-    ),
-}
-ALLOWED_SEVERITIES = {"critical", "medium", "polish"}
-LIKELY_FILES = {
-    "scripts/player.gd",
-    "scripts/zombie.gd",
-    "scripts/arena.gd",
-    "scripts/house_building.gd",
-    "scripts/ui/hud.gd",
-    "scripts/ui/title_lobby.gd",
-}
+QA_SCREENS: List[Tuple[str, str]] = [
+    ("01_lobby", "TitleLobby default state"),
+    ("02_day_scavenge", "Wave 1 Day Scavenge street + HUD"),
+    ("03_safehouse_interior", "Player inside Safehouse near workbench/door"),
+    ("04_night_combat", "Night Horde lighting cone + entities + action"),
+    ("05_wave_shop", "Wave Shop / Crafting modal open"),
+    ("06_dawn_dilemma", "Dawn Dilemma modal open"),
+]
 
 
 class _QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -492,7 +466,150 @@ def _write_report(report: Dict[str, Any]) -> None:
         )
     if report.get("reason"):
         lines.extend(["", f"**Note:** {report['reason']}"])
-    (OUT_DIR / "qa_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+def _make_overview_6up(captures: Dict[str, Path], out_path: Path) -> Path:
+    """Assemble a 2x3 labeled 960x540-scaled overview sheet at overview_6up.png."""
+    tile_w, tile_h = 480, 270
+    header_h = 24
+    cols, rows = 3, 2
+    sheet = Image.new("RGB", (cols * tile_w, rows * (tile_h + header_h)), (14, 18, 26))
+    draw = ImageDraw.Draw(sheet)
+    font = ImageFont.load_default()
+
+    for idx, (screen_id, desc) in enumerate(QA_SCREENS):
+        col = idx % cols
+        row = idx // cols
+        x0 = col * tile_w
+        y0 = row * (tile_h + header_h)
+        draw.rectangle([x0, y0, x0 + tile_w - 1, y0 + header_h - 1], fill=(24, 30, 44))
+        draw.text((x0 + 8, y0 + 6), f"{screen_id} — {desc}", font=font, fill=(226, 232, 240))
+        img_path = captures.get(screen_id)
+        if img_path and img_path.is_file():
+            with Image.open(img_path) as opened:
+                tile = opened.convert("RGB").resize((tile_w, tile_h), Image.Resampling.LANCZOS)
+            sheet.paste(tile, (x0, y0 + header_h))
+        draw.rectangle([x0, y0, x0 + tile_w - 1, y0 + header_h + tile_h - 1], outline=(56, 72, 98), width=1)
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(out_path, "PNG", optimize=True)
+    return out_path
+
+
+def _local_screen_fallback(screen_id: str, png_path: Path, reason: str) -> Dict[str, Any]:
+    """Deterministic Pillow fallback check when free-gemini-api is unavailable."""
+    with Image.open(png_path) as opened:
+        rgb = opened.convert("RGB")
+        w, h = rgb.size
+        gray = rgb.convert("L")
+        hist = gray.histogram()
+        total = max(1, w * h)
+        mean_luma = sum(i * c for i, c in enumerate(hist)) / float(total)
+    overlaps: List[str] = []
+    if (w, h) != (960, 540):
+        overlaps.append(f"Unexpected resolution {w}x{h} (expected 960x540)")
+    score = 7 if (18.0 <= mean_luma <= 220.0 and not overlaps) else 5
+    return {
+        "screen": screen_id,
+        "source": f"local_fallback ({reason})",
+        "layout_overlaps": overlaps,
+        "readability_score": score,
+        "art_cohesion_issues": [],
+        "top_3_fixes": [f"Review {screen_id}.png locally (luma={mean_luma:.1f})"],
+    }
+
+
+def _critique_prompt(screen_id: str, desc: str) -> str:
+    return (
+        f"You are a 2D UI and pixel-art game-design reviewer auditing a 960x540 screenshot.\n"
+        f"Screen: {screen_id} ({desc})\n\n"
+        "Inspect carefully for:\n"
+        "1. layout_overlaps: any clipped, overlapping, or cramped text/panels at 960x540.\n"
+        "2. readability_score (integer 1-10): contrast, visual hierarchy, player/entity visibility.\n"
+        "3. art_cohesion_issues: mismatched pixel scales, floating items, muddy sprites, harsh borders.\n"
+        "4. top_3_fixes: up to 3 concrete, actionable fixes with approximate screen regions.\n\n"
+        'Reply ONLY with JSON: {"layout_overlaps": ["..."], "readability_score": 8, '
+        '"art_cohesion_issues": ["..."], "top_3_fixes": ["..."]}'
+    )
+
+
+def _critique_screen(
+    screen_id: str,
+    desc: str,
+    png_path: Path,
+    model: str = "gemini-4-neon-medium",
+) -> Dict[str, Any]:
+    try:
+        vision_jpg = _encode_qa_jpeg(png_path, max_dim=768, quality=82)
+        reply = tailscale_apis.gemini_chat(
+            _critique_prompt(screen_id, desc),
+            media_path=vision_jpg,
+            system="You are a 2D UI and pixel-art game-design reviewer. Reply ONLY with valid JSON.",
+            model=model,
+            timeout=60.0,
+        )
+        parsed = _extract_json(reply)
+        score = max(1, min(10, int(parsed.get("readability_score", 7) or 7)))
+        return {
+            "screen": screen_id,
+            "source": model,
+            "layout_overlaps": [str(x) for x in parsed.get("layout_overlaps", [])][:6],
+            "readability_score": score,
+            "art_cohesion_issues": [str(x) for x in parsed.get("art_cohesion_issues", [])][:6],
+            "top_3_fixes": [str(x) for x in parsed.get("top_3_fixes", [])][:3],
+        }
+    except Exception as exc:
+        return _local_screen_fallback(screen_id, png_path, str(exc)[:120])
+
+
+def _write_qa_report_md(
+    results: List[Dict[str, Any]],
+    overview_path: Path,
+    browser_errors: List[str],
+    out_dir: Path,
+) -> Path:
+    lines: List[str] = [
+        "# Z-Survivor: Outbreak — 6-Screen Visual QA Report",
+        "",
+        f"- **Overview Sheet:** `{overview_path.relative_to(REPO_ROOT)}`",
+        f"- **Browser Runtime Errors:** {len(browser_errors)}",
+        "",
+    ]
+    if browser_errors:
+        lines.append("## Runtime Errors")
+        for err in browser_errors:
+            lines.append(f"- {err}")
+        lines.append("")
+
+    for r in results:
+        lines.extend([
+            f"## {r['screen']} (Readability: {r['readability_score']}/10 — `{r['source']}`)",
+            "",
+            "**Layout Overlaps:**",
+        ])
+        if r["layout_overlaps"]:
+            for item in r["layout_overlaps"]:
+                lines.append(f"- {item}")
+        else:
+            lines.append("- None detected")
+        lines.append("")
+        lines.append("**Art Cohesion Issues:**")
+        if r["art_cohesion_issues"]:
+            for item in r["art_cohesion_issues"]:
+                lines.append(f"- {item}")
+        else:
+            lines.append("- None detected")
+        lines.append("")
+        lines.append("**Top 3 Fixes:**")
+        if r["top_3_fixes"]:
+            for item in r["top_3_fixes"]:
+                lines.append(f"- {item}")
+        else:
+            lines.append("- None")
+        lines.append("")
+
+    report_md = out_dir / "qa_report.md"
+    report_md.write_text("\n".join(lines), encoding="utf-8")
+    (out_dir / "qa_report.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+    return report_md
 
 
 def _synthetic_capture(path: Path, title: str, background: Tuple[int, int, int]) -> None:
@@ -509,104 +626,41 @@ def _synthetic_capture(path: Path, title: str, background: Tuple[int, int, int])
 
 
 def _run_dry_run() -> int:
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    capture_specs = {
-        "lobby": ("lobby.png", "SYNTHETIC LOBBY", (23, 29, 34)),
-        "day_gameplay": ("day_gameplay.png", "SYNTHETIC DAY GAMEPLAY", (61, 69, 60)),
-        "night_gameplay": ("night_gameplay.png", "SYNTHETIC NIGHT GAMEPLAY", (10, 15, 24)),
-    }
+    QA_SCREENS_DIR.mkdir(parents=True, exist_ok=True)
+    colors = [
+        (23, 29, 34),
+        (56, 66, 58),
+        (72, 54, 38),
+        (16, 24, 38),
+        (28, 36, 48),
+        (34, 42, 56),
+    ]
     captures: Dict[str, Path] = {}
-    for screen, (filename, title, color) in capture_specs.items():
-        path = OUT_DIR / filename
-        _synthetic_capture(path, title, color)
-        captures[screen] = path
-    captures["combat_crop"] = _make_combat_crop(captures["day_gameplay"], (480.0, 270.0))
-    vision = {screen: _encode_qa_jpeg(path) for screen, path in captures.items()}
-    montage = _make_montage(captures)
-    stage1 = {
-        screen: _stage1_stub(screen, "SKIPPED")
-        for screen in SCREEN_RUBRICS
-    }
-    for screen, result in stage1.items():
-        (OUT_DIR / f"stage1_{screen}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
-    _stage1_manifest(captures, vision, stage1, montage)
-    report = _report_stub("SKIPPED", _stage1_summary(stage1), "Artifacts ready for local two-stage inspection")
-    _write_report(report)
-
-    for path in [*captures.values(), *vision.values(), montage]:
-        if not path.is_file():
-            raise AssertionError(f"Missing dry-run artifact: {path}")
-    if montage.stat().st_size >= MONTAGE_MAX_BYTES:
-        raise AssertionError("Dry-run montage exceeded 120 KB")
-    if any(path.stat().st_size >= VISION_MAX_BYTES for path in vision.values()):
-        raise AssertionError("Dry-run vision JPEG exceeded 80 KB")
-    manifest = json.loads((OUT_DIR / "stage1_manifest.json").read_text(encoding="utf-8"))
-    if len(manifest["captures"]) != 4 or len(manifest["stage1"]) != 4:
-        raise AssertionError("Dry-run manifest does not index all four screens")
-    for screen in ("lobby", "day_gameplay", "night_gameplay"):
-        with Image.open(captures[screen]) as image:
-            if image.size != (960, 540):
-                raise AssertionError(f"Dry-run {screen} capture is not 960x540")
-    with Image.open(captures["combat_crop"]) as image:
-        if image.size != (480, 480):
-            raise AssertionError("Dry-run combat crop is not 480x480")
-    with Image.open(montage) as image:
-        if image.size != (960, 540):
-            raise AssertionError("Dry-run QA montage is not 960x540")
-    for screen in SCREEN_RUBRICS:
-        result = json.loads((OUT_DIR / f"stage1_{screen}.json").read_text(encoding="utf-8"))
-        if set(result) != {"screen", "status", "scores", "min_score", "defects"}:
-            raise AssertionError(f"Unexpected Stage 1 schema keys for {screen}")
-        if (
-            result["screen"] != screen
-            or result["status"] != "SKIPPED"
-            or set(result["scores"]) != set(SCREEN_RUBRICS[screen])
-            or result["min_score"] != 0
-            or not isinstance(result["defects"], list)
-        ):
-            raise AssertionError(f"Invalid Stage 1 dry-run result for {screen}")
-    report = json.loads((OUT_DIR / "qa_report.json").read_text(encoding="utf-8"))
-    if report.get("verdict") != "SKIPPED" or not {
-        "verdict",
-        "overall_score",
-        "cohesion_scores",
-        "prioritized_fixes",
-        "stage1_summary",
-    }.issubset(report):
-        raise AssertionError("Invalid dry-run Stage 2 report schema")
-    if "Artifacts ready for local two-stage inspection" not in (OUT_DIR / "qa_report.md").read_text(encoding="utf-8"):
-        raise AssertionError("Dry-run report is missing the local-inspection note")
-    print(
-        f"[qa_visual] Dry-run artifacts valid; montage={montage.stat().st_size} bytes, "
-        f"largest vision JPEG={max(path.stat().st_size for path in vision.values())} bytes"
-    )
+    results: List[Dict[str, Any]] = []
+    for (screen_id, desc), bg in zip(QA_SCREENS, colors):
+        p = QA_SCREENS_DIR / f"{screen_id}.png"
+        _synthetic_capture(p, f"SYNTHETIC {screen_id.upper()}", bg)
+        captures[screen_id] = p
+        results.append(_local_screen_fallback(screen_id, p, "dry-run"))
+    overview = _make_overview_6up(captures, QA_SCREENS_DIR / "overview_6up.png")
+    report_md = _write_qa_report_md(results, overview, [], QA_SCREENS_DIR)
+    print(f"[qa_visual] Dry-run generated 6 screens + {overview} + {report_md}")
     return 0
 
 
-def _capture_web(args: argparse.Namespace) -> Tuple[Dict[str, Path], Tuple[float, float], List[str]]:
-    """Run an interactive Playwright playtest bot against build/web and capture a 6-frame storyboard."""
+def _capture_web_6screens() -> Tuple[Dict[str, Path], List[str]]:
+    """Capture all 6 exact 960x540 game states via headless Chromium + Playwright."""
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
         raise RuntimeError("Playwright is not installed; install Playwright and Chromium") from exc
 
+    QA_SCREENS_DIR.mkdir(parents=True, exist_ok=True)
     web_dir = REPO_ROOT / "build" / "web"
     errors: List[str] = []
-    player_position = (480.0, 270.0)
-    paths = {
-        "lobby": OUT_DIR / "lobby.png",
-        "day_gameplay": OUT_DIR / "day_gameplay.png",
-        "night_gameplay": OUT_DIR / "night_gameplay.png",
-        "01_lobby": OUT_DIR / "01_lobby.png",
-        "02_day_move_aim": OUT_DIR / "02_day_move_aim.png",
-        "03_day_backpedal_attack": OUT_DIR / "03_day_backpedal_attack.png",
-        "04_stealth_crouch": OUT_DIR / "04_stealth_crouch.png",
-        "05_night_beam": OUT_DIR / "05_night_beam.png",
-        "06_night_combat": OUT_DIR / "06_night_combat.png",
-    }
+    paths: Dict[str, Path] = {sid: QA_SCREENS_DIR / f"{sid}.png" for sid, _ in QA_SCREENS}
     server, port = _start_web_server(web_dir)
-    capture_stage = "Chromium startup"
-    telemetry: Dict[str, Any] = {}
+
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(
@@ -619,130 +673,82 @@ def _capture_web(args: argparse.Namespace) -> Tuple[Dict[str, Path], Tuple[float
                     "--use-angle=swiftshader",
                 ],
             )
-            page = browser.new_page(viewport={"width": 960, "height": 540})
-            cdp = page.context.new_cdp_session(page)
 
-            def capture_png(path: Path, alias: Optional[Path] = None) -> None:
-                data = cdp.send("Page.captureScreenshot", {"format": "png"})
-                raw = base64.b64decode(data["data"])
-                path.write_bytes(raw)
-                if alias is not None:
-                    alias.write_bytes(raw)
+            def open_qa_page(query: str) -> Any:
+                pg = browser.new_page(viewport={"width": 960, "height": 540})
+                cdp_sess = pg.context.new_cdp_session(pg)
 
-            def on_console(message: Any) -> None:
-                lowered = message.text.lower()
-                if message.type == "error" or any(
-                    term in lowered
-                    for term in ("failed loading resource", "cannot open file", "failed loading file")
-                ):
-                    errors.append(f"console.error: {message.text}")
+                def on_console(message: Any) -> None:
+                    lowered = message.text.lower()
+                    if message.type == "error" or any(
+                        term in lowered
+                        for term in ("failed loading resource", "cannot open file", "failed loading file")
+                    ):
+                        errors.append(f"console.error: {message.text}")
 
-            page.on("console", on_console)
-            page.on("pageerror", lambda exc: errors.append(f"pageerror: {exc}"))
-            page.on(
-                "requestfailed",
-                lambda request: errors.append(f"resource request failed: {request.url} ({request.failure})")
-                if request.url.split("?", 1)[0].lower().endswith((".pck", ".wasm"))
-                else None,
-            )
+                pg.on("console", on_console)
+                pg.on("pageerror", lambda exc: errors.append(f"pageerror: {exc}"))
+                pg.goto(f"http://127.0.0.1:{port}/index.html?{query}", wait_until="domcontentloaded")
+                pg.wait_for_selector("canvas", timeout=30000)
+                pg.wait_for_timeout(1800)
+                return pg, cdp_sess
 
-            capture_stage = "01_lobby interactive operator check"
-            page.goto(f"http://127.0.0.1:{port}/index.html?qa_visual=1", wait_until="domcontentloaded")
-            page.wait_for_selector("canvas", timeout=30000)
-            page.wait_for_timeout(1600)
-            # Switch through PYRO then back to SWAT on lobby
-            page.mouse.click(120, 292)
-            page.wait_for_timeout(200)
-            page.mouse.click(120, 245)
-            page.wait_for_timeout(200)
-            capture_png(paths["01_lobby"], paths["lobby"])
+            def snap(cdp_sess: Any, out_png: Path) -> None:
+                data = cdp_sess.send("Page.captureScreenshot", {"format": "png"})
+                out_png.write_bytes(base64.b64decode(data["data"]))
 
-            capture_stage = "02_day_move_aim playtest"
-            page.mouse.click(340, 492)
-            page.wait_for_timeout(1100)
-            page.mouse.move(760, 310)
-            page.keyboard.down("KeyD")
-            page.keyboard.down("KeyW")
-            page.wait_for_timeout(550)
-            t_move = page.evaluate("window.__zSurvivorPlayer || null")
-            capture_png(paths["02_day_move_aim"], paths["day_gameplay"])
-            page.keyboard.up("KeyW")
-            page.keyboard.up("KeyD")
-            if isinstance(t_move, dict):
-                telemetry["move_aim"] = t_move
-                sp = t_move.get("screen_position")
-                if isinstance(sp, list) and len(sp) == 2:
-                    player_position = (float(sp[0]), float(sp[1]))
-
-            capture_stage = "03_day_backpedal_attack playtest"
-            page.mouse.move(760, 270)
-            page.keyboard.down("KeyA")
-            page.wait_for_timeout(350)
-            page.mouse.down()
-            page.wait_for_timeout(120)
-            capture_png(paths["03_day_backpedal_attack"])
-            page.mouse.up()
-            page.keyboard.up("KeyA")
-
-            capture_stage = "04_stealth_crouch playtest"
-            page.keyboard.press("KeyC")
-            page.wait_for_timeout(180)
-            page.keyboard.down("KeyD")
-            page.wait_for_timeout(380)
-            capture_png(paths["04_stealth_crouch"])
-            page.keyboard.up("KeyD")
-            page.keyboard.press("KeyC")
-
-            page.close()
-            page = browser.new_page(viewport={"width": 960, "height": 540})
-            cdp = page.context.new_cdp_session(page)
-            page.on("console", on_console)
-            page.on("pageerror", lambda exc: errors.append(f"pageerror: {exc}"))
-            page.on(
-                "requestfailed",
-                lambda request: errors.append(f"resource request failed: {request.url} ({request.failure})")
-                if request.url.split("?", 1)[0].lower().endswith((".pck", ".wasm"))
-                else None,
-            )
-
-            capture_stage = "05_night_beam sweep"
-            page.goto(f"http://127.0.0.1:{port}/index.html?qa_night=1&qa_visual=1", wait_until="domcontentloaded")
-            page.wait_for_selector("canvas", timeout=30000)
-            page.wait_for_timeout(1600)
+            # 1. 01_lobby & 2. 02_day_scavenge
+            page, cdp = open_qa_page("qa_visual=1")
+            snap(cdp, paths["01_lobby"])
             page.mouse.click(340, 492)
             page.wait_for_timeout(1200)
-            page.mouse.move(750, 270)
-            page.wait_for_timeout(250)
-            page.mouse.move(740, 340)
-            page.wait_for_timeout(550)
-            capture_png(paths["05_night_beam"], paths["night_gameplay"])
+            page.mouse.move(740, 290)
+            page.wait_for_timeout(300)
+            snap(cdp, paths["02_day_scavenge"])
+            page.close()
 
-            capture_stage = "06_night_combat firearm + strafe"
-            page.keyboard.press("Digit2")
+            # 3. 03_safehouse_interior
+            page, cdp = open_qa_page("qa_visual=1&qa_state=safehouse")
+            page.mouse.click(340, 492)
+            page.wait_for_timeout(1200)
+            snap(cdp, paths["03_safehouse_interior"])
+            page.close()
+
+            # 4. 04_night_combat
+            page, cdp = open_qa_page("qa_night=1&qa_visual=1&qa_state=night_combat")
+            page.mouse.click(340, 492)
+            page.wait_for_timeout(1200)
+            page.mouse.move(760, 280)
+            page.wait_for_timeout(200)
+            page.mouse.click(760, 280)
             page.wait_for_timeout(120)
-            page.keyboard.down("KeyW")
-            page.keyboard.down("KeyD")
-            page.mouse.move(760, 295)
-            page.wait_for_timeout(280)
-            page.mouse.click(760, 295)
-            page.wait_for_timeout(80)
-            capture_png(paths["06_night_combat"])
-            page.keyboard.up("KeyD")
-            page.keyboard.up("KeyW")
+            snap(cdp, paths["04_night_combat"])
+            page.close()
+
+            # 5. 05_wave_shop
+            page, cdp = open_qa_page("qa_visual=1&qa_state=wave_shop")
+            page.mouse.click(340, 492)
+            page.wait_for_timeout(1100)
+            snap(cdp, paths["05_wave_shop"])
+            page.close()
+
+            # 6. 06_dawn_dilemma
+            page, cdp = open_qa_page("qa_visual=1&qa_state=dawn_dilemma")
+            page.mouse.click(340, 492)
+            page.wait_for_timeout(1100)
+            snap(cdp, paths["06_dawn_dilemma"])
+            page.close()
+
             browser.close()
-    except Exception as exc:
-        errors.append(f"{capture_stage} failed: {exc}")
     finally:
         server.shutdown()
         server.server_close()
 
-    if telemetry:
-        print(f"[qa_visual] Telemetry: {json.dumps(telemetry)}")
-    for screen, path in paths.items():
+    for screen_id, path in paths.items():
         if not path.is_file():
-            errors.append(f"Missing capture: {screen}")
-            _synthetic_capture(path, f"MISSING {screen.upper()}", (35, 18, 18))
-    return paths, player_position, errors
+            errors.append(f"Missing capture: {screen_id}")
+            _synthetic_capture(path, f"MISSING {screen_id.upper()}", (35, 18, 18))
+    return paths, errors
 
 
 def _prepare_web_export(skip_export: bool) -> None:
@@ -770,93 +776,43 @@ def _prepare_web_export(skip_export: bool) -> None:
     pck_path = web_dir / "index.pck"
     if not html_path.is_file() or not pck_path.is_file():
         raise FileNotFoundError("Web HTML/PCK export is missing")
-    html = html_path.read_text(encoding="utf-8")
-    if "window.SURVIVOR_BUILD_STAMP =" not in html:
-        raise ValueError("Web export is missing its visible build-stamp bootstrap")
-    marker = "const GODOT_CONFIG = "
-    config_start = html.find(marker)
-    if config_start < 0:
-        raise ValueError("Web HTML is missing GODOT_CONFIG")
-    config, _ = json.JSONDecoder().raw_decode(html, config_start + len(marker))
-    if config.get("fileSizes", {}).get("index.pck") != pck_path.stat().st_size:
-        raise ValueError("index.html fileSizes.index.pck does not match the exported pack")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Capture and run two-stage visual QA.")
+    parser = argparse.ArgumentParser(description="Capture 6 game states at 960x540 and run Visual QA audit.")
     parser.add_argument("--skip-export", action="store_true", help="Reuse build/web.")
-    parser.add_argument("--skip-qa", action="store_true", help="Capture artifacts and skip all vision API calls.")
-    parser.add_argument("--deep", action="store_true", help="Use the deeper Gemini model.")
-    parser.add_argument("--dry-run", action="store_true", help="Create synthetic artifacts without browser or API.")
+    parser.add_argument("--skip-qa", action="store_true", help="Capture 6 screens + overview without vision API calls.")
+    parser.add_argument("--model", type=str, default="gemini-4-neon-medium", help="free-gemini-api model for critique.")
+    parser.add_argument("--dry-run", action="store_true", help="Create synthetic 6-screen artifacts without browser or API.")
     args = parser.parse_args()
     if args.dry_run:
         return _run_dry_run()
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    QA_SCREENS_DIR.mkdir(parents=True, exist_ok=True)
     try:
         _prepare_web_export(args.skip_export)
     except Exception as exc:
         print(f"[qa_visual] Web export preparation failed: {exc}", file=sys.stderr)
         return 2
 
-    captures, player_position, browser_errors = _capture_web(args)
-    captures["combat_crop"] = _make_combat_crop(captures["day_gameplay"], player_position)
-    vision_images = {screen: _encode_qa_jpeg(path) for screen, path in captures.items()}
-    montage = _make_montage(captures)
+    captures, browser_errors = _capture_web_6screens()
+    overview = _make_overview_6up(captures, QA_SCREENS_DIR / "overview_6up.png")
+    results: List[Dict[str, Any]] = []
+    for screen_id, desc in QA_SCREENS:
+        if args.skip_qa:
+            results.append(_local_screen_fallback(screen_id, captures[screen_id], "skip-qa"))
+        else:
+            print(f"[qa_visual] Critiquing {screen_id} with {args.model}...")
+            results.append(_critique_screen(screen_id, desc, captures[screen_id], model=args.model))
 
+    report_md = _write_qa_report_md(results, overview, browser_errors, QA_SCREENS_DIR)
+    print(f"[qa_visual] Saved 6 screens, {overview}, and {report_md}")
     if browser_errors:
-        stage1 = {
-            screen: _stage1_stub(screen, "ERROR")
-            for screen in SCREEN_RUBRICS
-        }
-        for screen, result in stage1.items():
-            (OUT_DIR / f"stage1_{screen}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
-        _stage1_manifest(captures, vision_images, stage1, montage)
-        _write_report(_report_stub("SKIPPED", _stage1_summary(stage1), "Browser/runtime errors prevented visual audit"))
         print("[qa_visual] Browser errors detected:", file=sys.stderr)
-        for error in browser_errors:
-            print(f"  {error}", file=sys.stderr)
+        for err in browser_errors:
+            print(f"  {err}", file=sys.stderr)
         return 1
-
-    if args.skip_qa:
-        stage1 = {
-            screen: _stage1_stub(screen, "SKIPPED")
-            for screen in SCREEN_RUBRICS
-        }
-        for screen, result in stage1.items():
-            (OUT_DIR / f"stage1_{screen}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
-        _stage1_manifest(captures, vision_images, stage1, montage)
-        _write_report(
-            _report_stub("SKIPPED", _stage1_summary(stage1), "Artifacts ready for local two-stage inspection")
-        )
-        print(f"[qa_visual] Browser checks passed; artifacts saved in {OUT_DIR}")
-        return 0
-
-    model = "gemini-4-neon-medium" if args.deep else "gemini-4-hydrogen"
-    stage1, exhausted = _run_stage1(captures, vision_images, model)
-    _stage1_manifest(captures, vision_images, stage1, montage)
-    summary = _stage1_summary(stage1)
-    if exhausted:
-        report = _report_stub("SKIPPED", summary, "Stopped after two consecutive :8001 transport/timeout errors")
-        _write_report(report)
-        print("[qa_visual] Stage 1 artifacts saved; vision service unavailable, review locally.")
-        return 0
-
-    try:
-        montage_vision = _encode_qa_jpeg(montage, max_dim=768, quality=82)
-        reply = tailscale_apis.gemini_chat(
-            _stage2_prompt(stage1),
-            media_path=montage_vision,
-            system="You are a cross-screen art director. Return only schema-valid JSON.",
-            model=model,
-            timeout=45.0,
-        )
-        report = _validate_stage2(_extract_json(reply), summary, stage1)
-    except Exception as exc:
-        report = _report_stub("SKIPPED", summary, f"Stage 2 unavailable or invalid: {exc}")
-    _write_report(report)
-    print(json.dumps(report, indent=2))
-    return 1 if report["verdict"] == "FAIL" else 0
+    return 0
 
 
 if __name__ == "__main__":

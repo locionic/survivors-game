@@ -16,7 +16,7 @@ import os
 import shutil
 import subprocess
 import sys
-from collections import deque
+from collections import Counter, deque
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -25,6 +25,7 @@ from PIL import Image, ImageDraw
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parents[1]
 OUT_DIR = SCRIPT_DIR / "out" / "pixel_pack"
+DRY_RUN_OUT_DIR = SCRIPT_DIR / "out" / "pixel_pack_dry_run"
 DEFAULT_ANCHOR_PATH = SCRIPT_DIR / "out" / "pixel_pack_anchor.png"
 CONTACT_SHEET_PATH = SCRIPT_DIR / "out" / "pixel_pack_contact_sheet.png"
 
@@ -224,25 +225,61 @@ def _is_magenta_key(r: int, g: int, b: int) -> bool:
     return r >= 170 and b >= 170 and g <= 125 and (r - g) >= 55 and (b - g) >= 55
 
 
+def _sample_corner_bg(px: Any, w: int, h: int) -> Tuple[int, int, int]:
+    """Sample the 4 corners (2x2 patches) to detect the dominant background RGB."""
+    samples: List[Tuple[int, int, int]] = []
+    for cx, cy in ((0, 0), (max(0, w - 2), 0), (0, max(0, h - 2)), (max(0, w - 2), max(0, h - 2))):
+        for dx in (0, 1):
+            for dy in (0, 1):
+                sx = min(w - 1, cx + dx)
+                sy = min(h - 1, cy + dy)
+                r, g, b, a = px[sx, sy]
+                if a > 0:
+                    samples.append((r, g, b))
+    if not samples:
+        return (255, 0, 255)
+    # Quantize slightly to group near-identical JPEG/anti-aliased corner tones
+    buckets = Counter((r // 8 * 8, g // 8 * 8, b // 8 * 8) for r, g, b in samples)
+    dominant_bucket = buckets.most_common(1)[0][0]
+    matching = [s for s in samples if (s[0] // 8 * 8, s[1] // 8 * 8, s[2] // 8 * 8) == dominant_bucket]
+    mr = sum(s[0] for s in matching) // len(matching)
+    mg = sum(s[1] for s in matching) // len(matching)
+    mb = sum(s[2] for s in matching) // len(matching)
+    return (mr, mg, mb)
+
+
+def _is_bg_color(r: int, g: int, b: int, bg_rgb: Tuple[int, int, int], tol: int = 52) -> bool:
+    dr = r - bg_rgb[0]
+    dg = g - bg_rgb[1]
+    db = b - bg_rgb[2]
+    if (dr * dr + dg * dg + db * db) <= (tol * tol):
+        return True
+    if _is_magenta_key(bg_rgb[0], bg_rgb[1], bg_rgb[2]) and _is_magenta_key(r, g, b):
+        return True
+    return False
+
+
 def chroma_key_remove(img: Image.Image) -> Image.Image:
-    """Flood-fill #FF00FF background from borders + clean 1px magenta edge spill."""
+    """Auto-sample corner background, flood-fill from all 4 edges, and clean 1px edge halo."""
     rgba = img.convert("RGBA")
     w, h = rgba.size
     px = rgba.load()
+    bg_rgb = _sample_corner_bg(px, w, h)
+    bg_is_magenta = _is_magenta_key(bg_rgb[0], bg_rgb[1], bg_rgb[2])
     visited = [[False] * w for _ in range(h)]
     q: deque[Tuple[int, int]] = deque()
 
     for x in range(w):
         for y in (0, h - 1):
             r, g, b, a = px[x, y]
-            if a == 0 or _is_magenta_key(r, g, b):
+            if a == 0 or _is_bg_color(r, g, b, bg_rgb):
                 visited[y][x] = True
                 q.append((x, y))
     for y in range(h):
         for x in (0, w - 1):
             if not visited[y][x]:
                 r, g, b, a = px[x, y]
-                if a == 0 or _is_magenta_key(r, g, b):
+                if a == 0 or _is_bg_color(r, g, b, bg_rgb):
                     visited[y][x] = True
                     q.append((x, y))
 
@@ -252,11 +289,11 @@ def chroma_key_remove(img: Image.Image) -> Image.Image:
         for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
             if 0 <= nx < w and 0 <= ny < h and not visited[ny][nx]:
                 r, g, b, a = px[nx, ny]
-                if a == 0 or _is_magenta_key(r, g, b):
+                if a == 0 or _is_bg_color(r, g, b, bg_rgb):
                     visited[ny][nx] = True
                     q.append((nx, ny))
 
-    # Edge spill cleanup for opaque pixels adjacent to transparent background
+    # 1px edge halo cleanup for opaque pixels adjacent to transparent background
     for y in range(h):
         for x in range(w):
             r, g, b, a = px[x, y]
@@ -268,13 +305,14 @@ def chroma_key_remove(img: Image.Image) -> Image.Image:
                 if not (0 <= nx < w and 0 <= ny < h) or px[nx, ny][3] == 0:
                     touches_bg = True
                     break
-            if touches_bg and r > g + 35 and b > g + 35:
-                if r > 150 and b > 150 and g < 110:
+            if touches_bg:
+                if _is_bg_color(r, g, b, bg_rgb, tol=76):
                     px[x, y] = (0, 0, 0, 0)
-                else:
+                    continue
+                if bg_is_magenta and r > g + 35 and b > g + 35:
                     px[x, y] = (min(r, g + 18), g, min(b, g + 18), 255)
-            else:
-                px[x, y] = (r, g, b, 255)
+                    continue
+            px[x, y] = (r, g, b, 255)
     return rgba
 
 
@@ -410,26 +448,133 @@ def build_contact_sheet(entries: List[Tuple[str, int, Path]], out_path: Path) ->
     return out_path
 
 
+def _is_stale_dummy_anchor(path: Path) -> bool:
+    """Detect if an existing anchor file is a 128x128 solid-magenta dry-run dummy."""
+    if not path.is_file():
+        return False
+    try:
+        im = Image.open(path).convert("RGBA")
+        if im.size != (128, 128):
+            return False
+        px = im.load()
+        if px[0, 0] != (255, 0, 255, 255) or px[127, 127] != (255, 0, 255, 255):
+            return False
+        colors = im.getcolors(maxcolors=16)
+        return colors is not None and len(colors) <= 8
+    except Exception:
+        return False
+
+
+def _craft_prompt_with_gemini(
+    char_spec: Dict[str, Any],
+    anchor_path: Optional[Path] = None,
+    prior_feedback: Optional[Dict[str, Any]] = None,
+    failed_png_path: Optional[Path] = None,
+    model: str = "neon",
+) -> str:
+    """Use free-gemini-api (neon) to author or refine a crisp pixel-art image prompt."""
+    char_id = str(char_spec["id"])
+    category = str(char_spec["category"])
+    fallback_prompt = (
+        f"16-bit top-down 3/4 view pixel-art single character sprite matching the reference style: "
+        f"{char_spec['prompt']}. Flat solid #FF00FF magenta background, crisp 1px dark #111318 outline, "
+        f"no drop shadow, no grid, no text."
+    )
+    media: List[Path] = []
+    if anchor_path is not None and anchor_path.is_file():
+        media.append(anchor_path)
+    if failed_png_path is not None and failed_png_path.is_file():
+        media.append(failed_png_path)
+
+    empty_hands_rule = (
+        "Operators and NPCs MUST have empty gloved hands (NO weapon held) so modular weapons attach cleanly."
+        if category in ("operator", "npc")
+        else "Zombie/boss silhouette should read unmistakably at 64x64."
+    )
+
+    if prior_feedback is None:
+        ask = (
+            f"You are a 16-bit pixel-art prompt architect for a top-down zombie survival game (Z-Survivor: Outbreak).\n"
+            f"Character ID: {char_id} ({category})\n"
+            f"Base description: {char_spec['prompt']}\n\n"
+            "Write ONE tight, concrete image generation prompt (under 75 words) for Flow-Agent (NARWHAL):\n"
+            "- Single centered full-body character in 16-bit top-down 3/4 view matching the reference style/palette.\n"
+            "- Flat solid #FF00FF magenta background, crisp 1px dark #111318 outline, zero drop shadow, zero text/grid.\n"
+            f"- {empty_hands_rule}\n"
+            "- Emphasize distinct silhouette & role details (e.g. SWAT visor + tactical vest, Scout hood, Pyro hazmat tank, Medic cross satchel).\n"
+            "Reply ONLY with the prompt string, no quotes or markdown."
+        )
+    else:
+        issues = "; ".join(str(x) for x in prior_feedback.get("issues", []))
+        hint = str(prior_feedback.get("fix_hint", "")).strip()
+        ask = (
+            f"The previous generated sprite for '{char_id}' ({category}) failed QA.\n"
+            f"Issues: {issues}\n"
+            f"Fix hint: {hint}\n"
+            "Inspect the attached reference anchor (first) and failed sprite (second), then rewrite ONE improved "
+            "image prompt (under 80 words) for Flow-Agent (NARWHAL) that fixes those exact issues.\n"
+            f"Keep flat solid #FF00FF background, 16-bit top-down 3/4 view, 1px dark outline, no text/grid. {empty_hands_rule}\n"
+            "Reply ONLY with the prompt string, no quotes or markdown."
+        )
+
+    try:
+        crafted = tailscale_apis.gemini_chat(
+            ask,
+            media_path=media if media else None,
+            model=model,
+            timeout=45.0,
+        ).strip().strip('"').strip("'")
+        if crafted and len(crafted) >= 20 and "sorry" not in crafted.lower():
+            return crafted
+    except Exception as exc:
+        print(f"[gen_pixel_pack] Prompt architect ({model}) unavailable ({exc}); using base prompt")
+    return fallback_prompt
+
+
+def _run_qa_with_fallback(
+    out_path: Path,
+    expected_spec: str,
+    anchor_path: Path,
+) -> Tuple[bool, Dict[str, Any]]:
+    """Run qa_asset_gate with one retry on gemini-2.5-flash if primary returns non-JSON/soft-refusal."""
+    ok, res = qa_asset_gate.check_generated_asset(
+        out_path,
+        expected_spec=expected_spec,
+        ref_path=anchor_path,
+        min_score=4,
+    )
+    issues = [str(x) for x in res.get("issues", [])]
+    non_json = any(iss.startswith("Non-JSON reply:") or iss.startswith("Invalid JSON:") for iss in issues)
+    if not ok and int(res.get("score", 0) or 0) == 0 and non_json:
+        print(f"[gen_pixel_pack] QA soft-refusal/non-JSON on {out_path.name}; retrying QA with gemini-2.5-flash")
+        ok, res = qa_asset_gate.check_generated_asset(
+            out_path,
+            expected_spec=expected_spec,
+            ref_path=anchor_path,
+            min_score=4,
+            model="gemini-2.5-flash",
+        )
+    return ok, res
+
+
 def _generate_with_qa(
     entry: Dict[str, Any],
     anchor_path: Path,
     palette_img: Image.Image,
     out_path: Path,
     model: str,
+    prompt_model: str = "neon",
 ) -> Path:
     char_id = str(entry["id"])
+    category = str(entry["category"])
     target_size = int(entry["size"])
-    base_prompt = (
-        f"16-bit top-down 3/4 view pixel-art single character sprite matching the reference style: "
-        f"{entry['prompt']}. Flat solid #FF00FF magenta background, crisp 1px dark #111318 outline, "
-        f"no drop shadow, no grid, no text."
-    )
     expected_spec = (
-        f"Single centered {char_id} character sprite in 16-bit top-down 3/4 pixel art matching the "
-        f"reference style, clean transparent background, crisp 1px dark outline, no text or grid."
+        f"Single-pose {target_size}x{target_size} top-down 3/4 pixel-art {category} sprite ({char_id}), "
+        f"empty hands / no weapon required for operators, clean transparent background, "
+        f"crisp 1px dark outline, no text or grid."
     )
 
-    cur_prompt = base_prompt
+    cur_prompt = _craft_prompt_with_gemini(entry, anchor_path=anchor_path, model=prompt_model)
     best_processed: Optional[Image.Image] = None
     best_score = -1
 
@@ -447,12 +592,7 @@ def _generate_with_qa(
         processed = postprocess_sprite(raw_img, target_size, palette_img)
         processed.save(out_path)
 
-        ok, res = qa_asset_gate.check_generated_asset(
-            out_path,
-            expected_spec=expected_spec,
-            ref_path=anchor_path,
-            min_score=4,
-        )
+        ok, res = _run_qa_with_fallback(out_path, expected_spec=expected_spec, anchor_path=anchor_path)
         raw_score = int(res.get("score", 0) or 0)
         norm_score = raw_score * 2 if 1 <= raw_score <= 5 else raw_score
         if norm_score >= best_score:
@@ -463,9 +603,14 @@ def _generate_with_qa(
         if skipped or (ok and norm_score >= 7):
             return out_path
 
-        hint = str(res.get("fix_hint") or "; ".join(res.get("issues", []))).strip()
-        if hint and attempt < 3:
-            cur_prompt = f"{base_prompt} FIX REQUIRED: {hint}"
+        if attempt < 3:
+            cur_prompt = _craft_prompt_with_gemini(
+                entry,
+                anchor_path=anchor_path,
+                prior_feedback=res,
+                failed_png_path=out_path,
+                model=prompt_model,
+            )
 
     if best_processed is not None:
         best_processed.save(out_path)
@@ -477,6 +622,8 @@ def run_pipeline(
     only_ids: Optional[List[str]],
     dry_run: bool,
     model: str,
+    prompt_model: str = "neon",
+    regenerate_anchor: bool = False,
 ) -> int:
     selected = CHARACTER_MANIFEST
     if only_ids:
@@ -487,22 +634,35 @@ def run_pipeline(
             print(f"[gen_pixel_pack] Unknown character IDs: {sorted(unknown)}", file=sys.stderr)
             return 2
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
     if dry_run:
+        run_out_dir = DRY_RUN_OUT_DIR
+        run_anchor_path = DRY_RUN_OUT_DIR / "pixel_pack_anchor.png"
+        run_sheet_path = DRY_RUN_OUT_DIR / "pixel_pack_contact_sheet.png"
+        run_out_dir.mkdir(parents=True, exist_ok=True)
         anchor_img = _make_dummy_sprite(64, (58, 92, 138), "operator")
-        anchor_path.parent.mkdir(parents=True, exist_ok=True)
-        anchor_img.save(anchor_path)
+        anchor_img.save(run_anchor_path)
     else:
-        if not anchor_path.is_file():
-            print(f"[gen_pixel_pack] Step A: Generating Master Style Anchor -> {anchor_path}")
+        run_out_dir = OUT_DIR
+        run_anchor_path = anchor_path
+        run_sheet_path = CONTACT_SHEET_PATH
+        run_out_dir.mkdir(parents=True, exist_ok=True)
+        if regenerate_anchor and run_anchor_path.is_file():
+            print(f"[gen_pixel_pack] Removing existing anchor (--regenerate-anchor): {run_anchor_path}")
+            run_anchor_path.unlink()
+        elif _is_stale_dummy_anchor(run_anchor_path):
+            print(f"[gen_pixel_pack] Removing stale dry-run dummy anchor: {run_anchor_path}")
+            run_anchor_path.unlink()
+
+        if not run_anchor_path.is_file():
+            print(f"[gen_pixel_pack] Step A: Generating Master Style Anchor -> {run_anchor_path}")
             tailscale_apis.generate_image(
                 prompt=STYLE_ANCHOR_PROMPT,
-                out_path=anchor_path,
+                out_path=run_anchor_path,
                 aspect="square",
                 model=model,
                 timeout=180.0,
             )
-        anchor_img = Image.open(anchor_path)
+        anchor_img = Image.open(run_anchor_path)
 
     palette_img = build_shared_palette(anchor_img, max_colors=32)
     sheet_entries: List[Tuple[str, int, Path]] = []
@@ -510,7 +670,7 @@ def run_pipeline(
     for entry in selected:
         char_id = str(entry["id"])
         target_size = int(entry["size"])
-        out_png = OUT_DIR / f"{char_id}.png"
+        out_png = run_out_dir / f"{char_id}.png"
         if dry_run:
             raw_img = _make_dummy_sprite(target_size, tuple(entry["dummy_color"]), str(entry["category"]))
             processed = postprocess_sprite(raw_img, target_size, palette_img)
@@ -518,10 +678,10 @@ def run_pipeline(
             print(f"[dry-run] {char_id}: {processed.size[0]}x{processed.size[1]} -> {out_png}")
         else:
             print(f"[gen_pixel_pack] Generating {char_id} ({target_size}x{target_size})...")
-            _generate_with_qa(entry, anchor_path, palette_img, out_png, model=model)
+            _generate_with_qa(entry, run_anchor_path, palette_img, out_png, model=model, prompt_model=prompt_model)
         sheet_entries.append((char_id, target_size, out_png))
 
-    sheet_path = build_contact_sheet(sheet_entries, CONTACT_SHEET_PATH)
+    sheet_path = build_contact_sheet(sheet_entries, run_sheet_path)
     print(f"[gen_pixel_pack] Contact sheet saved -> {sheet_path} ({len(sheet_entries)} sprites)")
     return 0
 
@@ -669,6 +829,8 @@ def main() -> int:
     parser.add_argument("--only", type=str, default="", help="Comma-separated character IDs to process")
     parser.add_argument("--dry-run", action="store_true", help="Preview actions without API calls or modifying assets/")
     parser.add_argument("--model", type=str, default="NARWHAL", help="Flow-Agent image model")
+    parser.add_argument("--prompt-model", type=str, default="neon", help="free-gemini-api model for prompt authoring & retry refinement")
+    parser.add_argument("--regenerate-anchor", action="store_true", help="Delete any existing anchor and regenerate a fresh Master Style Anchor")
     parser.add_argument("--install", action="store_true", help="Install already-generated PNGs into assets/textures/ and update SpriteFrames .tres")
     parser.add_argument("--from-dir", type=Path, default=OUT_DIR, help="Directory containing approved <id>.png files for --install")
     parser.add_argument("--verify", action="store_true", help="Run godot --import and ./scripts/ci.sh after --install")
@@ -684,7 +846,14 @@ def main() -> int:
             verify=args.verify,
             deploy=args.deploy,
         )
-    return run_pipeline(anchor_path=args.anchor, only_ids=only_ids, dry_run=args.dry_run, model=args.model)
+    return run_pipeline(
+        anchor_path=args.anchor,
+        only_ids=only_ids,
+        dry_run=args.dry_run,
+        model=args.model,
+        prompt_model=args.prompt_model,
+        regenerate_anchor=args.regenerate_anchor,
+    )
 
 
 if __name__ == "__main__":

@@ -181,7 +181,7 @@ func _update_flashlight(delta: float) -> void:
 		if selected_weapon_slot >= 0 and selected_weapon_slot < _gun_slots.size():
 			active_wid = str(_gun_slots[selected_weapon_slot].get("id", ""))
 		var starter_gun := str(GameData.get_operator_data().get("starter_weapon", ""))
-		weapon_rig.visible = (op_sprite_id != "survivor") and (selected_weapon_slot == 0 or (active_wid != "" and active_wid != starter_gun))
+		weapon_rig.visible = selected_weapon_slot == 0 or active_wid != ""
 		if op_sprite_id == "survivor":
 			_sync_swat_weapon_spriteframes(active_wid)
 		var aiming_left := _aim_direction.x < 0.0
@@ -240,18 +240,10 @@ func apply_operator() -> void:
 	emit_signal("xp_changed", xp, xp_req, level)
 	_rebuild_weapon_rig(GameData.equipped_weapons)
 
-func _sync_swat_weapon_spriteframes(weapon_id: String) -> void:
+func _sync_swat_weapon_spriteframes(_weapon_id: String) -> void:
 	if not is_instance_valid(sprite):
 		return
 	var target_path := "res://assets/textures/custom/hero_survivor_spriteframes.tres"
-	if weapon_id == "baton":
-		target_path = "res://assets/textures/custom/hero_survivor_baton_spriteframes.tres"
-	elif weapon_id in ["pistol", "smg"]:
-		target_path = "res://assets/textures/custom/hero_survivor_pistol_spriteframes.tres"
-	elif weapon_id == "rifle":
-		target_path = "res://assets/textures/custom/hero_survivor_rifle_spriteframes.tres"
-	elif weapon_id in ["rpg", "flamer"]:
-		target_path = "res://assets/textures/custom/hero_survivor_heavy_spriteframes.tres"
 	if target_path == _active_swat_sf_path:
 		return
 	if not ResourceLoader.exists(target_path):
@@ -281,7 +273,7 @@ func _apply_survivor_spriteframes(sp: AnimatedSprite2D, op: Dictionary) -> void:
 	sp.scale = Vector2.ONE
 	sp.position = Vector2(0.0, -30.0)
 	sp.flip_h = false
-	_base_sprite_modulate = Color(op.get("color", Color.WHITE)).lerp(Color.WHITE, 0.72)
+	_base_sprite_modulate = Color.WHITE
 	sp.modulate = _base_sprite_modulate
 	sp.speed_scale = 1.0
 	sp.visible = true

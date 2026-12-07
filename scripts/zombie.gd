@@ -135,14 +135,14 @@ func _configure_kind() -> void:
 			max_hp = 42.0; speed = 68.0; contact_dmg = 12.0; xp_drop = 18.0; gold_drop = 6
 		"breacher":
 			max_hp = 150.0; speed = 52.0; contact_dmg = 18.0; xp_drop = 28.0; gold_drop = 9
-			sf_id = "zombie_bloater"
+			sf_id = "zombie_breacher" if ResourceLoader.exists("res://assets/textures/custom/zombie_breacher_spriteframes.tres") else "zombie_bloater"
 		"screamer":
 			max_hp = 22.0; speed = 118.0; contact_dmg = 7.0; xp_drop = 16.0; gold_drop = 6
-			sf_id = "zombie_runner"
+			sf_id = "zombie_screamer" if ResourceLoader.exists("res://assets/textures/custom/zombie_screamer_spriteframes.tres") else "zombie_runner"
 		"juggernaut_boss":
 			is_boss = true
 			max_hp = 1250.0; speed = 72.0; contact_dmg = 32.0; xp_drop = 150.0; gold_drop = 55
-			sf_id = "night_boss"
+			sf_id = "juggernaut_boss" if ResourceLoader.exists("res://assets/textures/custom/juggernaut_boss_spriteframes.tres") else "night_boss"
 		"alpha":
 			is_boss = true
 			max_hp = 260.0; speed = 104.0; contact_dmg = 16.0; xp_drop = 65.0; gold_drop = 30
@@ -156,17 +156,17 @@ func _configure_kind() -> void:
 		_apply_zombie_spriteframes(sprite, sf_id)
 
 func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
-	if sf_id == "night_boss":
-		var boss_sf_path := "res://assets/textures/custom/night_boss_spriteframes.tres"
+	if sf_id in ["night_boss", "juggernaut_boss"]:
+		var boss_sf_path := "res://assets/textures/custom/%s_spriteframes.tres" % sf_id
+		if not ResourceLoader.exists(boss_sf_path):
+			boss_sf_path = "res://assets/textures/custom/night_boss_spriteframes.tres"
 		if not ResourceLoader.exists(boss_sf_path):
 			boss_sf_path = "res://assets/textures/custom/zombie_bloater_spriteframes.tres"
 		if not ResourceLoader.exists(boss_sf_path):
 			sp.visible = true
 			return
 		sp.sprite_frames = load(boss_sf_path) as SpriteFrames
-		sp.modulate = Color(1.22, 1.32, 1.15, 1.0)
-		if kind == "juggernaut_boss":
-			sp.modulate = Color(1.42, 1.05, 0.82, 1.0)
+		sp.modulate = Color.WHITE
 		var boss_glow := PointLight2D.new()
 		boss_glow.name = "BossBioGlow"
 		boss_glow.texture = UITheme.radial_light_texture()

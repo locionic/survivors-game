@@ -49,7 +49,9 @@ func _ready() -> void:
 	visual_pivot.position = Vector2(0.0, 12.0)
 	add_child(visual_pivot)
 
-	var sf_path := "res://assets/textures/custom/hero_survivor_spriteframes.tres"
+	var sf_path := "res://assets/textures/custom/survivor_npc_spriteframes.tres"
+	if not ResourceLoader.exists(sf_path):
+		sf_path = "res://assets/textures/custom/hero_survivor_spriteframes.tres"
 	if not ResourceLoader.exists(sf_path):
 		push_error("Missing rescue NPC SpriteFrames resource: %s" % sf_path)
 		return

@@ -1,6 +1,6 @@
 extends Node
 
-func _verify_directional_frames(resource_path: String, directions: Array[String]) -> SpriteFrames:
+func _verify_directional_frames(resource_path: String, directions: Array[String], expected_size: int = 64) -> SpriteFrames:
 	var sprite_frames := load(resource_path) as SpriteFrames
 	assert(sprite_frames != null, "SpriteFrames resource should load: %s" % resource_path)
 	for direction in directions:
@@ -10,7 +10,7 @@ func _verify_directional_frames(resource_path: String, directions: Array[String]
 		assert(sprite_frames.get_animation_speed(animation) > 0.0, "%s should animate %s at non-zero FPS" % [resource_path, animation])
 		for frame_index in range(sprite_frames.get_frame_count(animation)):
 			var texture := sprite_frames.get_frame_texture(animation, frame_index)
-			assert(texture != null and texture.get_size() == Vector2(64, 64), "%s %s frames should be 64x64" % [resource_path, animation])
+			assert(texture != null and texture.get_size() == Vector2(expected_size, expected_size), "%s %s frames should be %dx%d" % [resource_path, animation, expected_size, expected_size])
 	return sprite_frames
 
 func _verify_custom_resource_paths() -> void:
@@ -289,10 +289,10 @@ func _ready() -> void:
 	for barrel in get_tree().get_nodes_in_group("burning_barrels"):
 		var fire_glow := (barrel as Node2D).get_node("FireGlow") as PointLight2D
 		assert(fire_glow.energy <= 0.5, "Barrel light should preserve crisp night fog without washing the floor")
-	assert(ResourceLoader.exists("res://assets/textures/custom/hero_survivor_spriteframes.tres"), "The 64px survivor SpriteFrames should be available")
+	assert(ResourceLoader.exists("res://assets/textures/custom/survivor_npc_spriteframes.tres"), "The 64px survivor_npc SpriteFrames should be available")
 	for survivor_node in get_tree().get_nodes_in_group("survivors"):
 		var rescue_npc := survivor_node as SurvivorRescue
-		assert(is_instance_valid(rescue_npc.anim_sprite) and rescue_npc.anim_sprite.sprite_frames == load("res://assets/textures/custom/hero_survivor_spriteframes.tres"), "Rescue NPCs should share the 64px survivor SpriteFrames")
+		assert(is_instance_valid(rescue_npc.anim_sprite) and rescue_npc.anim_sprite.sprite_frames == load("res://assets/textures/custom/survivor_npc_spriteframes.tres"), "Rescue NPCs should use survivor_npc_spriteframes.tres")
 		assert(rescue_npc.anim_sprite.scale == Vector2.ONE, "Rescue NPCs should match player sprite scale")
 	assert(SoundFX.SFX_VARIANT_PATHS.has("gunshot") and not SoundFX.SFX_PATHS.has("gunshot"), "Gunfire should use the compact OGG sound pool")
 	assert(SoundFX.SFX_VARIANT_PATHS.has("zombie_groan") and not SoundFX.SFX_PATHS.has("zombie_groan"), "Zombie voices should use the compact OGG sound pool")
@@ -753,7 +753,7 @@ func _ready() -> void:
 	arena.world_layer.add_child(boss_z)
 	assert(boss_z.is_boss and boss_z.sprite != null and boss_z.sprite.sprite_frames != null, "Boss should load SpriteFrames")
 	assert(boss_z.sprite.sprite_frames.resource_path.ends_with("night_boss_spriteframes.tres"), "Boss must use night_boss_spriteframes.tres")
-	_verify_directional_frames(boss_z.sprite.sprite_frames.resource_path, ["right", "left"])
+	_verify_directional_frames(boss_z.sprite.sprite_frames.resource_path, ["right", "left"], 128)
 	assert(not zombie_paths.has(boss_z.sprite.sprite_frames.resource_path), "Boss SpriteFrames must differ from every standard zombie resource")
 	assert(not boss_z.sprite.sprite_frames.has_animation("walk_down") and not boss_z.sprite.sprite_frames.has_animation("walk_up"), "Boss should expose only its authored horizontal walk directions")
 	boss_z.velocity = Vector2(-60.0, 0.0)

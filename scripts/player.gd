@@ -87,8 +87,6 @@ var _dry_fire_lock: float = 0.0
 var _qa_visual_enabled: bool = false
 var _qa_visual_timer: float = 0.0
 static var _hit_shader: Shader = null
-var _swat_sf_cache: Dictionary = {}
-var _active_swat_sf_path: String = ""
 @onready var visual_pivot: Node2D = get_node_or_null("VisualPivot")
 @onready var sprite: AnimatedSprite2D = get_node_or_null("VisualPivot/AnimatedSprite2D")
 @onready var magnet_area: Area2D = get_node_or_null("MagnetArea")
@@ -179,14 +177,10 @@ func _update_flashlight(delta: float) -> void:
 	var is_reloading := not firearm.is_empty() and float(firearm.get("reload_timer", 0.0)) > 0.0
 	if is_instance_valid(weapon_rig):
 		z_index = clampi(int(global_position.y * 0.05) + 100, 1, 240)
-		var op_sprite_id := str(GameData.get_operator_data().get("sprite_id", ""))
 		var active_wid := ""
 		if selected_weapon_slot >= 0 and selected_weapon_slot < _gun_slots.size():
 			active_wid = str(_gun_slots[selected_weapon_slot].get("id", ""))
-		var starter_gun := str(GameData.get_operator_data().get("starter_weapon", ""))
 		weapon_rig.visible = selected_weapon_slot == 0 or active_wid != ""
-		if op_sprite_id == "survivor":
-			_sync_swat_weapon_spriteframes(active_wid)
 		var aiming_left := _aim_direction.x < 0.0
 		weapon_rig.z_index = -1 if _aim_direction.y < -0.25 else 2
 		var reload_tilt := (0.24 if not aiming_left else -0.24) if is_reloading else 0.0
@@ -242,28 +236,6 @@ func apply_operator() -> void:
 	emit_signal("hp_changed", hp, max_hp)
 	emit_signal("xp_changed", xp, xp_req, level)
 	_rebuild_weapon_rig(GameData.equipped_weapons)
-
-func _sync_swat_weapon_spriteframes(_weapon_id: String) -> void:
-	if not is_instance_valid(sprite):
-		return
-	var target_path := "res://assets/textures/custom/hero_survivor_spriteframes.tres"
-	if target_path == _active_swat_sf_path:
-		return
-	if not ResourceLoader.exists(target_path):
-		return
-	if not _swat_sf_cache.has(target_path):
-		_swat_sf_cache[target_path] = load(target_path) as SpriteFrames
-	var sf: SpriteFrames = _swat_sf_cache.get(target_path)
-	if sf == null:
-		return
-	var prev_anim := sprite.animation
-	var prev_frame := sprite.frame
-	sprite.sprite_frames = sf
-	_active_swat_sf_path = target_path
-	if sf.has_animation(prev_anim):
-		sprite.play(prev_anim)
-		sprite.frame = mini(prev_frame, sf.get_frame_count(prev_anim) - 1)
-
 
 func _apply_survivor_spriteframes(sp: AnimatedSprite2D, op: Dictionary) -> void:
 	var sprite_id := str(op.get("sprite_id", ""))

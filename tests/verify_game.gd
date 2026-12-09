@@ -1131,6 +1131,20 @@ func _ready() -> void:
 	arena.player._animate_body(0.016, Vector2.ZERO)
 	arena.player.is_crouching = false
 	arena.player.velocity = Vector2.ZERO
+	arena.player._aim_direction = Vector2.RIGHT
+	arena.player._facing = Vector2.RIGHT
+	arena.player._attack_anim_t = 0.20
+	arena.player._animate_body(0.016, Vector2.ZERO)
+	assert(arena.player.sprite.animation == "idle_right" and arena.player.sprite.is_playing(), "Standing attack without attack_* sheet must keep idle_right instead of snapping to walk_right frame 0")
+	arena.player.velocity = Vector2(-120.0, 0.0)
+	arena.player._aim_mode_mouse = true
+	arena.player._aim_direction = Vector2.RIGHT
+	arena.player._attack_anim_t = 0.20
+	arena.player._animate_body(0.016, Vector2.LEFT)
+	assert(arena.player.sprite.animation == "walk_right" and arena.player.sprite.speed_scale < 0.0, "Backpedaling while attacking must preserve negative speed_scale reverse walk")
+	arena.player._attack_anim_t = 0.0
+	arena.player.velocity = Vector2.ZERO
+	arena.player._aim_mode_mouse = false
 
 	var z_scene := load("res://scenes/zombie.tscn") as PackedScene
 	for z_kind in ["walker", "runner", "bloater", "spitter", "breacher", "screamer", "boss", "juggernaut_boss"]:
@@ -1148,15 +1162,19 @@ func _ready() -> void:
 			z_inst._screamer_telegraph = 0.4
 			z_inst._animate_zombie(0.016, Vector2.RIGHT)
 		z_inst.set_dormant_sleeper(null)
+		z_inst.velocity = Vector2.ZERO
 		z_inst._animate_zombie(0.016, Vector2.ZERO)
+		assert(z_inst.sprite.frame == 1, "%s idle/sleeper should rest on neutral frame 1 (got %d)" % [z_kind, z_inst.sprite.frame])
 		z_inst.queue_free()
 
 	var npc := SurvivorRescue.new()
 	npc.setup("vance", "Dr. Vance", "CLINIC", Vector2(200.0, 200.0), Vector2(-340.0, -260.0))
 	arena.add_child(npc)
 	npc._animate_npc(0.016, 0.0)
+	assert(npc.anim_sprite.frame == 1 and not npc.anim_sprite.is_playing(), "Trapped/idle rescue NPC should pause on neutral frame 1")
 	npc.state = SurvivorRescue.STATE_FOLLOWING
 	npc._animate_npc(0.016, 95.0)
+	assert(npc.anim_sprite.is_playing(), "Following rescue NPC should play walk cycle")
 	npc.queue_free()
 
 	var bite_z := z_scene.instantiate() as Zombie

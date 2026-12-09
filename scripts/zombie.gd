@@ -741,10 +741,11 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 			sprite.speed_scale = clampf(spd / maxf(1.0, speed), 0.75, 1.45) if moving else 1.0
 			if sprite.sprite_frames.has_animation(boss_anim) and sprite.animation != boss_anim:
 				sprite.play(boss_anim)
-			if not moving and sprite.is_playing():
-				sprite.pause()
-				sprite.frame = 0
-			elif moving and not sprite.is_playing():
+			if not moving:
+				if sprite.is_playing():
+					sprite.pause()
+				sprite.frame = mini(1, sprite.sprite_frames.get_frame_count(boss_anim) - 1)
+			elif not sprite.is_playing():
 				sprite.play(boss_anim)
 		else:
 			var intent_dir := dir if dir.length_squared() > 0.01 else _last_dir
@@ -770,7 +771,7 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 						sprite.play(walk_anim)
 				else:
 					sprite.pause()
-					sprite.frame = 0
+					sprite.frame = mini(1, sprite.sprite_frames.get_frame_count(walk_anim) - 1)
 
 	if is_instance_valid(_shadow_node):
 		var shadow_mod := (1.0 - hop * 0.04) if moving else (1.0 - breath * 0.04)

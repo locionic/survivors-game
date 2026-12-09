@@ -720,13 +720,12 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 		_sync_back_holster_facing()
 		var dir_str := _resolve_facing_dir_str(face_vec, delta)
 		var walk_anim := "walk_%s" % dir_str
-		var state_name := "idle"
-		if _hurt_anim_t > 0.0:
+		var idle_anim := "idle_%s" % dir_str
+		var state_name := "walk" if moving else "idle"
+		if _hurt_anim_t > 0.0 and sprite.sprite_frames.has_animation("hurt_%s" % dir_str):
 			state_name = "hurt"
-		elif _attack_anim_t > 0.0 or _melee_sheet_timer > 0.0:
+		elif (_attack_anim_t > 0.0 or _melee_sheet_timer > 0.0) and sprite.sprite_frames.has_animation("attack_%s" % dir_str):
 			state_name = "attack"
-		elif moving:
-			state_name = "walk"
 		var backpedaling := moving and state_name == "walk" and velocity.length_squared() > 100.0 and velocity.normalized().dot(_aim_direction.normalized()) < -0.25
 		if moving and state_name == "walk" and is_sprinting_now and not backpedaling and not stealth_active and sprite.sprite_frames.has_animation("run_%s" % dir_str):
 			state_name = "run"
@@ -740,6 +739,9 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 		if sprite.sprite_frames.has_animation(anim_name):
 			if sprite.animation != anim_name or not sprite.is_playing():
 				sprite.play(anim_name)
+		elif not moving and sprite.sprite_frames.has_animation(idle_anim):
+			if sprite.animation != idle_anim or not sprite.is_playing():
+				sprite.play(idle_anim)
 		elif sprite.sprite_frames.has_animation(walk_anim):
 			if sprite.animation != walk_anim:
 				sprite.play(walk_anim)
@@ -748,7 +750,7 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 					sprite.play(walk_anim)
 			else:
 				sprite.pause()
-				sprite.frame = 0
+				sprite.frame = mini(1, sprite.sprite_frames.get_frame_count(walk_anim) - 1)
 	_publish_visual_qa_state(delta)
 	if is_instance_valid(_shadow_node):
 		var shadow_base := 0.88 if stealth_active else 1.0

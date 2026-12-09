@@ -270,9 +270,9 @@ func _animate_npc(delta: float, spd: float) -> void:
 			if spd >= 10.0:
 				if not anim_sprite.is_playing():
 					anim_sprite.play(walk_anim)
-			elif anim_sprite.is_playing():
+			else:
 				anim_sprite.pause()
-				anim_sprite.frame = 0
+				anim_sprite.frame = mini(1, anim_sprite.sprite_frames.get_frame_count(walk_anim) - 1)
 	if is_instance_valid(_shadow_node):
 		_shadow_node.scale = Vector2.ONE * clampf(1.0 - hop * 0.045, 0.78, 1.0)
 

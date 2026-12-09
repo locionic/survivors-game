@@ -27,13 +27,15 @@ BUILD_DIR="$PROJECT_DIR/build/web"
 GODOT_BIN="${GODOT:-$(command -v godot || echo "$HOME/.local/bin/godot")}"
 
 mkdir -p "$BUILD_DIR"
+touch "$PROJECT_DIR/build/.gdignore"
+rm -f "$BUILD_DIR"/*.import
 
 echo "=== Exporting Z-Survivor: Outbreak for Web (CrazyGames / Poki / itch.io) ==="
 echo "Portal target: $PORTAL"
 
 TEMPLATES_DIR="$HOME/.local/share/godot/export_templates/4.3.stable"
 
-if [ ! -f "$TEMPLATES_DIR/web_nothreads.zip" ] && [ ! -f "$TEMPLATES_DIR/web_dlink_nothreads.zip" ]; then
+if [ ! -f "$TEMPLATES_DIR/web_nothreads_release.zip" ] && [ ! -f "$TEMPLATES_DIR/web_nothreads.zip" ] && [ ! -f "$TEMPLATES_DIR/web_dlink_nothreads.zip" ]; then
     echo ""
     echo "Notice: Godot export templates not yet detected."
     echo "You can install them directly inside Godot editor:"

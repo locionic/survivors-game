@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Deploy Z-Survivor: Outbreak to itch.io (locionic/z-survivor-outbreak:html5)
-TARGET="${ITCH_TARGET:-locionic/z-survivor-outbreak:html5}"
+# Deploy Z-Survivor: Outbreak to itch.io (locionic/survivorquest:html5)
+TARGET="${ITCH_TARGET:-locionic/survivorquest:html5}"
 BUTLER_BIN="${BUTLER_BIN:-$(command -v butler || echo "$HOME/.local/bin/butler")}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="$REPO_ROOT/build/web"
@@ -27,6 +27,8 @@ if ! command -v "$BUTLER_BIN" &>/dev/null && [ ! -f "$BUTLER_BIN" ]; then
 fi
 
 mkdir -p "$BUILD_DIR"
+touch "$REPO_ROOT/build/.gdignore"
+rm -f "$BUILD_DIR"/*.import
 echo "Importing latest assets before packing Web resources..."
 godot --headless --path "$REPO_ROOT" --import
 echo "Rebuilding the complete Web export and fresh index.pck..."

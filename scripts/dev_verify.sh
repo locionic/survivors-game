@@ -3,6 +3,8 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 mkdir -p build/web
+touch build/.gdignore
+rm -f build/web/*.import
 
 godot --headless --path . --import
 ./scripts/ci.sh

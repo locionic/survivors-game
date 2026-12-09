@@ -67,7 +67,7 @@ The executable verification scene is [tests/verify_game.gd](tests/verify_game.gd
 
 ## itch.io / Web Portals
 
-- Deploy target: `locionic/z-survivor-outbreak:html5`
+- Deploy target: `locionic/survivorquest:html5`
 - Override with `ITCH_TARGET=owner/channel ./scripts/deploy_itch.sh`
 - CrazyGames and Poki SDK hooks are optional; itch.io and local web builds use the same no-SDK fallback.
 - Meta progression uses `user://z_survivor_save.cfg`, mirrored to `localStorage` in Web builds.

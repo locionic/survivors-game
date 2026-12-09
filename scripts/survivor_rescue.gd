@@ -50,7 +50,8 @@ func _ready() -> void:
 	visual_pivot.position = Vector2(0.0, 12.0)
 	add_child(visual_pivot)
 
-	var sf_path := "res://assets/textures/custom/survivor_npc_spriteframes.tres"
+	var dedicated_sf := "res://assets/textures/custom/survivor_%s_spriteframes.tres" % survivor_id
+	var sf_path := dedicated_sf if (not survivor_id.is_empty() and ResourceLoader.exists(dedicated_sf)) else "res://assets/textures/custom/survivor_npc_spriteframes.tres"
 	if not ResourceLoader.exists(sf_path):
 		sf_path = "res://assets/textures/custom/hero_survivor_spriteframes.tres"
 	if not ResourceLoader.exists(sf_path):
@@ -59,15 +60,10 @@ func _ready() -> void:
 	anim_sprite = AnimatedSprite2D.new()
 	anim_sprite.sprite_frames = load(sf_path) as SpriteFrames
 	anim_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	anim_sprite.scale = Vector2.ONE
-	anim_sprite.position = Vector2(0.0, -30.0)
+	anim_sprite.scale = Vector2(0.90, 0.90)
+	anim_sprite.position = Vector2(0.0, -27.0)
 	anim_sprite.visible = true
-	var tints := {
-		"vance": Color(0.88, 1.10, 1.24),
-		"ash": Color(1.20, 1.12, 0.82),
-		"kuro": Color(1.02, 1.08, 1.18),
-	}
-	anim_sprite.modulate = tints.get(survivor_id, Color(1.12, 1.16, 1.22))
+	anim_sprite.modulate = Color.WHITE
 	anim_sprite.play("walk_down")
 	visual_pivot.add_child(anim_sprite)
 

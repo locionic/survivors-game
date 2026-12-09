@@ -322,11 +322,15 @@ func _ready() -> void:
 	for barrel in get_tree().get_nodes_in_group("burning_barrels"):
 		var fire_glow := (barrel as Node2D).get_node("FireGlow") as PointLight2D
 		assert(fire_glow.energy <= 0.5, "Barrel light should preserve crisp night fog without washing the floor")
-	assert(ResourceLoader.exists("res://assets/textures/custom/survivor_npc_spriteframes.tres"), "The 64px survivor_npc SpriteFrames should be available")
+	var distinct_npc_sf: Dictionary = {}
 	for survivor_node in get_tree().get_nodes_in_group("survivors"):
 		var rescue_npc := survivor_node as SurvivorRescue
-		assert(is_instance_valid(rescue_npc.anim_sprite) and rescue_npc.anim_sprite.sprite_frames == load("res://assets/textures/custom/survivor_npc_spriteframes.tres"), "Rescue NPCs should use survivor_npc_spriteframes.tres")
-		assert(rescue_npc.anim_sprite.scale == Vector2.ONE, "Rescue NPCs should match player sprite scale")
+		var expected_sf := "res://assets/textures/custom/survivor_%s_spriteframes.tres" % rescue_npc.survivor_id
+		assert(ResourceLoader.exists(expected_sf), "Dedicated NPC SpriteFrames should exist: %s" % expected_sf)
+		assert(is_instance_valid(rescue_npc.anim_sprite) and rescue_npc.anim_sprite.sprite_frames == load(expected_sf), "Rescue NPC %s should use its unique SpriteFrames" % rescue_npc.survivor_id)
+		assert(rescue_npc.anim_sprite.scale == Player.HERO_SPRITE_SCALE, "Rescue NPCs should match balanced 0.90 player sprite scale")
+		distinct_npc_sf[rescue_npc.anim_sprite.sprite_frames.resource_path] = true
+	assert(distinct_npc_sf.size() == 3, "Dr. Vance, Ash, and Kuro must have 3 distinct NPC SpriteFrames (got %d)" % distinct_npc_sf.size())
 	assert(SoundFX.SFX_VARIANT_PATHS.has("gunshot") and not SoundFX.SFX_PATHS.has("gunshot"), "Gunfire should use the compact OGG sound pool")
 	assert(SoundFX.SFX_VARIANT_PATHS.has("zombie_groan") and not SoundFX.SFX_PATHS.has("zombie_groan"), "Zombie voices should use the compact OGG sound pool")
 
@@ -1441,6 +1445,21 @@ func _ready() -> void:
 	arena.player._aim_direction = Vector2.RIGHT
 	arena.player._animate_body(0.016, Vector2.ZERO)
 	assert(not arena.player._back_holster_sprite.flip_h, "Back-holster should unflip when hero faces right")
+
+	# Verify weapon-in-hand rig (chest/hand height + connected forearm sleeve polygons + melee handle pivot)
+	arena.player.select_weapon_slot(1)
+	arena.player._update_flashlight(0.016)
+	assert(arena.player.weapon_rig.position.y >= -11.5 and arena.player.weapon_rig.position.y <= -3.0, "Weapon rig should mount at chest/hand height instead of neck (got y=%.1f)" % arena.player.weapon_rig.position.y)
+	var gun_arms: Array = arena.player._gun_slots[1].get("arms", [])
+	assert(gun_arms.size() >= 1 and (gun_arms[0] as Node2D).visible, "Active firearm should render visible forearm sleeve connecting shoulder to grip hand")
+	var gun_arm_fill := (gun_arms[0] as Node2D).get_node_or_null("Fill") as Polygon2D
+	assert(is_instance_valid(gun_arm_fill) and gun_arm_fill.polygon.size() == 4, "Forearm sleeve should build a 4-vertex limb quad")
+	arena.player.select_weapon_slot(0)
+	arena.player._update_flashlight(0.016)
+	var melee_sp: Sprite2D = arena.player._gun_slots[0]["sprite"]
+	assert(melee_sp.offset == Vector2(18.0, -18.0), "Melee weapon should pivot directly on its bottom-left handle grip")
+	var melee_arms: Array = arena.player._gun_slots[0].get("arms", [])
+	assert(melee_arms.size() >= 1 and (melee_arms[0] as Node2D).visible and not (gun_arms[0] as Node2D).visible, "Switching to melee should show melee arm sleeve and hide firearm arm sleeve")
 
 	GameData.end_run(false)
 

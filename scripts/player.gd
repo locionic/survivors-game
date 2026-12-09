@@ -79,6 +79,7 @@ const BULLET_SCENE: PackedScene = preload("res://scenes/bullet.tscn")
 const BIM_SCENE: PackedScene = preload("res://scenes/bim_bomb.tscn")
 const PICKUP_SCENE: PackedScene = preload("res://scenes/pickup.tscn")
 const OPERATOR_OUTLINE_SHADER: Shader = preload("res://assets/shaders/operator_outline.gdshader")
+const HERO_SPRITE_SCALE: Vector2 = Vector2(0.90, 0.90)
 var _bim_regen_t: float = 0.0
 var _hp_regen_t: float = 0.0
 var _dash_ghost_t: float = 0.0
@@ -189,14 +190,15 @@ func _update_flashlight(delta: float) -> void:
 		var walk_bob := absf(sin(_step_phase)) * 1.5 if velocity.length() >= 10.0 else 0.0
 		var crouch_dip := 4.5 if is_stealthing() else 0.0
 		weapon_rig.rotation = _aim_direction.angle() + _melee_swing_offset + (_gun_recoil_tilt + _equip_draw_tilt) * (-1.0 if aiming_left else 1.0) + reload_tilt
-		var aim_reach := _aim_direction * 2.5
+		var aim_reach := _aim_direction * 1.4
 		var side_sign := 1.0 if _aim_direction.x >= 0.0 else -1.0
-		var shoulder_anchor := Vector2(3.0 * side_sign, -20.0) if _aim_direction.y < -0.25 else (Vector2(5.0 * side_sign, -13.0) if _aim_direction.y > 0.35 else Vector2(5.0 * side_sign, -16.0))
+		var shoulder_anchor := Vector2(2.0 * side_sign, -18.5) if _aim_direction.y < -0.25 else (Vector2(3.0 * side_sign, -12.5) if _aim_direction.y > 0.35 else Vector2(3.0 * side_sign, -15.0))
 		weapon_rig.position = shoulder_anchor + aim_reach + _lunge_offset - _aim_direction * _gun_recoil_offset + Vector2(0.0, reload_dip - _current_hop - walk_bob + crouch_dip)
 		for slot in _gun_slots:
 			var sp: Sprite2D = slot.get("sprite")
 			if is_instance_valid(sp):
 				sp.flip_v = aiming_left
+				_sync_grip_hands_flip(sp, aiming_left)
 				if bool(slot.get("is_melee", false)):
 					sp.rotation = PI * 0.25 if aiming_left else -PI * 0.25
 
@@ -246,8 +248,8 @@ func _apply_survivor_spriteframes(sp: AnimatedSprite2D, op: Dictionary) -> void:
 		sp.visible = false
 		return
 	sp.sprite_frames = load(sf_path) as SpriteFrames
-	sp.scale = Vector2.ONE
-	sp.position = Vector2(0.0, -30.0)
+	sp.scale = HERO_SPRITE_SCALE
+	sp.position = Vector2(0.0, -27.0)
 	sp.flip_h = false
 	_base_sprite_modulate = Color.WHITE
 	sp.modulate = _base_sprite_modulate
@@ -301,22 +303,92 @@ var _glove_grip_tex: Texture2D = null
 func _get_glove_grip_texture() -> Texture2D:
 	if _glove_grip_tex != null:
 		return _glove_grip_tex
-	var img := Image.create(5, 5, false, Image.FORMAT_RGBA8)
+	var img := Image.create(6, 6, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
-	for y in range(5):
-		for x in range(5):
-			if (x == 0 or x == 4) and (y == 0 or y == 4):
+	for y in range(6):
+		for x in range(6):
+			if (x == 0 or x == 5) and (y == 0 or y == 5):
 				continue
-			if x == 0 or x == 4 or y == 0 or y == 4:
-				img.set_pixel(x, y, Color("#0d1014"))
+			if x == 0 or x == 5 or y == 0 or y == 5:
+				img.set_pixel(x, y, Color("#0c1016"))
+			elif (x == 2 or x == 3) and y == 1:
+				img.set_pixel(x, y, Color("#4b5563"))
+			elif y == 4:
+				img.set_pixel(x, y, Color("#1c2128"))
 			else:
-				img.set_pixel(x, y, Color("#242930"))
+				img.set_pixel(x, y, Color("#2c3440"))
 	_glove_grip_tex = ImageTexture.create_from_image(img)
 	return _glove_grip_tex
 
-func _attach_grip_hands(_weapon_sprite: Sprite2D, _weapon_id: String, _is_melee: bool) -> void:
-	## Disabled floating procedural dots so crisp pixel-art weapons render cleanly.
-	return
+func _weapon_mount_config(weapon_id: String, is_melee: bool) -> Dictionary:
+	if is_melee:
+		return {"pos": Vector2(3.5, 0.5), "offset_frac": 0.06}
+	if weapon_id in ["pistol", "flare_gun"]:
+		return {"pos": Vector2(4.0, 0.0), "offset_frac": 0.08}
+	if weapon_id in ["smg", "sawed_off"]:
+		return {"pos": Vector2(4.5, 0.0), "offset_frac": 0.10}
+	return {"pos": Vector2(5.0, 0.0), "offset_frac": 0.12}
+
+func _weapon_grip_points(weapon_id: String, is_melee: bool) -> Array[Vector2]:
+	match weapon_id:
+		"pistol":
+			return [Vector2(-14.0, 8.0)]
+		"flare_gun":
+			return [Vector2(-14.0, 9.0)]
+		"smg":
+			return [Vector2(-2.0, 8.0), Vector2(12.0, 2.0)]
+		"shotgun":
+			return [Vector2(-12.0, 3.0), Vector2(14.0, 1.0)]
+		"sawed_off":
+			return [Vector2(-14.0, 5.0), Vector2(8.0, 0.0)]
+		"rifle":
+			return [Vector2(-7.0, 4.0), Vector2(13.0, -2.0)]
+		"flamer":
+			return [Vector2(-11.0, 5.0), Vector2(4.0, 2.0)]
+		"rpg":
+			return [Vector2(-5.0, 4.0), Vector2(15.0, 0.0)]
+		"sawblade":
+			return [Vector2(-14.0, 6.0), Vector2(8.0, 2.0)]
+		"crossbow":
+			return [Vector2(-12.0, 6.0), Vector2(8.0, 2.0)]
+		"baton":
+			return [Vector2(-16.0, 16.0)]
+		"knife":
+			return [Vector2(-14.0, 14.0)]
+		"machete":
+			return [Vector2(-15.0, 15.0)]
+		"fire_axe":
+			return [Vector2(-16.0, 16.0), Vector2(-6.0, 6.0)]
+		_:
+			return [Vector2(-14.0, 14.0)] if is_melee else [Vector2(-12.0, 6.0)]
+
+func _attach_grip_hands(weapon_sprite: Sprite2D, weapon_id: String, is_melee: bool) -> void:
+	if not is_instance_valid(weapon_sprite):
+		return
+	var grip_tex := _get_glove_grip_texture()
+	var points := _weapon_grip_points(weapon_id, is_melee)
+	var inv_x := 1.0 / maxf(0.1, weapon_sprite.scale.x)
+	var inv_y := 1.0 / maxf(0.1, weapon_sprite.scale.y)
+	for idx in range(points.size()):
+		var pt := points[idx]
+		var hand := Sprite2D.new()
+		hand.name = "GripHand_%d" % idx
+		hand.texture = grip_tex
+		hand.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		hand.position = Vector2(pt.x + weapon_sprite.offset.x, pt.y)
+		var hand_mult := 1.0 if idx == 0 else 0.88
+		hand.scale = Vector2(inv_x * hand_mult, inv_y * hand_mult)
+		hand.z_index = 1
+		hand.set_meta("is_grip_hand", true)
+		hand.set_meta("grip_base_y", pt.y)
+		weapon_sprite.add_child(hand)
+
+func _sync_grip_hands_flip(weapon_sprite: Sprite2D, flipped_v: bool) -> void:
+	for child in weapon_sprite.get_children():
+		if child is Sprite2D and child.get_meta("is_grip_hand", false):
+			var base_y := float(child.get_meta("grip_base_y", 0.0))
+			child.position.y = -base_y if flipped_v else base_y
+			child.flip_v = flipped_v
 
 func _rebuild_weapon_rig(weapons: Array) -> void:
 	if not weapon_rig:
@@ -340,10 +412,11 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 			sp.texture = load(wdata["texture"])
 		sp.scale = _normalized_weapon_scale(sp.texture, str(w["id"]))
 		var tex_size := sp.texture.get_size() if sp.texture else Vector2(16.0, 16.0)
-		sp.offset = Vector2(tex_size.x * 0.18, 0.0)
-		sp.modulate = Color.WHITE
-		sp.position = Vector2(7.0, 0.0)
 		var is_melee_tex := str(wdata.get("mode", "")) == "melee"
+		var mount_cfg := _weapon_mount_config(str(w["id"]), is_melee_tex)
+		sp.offset = Vector2(tex_size.x * float(mount_cfg["offset_frac"]), 0.0)
+		sp.modulate = Color.WHITE
+		sp.position = mount_cfg["pos"] as Vector2
 		if is_melee_tex:
 			sp.rotation = -PI * 0.25
 		_attach_grip_hands(sp, str(w["id"]), is_melee_tex)
@@ -358,6 +431,7 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 			"modifier": str(w.get("modifier", "")),
 			"sprite": sp,
 			"base_scale": sp.scale,
+			"mount_pos": sp.position,
 			"cd": 0.0,
 			"recoil": 0.0,
 			"is_melee": is_melee,
@@ -934,12 +1008,13 @@ func select_weapon_slot(slot_index: int) -> void:
 	_update_back_holster()
 	var active_sp: Sprite2D = _gun_slots[slot_index].get("sprite")
 	var base_sc: Vector2 = _gun_slots[slot_index].get("base_scale", Vector2.ONE)
+	var target_mount: Vector2 = _gun_slots[slot_index].get("mount_pos", Vector2(4.5, 0.0))
 	if is_instance_valid(active_sp):
 		active_sp.scale = base_sc * 0.72
-		active_sp.position = Vector2(2.0, 0.0)
+		active_sp.position = Vector2(1.5, target_mount.y)
 		var tw := create_tween()
 		tw.tween_property(active_sp, "scale", base_sc * 1.12, 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(active_sp, "position", Vector2(7.0, 0.0), 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(active_sp, "position", target_mount, 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(active_sp, "scale", base_sc, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	_equip_draw_tilt = deg_to_rad(-18.0)
 	var tilt_tw := create_tween()
@@ -1033,9 +1108,9 @@ func _find_nearest_target(zombies: Array, crates: Array, max_range: float) -> No
 	return best
 
 func _get_weapon_muzzle_global_pos(weapon_id: String, dir: Vector2) -> Vector2:
-	var origin := weapon_rig.global_position if is_instance_valid(weapon_rig) else (global_position + Vector2(0.0, -16.0))
+	var origin := weapon_rig.global_position if is_instance_valid(weapon_rig) else (global_position + Vector2(0.0, -15.0))
 	var horiz_offset := Vector2(0.0, -2.0) if absf(dir.x) >= absf(dir.y) else Vector2.ZERO
-	return origin + dir.normalized() * (_weapon_target_length(weapon_id) * 0.58 + 4.0) + horiz_offset
+	return origin + dir.normalized() * (_weapon_target_length(weapon_id) * 0.54 + 3.0) + horiz_offset
 
 func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Vector2) -> void:
 	slot["recoil"] = 9.0

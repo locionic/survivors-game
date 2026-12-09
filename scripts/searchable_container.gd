@@ -186,6 +186,8 @@ func _unlock_landmark_intel() -> void:
 		"clinic": "log_clinic",
 		"police": "log_police",
 		"hardware": "log_hardware",
+		"warehouse": "log_warehouse",
+		"power": "log_power",
 	}
 	var log_id := str(theme_to_log.get(loot_theme, ""))
 	if log_id.is_empty() or not GameData.unlock_intel_log(log_id):

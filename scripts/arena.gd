@@ -40,6 +40,7 @@ var boss_spawned_for_wave: int = 0
 var _extraction_active: bool = false
 var _extraction_timer: float = 8.0
 var _lz_node: Node2D = null
+var _lz_pad_tag: Label = null
 var _transit_gate_node: Node2D = null
 var _transit_gate_beacon: Polygon2D = null
 var active_decoys: Array = []
@@ -150,6 +151,10 @@ func _ready() -> void:
 	)
 	hud.second_wind_pressed.connect(_on_second_wind_pressed)
 	hud.endless_mode_requested.connect(_start_endless_mode)
+	hud.intel_log_requested.connect(func():
+		if is_instance_valid(lobby) and is_instance_valid(lobby.story_modal):
+			lobby.story_modal.show_intel_codex(true)
+	)
 	hud.return_lobby_pressed.connect(_return_to_lobby)
 	add_child(hud)
 	hud.add_to_group("game_hud")
@@ -197,6 +202,7 @@ func _rebuild_district_layout() -> void:
 		h.position = hd["pos"]
 		h.house_size = hd["size"]
 		h.house_label = hd["label"]
+		h.house_theme = str(hd["theme"])
 		h.loot_hint = hd["hint"]
 		h.roof_color = hd["roof"]
 		match str(hd["theme"]):
@@ -214,6 +220,8 @@ func _rebuild_district_layout() -> void:
 	for barrel in get_tree().get_nodes_in_group("burning_barrels"):
 		if is_instance_valid(barrel):
 			barrel.queue_free()
+	if is_instance_valid(_lz_pad_tag):
+		_lz_pad_tag.text = GameData.get_district_lz_label()
 	_spawn_burning_barrels()
 	_build_puddle_glints()
 
@@ -265,6 +273,7 @@ func _build_street_background() -> void:
 			dash.z_index = -8
 			world_layer.add_child(dash)
 
+	_spawn_road_markings()
 	_add_streetlamps()
 
 	# 5 Enterable Houses / Shelters with solid walls, doorways, and roof fade!
@@ -273,6 +282,7 @@ func _build_street_background() -> void:
 		h.position = hd["pos"]
 		h.house_size = hd["size"]
 		h.house_label = hd["label"]
+		h.house_theme = str(hd["theme"])
 		h.loot_hint = hd["hint"]
 		h.roof_color = hd["roof"]
 		match str(hd["theme"]):
@@ -344,22 +354,29 @@ func _build_street_background() -> void:
 
 	# Atmospheric street props (avoiding house footprints)
 	var car_tex: Texture2D = load("res://assets/textures/abandoned_car.png") if ResourceLoader.exists("res://assets/textures/abandoned_car.png") else null
+	var cruiser_tex: Texture2D = load("res://assets/textures/env/wrecked_police_cruiser.png") if ResourceLoader.exists("res://assets/textures/env/wrecked_police_cruiser.png") else null
+	var ambulance_tex: Texture2D = load("res://assets/textures/env/wrecked_ambulance.png") if ResourceLoader.exists("res://assets/textures/env/wrecked_ambulance.png") else null
+	var dumpster_tex: Texture2D = load("res://assets/textures/env/dumpster.png") if ResourceLoader.exists("res://assets/textures/env/dumpster.png") else null
 	var vend_tex: Texture2D = load("res://assets/textures/supply_vending.png") if ResourceLoader.exists("res://assets/textures/supply_vending.png") else null
 	for i in range(18):
 		var prop_pos := Vector2.ZERO
 		for _try in range(12):
 			var candidate := Vector2.from_angle(randf() * TAU) * randf_range(260.0, 1300.0)
-			if not _inside_any_house(candidate, 55.0):
+			if not _inside_any_house(candidate, 96.0):
 				prop_pos = candidate
 				break
 		if prop_pos == Vector2.ZERO:
 			continue
+		if i % 4 == 0 and dumpster_tex:
+			_spawn_solid_street_prop(dumpster_tex, prop_pos, Vector2(54.0, 28.0), Vector2.ONE, "StreetDumpster_%d" % i)
+			continue
 		var sp := Sprite2D.new()
-		if i % 3 == 0 and vend_tex:
+		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		if i % 4 == 1 and vend_tex:
 			sp.position = prop_pos
 			sp.texture = vend_tex
 			sp.scale = Vector2(1.4, 1.4)
-		elif car_tex:
+		elif car_tex or cruiser_tex or ambulance_tex:
 			var car := CarAlarm.new()
 			car.position = prop_pos
 			var car_collision := CollisionShape2D.new()
@@ -367,9 +384,23 @@ func _build_street_background() -> void:
 			car_shape.size = Vector2(86.0, 42.0)
 			car_collision.shape = car_shape
 			car.add_child(car_collision)
-			sp.texture = car_tex
-			sp.scale = Vector2(1.6, 1.6)
-			sp.rotation = randf_range(-0.3, 0.3)
+			var use_cruiser := (i % 5 == 2 and cruiser_tex != null)
+			var use_amb := (i % 6 == 3 and ambulance_tex != null)
+			if use_cruiser:
+				sp.texture = cruiser_tex
+				sp.scale = Vector2(1.08, 1.08)
+			elif use_amb:
+				sp.texture = ambulance_tex
+				sp.scale = Vector2(1.05, 1.05)
+			else:
+				sp.texture = car_tex
+				sp.scale = Vector2(1.6, 1.6)
+			sp.rotation = randf_range(-0.26, 0.26)
+			var car_sh := UITheme.make_ground_shadow(Vector2(44.0, 18.0), 12.0, 0.36)
+			car_sh.position = Vector2(0.0, 14.0)
+			car_sh.z_index = -6
+			car.add_child(car_sh)
+			sp.z_index = -4
 			car.add_child(sp)
 			props_layer.add_child(car)
 			continue
@@ -381,7 +412,77 @@ func _build_street_background() -> void:
 	_spawn_sector_landmarks()
 	_spawn_burning_barrels()
 	_build_puddle_glints()
-	_build_puddle_glints()
+
+func _spawn_road_markings() -> void:
+	## Places weathered 16-bit crosswalk decals and iron manhole covers at road intersections.
+	var cw_tex: Texture2D = load("res://assets/textures/env/road_crosswalk.png") if ResourceLoader.exists("res://assets/textures/env/road_crosswalk.png") else null
+	if cw_tex:
+		var crosswalk_defs := [
+			[Vector2(0.0, -76.0), 0.0],
+			[Vector2(0.0, 196.0), 0.0],
+			[Vector2(-136.0, 60.0), PI * 0.5],
+			[Vector2(136.0, 60.0), PI * 0.5],
+			[Vector2(0.0, -640.0 + 78.0), 0.0],
+			[Vector2(0.0, 640.0 - 78.0), 0.0],
+			[Vector2(-640.0, 0.0), PI * 0.5],
+			[Vector2(640.0, 0.0), PI * 0.5],
+		]
+		for cw in crosswalk_defs:
+			var cpos: Vector2 = cw[0]
+			if _inside_any_house(cpos, 26.0):
+				continue
+			var sp := Sprite2D.new()
+			sp.name = "RoadCrosswalk"
+			sp.texture = cw_tex
+			sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			sp.position = cpos
+			sp.rotation = float(cw[1])
+			sp.modulate = Color(0.95, 0.94, 0.88, 0.82)
+			sp.z_index = -8
+			world_layer.add_child(sp)
+	var mh_tex: Texture2D = load("res://assets/textures/env/manhole_cover.png") if ResourceLoader.exists("res://assets/textures/env/manhole_cover.png") else null
+	if mh_tex:
+		for mpos in [
+			Vector2(-78.0, -148.0), Vector2(92.0, 224.0), Vector2(-240.0, 64.0),
+			Vector2(252.0, 52.0), Vector2(-640.0, -280.0), Vector2(640.0, 290.0),
+			Vector2(0.0, -340.0), Vector2(0.0, 440.0)
+		]:
+			if _inside_any_house(mpos, 24.0):
+				continue
+			var mh := Sprite2D.new()
+			mh.name = "ManholeCover"
+			mh.texture = mh_tex
+			mh.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			mh.position = mpos
+			mh.modulate = Color(0.92, 0.94, 0.96, 0.90)
+			mh.z_index = -8
+			world_layer.add_child(mh)
+
+func _spawn_solid_street_prop(tex: Texture2D, prop_pos: Vector2, col_size: Vector2, prop_scale: Vector2 = Vector2.ONE, prop_name: String = "StreetProp", rot: float = 0.0) -> StaticBody2D:
+	var body := StaticBody2D.new()
+	body.name = prop_name
+	body.position = prop_pos
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var b_shape := CollisionShape2D.new()
+	var rect_s := RectangleShape2D.new()
+	rect_s.size = col_size
+	b_shape.shape = rect_s
+	body.add_child(b_shape)
+	var sz := tex.get_size() * prop_scale
+	var sh := UITheme.make_ground_shadow(Vector2(sz.x * 0.46, maxf(6.0, sz.y * 0.24)), 10.0, 0.38)
+	sh.position = Vector2(0.0, sz.y * 0.34)
+	sh.z_index = -5
+	body.add_child(sh)
+	var sp := Sprite2D.new()
+	sp.texture = tex
+	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sp.scale = prop_scale
+	sp.rotation = rot
+	sp.z_index = -4
+	body.add_child(sp)
+	props_layer.add_child(body)
+	return body
 
 func _spawn_sector_landmarks() -> void:
 	## Adds recognizable Sector 7 district props, roadblock barriers, and the central Evacuation Helipad LZ.
@@ -389,58 +490,80 @@ func _spawn_sector_landmarks() -> void:
 	lz_pad.name = "Sector7LZPad"
 	lz_pad.position = Vector2(0, 60)
 	lz_pad.z_index = -7
-	var outer_ring := Line2D.new()
-	outer_ring.width = 3.0
-	outer_ring.default_color = Color(0.92, 0.72, 0.24, 0.16)
-	for i in range(33):
-		outer_ring.add_point(Vector2.from_angle((TAU / 32.0) * float(i)) * 86.0)
-	lz_pad.add_child(outer_ring)
-	for rect_def in [
-		[Vector2(-24, -28), Vector2(10, 56)],
-		[Vector2(14, -28), Vector2(10, 56)],
-		[Vector2(-24, -5), Vector2(48, 10)],
-	]:
-		var bar := ColorRect.new()
-		bar.position = rect_def[0]
-		bar.size = rect_def[1]
-		bar.color = Color(0.92, 0.72, 0.24, 0.24)
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lz_pad.add_child(bar)
-	var lz_tag := Label.new()
-	lz_tag.text = "SECTOR 7 LZ"
-	lz_tag.position = Vector2(-60, 42)
-	lz_tag.custom_minimum_size = Vector2(120, 18)
-	lz_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lz_tag.add_theme_font_size_override("font_size", 10)
-	lz_tag.add_theme_color_override("font_color", Color(0.92, 0.72, 0.24, 0.42))
-	lz_pad.add_child(lz_tag)
+	var lz_tex_path := "res://assets/textures/env/helipad_lz.png"
+	if ResourceLoader.exists(lz_tex_path):
+		var lz_sp := Sprite2D.new()
+		lz_sp.name = "HelipadSprite"
+		lz_sp.texture = load(lz_tex_path)
+		lz_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		lz_sp.modulate = Color(1.0, 1.0, 1.0, 0.88)
+		lz_pad.add_child(lz_sp)
+	else:
+		var outer_ring := Line2D.new()
+		outer_ring.width = 3.0
+		outer_ring.default_color = Color(0.92, 0.72, 0.24, 0.16)
+		for i in range(33):
+			outer_ring.add_point(Vector2.from_angle((TAU / 32.0) * float(i)) * 86.0)
+		lz_pad.add_child(outer_ring)
+		for rect_def in [
+			[Vector2(-24, -28), Vector2(10, 56)],
+			[Vector2(14, -28), Vector2(10, 56)],
+			[Vector2(-24, -5), Vector2(48, 10)],
+		]:
+			var bar := ColorRect.new()
+			bar.position = rect_def[0]
+			bar.size = rect_def[1]
+			bar.color = Color(0.92, 0.72, 0.24, 0.24)
+			bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			lz_pad.add_child(bar)
+	_lz_pad_tag = Label.new()
+	_lz_pad_tag.text = GameData.get_district_lz_label()
+	_lz_pad_tag.position = Vector2(-60, 42)
+	_lz_pad_tag.custom_minimum_size = Vector2(120, 18)
+	_lz_pad_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lz_pad_tag.add_theme_font_size_override("font_size", 10)
+	_lz_pad_tag.add_theme_color_override("font_color", Color(0.92, 0.72, 0.24, 0.42))
+	lz_pad.add_child(_lz_pad_tag)
 	props_layer.add_child(lz_pad)
 
-	# Concrete quarantine barriers flanking Police Post & Safehouse approaches
-	for barrier_pos in [Vector2(-108, -420), Vector2(108, -420), Vector2(-190, -130)]:
-		var jb := StaticBody2D.new()
-		jb.position = barrier_pos
-		jb.collision_layer = 1
-		jb.collision_mask = 0
-		var b_shape := CollisionShape2D.new()
-		var rect_s := RectangleShape2D.new()
-		rect_s.size = Vector2(56, 14)
-		b_shape.shape = rect_s
-		jb.add_child(b_shape)
-		var base := ColorRect.new()
-		base.position = Vector2(-28, -7)
-		base.size = Vector2(56, 14)
-		base.color = Color("#545B64")
-		base.z_index = -4
-		jb.add_child(base)
-		for sx in [-22, -6, 10]:
-			var stripe := ColorRect.new()
-			stripe.position = Vector2(sx, -7)
-			stripe.size = Vector2(8, 5)
-			stripe.color = Color("#EAB308")
-			stripe.z_index = -3
-			jb.add_child(stripe)
-		props_layer.add_child(jb)
+	# Concrete quarantine jersey barriers flanking Police Post, Safehouse & North Gate approaches
+	var barrier_tex: Texture2D = load("res://assets/textures/env/jersey_barrier.png") if ResourceLoader.exists("res://assets/textures/env/jersey_barrier.png") else null
+	for barrier_pos in [Vector2(-108, -420), Vector2(108, -420), Vector2(-190, -130), Vector2(-88, -720), Vector2(88, -720)]:
+		if _inside_any_house(barrier_pos, 18.0):
+			continue
+		if barrier_tex:
+			_spawn_solid_street_prop(barrier_tex, barrier_pos, Vector2(58.0, 18.0), Vector2.ONE, "JerseyBarrier")
+		else:
+			var jb := StaticBody2D.new()
+			jb.position = barrier_pos
+			jb.collision_layer = 1
+			jb.collision_mask = 0
+			var b_shape := CollisionShape2D.new()
+			var rect_s := RectangleShape2D.new()
+			rect_s.size = Vector2(56, 14)
+			b_shape.shape = rect_s
+			jb.add_child(b_shape)
+			var base := ColorRect.new()
+			base.position = Vector2(-28, -7)
+			base.size = Vector2(56, 14)
+			base.color = Color("#545B64")
+			base.z_index = -4
+			jb.add_child(base)
+			for sx in [-22, -6, 10]:
+				var stripe := ColorRect.new()
+				stripe.position = Vector2(sx, -7)
+				stripe.size = Vector2(8, 5)
+				stripe.color = Color("#EAB308")
+				stripe.z_index = -3
+				jb.add_child(stripe)
+			props_layer.add_child(jb)
+
+	# Defensive sandbag walls around Safehouse & Clinic approaches
+	var sandbag_tex: Texture2D = load("res://assets/textures/env/sandbag_wall.png") if ResourceLoader.exists("res://assets/textures/env/sandbag_wall.png") else null
+	if sandbag_tex:
+		for sb_pos in [Vector2(-436.0, -92.0), Vector2(-248.0, -92.0), Vector2(268.0, -64.0)]:
+			if not _inside_any_house(sb_pos, 26.0):
+				_spawn_solid_street_prop(sandbag_tex, sb_pos, Vector2(56.0, 18.0), Vector2.ONE, "SandbagWall")
 
 	# District exterior landmarks
 	# 1. Safehouse rescue pad + sandbags
@@ -451,7 +574,7 @@ func _spawn_sector_landmarks() -> void:
 	sh_pad.z_index = -7
 	props_layer.add_child(sh_pad)
 
-	# 2. Clinic triage red-cross mat outside entrance
+	# 2. Clinic triage red-cross mat + parked wrecked ambulance outside entrance
 	var clinic_mat := Node2D.new()
 	clinic_mat.position = Vector2(380, -240) + Vector2(-58, 126)
 	clinic_mat.z_index = -6
@@ -467,32 +590,51 @@ func _spawn_sector_landmarks() -> void:
 		cr.color = Color(0.86, 0.16, 0.16, 0.65)
 		clinic_mat.add_child(cr)
 	props_layer.add_child(clinic_mat)
+	var amb_landmark_tex: Texture2D = load("res://assets/textures/env/wrecked_ambulance.png") if ResourceLoader.exists("res://assets/textures/env/wrecked_ambulance.png") else null
+	if amb_landmark_tex and not _inside_any_house(Vector2(598.0, -48.0), 36.0):
+		_spawn_solid_street_prop(amb_landmark_tex, Vector2(598.0, -48.0), Vector2(92.0, 44.0), Vector2(1.04, 1.04), "ClinicWreckedAmbulance", -0.14)
 
-	# 3. Diner patio table outside Diner
-	var diner_table := Node2D.new()
-	diner_table.position = Vector2(-360, 310) + Vector2(64, -126)
-	diner_table.z_index = -5
-	var tbl := ColorRect.new()
-	tbl.position = Vector2(-18, -10)
-	tbl.size = Vector2(36, 20)
-	tbl.color = Color("#7C4A2D")
-	diner_table.add_child(tbl)
-	var cloth := ColorRect.new()
-	cloth.position = Vector2(-14, -7)
-	cloth.size = Vector2(28, 14)
-	cloth.color = Color("#DC2626", 0.55)
-	diner_table.add_child(cloth)
-	props_layer.add_child(diner_table)
+	# 3. Diner patio booth outside Diner
+	var patio_tex: Texture2D = load("res://assets/textures/env/prop_diner_booth.png") if ResourceLoader.exists("res://assets/textures/env/prop_diner_booth.png") else null
+	if patio_tex:
+		var diner_patio := Sprite2D.new()
+		diner_patio.name = "DinerPatioBooth"
+		diner_patio.texture = patio_tex
+		diner_patio.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		diner_patio.position = Vector2(-360, 310) + Vector2(64, -132)
+		diner_patio.scale = Vector2(0.85, 0.85)
+		diner_patio.z_index = -5
+		props_layer.add_child(diner_patio)
+	else:
+		var diner_table := Node2D.new()
+		diner_table.position = Vector2(-360, 310) + Vector2(64, -126)
+		diner_table.z_index = -5
+		var tbl := ColorRect.new()
+		tbl.position = Vector2(-18, -10)
+		tbl.size = Vector2(36, 20)
+		tbl.color = Color("#7C4A2D")
+		diner_table.add_child(tbl)
+		var cloth := ColorRect.new()
+		cloth.position = Vector2(-14, -7)
+		cloth.size = Vector2(28, 14)
+		cloth.color = Color("#DC2626", 0.55)
+		diner_table.add_child(cloth)
+		props_layer.add_child(diner_table)
 
-	# 4. Hardware loading bay caution pad
+	# 4. Hardware loading bay caution pad + alley dumpster
 	var hw_pad := ColorRect.new()
 	hw_pad.position = Vector2(390, 320) + Vector2(-86, -130)
 	hw_pad.size = Vector2(72, 22)
 	hw_pad.color = Color(0.92, 0.68, 0.12, 0.22)
 	hw_pad.z_index = -7
 	props_layer.add_child(hw_pad)
+	var alley_dump_tex: Texture2D = load("res://assets/textures/env/dumpster.png") if ResourceLoader.exists("res://assets/textures/env/dumpster.png") else null
+	if alley_dump_tex:
+		for d_pos in [Vector2(-536.0, 240.0), Vector2(564.0, 248.0)]:
+			if not _inside_any_house(d_pos, 18.0):
+				_spawn_solid_street_prop(alley_dump_tex, d_pos, Vector2(54.0, 28.0), Vector2.ONE, "AlleyDumpster")
 
-	# 5. Police Post patrol beacon strip
+	# 5. Police Post patrol beacon strip + wrecked police cruiser
 	var pd_strip := Node2D.new()
 	pd_strip.position = Vector2(0, -560) + Vector2(0, 126)
 	pd_strip.z_index = -5
@@ -503,6 +645,9 @@ func _spawn_sector_landmarks() -> void:
 		b_rect.color = b_def[1]
 		pd_strip.add_child(b_rect)
 	props_layer.add_child(pd_strip)
+	var pd_cruiser_tex: Texture2D = load("res://assets/textures/env/wrecked_police_cruiser.png") if ResourceLoader.exists("res://assets/textures/env/wrecked_police_cruiser.png") else null
+	if pd_cruiser_tex and not _inside_any_house(Vector2(-116.0, -478.0), 22.0):
+		_spawn_solid_street_prop(pd_cruiser_tex, Vector2(-116.0, -478.0), Vector2(86.0, 42.0), Vector2(1.06, 1.06), "PoliceWreckedCruiser", 0.18)
 
 	# Sector 4 Rail Yard overlay (rusted steel tracks across central yard)
 	var rail_yard_node := Node2D.new()
@@ -554,19 +699,33 @@ func _spawn_sector_landmarks() -> void:
 
 func _spawn_street_debris() -> void:
 	var industrial := GameData.selected_district == "industrial_yard"
+	var crack_tex: Texture2D = load("res://assets/textures/env/asphalt_crack.png") if ResourceLoader.exists("res://assets/textures/env/asphalt_crack.png") else null
 	var colors := (
 		[Color("#77756A", 0.46), Color("#8A7258", 0.40), Color("#56616A", 0.48), Color("#9C947E", 0.34)]
 		if not industrial else
 		[Color("#6F7A7F", 0.52), Color("#9A6A4A", 0.42), Color("#4F5A62", 0.56), Color("#A6A18F", 0.38)]
 	)
-	for i in range(22 if not industrial else 34):
+	for i in range(26 if not industrial else 36):
 		var debris_pos := Vector2.ZERO
 		for _try in range(12):
-			var candidate := Vector2.from_angle(randf() * TAU) * randf_range(250.0, 1450.0)
+			var candidate := Vector2.from_angle(randf() * TAU) * randf_range(220.0, 1450.0)
 			if not _inside_any_house(candidate, 72.0):
 				debris_pos = candidate
 				break
 		if debris_pos == Vector2.ZERO:
+			continue
+		if crack_tex and i % 3 != 0:
+			var crack_sp := Sprite2D.new()
+			crack_sp.name = "AsphaltCrack_%d" % i
+			crack_sp.texture = crack_tex
+			crack_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			crack_sp.position = debris_pos
+			crack_sp.rotation = float(randi() % 4) * (PI * 0.5)
+			var sc := randf_range(0.85, 1.35)
+			crack_sp.scale = Vector2(sc, sc)
+			crack_sp.modulate = Color(1.0, 1.0, 1.0, 0.78)
+			crack_sp.z_index = -8
+			props_layer.add_child(crack_sp)
 			continue
 		var cluster := Node2D.new()
 		cluster.position = debris_pos
@@ -847,6 +1006,7 @@ func _open_craft() -> void:
 		wave_shop.open_craft_panel()
 
 func _add_streetlamps() -> void:
+	var lamp_tex: Texture2D = load("res://assets/textures/env/streetlamp.png") if ResourceLoader.exists("res://assets/textures/env/streetlamp.png") else null
 	var positions := [
 		Vector2(-640, -640), Vector2(0, -640), Vector2(640, -640),
 		Vector2(-640, 0), Vector2(640, 0),
@@ -863,6 +1023,28 @@ func _add_streetlamps() -> void:
 		light.position = lamp_pos
 		world_layer.add_child(light)
 		_streetlamp_lights.append(light)
+		if lamp_tex:
+			var post := StaticBody2D.new()
+			post.name = "StreetlampPost"
+			post.position = lamp_pos + Vector2(-8.0, 34.0)
+			post.collision_layer = 1
+			post.collision_mask = 0
+			var cs := CollisionShape2D.new()
+			var sh_col := RectangleShape2D.new()
+			sh_col.size = Vector2(10.0, 8.0)
+			cs.shape = sh_col
+			post.add_child(cs)
+			var g_shadow := UITheme.make_ground_shadow(Vector2(14.0, 6.0), 10.0, 0.40)
+			g_shadow.position = Vector2(0.0, 2.0)
+			g_shadow.z_index = -5
+			post.add_child(g_shadow)
+			var sp := Sprite2D.new()
+			sp.texture = lamp_tex
+			sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			sp.position = Vector2(0.0, -34.0)
+			sp.z_index = 2
+			post.add_child(sp)
+			props_layer.add_child(post)
 
 func _inside_any_house(pos: Vector2, pad: float = 0.0) -> bool:
 	for hd in _house_defs:
@@ -1001,16 +1183,28 @@ func _begin_wave(wave_num: int, announce_survival: bool = false, survived_wave: 
 func _trigger_wave_story_dispatch(wave_num: int) -> void:
 	if not is_instance_valid(hud) or not hud.has_method("show_radio_dispatch"):
 		return
+	var is_industrial := GameData.selected_district == "industrial_yard"
+	var district_tag := GameData.get_district_short_name()
+	var lz_tag := GameData.get_district_lz_label()
 	match wave_num:
 		1:
 			var op_id := GameData.selected_operator
-			var sector_tag := "Sector 4 Rail Yard" if GameData.selected_sector == "sector4" else "Sector 7"
-			var op_lines := {
-				"swat": GameData.t("Ballistic team on deck in %s. Secure the Clinic & Police Post before 19:00." % sector_tag, "Đội SWAT đã đổ bộ %s. Chiếm Phòng Khám & Đồn Cảnh Sát trước 19:00." % sector_tag),
-				"scout": GameData.t("Ghost moving silent in %s. Sweep containers fast and stay off the zombie radar." % sector_tag, "Ghost di chuyển im lặng tại %s. Lục soát nhanh và tránh gây tiếng động." % sector_tag),
-				"pyro": GameData.t("Blaze ready in %s. Grab gunpowder at Hardware and burn the choke points!" % sector_tag, "Blaze sẵn sàng tại %s. Gom thuốc súng ở Tiệm Sửa Chữa và đốt điểm nghẽn!" % sector_tag),
-				"medic": GameData.t("Dr. Hayes deployed in %s. Prioritize the Clinic and bring survivors back alive." % sector_tag, "Bác sĩ Hayes có mặt tại %s. Ưu tiên Phòng Khám và đưa người sống sót về an toàn." % sector_tag),
-			}
+			var sector_tag := GameData.t("Sector 4 Rail Yard", "Bãi Tàu Khu 4") if GameData.selected_sector == "sector4" else district_tag
+			var op_lines := (
+				{
+					"swat": GameData.t("Ballistic team on deck in %s. Lock down the Warehouse & Power Station before 19:00." % sector_tag, "Đội SWAT đã đổ bộ %s. Kiểm soát Kho Hàng & Trạm Điện trước 19:00." % sector_tag),
+					"scout": GameData.t("Ghost moving silent through %s alleys. Sweep scrap caches fast and avoid Breachers." % sector_tag, "Ghost di chuyển im lặng qua các hẻm %s. Gom phế liệu nhanh và tránh đám Breacher." % sector_tag),
+					"pyro": GameData.t("Blaze ready in %s. Raid the Hardware Depot and turn these tight alleys into fire traps!" % sector_tag, "Blaze sẵn sàng tại %s. Đột kích Kho Cơ Khí và biến các hẻm hẹp thành bẫy lửa!" % sector_tag),
+					"medic": GameData.t("Dr. Hayes deployed in %s. Patch up trapped survivors and get them back to the Safehouse." % sector_tag, "Bác sĩ Hayes có mặt tại %s. Ưu tiên cứu người sống sót và đưa về Nhà An Toàn." % sector_tag),
+				}
+				if is_industrial else
+				{
+					"swat": GameData.t("Ballistic team on deck in %s. Secure the Clinic & Police Post before 19:00." % sector_tag, "Đội SWAT đã đổ bộ %s. Chiếm Phòng Khám & Đồn Cảnh Sát trước 19:00." % sector_tag),
+					"scout": GameData.t("Ghost moving silent in %s. Sweep containers fast and stay off the zombie radar." % sector_tag, "Ghost di chuyển im lặng tại %s. Lục soát nhanh và tránh gây tiếng động." % sector_tag),
+					"pyro": GameData.t("Blaze ready in %s. Grab gunpowder at Hardware and burn the choke points!" % sector_tag, "Blaze sẵn sàng tại %s. Gom thuốc súng ở Tiệm Sửa Chữa và đốt điểm nghẽn!" % sector_tag),
+					"medic": GameData.t("Dr. Hayes deployed in %s. Prioritize the Clinic and bring survivors back alive." % sector_tag, "Bác sĩ Hayes có mặt tại %s. Ưu tiên Phòng Khám và đưa người sống sót về an toàn." % sector_tag),
+				}
+			)
 			hud.show_radio_dispatch(
 				"VANGUARD-01",
 				str(op_lines.get(op_id, op_lines["swat"])),
@@ -1019,9 +1213,16 @@ func _trigger_wave_story_dispatch(wave_num: int) -> void:
 		3:
 			hud.show_radio_dispatch(
 				"VANGUARD-01",
-				GameData.t(
-					"Recon detects heavy seismic movement beneath the central plaza. Craft explosives at the Safehouse.",
-					"Trinh sát phát hiện rung chấn lớn dưới quảng trường trung tâm. Hãy chế tạo chất nổ tại Safehouse."
+				(
+					GameData.t(
+						"Substation seismic sensors spiking under Sector 9. Craft nail bombs at the Safehouse workbench.",
+						"Cảm biến địa chấn Trạm Điện tăng vọt dưới Khu 9. Hãy chế tạo bom đinh tại bàn chế tạo Nhà An Toàn."
+					)
+					if is_industrial else
+					GameData.t(
+						"Recon detects heavy seismic movement beneath the central plaza. Craft explosives at the Safehouse.",
+						"Trinh sát phát hiện rung chấn lớn dưới quảng trường trung tâm. Hãy chế tạo chất nổ tại Safehouse."
+					)
 				),
 				UITheme.AMBER
 			)
@@ -1029,8 +1230,8 @@ func _trigger_wave_story_dispatch(wave_num: int) -> void:
 			hud.show_radio_dispatch(
 				"OVERWATCH",
 				GameData.t(
-					"Midpoint alert: an Apex Bio-Titan is converging on Sector 7 tonight. Watch the Safehouse flank!",
-					"Cảnh báo giữa chiến dịch: Quái vật Bio-Titan đang tiến vào Khu 7 đêm nay!"
+					"Midpoint alert: an Apex Bio-Titan is converging on %s tonight. Watch the Safehouse flank!" % district_tag,
+					"Cảnh báo giữa chiến dịch: Quái vật Bio-Titan đang tiến vào %s đêm nay!" % district_tag
 				),
 				UITheme.CRIMSON
 			)
@@ -1038,8 +1239,8 @@ func _trigger_wave_story_dispatch(wave_num: int) -> void:
 			hud.show_radio_dispatch(
 				"VANGUARD-01",
 				GameData.t(
-					"Extraction bird fueling at Relay Bravo. Three nights left—keep rescued survivors safe.",
-					"Trực thăng giải cứu đang nạp nhiên liệu tại Trạm Bravo. Còn 3 đêm nữa—hãy bảo vệ người sống sót."
+					"Extraction bird fueling at Relay Bravo for %s. Three nights left—keep rescued survivors safe." % lz_tag,
+					"Trực thăng giải cứu đang nạp nhiên liệu tại Trạm Bravo hướng tới %s. Còn 3 đêm nữa—hãy bảo vệ người sống sót." % lz_tag
 				),
 				UITheme.CYAN
 			)
@@ -1047,8 +1248,8 @@ func _trigger_wave_story_dispatch(wave_num: int) -> void:
 			hud.show_radio_dispatch(
 				"EXTRACTION",
 				GameData.t(
-					"Final night! Survive until 06:00 and reach the SECTOR 7 LZ helipad in the central plaza.",
-					"Đêm cuối cùng! Sống sót tới 06:00 và chạy tới bãi đáp SECTOR 7 LZ ở quảng trường trung tâm."
+					"Final night! Survive until 06:00 and reach the %s helipad in the central plaza." % lz_tag,
+					"Đêm cuối cùng! Sống sót tới 06:00 và chạy tới bãi đáp %s ở quảng trường trung tâm." % lz_tag
 				),
 				UITheme.GREEN
 			)
@@ -1091,9 +1292,10 @@ func on_story_container_searched() -> void:
 	if is_instance_valid(hud):
 		hud.update_radio_objective()
 		if GameData.story_quest_stage == 1 and GameData.story_containers_run == 2 and hud.has_method("show_radio_dispatch"):
+			var vance_spot := GameData.t("Warehouse", "Kho Hàng") if GameData.selected_district == "industrial_yard" else GameData.t("Clinic", "Phòng Khám")
 			hud.show_radio_dispatch(
 				"VANGUARD-01",
-				GameData.t("Keycard & intel recovered! Next: rescue Dr. Vance at the Clinic.", "Đã thu hồi thẻ khóa & tình báo! Tiếp theo: giải cứu BS. Vance tại Phòng Khám."),
+				GameData.t("Keycard & intel recovered! Next: rescue Dr. Vance at the %s." % vance_spot, "Đã thu hồi thẻ khóa & tình báo! Tiếp theo: giải cứu BS. Vance tại %s." % vance_spot),
 				UITheme.GREEN
 			)
 
@@ -1502,7 +1704,8 @@ func _process(delta: float) -> void:
 				SoundFX.play_boss_bgm()
 				FloatingText.spawn(player.global_position + Vector2(0, -60), GameData.t("BIO-TITAN INBOUND!", "TRÙM BIO-TITAN!"), UITheme.CRIMSON, 22)
 				if is_instance_valid(hud) and hud.has_method("show_radio_dispatch"):
-					hud.show_radio_dispatch("SENSOR", GameData.t("Apex Bio-Titan breached Sector 7! Aim for its glowing bio-core!", "Bio-Titan đã phá vỡ vành đai Khu 7! Nhắm vào lõi phát sáng của nó!"), UITheme.CRIMSON)
+					var breach_zone := GameData.get_district_short_name()
+					hud.show_radio_dispatch("SENSOR", GameData.t("Apex Bio-Titan breached %s! Aim for its glowing bio-core!" % breach_zone, "Bio-Titan đã phá vỡ vành đai %s! Nhắm vào lõi phát sáng của nó!" % breach_zone), UITheme.CRIMSON)
 				add_screen_shake(8.0)
 			if GameData.endless_mode and GameData.current_wave % 3 == 0 and boss_spawned_for_wave < GameData.current_wave and phase_time_left < 20.0:
 				boss_spawned_for_wave = GameData.current_wave

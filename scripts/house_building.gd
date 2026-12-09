@@ -11,6 +11,7 @@ const BARRICADE_SCRIPT: Script = preload("res://scripts/door_barricade.gd")
 
 @export var house_size: Vector2 = Vector2(280, 220)
 @export var house_label: String = "SAFEHOUSE"
+@export var house_theme: String = ""
 @export var loot_hint: String = "WORKBENCH & SCRAP"
 @export var roof_color: Color = Color("#2B2623")
 @export var accent_color: Color = Color("#64748B")
@@ -56,13 +57,26 @@ func _build_house() -> void:
 	building_shadow.z_index = -10
 	add_child(building_shadow)
 
-	var sidewalk := ColorRect.new()
-	sidewalk.name = "Sidewalk"
-	sidewalk.position = Vector2(-hw - 9.0, -hh - 9.0)
-	sidewalk.size = house_size + Vector2(18.0, 18.0)
-	sidewalk.color = Color("#3A4142")
-	sidewalk.z_index = -8
-	add_child(sidewalk)
+	var sidewalk_tex_path := "res://assets/textures/env/sidewalk_tile.png"
+	if ResourceLoader.exists(sidewalk_tex_path):
+		var sidewalk_sp := Sprite2D.new()
+		sidewalk_sp.name = "Sidewalk"
+		sidewalk_sp.texture = load(sidewalk_tex_path)
+		sidewalk_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		sidewalk_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		sidewalk_sp.region_enabled = true
+		sidewalk_sp.region_rect = Rect2(0, 0, house_size.x + 20.0, house_size.y + 20.0)
+		sidewalk_sp.modulate = Color(0.86, 0.89, 0.92, 1.0)
+		sidewalk_sp.z_index = -8
+		add_child(sidewalk_sp)
+	else:
+		var sidewalk := ColorRect.new()
+		sidewalk.name = "Sidewalk"
+		sidewalk.position = Vector2(-hw - 9.0, -hh - 9.0)
+		sidewalk.size = house_size + Vector2(18.0, 18.0)
+		sidewalk.color = Color("#3A4142")
+		sidewalk.z_index = -8
+		add_child(sidewalk)
 
 	var curb := Line2D.new()
 	curb.name = "ConcreteCurb"
@@ -106,18 +120,10 @@ func _build_house() -> void:
 		plank.z_index = -5
 		add_child(plank)
 
-	# Interior furniture props (table/bed/counter) for environmental storytelling
-	var table := ColorRect.new()
-	table.position = Vector2(-hw + 26, -hh + 26)
-	table.size = Vector2(54, 28)
-	table.color = Color("#4A3728")
-	table.z_index = -4
-	add_child(table)
-
 	_add_doorway_highlight(hh)
 	_add_thematic_props(hw, hh)
 
-	if house_label == "SAFEHOUSE":
+	if is_safehouse():
 		_add_workbench()
 
 	var interior_light := PointLight2D.new()
@@ -194,8 +200,8 @@ func _build_house() -> void:
 	_add_roof_cracks(hw, hh)
 
 	_title_label = Label.new()
-	var label_y := 94.0 if house_label == "SAFEHOUSE" else -22.0
-	var hint_y := 116.0 if house_label == "SAFEHOUSE" else 1.0
+	var label_y := 94.0 if is_safehouse() else -22.0
+	var hint_y := 116.0 if is_safehouse() else 1.0
 	_title_label.position = Vector2(-hw + 8.0, label_y)
 	_title_label.custom_minimum_size = Vector2(house_size.x - 16.0, 20.0)
 	_title_label.size = Vector2(house_size.x - 16.0, 20.0)
@@ -222,7 +228,7 @@ func _build_house() -> void:
 	_door_prompt.visible = false
 	add_child(_door_prompt)
 
-	if house_label == "SAFEHOUSE":
+	if is_safehouse():
 		_bench_prompt = _make_prompt("[F] OPEN WORKBENCH", _workbench_position + Vector2(-95.0, -35.0))
 		_bench_prompt.visible = false
 		add_child(_bench_prompt)
@@ -418,11 +424,29 @@ func _add_workbench() -> void:
 	glow.color = Color(1.0, 0.71, 0.33, 0.20)
 	station.add_child(glow)
 
-	var bench := ColorRect.new()
-	bench.position = Vector2(-24.0, -10.0)
-	bench.size = Vector2(48.0, 20.0)
-	bench.color = Color("#5A4631")
-	station.add_child(bench)
+	var bench_tex_path := "res://assets/textures/env/prop_workbench.png"
+	if ResourceLoader.exists(bench_tex_path):
+		var bench_sh := UITheme.make_ground_shadow(Vector2(30.0, 9.0), 12.0, 0.42)
+		bench_sh.position = Vector2(0.0, 14.0)
+		station.add_child(bench_sh)
+		var bench_sp := Sprite2D.new()
+		bench_sp.name = "WorkbenchSprite"
+		bench_sp.texture = load(bench_tex_path)
+		bench_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		bench_sp.z_index = 1
+		station.add_child(bench_sp)
+	else:
+		var bench := ColorRect.new()
+		bench.position = Vector2(-24.0, -10.0)
+		bench.size = Vector2(48.0, 20.0)
+		bench.color = Color("#5A4631")
+		station.add_child(bench)
+		var toolbox := ColorRect.new()
+		toolbox.position = Vector2(31, -8)
+		toolbox.size = Vector2(18, 14)
+		toolbox.color = Color("#64748B")
+		toolbox.z_index = 2
+		station.add_child(toolbox)
 
 	var light := PointLight2D.new()
 	light.texture = UITheme.radial_light_texture()
@@ -431,18 +455,12 @@ func _add_workbench() -> void:
 	light.texture_scale = 2.3
 	station.add_child(light)
 
-	var toolbox := ColorRect.new()
-	toolbox.position = Vector2(31, -8)
-	toolbox.size = Vector2(18, 14)
-	toolbox.color = Color("#64748B")
-	toolbox.z_index = 2
-	station.add_child(toolbox)
 	var lantern_glow := PointLight2D.new()
 	lantern_glow.texture = UITheme.radial_light_texture()
 	lantern_glow.color = Color("#F59E0B")
 	lantern_glow.energy = 0.8
 	lantern_glow.texture_scale = 0.65
-	lantern_glow.position = Vector2(0, -17)
+	lantern_glow.position = Vector2(7, -11)
 	station.add_child(lantern_glow)
 
 func _localized_house_label() -> String:
@@ -554,43 +572,78 @@ func _add_doorway_highlight(house_half_height: float) -> void:
 		threshold_light.z_index = -1
 		add_child(threshold_light)
 
-func _add_thematic_props(hw: float, hh: float) -> void:
+func _resolved_theme() -> String:
+	if not house_theme.is_empty():
+		return house_theme.to_lower()
 	match house_label:
-		"SAFEHOUSE":
-			_add_rect_prop(Vector2(hw - 60, -hh + 28), Vector2(30, 18), Color("#475569"))
-			_add_rect_prop(Vector2(hw - 51, -hh + 31), Vector2(12, 4), Color("#F59E0B"))
-		"CLINIC":
-			_add_rect_prop(Vector2(-hw + 30, -hh + 58), Vector2(76, 25), Color("#D1D5DB"))
-			_add_rect_prop(Vector2(-hw + 37, -hh + 51), Vector2(38, 9), Color("#F8FAFC"))
+		"SAFEHOUSE", "NHÀ AN TOÀN": return "safehouse"
+		"CLINIC", "PHÒNG KHÁM": return "clinic"
+		"DINER", "QUÁN ĂN": return "diner"
+		"HARDWARE", "HARDWARE DEPOT", "CỬA HÀNG ĐỒ NGHỀ", "PHÂN PHỐI CƠ KHÍ", "KHO CƠ KHÍ": return "hardware"
+		"WAREHOUSE", "KHO HÀNG": return "warehouse"
+		"POWER STATION", "TRẠM ĐIỆN", "TRẠM ĐiỆN": return "power"
+		"POLICE POST", "ĐỒN CẢNH SÁT": return "police"
+		_: return ""
+
+func _add_sprite_prop(tex_path: String, prop_center: Vector2, prop_scale: Vector2 = Vector2.ONE, z: int = -3, prop_name: String = "") -> Sprite2D:
+	if not ResourceLoader.exists(tex_path):
+		return null
+	var tex := load(tex_path) as Texture2D
+	if tex == null:
+		return null
+	var sz := tex.get_size() * prop_scale
+	var sh := UITheme.make_ground_shadow(Vector2(sz.x * 0.44, maxf(6.0, sz.y * 0.22)), 10.0, 0.36)
+	sh.position = prop_center + Vector2(0.0, sz.y * 0.34)
+	sh.z_index = z - 1
+	add_child(sh)
+	var sp := Sprite2D.new()
+	if not prop_name.is_empty():
+		sp.name = prop_name
+	sp.texture = tex
+	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sp.position = prop_center
+	sp.scale = prop_scale
+	sp.z_index = z
+	add_child(sp)
+	return sp
+
+func _add_thematic_props(hw: float, hh: float) -> void:
+	match _resolved_theme():
+		"safehouse":
+			_add_sprite_prop("res://assets/textures/env/prop_cot_bed.png", Vector2(-hw + 54.0, -hh + 44.0), Vector2.ONE, -3, "SafehouseCot")
+			_add_sprite_prop("res://assets/textures/env/prop_metal_shelf.png", Vector2(hw - 56.0, -hh + 38.0), Vector2.ONE, -3, "SafehouseRack")
+			_add_sprite_prop("res://assets/textures/env/prop_table.png", Vector2(hw - 56.0, hh - 56.0), Vector2(0.95, 0.95), -3, "SafehouseTable")
+		"clinic":
+			_add_sprite_prop("res://assets/textures/env/prop_clinic_gurney.png", Vector2(-hw + 62.0, -hh + 52.0), Vector2.ONE, -3, "ClinicGurney")
+			_add_sprite_prop("res://assets/textures/env/prop_med_cabinet.png", Vector2(hw - 42.0, -hh + 46.0), Vector2.ONE, -3, "ClinicMedCabinet")
+			_add_sprite_prop("res://assets/textures/env/prop_table.png", Vector2(hw - 58.0, hh - 54.0), Vector2(0.9, 0.9), -3, "ClinicDesk")
 			var cross := Polygon2D.new()
 			cross.polygon = PackedVector2Array([
 				Vector2(-5, -15), Vector2(5, -15), Vector2(5, -5), Vector2(15, -5),
 				Vector2(15, 5), Vector2(5, 5), Vector2(5, 15), Vector2(-5, 15),
 				Vector2(-5, 5), Vector2(-15, 5), Vector2(-15, -5), Vector2(-5, -5)
 			])
-			cross.position = Vector2(-hw + 42, hh - 38)
-			cross.color = Color("#22C55E", 0.72)
+			cross.position = Vector2(-hw + 44, hh - 40)
+			cross.color = Color("#22C55E", 0.55)
 			cross.z_index = -4
 			add_child(cross)
-			_add_rect_prop(Vector2(hw - 51, -hh + 40), Vector2(27, 38), Color("#94A3B8"))
-			_add_rect_prop(Vector2(hw - 46, -hh + 46), Vector2(17, 7), Color("#86EFAC"))
 			var cabinet_light := PointLight2D.new()
 			cabinet_light.texture = UITheme.radial_light_texture()
 			cabinet_light.color = Color("#4ADE80")
 			cabinet_light.energy = 0.52
 			cabinet_light.texture_scale = 0.7
-			cabinet_light.position = Vector2(hw - 38, -hh + 60)
+			cabinet_light.position = Vector2(hw - 42, -hh + 52)
 			add_child(cabinet_light)
-		"DINER":
-			for stool_x in [-40.0, 0.0, 40.0]:
-				_add_rect_prop(Vector2(stool_x, -hh + 68), Vector2(16, 16), Color("#9A3412"))
-				_add_rect_prop(Vector2(stool_x - 2, -hh + 58), Vector2(20, 6), Color("#F97316"))
+		"diner":
+			_add_sprite_prop("res://assets/textures/env/prop_diner_counter.png", Vector2(0.0, -hh + 42.0), Vector2.ONE, -3, "DinerCounter")
+			_add_sprite_prop("res://assets/textures/env/prop_diner_booth.png", Vector2(-hw + 56.0, 12.0), Vector2.ONE, -3, "DinerBoothLeft")
+			_add_sprite_prop("res://assets/textures/env/prop_diner_booth.png", Vector2(hw - 56.0, 12.0), Vector2.ONE, -3, "DinerBoothRight")
 			for ix in range(4):
 				for iy in range(2):
 					var tile := ColorRect.new()
-					tile.position = Vector2(-hw + 18.0 + ix * 12.0, hh - 50.0 + iy * 12.0)
+					tile.position = Vector2(-hw + 18.0 + ix * 12.0, hh - 48.0 + iy * 12.0)
 					tile.size = Vector2(12, 12)
-					tile.color = Color("#E2E8F0") if (ix + iy) % 2 == 0 else Color("#64748B")
+					tile.color = Color("#E2E8F0", 0.65) if (ix + iy) % 2 == 0 else Color("#475569", 0.65)
 					tile.z_index = -4
 					add_child(tile)
 			var neon := PointLight2D.new()
@@ -600,11 +653,33 @@ func _add_thematic_props(hw: float, hh: float) -> void:
 			neon.texture_scale = 1.0
 			neon.position = Vector2(0, -hh + 30)
 			add_child(neon)
-		"HARDWARE":
-			_add_hardware_shelf(Vector2(-hw + 31, -hh + 34))
-			_add_hardware_shelf(Vector2(-hw + 31, -hh + 55))
-			_add_hardware_crate(Vector2(hw - 65, hh - 52))
-			_add_hardware_anvil(Vector2(hw - 28, hh - 45))
+		"hardware":
+			_add_sprite_prop("res://assets/textures/env/prop_metal_shelf.png", Vector2(-hw + 56.0, -hh + 40.0), Vector2.ONE, -3, "HardwareShelfTop")
+			_add_sprite_prop("res://assets/textures/env/prop_metal_shelf.png", Vector2(hw - 56.0, -hh + 40.0), Vector2.ONE, -3, "HardwareShelfRight")
+			_add_sprite_prop("res://assets/textures/env/prop_generator.png", Vector2(hw - 52.0, hh - 52.0), Vector2.ONE, -3, "HardwareGenerator")
+			_add_sprite_prop("res://assets/textures/env/prop_table.png", Vector2(-hw + 56.0, hh - 54.0), Vector2(0.95, 0.95), -3, "HardwareBench")
+		"warehouse":
+			_add_sprite_prop("res://assets/textures/env/prop_metal_shelf.png", Vector2(-hw + 58.0, -hh + 40.0), Vector2.ONE, -3, "WarehouseRackLeft")
+			_add_sprite_prop("res://assets/textures/env/prop_metal_shelf.png", Vector2(hw - 58.0, -hh + 40.0), Vector2.ONE, -3, "WarehouseRackRight")
+			_add_sprite_prop("res://assets/textures/env/prop_generator.png", Vector2(-hw + 56.0, hh - 52.0), Vector2.ONE, -3, "WarehouseGenerator")
+			_add_sprite_prop("res://assets/textures/env/prop_table.png", Vector2(hw - 62.0, hh - 54.0), Vector2.ONE, -3, "WarehouseDesk")
+		"power":
+			_add_sprite_prop("res://assets/textures/env/prop_generator.png", Vector2(-hw + 56.0, -hh + 48.0), Vector2(1.08, 1.08), -3, "PowerGenLeft")
+			_add_sprite_prop("res://assets/textures/env/prop_generator.png", Vector2(hw - 56.0, -hh + 48.0), Vector2(1.08, 1.08), -3, "PowerGenRight")
+			_add_sprite_prop("res://assets/textures/env/prop_metal_shelf.png", Vector2(hw - 58.0, hh - 52.0), Vector2.ONE, -3, "PowerControlRack")
+			var gen_glow := PointLight2D.new()
+			gen_glow.texture = UITheme.radial_light_texture()
+			gen_glow.color = Color("#38BDF8")
+			gen_glow.energy = 0.55
+			gen_glow.texture_scale = 1.1
+			gen_glow.position = Vector2(0.0, -hh + 48.0)
+			add_child(gen_glow)
+		"police":
+			_add_sprite_prop("res://assets/textures/env/prop_metal_shelf.png", Vector2(-hw + 56.0, -hh + 40.0), Vector2.ONE, -3, "PoliceArmoryRack")
+			_add_sprite_prop("res://assets/textures/env/prop_table.png", Vector2(hw - 58.0, -hh + 44.0), Vector2.ONE, -3, "PoliceDispatchDesk")
+			_add_sprite_prop("res://assets/textures/env/prop_cot_bed.png", Vector2(-hw + 56.0, hh - 52.0), Vector2.ONE, -3, "PoliceCot")
+		_:
+			_add_sprite_prop("res://assets/textures/env/prop_table.png", Vector2(-hw + 54.0, -hh + 44.0), Vector2.ONE, -3, "InteriorTable")
 
 func _add_hardware_shelf(prop_position: Vector2) -> void:
 	var shelf := ColorRect.new()
@@ -755,7 +830,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_door()
 			get_viewport().set_input_as_handled()
 			return
-	if house_label == "SAFEHOUSE" and workbench_enabled:
+	if is_safehouse() and workbench_enabled:
 		if event.keycode == KEY_F and player.global_position.distance_to(to_global(_workbench_position)) <= 64.0:
 			emit_signal("workbench_requested")
 			get_viewport().set_input_as_handled()
@@ -916,7 +991,7 @@ func is_player_inside() -> bool:
 	return _player_inside
 
 func is_safehouse() -> bool:
-	return house_label == "SAFEHOUSE"
+	return _resolved_theme() == "safehouse"
 
 func wake_sleepers(target_pos: Vector2 = Vector2.ZERO) -> void:
 	if not get_tree():

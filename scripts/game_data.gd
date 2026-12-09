@@ -224,6 +224,8 @@ var story_quest_stage: int = 0
 var story_containers_run: int = 0
 var story_alpha_slain: bool = false
 var story_sector4_entered: bool = false
+var dawn_choices_compassion: int = 0
+var dawn_choices_pragmatic: int = 0
 
 const SECTORS: Dictionary = {
 	"sector7": {
@@ -292,7 +294,10 @@ const DISTRICTS: Dictionary = {
 const INTEL_LOGS: Array[Dictionary] = [
 	{
 		"id": "log_safehouse",
+		"district": "sector_7",
 		"speaker": "VANGUARD-01",
+		"hint_en": "Search Safehouse containers",
+		"hint_vi": "Lục soát thùng trong Nhà An Toàn",
 		"title_en": "INTEL #01 — SAFEHOUSE STATIC",
 		"title_vi": "TÌNH BÁO #01 — TÍN HIỆU SAFEHOUSE",
 		"body_en": "Day 0: Emergency shutters locked. Power grid failing across Sector 7. If you're hearing this loop, hold the workbench and keep the generator fueled until Relay Bravo answers.",
@@ -300,7 +305,10 @@ const INTEL_LOGS: Array[Dictionary] = [
 	},
 	{
 		"id": "log_clinic",
+		"district": "sector_7",
 		"speaker": "DR. VANCE",
+		"hint_en": "Search Clinic containers in Sector 7",
+		"hint_vi": "Lục soát thùng trong Phòng Khám (Khu 7)",
 		"title_en": "INTEL #02 — PATIENT ZERO TRIAGE",
 		"title_vi": "TÌNH BÁO #02 — HỒ SƠ BỆNH NHÂN ĐẦU TIÊN",
 		"body_en": "Antibiotics slow the fever, but bites from mutated Bio-Titans carry a bioluminescent strain. Do NOT let survivors bleed out outside the Safehouse perimeter.",
@@ -308,7 +316,10 @@ const INTEL_LOGS: Array[Dictionary] = [
 	},
 	{
 		"id": "log_police",
+		"district": "sector_7",
 		"speaker": "CAPT. REYES",
+		"hint_en": "Search Police Post containers",
+		"hint_vi": "Lục soát thùng trong Đồn Cảnh Sát",
 		"title_en": "INTEL #03 — PERIMETER BREACH",
 		"title_vi": "TÌNH BÁO #03 — VỠ VÀNH ĐAI",
 		"body_en": "Order 44-B failed. Heavy gunfire from the Police Post drew every runner within six blocks. Crossbows and batons buy you time—save 12-gauge shells for horde surges.",
@@ -316,11 +327,36 @@ const INTEL_LOGS: Array[Dictionary] = [
 	},
 	{
 		"id": "log_hardware",
+		"district": "sector_7",
 		"speaker": "KURO",
+		"hint_en": "Search Hardware containers",
+		"hint_vi": "Lục soát thùng trong Tiệm Cơ Khí",
 		"title_en": "INTEL #04 — FREIGHT & FUEL",
 		"title_vi": "TÌNH BÁO #04 — HÀNG HÓA & NHIÊN LIỆU",
 		"body_en": "Raided Hardware & Sector 4 Rail Yard for timber and black powder. Barricade every doorway before 19:00—and toss Molotovs at the choke points.",
 		"body_vi": "Đã gom gỗ và thuốc súng ở Tiệm Sửa Chữa & Bãi Tàu Khu 4. Hãy chặn mọi cửa trước 19:00—và ném Molotov vào điểm nghẽn."
+	},
+	{
+		"id": "log_warehouse",
+		"district": "industrial_yard",
+		"speaker": "FOREMAN HALE",
+		"hint_en": "Search Warehouse containers in Sector 9",
+		"hint_vi": "Lục soát thùng trong Kho Hàng (Khu 9)",
+		"title_en": "INTEL #05 — YARD LOCKDOWN MANIFEST",
+		"title_vi": "TÌNH BÁO #05 — NHẬT KÝ PHONG TỎA KHO",
+		"body_en": "Sector 9 freight cranes jammed during the evacuation stampede. We sealed 40 crates of timber and salvage inside the Warehouse—watch the tight alleys when the sirens trip.",
+		"body_vi": "Cần trục hàng hóa Khu 9 bị kẹt giữa làn sóng di tản. Chúng tôi đã niêm phong 40 kiện gỗ và phế liệu trong Kho Hàng—cẩn thận các hẻm hẹp khi còi báo động hú."
+	},
+	{
+		"id": "log_power",
+		"district": "industrial_yard",
+		"speaker": "TECH. SATO",
+		"hint_en": "Search Power Station containers in Sector 9",
+		"hint_vi": "Lục soát thùng trong Trạm Điện (Khu 9)",
+		"title_en": "INTEL #06 — GRID OVERLOAD LOG",
+		"title_vi": "TÌNH BÁO #06 — NHẬT KÝ QUÁ TẢI TRẠM ĐIỆN",
+		"body_en": "Substation turbines are running on reserve diesel. The hum draws armored Breachers and Bio-Titans straight into Sector 9—keep Relay Bravo's extraction transponder lit until dawn.",
+		"body_vi": "Tuabin trạm điện đang chạy bằng dầu dự phòng. Tiếng ầm ĩ kéo đám Breacher giáp dày và Bio-Titan thẳng vào Khu 9—giữ máy phát tín hiệu giải cứu hoạt động tới bình minh."
 	},
 ]
 
@@ -328,7 +364,36 @@ func unlock_intel_log(log_id: String) -> bool:
 	if log_id.is_empty() or log_id in unlocked_intel_logs:
 		return false
 	unlocked_intel_logs.append(log_id)
+	save_game()
 	return true
+
+func get_district_short_name() -> String:
+	if selected_district == "industrial_yard":
+		return t("Sector 9 — Industrial Yard", "Khu 9 — Khu Công Nghiệp")
+	return t("Sector 7", "Khu 7")
+
+func get_district_lz_label() -> String:
+	if selected_district == "industrial_yard":
+		return "SECTOR 9 LZ"
+	return "SECTOR 7 LZ"
+
+func record_dawn_choice(dilemma_id: String, take_risk: bool) -> void:
+	match dilemma_id:
+		"wounded_newcomer", "clinic_surgery", "storm_rations", "diner_brew":
+			if take_risk:
+				dawn_choices_compassion += 1
+			else:
+				dawn_choices_pragmatic += 1
+		"burned_bus", "alarm_test", "police_armory", "generator_repair":
+			if take_risk:
+				dawn_choices_pragmatic += 1
+			else:
+				dawn_choices_compassion += 1
+		_:
+			if take_risk:
+				dawn_choices_compassion += 1
+			else:
+				dawn_choices_pragmatic += 1
 var is_daily_outbreak: bool = false
 var run_seed: int = 0
 var daily_seed_label: String = ""
@@ -816,6 +881,8 @@ func start_new_run() -> void:
 	story_alpha_slain = false
 	story_sector4_entered = (selected_sector == "sector4")
 	story_quest_stage = 4 if story_sector4_entered else 0
+	dawn_choices_compassion = 0
+	dawn_choices_pragmatic = 0
 	car_alarms_triggered = 0
 	bullets_fired = 0
 	run_cause_of_death = ""
@@ -1493,6 +1560,7 @@ func save_game() -> void:
 	cfg.set_value("meta", "selected_district", selected_district)
 	cfg.set_value("meta", "best_wave_by_district", best_wave_by_district)
 	cfg.set_value("meta", "danger_level", danger_level)
+	cfg.set_value("meta", "unlocked_intel_logs", unlocked_intel_logs)
 	for k in meta_upgrades.keys():
 		cfg.set_value("upgrades", k, meta_upgrades[k])
 	for sk in camp_upgrades.keys():
@@ -1515,6 +1583,7 @@ func save_game() -> void:
 			"selected_district": selected_district,
 			"best_wave_by_district": best_wave_by_district,
 			"danger_level": danger_level,
+			"unlocked_intel_logs": unlocked_intel_logs,
 			"meta_upgrades": meta_upgrades,
 			"camp_upgrades": camp_upgrades,
 			"quest_claimed": quest_claimed
@@ -1548,6 +1617,13 @@ func load_save() -> void:
 							if saved_best_waves.has(district_id):
 								best_wave_by_district[district_id] = int(saved_best_waves[district_id])
 					danger_level = clampi(int(saved.get("danger_level", 0)), 0, 2)
+					unlocked_intel_logs.clear()
+					var saved_web_logs: Variant = saved.get("unlocked_intel_logs", [])
+					if saved_web_logs is Array:
+						for lid in saved_web_logs:
+							var lid_s := str(lid)
+							if not lid_s.is_empty() and not (lid_s in unlocked_intel_logs):
+								unlocked_intel_logs.append(lid_s)
 					for k in meta_upgrades.keys():
 						meta_upgrades[k] = int(saved.get("meta_upgrades", {}).get(k, 0))
 					var saved_camp: Dictionary = saved.get("camp_upgrades", {}) as Dictionary
@@ -1580,6 +1656,13 @@ func load_save() -> void:
 		for district_id in ["sector_7", "industrial_yard"]:
 			best_wave_by_district[district_id] = int(saved_best_waves[district_id]) if saved_best_waves.has(district_id) else int(best_wave_by_district[district_id])
 	danger_level = clampi(int(cfg.get_value("meta", "danger_level", 0)), 0, 2)
+	unlocked_intel_logs.clear()
+	var saved_logs: Variant = cfg.get_value("meta", "unlocked_intel_logs", [])
+	if saved_logs is Array:
+		for lid in saved_logs:
+			var lid_s := str(lid)
+			if not lid_s.is_empty() and not (lid_s in unlocked_intel_logs):
+				unlocked_intel_logs.append(lid_s)
 	meta_upgrades["ammo_scavenge"] = int(cfg.get_value("upgrades", "ammo_scavenge", cfg.get_value("upgrades", "damage", 0)))
 	meta_upgrades["stamina"] = int(cfg.get_value("upgrades", "stamina", cfg.get_value("upgrades", "magnet", 0)))
 	for k in ["hp", "speed", "armor", "greed"]:

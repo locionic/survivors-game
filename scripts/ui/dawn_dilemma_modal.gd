@@ -221,7 +221,14 @@ func open_dilemma(ration_report: Dictionary) -> void:
 	else:
 		ration_lbl.text = GameData.t("DAWN RATIONS: -%d FOOD (%d SURVIVORS FED)", "KHẨU PHẦN SÁNG: -%d THỨC ĂN (%d NGƯỜI ĐÃ ĂN)") % [consumed, surv]
 		ration_lbl.add_theme_color_override("font_color", UITheme.GREEN)
-	body_lbl.text = GameData.t(d["body_en"], d["body_vi"])
+	var body_text := GameData.t(d["body_en"], d["body_vi"])
+	if str(d.get("id", "")) == "alarm_test":
+		var district_name := GameData.get_district_short_name()
+		body_text = GameData.t(
+			"The perimeter alarm can reveal a supply drop route, but a test blast will echo across %s." % district_name,
+			"Chuông chu vi có thể chỉ ra tuyến tiếp tế, nhưng tiếng thử sẽ vang khắp %s." % district_name
+		)
+	body_lbl.text = body_text
 	btn_a.text = GameData.t(d["a_en"], d["a_vi"])
 	btn_b.text = GameData.t(d["b_en"], d["b_vi"])
 	visible = true
@@ -230,6 +237,7 @@ func open_dilemma(ration_report: Dictionary) -> void:
 
 func _choose(take_risk: bool) -> void:
 	var dilemma_id := str(DILEMMAS[_dilemma_idx].get("id", ""))
+	GameData.record_dawn_choice(dilemma_id, take_risk)
 	if take_risk:
 		match dilemma_id:
 			"wounded_newcomer":

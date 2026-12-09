@@ -9,6 +9,7 @@ var op_role_lbl: Label
 var op_stats_lbl: Label
 var op_weapon_lbl: Label
 var op_portrait: TextureRect
+var op_info_box: PanelContainer
 var diff_buttons: Array[Button] = []
 var meta_buttons: Dictionary = {}
 var gold_lbl: Label
@@ -84,12 +85,12 @@ func _build_ui() -> void:
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 20)
 	margin.add_theme_constant_override("margin_right", 20)
-	margin.add_theme_constant_override("margin_top", 12)
-	margin.add_theme_constant_override("margin_bottom", 10)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_bottom", 8)
 	root.add_child(margin)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
+	vbox.add_theme_constant_override("separation", 6)
 	margin.add_child(vbox)
 
 	# Top Bar
@@ -174,7 +175,7 @@ func _build_ui() -> void:
 	var op_grid := GridContainer.new()
 	op_grid.columns = 2
 	op_grid.add_theme_constant_override("h_separation", 10)
-	op_grid.add_theme_constant_override("v_separation", 6)
+	op_grid.add_theme_constant_override("v_separation", 4)
 	left_vb.add_child(op_grid)
 
 	for op_id in ["swat", "scout", "pyro", "medic"]:
@@ -185,40 +186,45 @@ func _build_ui() -> void:
 		btn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		btn.expand_icon = true
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.add_theme_constant_override("icon_max_width", 40)
-		btn.custom_minimum_size = Vector2(0, 46)
+		btn.add_theme_constant_override("icon_max_width", 36)
+		btn.custom_minimum_size = Vector2(0, 40)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.add_theme_font_size_override("font_size", 15)
 		btn.pressed.connect(func():
 			SoundFX.play("click")
 			GameData.selected_operator = op_id
+			GameData.save_game()
 			_refresh()
 		)
 		op_grid.add_child(btn)
 		op_buttons[op_id] = btn
 
-	var info_box := PanelContainer.new()
-	info_box.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER))
-	left_vb.add_child(info_box)
+	op_info_box = PanelContainer.new()
+	op_info_box.custom_minimum_size = Vector2(0, 100)
+	var op_info_sb := _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER)
+	op_info_sb.content_margin_top = 6
+	op_info_sb.content_margin_bottom = 6
+	op_info_box.add_theme_stylebox_override("panel", op_info_sb)
+	left_vb.add_child(op_info_box)
 
 	var preview_row := HBoxContainer.new()
-	preview_row.add_theme_constant_override("separation", 12)
-	info_box.add_child(preview_row)
+	preview_row.add_theme_constant_override("separation", 10)
+	op_info_box.add_child(preview_row)
 
 	var portrait_badge := PanelContainer.new()
-	portrait_badge.custom_minimum_size = Vector2(92, 92)
+	portrait_badge.custom_minimum_size = Vector2(86, 86)
 	portrait_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var badge_sb := StyleBoxFlat.new()
 	badge_sb.bg_color = Color("#202835")
 	badge_sb.border_color = Color("#3B4961")
 	badge_sb.set_border_width_all(1)
 	badge_sb.set_corner_radius_all(8)
-	badge_sb.set_content_margin_all(4)
+	badge_sb.set_content_margin_all(2)
 	portrait_badge.add_theme_stylebox_override("panel", badge_sb)
 	preview_row.add_child(portrait_badge)
 
 	var portrait_stack := Control.new()
-	portrait_stack.custom_minimum_size = Vector2(84, 84)
+	portrait_stack.custom_minimum_size = Vector2(82, 82)
 	portrait_badge.add_child(portrait_stack)
 
 	var portrait_glow := TextureRect.new()
@@ -232,7 +238,7 @@ func _build_ui() -> void:
 	op_portrait = TextureRect.new()
 	op_portrait.custom_minimum_size = Vector2(80, 80)
 	op_portrait.size = Vector2(80, 80)
-	op_portrait.position = Vector2(2, 2)
+	op_portrait.position = Vector2(1, 1)
 	op_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	op_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	op_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -241,22 +247,28 @@ func _build_ui() -> void:
 	var info_vb := VBoxContainer.new()
 	info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	info_vb.add_theme_constant_override("separation", 4)
+	info_vb.add_theme_constant_override("separation", 2)
 	preview_row.add_child(info_vb)
 
 	op_role_lbl = Label.new()
-	op_role_lbl.add_theme_font_size_override("font_size", 14)
+	op_role_lbl.add_theme_font_size_override("font_size", 13)
 	op_role_lbl.add_theme_color_override("font_color", UITheme.CYAN)
 	info_vb.add_child(op_role_lbl)
 
 	op_stats_lbl = Label.new()
-	UITheme.apply_label(op_stats_lbl, false, 12, UITheme.TEXT)
+	UITheme.apply_label(op_stats_lbl, false, 11, UITheme.TEXT)
+	op_stats_lbl.add_theme_constant_override("line_spacing", -1)
 	op_stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	op_stats_lbl.custom_minimum_size = Vector2(0, 38)
+	op_stats_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	info_vb.add_child(op_stats_lbl)
 
 	op_weapon_lbl = Label.new()
-	UITheme.apply_label(op_weapon_lbl, true, 12, UITheme.AMBER)
+	UITheme.apply_label(op_weapon_lbl, true, 11, UITheme.AMBER)
+	op_weapon_lbl.add_theme_constant_override("line_spacing", -1)
 	op_weapon_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	op_weapon_lbl.custom_minimum_size = Vector2(0, 26)
+	op_weapon_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	info_vb.add_child(op_weapon_lbl)
 
 	var sector_hb := HBoxContainer.new()
@@ -317,12 +329,13 @@ func _build_ui() -> void:
 	for i in range(3):
 		var d_btn := Button.new()
 		d_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		d_btn.custom_minimum_size = Vector2(0, 34)
-		d_btn.add_theme_font_size_override("font_size", 12)
+		d_btn.custom_minimum_size = Vector2(0, 32)
+		d_btn.add_theme_font_size_override("font_size", 11)
 		var idx := i
 		d_btn.pressed.connect(func():
 			SoundFX.play("click")
 			GameData.danger_level = idx
+			GameData.save_game()
 			_refresh()
 		)
 		diff_hb.add_child(d_btn)
@@ -687,7 +700,10 @@ func _on_locale_changed(_loc: String) -> void:
 
 func _make_lobby_panel() -> StyleBoxFlat:
 	## Translucent main lobby container allowing quarantine street art to show behind crisp 1px borders.
-	return UITheme.make_panel(UITheme.PANEL_BG, UITheme.BORDER, 6, 1)
+	var sb := UITheme.make_panel(UITheme.PANEL_BG, UITheme.BORDER, 6, 1)
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	return sb
 
 func _make_compact_panel(bg: Color, border: Color) -> StyleBoxFlat:
 	var panel := UITheme.make_panel(bg, border, 6, 1)
@@ -749,25 +765,25 @@ func _refresh() -> void:
 			UITheme.CYAN if s_sel else UITheme.BORDER,
 			UITheme.CYAN if s_sel else UITheme.TEXT
 		)
-		for did in district_buttons.keys():
-			var d_btn: Button = district_buttons[did]
-			var d_info: Dictionary = GameData.DISTRICTS[did]
-			var d_sel: bool = (str(did) == GameData.selected_district)
-			d_btn.text = GameData.t(d_info["name_en"], d_info["name_vi"])
-			UITheme.style_button(
-				d_btn,
-				Color("#1E293B") if d_sel else UITheme.CARD_BG,
-				UITheme.CYAN if d_sel else UITheme.BORDER,
-				UITheme.CYAN if d_sel else UITheme.TEXT
-			)
-		if is_instance_valid(district_summary_lbl):
-			var district: Dictionary = GameData.get_district_data()
-			var best_wave: int = int(GameData.best_wave_by_district.get(GameData.selected_district, 0))
-			district_summary_lbl.text = "%s  •  %s  •  %s" % [
-				GameData.t(district["summary_en"], district["summary_vi"]),
-				GameData.t(district["loot_badge_en"], district["loot_badge_vi"]),
-				GameData.t("BEST WAVE %d", "ĐỢT TỐT NHẤT %d") % best_wave
-			]
+	for did in district_buttons.keys():
+		var d_btn: Button = district_buttons[did]
+		var d_info: Dictionary = GameData.DISTRICTS[did]
+		var d_sel: bool = (str(did) == GameData.selected_district)
+		d_btn.text = GameData.t(d_info["name_en"], d_info["name_vi"])
+		UITheme.style_button(
+			d_btn,
+			Color("#1E293B") if d_sel else UITheme.CARD_BG,
+			UITheme.CYAN if d_sel else UITheme.BORDER,
+			UITheme.CYAN if d_sel else UITheme.TEXT
+		)
+	if is_instance_valid(district_summary_lbl):
+		var district: Dictionary = GameData.get_district_data()
+		var best_wave: int = int(GameData.best_wave_by_district.get(GameData.selected_district, 0))
+		district_summary_lbl.text = "%s  •  %s  •  %s" % [
+			GameData.t(district["summary_en"], district["summary_vi"]),
+			GameData.t(district["loot_badge_en"], district["loot_badge_vi"]),
+			GameData.t("BEST WAVE %d", "ĐỢT TỐT NHẤT %d") % best_wave
+		]
 	deploy_btn.text = GameData.t("DEPLOY TO QUARANTINE ZONE", "TRIỂN KHAI CHIẾN ĐẤU")
 
 	for op_id in op_buttons.keys():
@@ -793,7 +809,7 @@ func _refresh() -> void:
 	op_role_lbl.text = GameData.t(op["role_en"], op["role_vi"])
 	op_stats_lbl.text = GameData.t(op["desc_en"], op["desc_vi"])
 	op_stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	op_stats_lbl.custom_minimum_size.y = 34.0
+	op_stats_lbl.custom_minimum_size.y = 38.0
 	var melee_data: Dictionary = GameData.WEAPONS[op["starter_melee"]]
 	var weapon_data: Dictionary = GameData.WEAPONS[op["starter_weapon"]]
 	op_weapon_lbl.text = GameData.t(

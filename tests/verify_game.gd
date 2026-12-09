@@ -156,6 +156,9 @@ func _ready() -> void:
 	GameData.total_survivors_rescued = int(saved_objective_counts[1])
 	GameData.total_barricades_built = int(saved_objective_counts[2])
 	GameData.quest_claimed = saved_claims
+	GameData.pending_start_ammo = saved_pending_ammo
+	GameData.pending_start_bandages = saved_pending_bandages
+	GameData.pending_start_planks = saved_pending_planks
 	arena.lobby.selected_npc_idx = 0
 
 	var expected_loadouts := {
@@ -164,13 +167,28 @@ func _ready() -> void:
 		"pyro": ["Fire Axe", "Sawed-Off Shotgun", "(4/10)"],
 		"medic": ["Machete", "9mm Pistol", "(10/15)"]
 	}
+	var baseline_info_h := -1.0
+	var baseline_deploy_y := -1.0
 	for operator_id in expected_loadouts:
 		GameData.selected_operator = operator_id
 		arena.lobby._refresh()
+		await get_tree().process_frame
 		var expected: Array = expected_loadouts[operator_id]
 		assert(arena.lobby.op_weapon_lbl.text.contains(expected[0]) and arena.lobby.op_weapon_lbl.text.contains(expected[1]) and arena.lobby.op_weapon_lbl.text.contains(expected[2]), "%s should display its melee and limited-ammo firearm" % operator_id)
 		assert(arena.lobby.op_stats_lbl.text == GameData.OPERATORS[operator_id]["desc_en"], "%s should display its survival bonuses" % operator_id)
 		assert(arena.lobby.op_portrait.texture.resource_path.ends_with("hero_%s.png" % GameData.OPERATORS[operator_id]["sprite_id"]), "%s should show its matching 64x64 portrait" % operator_id)
+		var info_h: float = arena.lobby.op_info_box.size.y
+		var deploy_end_y: float = arena.lobby.deploy_btn.get_global_rect().end.y
+		if baseline_info_h < 0.0:
+			baseline_info_h = info_h
+			baseline_deploy_y = deploy_end_y
+		assert(is_equal_approx(info_h, baseline_info_h), "Operator info box height must not shift in EN (%s: %.1f vs %.1f)" % [operator_id, info_h, baseline_info_h])
+		assert(is_equal_approx(deploy_end_y, baseline_deploy_y) and deploy_end_y <= 540.0, "Deploy button must stay anchored inside 960x540 in EN (%s: %.1f)" % [operator_id, deploy_end_y])
+	arena.lobby.op_buttons["scout"].emit_signal("pressed")
+	assert(GameData.selected_operator == "scout", "Clicking Scout operator button should select scout")
+	GameData.selected_operator = "swat"
+	GameData.load_save()
+	assert(GameData.selected_operator == "scout", "Operator button click should persist selected_operator via GameData.save_game()")
 	GameData.locale = "vi"
 	arena.lobby._refresh()
 	assert(arena.lobby.subtitle_lbl.text.contains("LỤC SOÁT"), "Lobby survival copy should localize to Vietnamese")
@@ -182,17 +200,23 @@ func _ready() -> void:
 	for operator_id in expected_loadouts:
 		GameData.selected_operator = operator_id
 		arena.lobby._refresh()
+		await get_tree().process_frame
 		var op_data: Dictionary = GameData.OPERATORS[operator_id]
 		var melee_data: Dictionary = GameData.WEAPONS[op_data["starter_melee"]]
 		var firearm_data: Dictionary = GameData.WEAPONS[op_data["starter_weapon"]]
 		assert(arena.lobby.op_stats_lbl.text == op_data["desc_vi"], "%s bonuses should localize to Vietnamese" % operator_id)
 		assert(arena.lobby.op_weapon_lbl.text.contains(melee_data["name_vi"]) and arena.lobby.op_weapon_lbl.text.contains(firearm_data["name_vi"]), "%s loadout should localize to Vietnamese" % operator_id)
 		assert(arena.lobby.op_weapon_lbl.get_global_rect().end.x <= 960.0, "Localized loadout copy should fit the viewport")
+		var vi_info_h: float = arena.lobby.op_info_box.size.y
+		var vi_deploy_end_y: float = arena.lobby.deploy_btn.get_global_rect().end.y
+		assert(is_equal_approx(vi_info_h, baseline_info_h), "Operator info box height must not shift in VI (%s: %.1f vs %.1f)" % [operator_id, vi_info_h, baseline_info_h])
+		assert(is_equal_approx(vi_deploy_end_y, baseline_deploy_y) and vi_deploy_end_y <= 540.0, "Deploy button must stay anchored inside 960x540 in VI (%s: %.1f)" % [operator_id, vi_deploy_end_y])
 	GameData.locale = saved_locale
 	GameData.selected_operator = saved_operator
-	GameData.pending_start_ammo = saved_pending_ammo
-	GameData.pending_start_bandages = saved_pending_bandages
-	GameData.pending_start_planks = saved_pending_planks
+	GameData.pending_start_ammo = {}
+	GameData.pending_start_bandages = 0
+	GameData.pending_start_planks = 0
+	GameData.save_game()
 	arena.lobby._refresh()
 	GameData.selected_district = "sector_7"
 	arena._start_run()
@@ -440,6 +464,13 @@ func _ready() -> void:
 		else:
 			assert(max_len <= 39.0, "Medium/Heavy weapon should render at ~32-38px")
 		assert(wsp.position.x >= 3.0 and wsp.position.x <= 10.0, "Weapon grip mount should sit 3-10px forward")
+		var grip_hands := wsp.get_children().filter(func(c): return c is Sprite2D and c.get_meta("is_grip_hand", false))
+		assert(grip_hands.size() >= 1, "Equipped weapon %s should attach pixel glove grip sprite(s)" % str(slot["id"]))
+		var primary_hand: Sprite2D = grip_hands[0]
+		var base_hand_y := float(primary_hand.get_meta("grip_base_y", 0.0))
+		arena.player._sync_grip_hands_flip(wsp, true)
+		assert(is_equal_approx(primary_hand.position.y, -base_hand_y), "Left-aim flip should mirror grip hand Y position")
+		arena.player._sync_grip_hands_flip(wsp, false)
 
 	var drop_w: Pickup = arena.player.PICKUP_SCENE.instantiate() as Pickup
 	arena.world_layer.add_child(drop_w)
@@ -713,7 +744,7 @@ func _ready() -> void:
 		arena.player._apply_survivor_spriteframes(arena.player.sprite, GameData.OPERATORS[operator_id])
 		var hero_sprite_id: String = operator_sprite_ids[operator_id]
 		assert(arena.player.sprite.sprite_frames.resource_path.ends_with("hero_%s_spriteframes.tres" % hero_sprite_id), "%s must load its dedicated hero art" % operator_id)
-		assert(arena.player.sprite.visible and arena.player.sprite.scale == Vector2.ONE, "Hero sprites should be visible at native 64x64 scale")
+		assert(arena.player.sprite.visible and arena.player.sprite.scale == Player.HERO_SPRITE_SCALE, "Hero sprites should be visible at balanced 0.90 scale")
 		assert(arena.player.sprite.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "Hero sprites should use nearest-neighbor filtering")
 	arena.player._apply_survivor_spriteframes(arena.player.sprite, GameData.OPERATORS[saved_operator])
 	var anim_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
@@ -722,7 +753,7 @@ func _ready() -> void:
 	arena.world_layer.add_child(anim_z)
 	assert(anim_z.visual_pivot != null, "Zombie should have VisualPivot anchored at feet")
 	assert(anim_z.sprite != null and anim_z.sprite.sprite_frames != null and anim_z.sprite.sprite_frames.resource_path.ends_with("zombie_walker_spriteframes.tres"), "Walker must load its unique SpriteFrames resource")
-	assert(anim_z.sprite.visible and anim_z.sprite.scale == Vector2.ONE, "Standard zombie sprites should be visible at native 64x64 scale")
+	assert(anim_z.sprite.visible and anim_z.sprite.scale == Vector2(1.06, 1.06), "Walker zombie sprites should render at balanced 1.06 scale")
 	var zombie_paths: Dictionary = {}
 	for zombie_kind in ["walker", "runner", "bloater", "spitter", "breacher", "screamer"]:
 		var zombie_path := "res://assets/textures/custom/zombie_%s_spriteframes.tres" % zombie_kind
@@ -733,7 +764,7 @@ func _ready() -> void:
 		roster_zombie.position = arena.player.position + Vector2(160.0 + zombie_paths.size() * 12.0, 0.0)
 		arena.world_layer.add_child(roster_zombie)
 		assert(roster_zombie.sprite.sprite_frames.resource_path == zombie_path, "%s must load its dedicated zombie SpriteFrames" % zombie_kind)
-		var expected_scale := Vector2(1.28, 1.28) if zombie_kind == "breacher" else Vector2.ONE
+		var expected_scale := Vector2(1.28, 1.28) if zombie_kind == "breacher" else (Vector2(1.06, 1.06) if zombie_kind in ["walker", "runner"] else Vector2.ONE)
 		assert(roster_zombie.sprite.visible and roster_zombie.sprite.scale == expected_scale, "%s art should render at expected scale" % zombie_kind)
 		if zombie_kind == "spitter":
 			roster_zombie._fire_spit_projectile(arena.player.global_position)
@@ -1192,6 +1223,71 @@ func _ready() -> void:
 	arena.player.hp = hp_before_bite
 	arena.player.invuln_timer = 0.0
 	bite_z.queue_free()
+
+	# Verify 16-bit environment pack assets, street props, and themed interior sprites
+	var env_textures := [
+		"asphalt_crack.png", "dumpster.png", "helipad_lz.png", "jersey_barrier.png",
+		"manhole_cover.png", "prop_clinic_gurney.png", "prop_cot_bed.png",
+		"prop_diner_booth.png", "prop_diner_counter.png", "prop_generator.png",
+		"prop_med_cabinet.png", "prop_metal_shelf.png", "prop_table.png",
+		"prop_workbench.png", "road_crosswalk.png", "sandbag_wall.png",
+		"sidewalk_tile.png", "streetlamp.png", "wrecked_ambulance.png",
+		"wrecked_police_cruiser.png"
+	]
+	for env_file in env_textures:
+		var env_path := "res://assets/textures/env/%s" % env_file
+		assert(ResourceLoader.exists(env_path), "Environment texture should exist: %s" % env_path)
+		var env_tex := load(env_path) as Texture2D
+		assert(env_tex != null and env_tex.get_size().x >= 32.0, "Environment texture should load cleanly: %s" % env_path)
+	assert(arena.world_layer.find_child("RoadCrosswalk", true, false) is Sprite2D, "Crosswalk decal sprites should spawn on street grid")
+	assert(arena.world_layer.find_child("ManholeCover", true, false) is Sprite2D, "Manhole cover sprites should spawn on street grid")
+	assert(arena.props_layer.find_child("HelipadSprite", true, false) is Sprite2D, "Central LZ pad should render pixel-art HelipadSprite")
+	assert(arena.props_layer.find_child("JerseyBarrier", true, false) != null, "Concrete jersey barriers should spawn")
+	assert(arena.props_layer.find_child("SandbagWall", true, false) != null, "Sandbag defensive walls should spawn")
+	assert(arena.props_layer.find_child("StreetlampPost", true, false) != null, "Streetlamps should spawn physical iron posts")
+	assert(arena.props_layer.find_child("ClinicWreckedAmbulance", true, false) != null, "Clinic landmark should spawn wrecked ambulance")
+	assert(arena.props_layer.find_child("PoliceWreckedCruiser", true, false) != null, "Police Post landmark should spawn wrecked police cruiser")
+	assert(arena.props_layer.find_child("DinerPatioBooth", true, false) is Sprite2D, "Diner patio should use pixel-art booth sprite")
+	assert(arena.props_layer.find_child("AlleyDumpster", true, false) != null, "Alley dumpsters should spawn near landmarks")
+	var expected_house_props := {
+		"safehouse": ["Sidewalk", "WorkbenchSprite", "SafehouseCot", "SafehouseRack"],
+		"clinic": ["Sidewalk", "ClinicGurney", "ClinicMedCabinet"],
+		"diner": ["Sidewalk", "DinerCounter", "DinerBoothLeft"],
+		"hardware": ["Sidewalk", "HardwareShelfTop", "HardwareGenerator"]
+	}
+	for env_house in arena._houses:
+		var theme_key: String = env_house._resolved_theme()
+		assert(env_house.find_child("Sidewalk", true, false) is Sprite2D, "%s should use textured Sidewalk Sprite2D" % theme_key)
+		if expected_house_props.has(theme_key):
+			for prop_node_name in expected_house_props[theme_key]:
+				assert(env_house.find_child(prop_node_name, true, false) is Sprite2D, "%s interior should render %s sprite" % [theme_key, prop_node_name])
+
+	# Verify StoryModal district-aware intro, Intel Codex (6 logs), dynamic epilogue, and Pause Codex button
+	assert(is_instance_valid(arena.hud.pause_intel_btn), "Pause menu should expose Intel Codex button")
+	assert(GameData.INTEL_LOGS.size() >= 6, "GameData should define at least 6 intel logs across districts")
+	var saved_story_district := GameData.selected_district
+	var saved_story_logs: Array[String] = GameData.unlocked_intel_logs.duplicate()
+	var saved_rescued: Dictionary = GameData.rescued_survivors.duplicate(true)
+	var saved_comp := GameData.dawn_choices_compassion
+	var saved_prag := GameData.dawn_choices_pragmatic
+	GameData.selected_district = "industrial_yard"
+	arena.lobby.story_modal.show_intro()
+	assert("SECTOR 9" in arena.lobby.story_modal.chapter_lbl.text.to_upper(), "Industrial Yard intro should reference Sector 9")
+	arena.lobby.story_modal.show_intel_codex(true)
+	assert(arena.lobby.story_modal.visible and arena.lobby.story_modal.codex_box.visible, "Intel Codex tab should open cleanly from pause")
+	assert(arena.lobby.story_modal.codex_list.get_child_count() == GameData.INTEL_LOGS.size(), "Intel Codex should list every intel log entry")
+	arena.lobby.story_modal._close()
+	GameData.rescued_survivors["vance"] = true
+	GameData.dawn_choices_compassion = 3
+	GameData.dawn_choices_pragmatic = 0
+	arena.lobby.story_modal.show_epilogue()
+	assert("SECTOR 9" in arena.lobby.story_modal.chapter_lbl.text.to_upper() and "Dr. Vance" in arena.lobby.story_modal.body_lbl.text, "Epilogue should reflect active district and rescued survivors")
+	arena.lobby.story_modal._close()
+	GameData.selected_district = saved_story_district
+	GameData.unlocked_intel_logs = saved_story_logs
+	GameData.rescued_survivors = saved_rescued
+	GameData.dawn_choices_compassion = saved_comp
+	GameData.dawn_choices_pragmatic = saved_prag
 
 	GameData.end_run(false)
 

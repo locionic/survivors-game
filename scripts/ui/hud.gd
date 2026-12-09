@@ -15,6 +15,7 @@ signal weapon_selected(slot_index: int)
 signal tool_pressed
 signal heal_pressed
 signal endless_mode_requested
+signal intel_log_requested
 
 var hp_bar: ProgressBar
 var hp_lbl: Label
@@ -91,6 +92,7 @@ var pause_overlay: PanelContainer
 var pause_title_lbl: Label
 var pause_subtitle_lbl: Label
 var pause_resume_btn: Button
+var pause_intel_btn: Button
 var pause_restart_btn: Button
 var pause_lobby_btn: Button
 
@@ -763,12 +765,12 @@ func _build_ui() -> void:
 	# Pause Menu Overlay
 	pause_overlay = PanelContainer.new()
 	pause_overlay.visible = false
-	pause_overlay.custom_minimum_size = Vector2(360, 250)
+	pause_overlay.custom_minimum_size = Vector2(360, 296)
 	pause_overlay.set_anchors_preset(Control.PRESET_CENTER)
 	pause_overlay.offset_left = -180
 	pause_overlay.offset_right = 180
-	pause_overlay.offset_top = -125
-	pause_overlay.offset_bottom = 125
+	pause_overlay.offset_top = -148
+	pause_overlay.offset_bottom = 148
 	pause_overlay.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 2))
 	root.add_child(pause_overlay)
 
@@ -796,6 +798,12 @@ func _build_ui() -> void:
 	UITheme.style_button(pause_resume_btn, UITheme.GREEN, Color("#15803D"), Color("#052E16"))
 	pause_resume_btn.pressed.connect(func(): emit_signal("pause_pressed"))
 	pause_vb.add_child(pause_resume_btn)
+
+	pause_intel_btn = Button.new()
+	pause_intel_btn.custom_minimum_size = Vector2(240, 38)
+	UITheme.style_button(pause_intel_btn, UITheme.CARD_BG, UITheme.CYAN, UITheme.CYAN)
+	pause_intel_btn.pressed.connect(func(): emit_signal("intel_log_requested"))
+	pause_vb.add_child(pause_intel_btn)
 
 	pause_restart_btn = Button.new()
 	pause_restart_btn.custom_minimum_size = Vector2(240, 38)
@@ -853,6 +861,10 @@ func _refresh_static_labels() -> void:
 		pause_subtitle_lbl.text = GameData.t("SURVIVOR RUN ON HOLD", "LƯỢT CHƠI ĐANG TẠM DỪNG")
 	if is_instance_valid(pause_resume_btn):
 		pause_resume_btn.text = GameData.t("RESUME", "TIẾP TỤC")
+	if is_instance_valid(pause_intel_btn):
+		var unlocked_n := GameData.unlocked_intel_logs.size()
+		var total_n := GameData.INTEL_LOGS.size()
+		pause_intel_btn.text = GameData.t("INTEL CODEX (%d/%d)", "HỒ SƠ TÌNH BÁO (%d/%d)") % [unlocked_n, total_n]
 	if is_instance_valid(pause_restart_btn):
 		pause_restart_btn.text = GameData.t("RESTART RUN", "CHƠI LẠI")
 	if is_instance_valid(pause_lobby_btn):

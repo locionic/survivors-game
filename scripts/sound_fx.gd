@@ -12,6 +12,15 @@ var _bgm_alt_player: AudioStreamPlayer = null
 var _bgm_streams: Dictionary = {}
 var _active_bgm_key: String = ""
 var _bgm_fade_tween: Tween = null
+var _last_cue_msec: Dictionary = {}
+
+const SFX_BASE_PITCH: Dictionary = {
+	"screamer_shriek": 1.42,
+	"juggernaut_charge": 0.62,
+	"barricade_smash": 0.76,
+	"sleeper_wake": 0.84,
+	"zombie_step": 0.96,
+}
 
 const SFX_PATHS: Dictionary = {
 	"screamer_shriek": "res://assets/audio/boss_alarm.wav",
@@ -28,7 +37,7 @@ const SFX_PATHS: Dictionary = {
 	"boss_alarm": "res://assets/audio/boss_alarm.wav",
 	"thunder": "res://assets/audio/explosion.wav",
 	"blackout": "res://assets/audio/ui_deny.wav",
-	"sleeper_wake": "res://assets/audio/boss_alarm.wav",
+	"sleeper_wake": "res://assets/audio/pack/zombie_voice/zombie_snarl_attack_01.ogg",
 	"click": "res://assets/audio/ui_click.wav",
 	"shop_buy": "res://assets/audio/ui_buy.wav",
 	"deny": "res://assets/audio/ui_deny.wav",
@@ -69,7 +78,9 @@ const SFX_VARIANT_PATHS: Dictionary = {
 		"res://assets/audio/pack/zombie_voice/zombie_death_03.ogg",
 		"res://assets/audio/pack/zombie_voice/zombie_death_04.ogg",
 		"res://assets/audio/pack/gore/blood_splat_01.ogg",
-		"res://assets/audio/pack/gore/blood_splat_02.ogg"
+		"res://assets/audio/pack/gore/blood_splat_02.ogg",
+		"res://assets/audio/pack/gore/blood_splat_03.ogg",
+		"res://assets/audio/pack/gore/blood_splat_04.ogg"
 	],
 	"zombie_attack": [
 		"res://assets/audio/pack/zombie_voice/zombie_snarl_attack_01.ogg",
@@ -92,6 +103,12 @@ const SFX_VARIANT_PATHS: Dictionary = {
 		"res://assets/audio/pack/zombie_voice/zombie_groan_06.ogg",
 		"res://assets/audio/pack/zombie_voice/zombie_groan_07.ogg",
 		"res://assets/audio/pack/zombie_voice/zombie_groan_08.ogg"
+	],
+	"zombie_step": [
+		"res://assets/audio/pack/zombie_movement/zombie_footstep_shuffle_01.ogg",
+		"res://assets/audio/pack/zombie_movement/zombie_footstep_shuffle_02.ogg",
+		"res://assets/audio/pack/zombie_movement/zombie_footstep_shuffle_03.ogg",
+		"res://assets/audio/pack/zombie_movement/zombie_footstep_shuffle_04.ogg"
 	]
 }
 
@@ -140,9 +157,14 @@ func _ready() -> void:
 		if DisplayServer.get_name() != "headless":
 			_bgm_player.play()
 
-func play(cue: String, pitch_jitter: float = 0.08, vol_db: float = -4.0) -> void:
+func play(cue: String, pitch_jitter: float = 0.08, vol_db: float = -4.0, base_pitch: float = -1.0) -> void:
 	if is_muted or DisplayServer.get_name() == "headless":
 		return
+	var now_ms := Time.get_ticks_msec()
+	if cue == "zombie_step":
+		if now_ms - int(_last_cue_msec.get(cue, -1000)) < 350:
+			return
+		_last_cue_msec[cue] = now_ms
 	var stream: AudioStream = null
 	if _sfx_variants.has(cue):
 		var variants: Array = _sfx_variants[cue]
@@ -153,10 +175,11 @@ func play(cue: String, pitch_jitter: float = 0.08, vol_db: float = -4.0) -> void
 	if stream == null:
 		return
 	var jitter := maxf(0.08, pitch_jitter) if pitch_jitter > 0.0 else 0.08
+	var pitch_center := base_pitch if base_pitch > 0.0 else float(SFX_BASE_PITCH.get(cue, 1.0))
 	for p in _pool:
 		if not p.playing:
 			p.stream = stream
-			p.pitch_scale = clampf(1.0 + randf_range(-jitter, jitter), 0.92, 1.08)
+			p.pitch_scale = clampf(pitch_center + randf_range(-jitter, jitter), 0.45, 1.75)
 			p.volume_db = vol_db
 			p.play()
 			return

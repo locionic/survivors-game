@@ -78,6 +78,7 @@ var _gun_slots: Array[Dictionary] = [] # { "id": String, "tier": int, "sprite": 
 const BULLET_SCENE: PackedScene = preload("res://scenes/bullet.tscn")
 const BIM_SCENE: PackedScene = preload("res://scenes/bim_bomb.tscn")
 const PICKUP_SCENE: PackedScene = preload("res://scenes/pickup.tscn")
+const OPERATOR_OUTLINE_SHADER: Shader = preload("res://assets/shaders/operator_outline.gdshader")
 var _bim_regen_t: float = 0.0
 var _hp_regen_t: float = 0.0
 var _dash_ghost_t: float = 0.0
@@ -253,30 +254,8 @@ func _apply_survivor_spriteframes(sp: AnimatedSprite2D, op: Dictionary) -> void:
 	sp.speed_scale = 1.0
 	sp.visible = true
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var outline_shader := Shader.new()
-	outline_shader.code = """
-shader_type canvas_item;
-uniform vec4 outline_color : source_color = vec4(0.68, 0.78, 0.90, 0.66);
-void fragment() {
-	vec4 c = texture(TEXTURE, UV);
-	if (c.a < 0.1) {
-		vec2 px = TEXTURE_PIXEL_SIZE;
-		float na = max(
-			max(texture(TEXTURE, UV + vec2(px.x, 0.0)).a, texture(TEXTURE, UV - vec2(px.x, 0.0)).a),
-			max(texture(TEXTURE, UV + vec2(0.0, px.y)).a, texture(TEXTURE, UV - vec2(0.0, px.y)).a)
-		);
-		if (na > 0.2) {
-			COLOR = outline_color;
-		} else {
-			COLOR = vec4(0.0);
-		}
-	} else {
-		COLOR = vec4(clamp(COLOR.rgb * vec3(1.10, 1.16, 1.26) + vec3(0.04, 0.06, 0.10) * COLOR.a, 0.0, 1.0), COLOR.a);
-	}
-}
-"""
 	var outline_mat := ShaderMaterial.new()
-	outline_mat.shader = outline_shader
+	outline_mat.shader = OPERATOR_OUTLINE_SHADER
 	sp.material = outline_mat
 	sp.play("walk_down")
 
@@ -1072,9 +1051,25 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 	_gun_recoil_tilt = -0.22 if (wid == "shotgun" or wid == "sawed_off") else -0.15
 	_lunge_offset = -dir * (4.5 if (wid == "shotgun" or wid == "sawed_off" or wid == "rpg") else 2.2)
 	var noise_val := float(wdata.get("noise_rating", 0.0))
+	var fire_pitch := 1.0
+	match wid:
+		"smg":
+			fire_pitch = 1.22
+		"rifle":
+			fire_pitch = 0.82
+		"flamer":
+			fire_pitch = 0.68
+		"sawed_off":
+			fire_pitch = 1.12
+		"flare_gun":
+			fire_pitch = 1.28
+		"crossbow":
+			fire_pitch = 1.35
 	if noise_val > 0.0:
 		GameData.add_noise(noise_val)
-		SoundFX.play(wdata["sfx"], 0.12, -7.0)
+		SoundFX.play(wdata["sfx"], 0.10, -7.0, fire_pitch)
+	else:
+		SoundFX.play(wdata["sfx"], 0.06, -12.0, fire_pitch)
 	var gun_noise_radius := 0.0
 	match wid:
 		"shotgun", "sawed_off", "rpg":
@@ -1179,7 +1174,8 @@ func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, d
 			barricade.take_damage(float(wdata["damage"]) * damage_mult)
 			if arena and arena.has_method("spawn_wood_splinters"):
 				arena.spawn_wood_splinters(barricade.global_position, direction, 5)
-	SoundFX.play("hit", 0.06, -6.0)
+	var melee_pitch := 0.74 if is_axe else (1.24 if str(wdata.get("id", "")) == "knife" else (0.92 if str(wdata.get("id", "")) == "machete" else 1.04))
+	SoundFX.play("hit", 0.06, -6.0, melee_pitch)
 
 func _play_melee_swing_anim() -> void:
 	_melee_swing_dir = -_melee_swing_dir

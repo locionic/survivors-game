@@ -382,6 +382,8 @@ func _physics_process(delta: float) -> void:
 			var hud := get_tree().get_first_node_in_group("game_hud")
 			if is_instance_valid(hud) and hud.has_method("add_sound_ripple"):
 				hud.add_sound_ripple(global_position, UITheme.AMBER if kind != "spitter" else UITheme.CRIMSON)
+			if global_position.distance_to(player.global_position) < 340.0:
+				SoundFX.play("zombie_step", 0.10, -14.0, 0.78 if (is_boss or kind == "breacher") else 1.0)
 
 	var to_p: Vector2 = player.global_position - global_position
 	var distance_squared := to_p.length_squared()

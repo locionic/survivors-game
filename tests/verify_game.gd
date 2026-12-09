@@ -785,9 +785,11 @@ func _ready() -> void:
 	# Verify animated burning barrels spawned in arena and SoundFX OGG pools loaded
 	var barrels := get_tree().get_nodes_in_group("burning_barrels")
 	assert(barrels.size() >= 2, "Arena should spawn animated burning barrels")
-	for cue in ["gunshot", "hit", "zombie_hurt", "zombie_death", "zombie_attack", "zombie_bite", "zombie_groan"]:
+	for cue in ["gunshot", "hit", "zombie_hurt", "zombie_death", "zombie_attack", "zombie_bite", "zombie_groan", "zombie_step"]:
 		assert(SoundFX._sfx_variants.has(cue) and SoundFX._sfx_variants[cue].size() >= 3, "SoundFX must load OGG variants for %s" % cue)
 	assert(SoundFX._sfx.has("reload") and SoundFX._sfx.has("empty_click"), "SoundFX must load reload and empty_click OGG cues")
+	assert(SoundFX.SFX_BASE_PITCH.get("screamer_shriek", 1.0) > 1.2 and SoundFX.SFX_BASE_PITCH.get("juggernaut_charge", 1.0) < 0.75, "Threat cues should have distinct pitch signatures")
+	assert(ResourceLoader.exists("res://assets/shaders/operator_outline.gdshader") and ResourceLoader.exists("res://assets/shaders/sound_ripple.gdshader"), "Preloaded shaders should exist")
 
 	# Verify unified lighting / sight cone / wall occlusion visibility sync
 	arena.player._aim_mode_mouse = false

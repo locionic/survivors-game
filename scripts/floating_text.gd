@@ -2,6 +2,8 @@ extends Node2D
 
 ## Floating damage & pickup text spawner.
 
+const BOLD_FONT: Font = preload("res://assets/fonts/BeVietnamPro-Bold.ttf")
+
 func spawn(world_pos: Vector2, text_val: String, color: Color = Color.WHITE, font_size: int = 15) -> void:
 	if not get_tree() or not get_tree().current_scene:
 		return
@@ -20,8 +22,8 @@ func spawn(world_pos: Vector2, text_val: String, color: Color = Color.WHITE, fon
 	lbl.add_theme_color_override("font_outline_color", Color.BLACK)
 	lbl.add_theme_constant_override("outline_size", 1)
 	lbl.scale = Vector2(1.2, 1.2)
-	if ResourceLoader.exists("res://assets/fonts/BeVietnamPro-Bold.ttf"):
-		lbl.add_theme_font_override("font", load("res://assets/fonts/BeVietnamPro-Bold.ttf"))
+	if BOLD_FONT:
+		lbl.add_theme_font_override("font", BOLD_FONT)
 	get_tree().current_scene.add_child(lbl)
 
 	var tw := lbl.create_tween()

@@ -1,6 +1,8 @@
 class_name GameHUD
 extends CanvasLayer
 
+const SOUND_RIPPLE_SHADER: Shader = preload("res://assets/shaders/sound_ripple.gdshader")
+
 signal shop_pressed
 signal pause_pressed
 signal return_lobby_pressed
@@ -1311,21 +1313,8 @@ func add_sound_ripple(world_position: Vector2, tint: Color) -> void:
 	ripple.size = Vector2(112.0, 112.0)
 	ripple.position = get_viewport().get_canvas_transform() * world_position - ripple.size * 0.5
 	ripple.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var ripple_shader := Shader.new()
-	ripple_shader.code = """
-shader_type canvas_item;
-uniform vec4 ripple_color : source_color = vec4(1.0, 0.55, 0.18, 0.8);
-uniform float progress = 0.0;
-void fragment() {
-	float radius = progress;
-	float distance_from_center = length((UV - vec2(0.5)) * 2.0);
-	float ring = 1.0 - smoothstep(0.025, 0.065, abs(distance_from_center - radius));
-	float fade = 1.0 - progress;
-	COLOR = vec4(ripple_color.rgb, ripple_color.a * ring * fade);
-}
-"""
 	var material := ShaderMaterial.new()
-	material.shader = ripple_shader
+	material.shader = SOUND_RIPPLE_SHADER
 	material.set_shader_parameter("ripple_color", tint)
 	ripple.material = material
 	add_child(ripple)

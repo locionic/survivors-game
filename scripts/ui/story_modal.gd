@@ -53,8 +53,8 @@ const INTRO_SLIDES_INDUSTRIAL: Array[Dictionary] = [
 	{
 		"title_en": "TIGHT ALLEYS. HEAVY SALVAGE.",
 		"title_vi": "HẺM HẸP. NHIỀU PHẾ LIỆU.",
-		"body_en": "Sweep the Safehouse, Warehouse, Power Station, Clinic, and Police Post for abundant planks, scrap, and fuel barrels. Barricade choke points before 19:00 and hold until Extraction on Night 10.",
-		"body_vi": "Lục soát Nhà An Toàn, Kho Hàng, Trạm Điện, Phòng Khám và Đồn Cảnh Sát để gom ván gỗ, phế liệu và thùng xăng. Đóng chắn điểm nghẽn trước 19:00 và trụ đến Đêm 10."
+		"body_en": "Sweep the Safehouse, Warehouse, Hardware Depot, and Power Station for abundant planks, scrap, and fuel barrels. Barricade choke points before 19:00 and hold until Extraction on Night 10.",
+		"body_vi": "Lục soát Nhà An Toàn, Kho Hàng, Kho Cơ Khí và Trạm Điện để gom ván gỗ, phế liệu và thùng xăng. Đóng chắn điểm nghẽn trước 19:00 và trụ đến Đêm 10."
 	},
 	{
 		"title_en": "SURVIVAL WEAPONS & THROWABLES",

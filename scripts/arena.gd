@@ -659,8 +659,8 @@ func _spawn_sector_landmarks() -> void:
 		pd_strip.add_child(b_rect)
 	props_layer.add_child(pd_strip)
 	var pd_cruiser_tex: Texture2D = load("res://assets/textures/env/wrecked_police_cruiser.png") if ResourceLoader.exists("res://assets/textures/env/wrecked_police_cruiser.png") else null
-	if pd_cruiser_tex and not _inside_any_house(Vector2(-116.0, -478.0), 22.0):
-		_spawn_solid_street_prop(pd_cruiser_tex, Vector2(-116.0, -478.0), Vector2(86.0, 42.0), Vector2(1.06, 1.06), "PoliceWreckedCruiser", 0.18)
+	if pd_cruiser_tex and not _inside_any_house(Vector2(-128.0, -398.0), 18.0):
+		_spawn_solid_street_prop(pd_cruiser_tex, Vector2(-128.0, -398.0), Vector2(86.0, 42.0), Vector2(1.06, 1.06), "PoliceWreckedCruiser", 0.18)
 
 	# Sector 4 Rail Yard overlay (rusted steel tracks across central yard)
 	var rail_yard_node := Node2D.new()
@@ -1102,6 +1102,8 @@ func _clear_entities() -> void:
 
 func _start_run() -> void:
 	get_tree().paused = false
+	if is_instance_valid(lobby):
+		lobby.visible = false
 	AdManager.notify_gameplay_start()
 	if is_instance_valid(hud):
 		hud.set_pause_menu_visible(false)
@@ -1371,6 +1373,8 @@ func _begin_horde_phase() -> void:
 	if not GameData.is_run_active or phase != "scavenge":
 		return
 	phase = "horde"
+	if not GameData.is_night_time():
+		GameData.time_of_day = 19.5
 	phase_time_left = clampf(30.0 + float(GameData.current_wave) * 1.5, 30.0, 45.0)
 	wave_time_left = phase_time_left
 	spawn_timer = 0.2
@@ -1982,7 +1986,16 @@ func _complete_night() -> void:
 		_start_extraction_lz()
 		return
 	var survived_wave := GameData.current_wave
-	_begin_wave(survived_wave + 1, true, survived_wave)
+	var next_wave := survived_wave + 1
+	GameData.time_of_day = 6.5
+	var should_trigger_dawn := GameData.day_count < next_wave
+	if should_trigger_dawn:
+		GameData.day_count = next_wave
+	_begin_wave(next_wave, true, survived_wave)
+	if should_trigger_dawn:
+		var report := GameData.consume_dawn_rations()
+		if DisplayServer.get_name() != "headless" and is_instance_valid(dawn_modal) and not dawn_modal.visible:
+			dawn_modal.open_dilemma(report)
 
 func _start_extraction_lz() -> void:
 	_extraction_active = true

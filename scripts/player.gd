@@ -62,6 +62,7 @@ var _reload_bar: Control
 var _reload_fill_rect: ColorRect
 var is_crouching: bool = false
 var is_sprinting_now: bool = false
+var god_mode: bool = false # Debug-only invulnerability (strictly gated by OS.is_debug_build())
 var _dir_switch_hold: float = 0.0
 var _facing_dir_str: String = "down"
 var _step_noise_t: float = 0.0
@@ -520,7 +521,7 @@ func _physics_process(delta: float) -> void:
 		spd *= 0.72
 	velocity = move_vec * spd
 
-	if GameData.fever_level >= 25.0:
+	if GameData.fever_level >= 25.0 and not is_god_mode():
 		hp = maxf(1.0, hp - 1.2 * delta)
 		emit_signal("hp_changed", hp, max_hp)
 
@@ -661,6 +662,25 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_CTRL or (event.keycode == KEY_C and not _is_inside_active_safehouse_workbench()):
 			set_crouching(not is_crouching)
 			get_viewport().set_input_as_handled()
+		elif OS.is_debug_build() and event.keycode == KEY_F9:
+			set_god_mode(not is_god_mode())
+			FloatingText.spawn(global_position + Vector2(0, -56), "GOD MODE: ON" if is_god_mode() else "GOD MODE: OFF", UITheme.AMBER, 15)
+			get_viewport().set_input_as_handled()
+
+func is_god_mode() -> bool:
+	return god_mode and OS.is_debug_build()
+
+func set_god_mode(enabled: bool) -> void:
+	god_mode = enabled and OS.is_debug_build()
+	if god_mode:
+		hp = max_hp
+		stamina = max_stamina
+		bleeding_time = 0.0
+		_bleed_tick = 0.0
+		GameData.fever_level = 0.0
+		emit_signal("hp_changed", hp, max_hp)
+		emit_signal("stamina_changed", stamina, max_stamina)
+		_emit_survival_state()
 
 func is_stealthing() -> bool:
 	## Returns true while crouched/stealth-moving and not searching a container.
@@ -786,9 +806,9 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 	if sprite.sprite_frames != null:
 		var use_aim_facing := is_mouse_aim_enabled() and virtual_joy.length() <= 0.1 and Input.get_connected_joypads().is_empty()
 		var face_vec := _aim_direction if (use_aim_facing and _aim_direction.length_squared() > 0.01) else (_facing if _facing.length_squared() > 0.01 else _aim_direction)
+		if absf(face_vec.x) > 0.08:
+			_last_facing_left = face_vec.x < -0.08
 		if _is_single_pose_frames(sprite.sprite_frames):
-			if absf(face_vec.x) > 0.08:
-				_last_facing_left = face_vec.x < -0.08
 			sprite.flip_h = _last_facing_left
 		else:
 			sprite.flip_h = false
@@ -1013,7 +1033,7 @@ func select_weapon_slot(slot_index: int) -> void:
 	if is_instance_valid(active_sp):
 		active_sp.scale = base_sc * 0.72
 		active_sp.position = Vector2(1.5, target_mount.y)
-		var tw := create_tween()
+		var tw := active_sp.create_tween()
 		tw.tween_property(active_sp, "scale", base_sc * 1.12, 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(active_sp, "position", target_mount, 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(active_sp, "scale", base_sc, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
@@ -1040,7 +1060,7 @@ func _ensure_back_holster_sprite() -> void:
 func _sync_back_holster_facing() -> void:
 	if not is_instance_valid(_back_holster_sprite) or not _back_holster_sprite.visible:
 		return
-	var facing_left := is_instance_valid(sprite) and sprite.flip_h
+	var facing_left := _last_facing_left
 	_back_holster_sprite.flip_h = facing_left
 	_back_holster_sprite.position = Vector2(5.0 if facing_left else -5.0, -24.0)
 	_back_holster_sprite.rotation = deg_to_rad(-128.0) if facing_left else deg_to_rad(-52.0)
@@ -1064,7 +1084,7 @@ func _update_back_holster(flash_holster: bool = false) -> void:
 	if flash_holster:
 		_back_holster_sprite.modulate = Color(1.35, 1.35, 1.40, 1.0)
 		_back_holster_sprite.scale = _holster_base_scale * 1.15
-		var tw := create_tween()
+		var tw := _back_holster_sprite.create_tween()
 		tw.tween_property(_back_holster_sprite, "modulate", Color(0.82, 0.85, 0.90, 0.95), 0.14)
 		tw.parallel().tween_property(_back_holster_sprite, "scale", _holster_base_scale, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
@@ -1453,6 +1473,8 @@ func _spawn_dash_shockwave() -> void:
 				z.take_damage(12.0, global_position, false)
 
 func take_damage(amount: float, can_bleed: bool = true) -> void:
+	if is_god_mode():
+		return
 	if invuln_timer > 0.0 or hp <= 0.0:
 		return
 	var armor := int(GameData.run_bonuses.get("armor_bonus", 0))

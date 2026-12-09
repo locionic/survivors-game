@@ -1410,6 +1410,38 @@ func _ready() -> void:
 	GameData.is_daily_outbreak = saved_daily_p10
 	GameData.daily_seed_label = saved_label_p10
 
+	# Verify debug-only god_mode toggle & damage immunity
+	arena.player.set_god_mode(true)
+	assert(arena.player.is_god_mode(), "set_god_mode(true) should enable god mode in debug builds")
+	var gm_hp: float = arena.player.hp
+	arena.player.invuln_timer = 0.0
+	arena.player.take_damage(50.0, true)
+	assert(arena.player.hp == gm_hp, "God mode must prevent HP loss from take_damage")
+	arena.player.set_god_mode(false)
+	assert(not arena.player.is_god_mode(), "set_god_mode(false) should restore normal damage")
+
+	# Verify Sector 7 has all 5 shelters (including Police Post), back-holster flips left, and _start_run hides lobby
+	assert(not arena.lobby.visible, "_start_run should hide TitleLobby")
+	GameData.selected_district = "sector_7"
+	arena._rebuild_district_layout()
+	assert(arena._houses.size() == 5, "Sector 7 should spawn all 5 landmarks including Police Post (got %d)" % arena._houses.size())
+	var has_police_house := false
+	for h_chk in arena._houses:
+		if is_instance_valid(h_chk) and h_chk._resolved_theme() == "police":
+			has_police_house = true
+			break
+	assert(has_police_house, "Sector 7 must include Police Post landmark so Intel #03 is obtainable")
+	GameData.selected_district = saved_story_district
+	arena.player._aim_mode_mouse = false
+	arena.player._facing = Vector2.LEFT
+	arena.player._aim_direction = Vector2.LEFT
+	arena.player._animate_body(0.016, Vector2.ZERO)
+	assert(is_instance_valid(arena.player._back_holster_sprite) and arena.player._back_holster_sprite.flip_h, "Back-holster should flip_h when multi-directional hero faces left")
+	arena.player._facing = Vector2.RIGHT
+	arena.player._aim_direction = Vector2.RIGHT
+	arena.player._animate_body(0.016, Vector2.ZERO)
+	assert(not arena.player._back_holster_sprite.flip_h, "Back-holster should unflip when hero faces right")
+
 	GameData.end_run(false)
 
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")

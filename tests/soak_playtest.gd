@@ -1,0 +1,797 @@
+extends Node
+
+## Full-run automated soak playtest + visual recorder for Z-Survivor: Outbreak.
+## Verifies:
+##   1. Lobby UI (all 4 operators, EN/VI, Story Intro, Intel Codex)
+##   2. Animations (player walk/backpedal/sprint/crouch/attack/hurt, all 8 zombie/boss types, rescue NPC)
+##   3. Weapon switching & full arsenal (all 14 weapons: grip hands, holster swap, firing/swinging, reload)
+##   4. Full map tour of EVERY landmark (exterior + roof-faded interior) in BOTH Sector 7 & Sector 9
+##   5. Full 10-night Sector 7 progression -> Dawn Dilemmas -> Sector 4 -> Extraction -> Epilogue -> Endless
+##   6. Sector 9 Industrial Yard + Juggernaut Boss
+##   7. Normal-mode damage, death, and Second Wind revive (god_mode = false)
+
+const OUT_DIR := "tools/ai_dev/out/soak_recording"
+const FRAMES_DIR := "tools/ai_dev/out/soak_recording/frames"
+
+var _frame_idx: int = 0
+var _frames_manifest: Array[Dictionary] = []
+var _issues: Array[Dictionary] = []
+var _metrics: Dictionary = {
+	"waves_cleared_sector7": 0,
+	"dawn_dilemmas_seen": [],
+	"bosses_slain": [],
+	"peak_node_count": 0,
+	"sector4_entered": false,
+	"extraction_victory": false,
+	"endless_wave_reached": 0,
+	"industrial_yard_verified": false,
+	"normal_death_and_revive_ok": false,
+	"doorway_collisions": [],
+	"ui_overlaps": [],
+	"character_scale_check": {},
+	"animation_audit": {},
+	"weapon_switch_audit": {},
+	"map_buildings_visited": {"sector_7": [], "industrial_yard": []},
+}
+var _can_capture: bool = false
+
+func _add_issue(severity: String, category: String, msg: String) -> void:
+	_issues.append({"severity": severity, "category": category, "message": msg})
+	print("[ISSUE:%s][%s] %s" % [severity.to_upper(), category, msg])
+
+func _record_frame(tag: String, label: String, wait_frames: int = 2) -> void:
+	for _i in range(wait_frames):
+		await get_tree().process_frame
+	var node_count := get_tree().get_node_count()
+	if node_count > int(_metrics["peak_node_count"]):
+		_metrics["peak_node_count"] = node_count
+	if not _can_capture:
+		return
+	var tex := get_viewport().get_texture()
+	if tex == null:
+		return
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return
+	_frame_idx += 1
+	var fname := "%03d_%s.png" % [_frame_idx, tag]
+	var abs_path := ProjectSettings.globalize_path("res://" + FRAMES_DIR + "/" + fname)
+	img.save_png(abs_path)
+	_frames_manifest.append({"index": _frame_idx, "file": fname, "tag": tag, "label": label, "nodes": node_count})
+
+func _check_rect_in_bounds(name: String, rect: Rect2, vp: Vector2, category: String) -> void:
+	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
+		return
+	if rect.position.x < -2.0 or rect.position.y < -2.0 or rect.end.x > vp.x + 2.0 or rect.end.y > vp.y + 2.0:
+		var msg := "%s out of 960x540 bounds: %s" % [name, rect]
+		_metrics["ui_overlaps"].append(msg)
+		_add_issue("medium", category, msg)
+
+func _check_no_overlap(name_a: String, rect_a: Rect2, name_b: String, rect_b: Rect2, category: String) -> void:
+	if rect_a.size.x <= 0.0 or rect_a.size.y <= 0.0 or rect_b.size.x <= 0.0 or rect_b.size.y <= 0.0:
+		return
+	var inter := rect_a.intersection(rect_b)
+	if inter.size.x > 2.0 and inter.size.y > 2.0:
+		var msg := "%s (%s) overlaps %s (%s) by %sx%s" % [name_a, rect_a, name_b, rect_b, snappedf(inter.size.x, 0.1), snappedf(inter.size.y, 0.1)]
+		_metrics["ui_overlaps"].append(msg)
+		_add_issue("high", category, msg)
+
+func _audit_lobby_ui(lobby: TitleLobby, label_prefix: String) -> void:
+	var vp := Vector2(960, 540)
+	var deploy_rect: Rect2 = lobby.deploy_btn.get_global_rect()
+	_check_rect_in_bounds(label_prefix + ".deploy_btn", deploy_rect, vp, "lobby_ui")
+	for op_id in lobby.op_buttons.keys():
+		var btn: Button = lobby.op_buttons[op_id]
+		_check_rect_in_bounds(label_prefix + ".op_" + str(op_id), btn.get_global_rect(), vp, "lobby_ui")
+	var stats_rect: Rect2 = lobby.op_stats_lbl.get_global_rect()
+	var weapon_rect: Rect2 = lobby.op_weapon_lbl.get_global_rect()
+	_check_rect_in_bounds(label_prefix + ".op_stats_lbl", stats_rect, vp, "lobby_ui")
+	_check_rect_in_bounds(label_prefix + ".op_weapon_lbl", weapon_rect, vp, "lobby_ui")
+	_check_no_overlap(label_prefix + ".op_stats", stats_rect, label_prefix + ".op_weapon", weapon_rect, "lobby_ui")
+	_check_no_overlap(label_prefix + ".op_weapon", weapon_rect, label_prefix + ".deploy_btn", deploy_rect, "lobby_ui")
+	if is_instance_valid(lobby.district_summary_lbl):
+		_check_rect_in_bounds(label_prefix + ".district_summary", lobby.district_summary_lbl.get_global_rect(), vp, "lobby_ui")
+		_check_no_overlap(label_prefix + ".district_summary", lobby.district_summary_lbl.get_global_rect(), label_prefix + ".deploy_btn", deploy_rect, "lobby_ui")
+
+func _audit_hud_ui(hud: GameHUD, label_prefix: String) -> void:
+	var vp := Vector2(960, 540)
+	var hp_r := hud.hp_bar.get_global_rect()
+	var clock_r: Rect2 = (hud.wave_lbl.get_parent() as Control).get_global_rect()
+	var aim_r := hud.aim_btn.get_global_rect()
+	var pause_r := hud.pause_btn.get_global_rect()
+	var res_r := hud.planks_lbl.get_global_rect()
+	var loadout_r := hud.gun_slots_box.get_global_rect()
+	_check_rect_in_bounds(label_prefix + ".hp_bar", hp_r, vp, "hud_ui")
+	_check_rect_in_bounds(label_prefix + ".clock", clock_r, vp, "hud_ui")
+	_check_rect_in_bounds(label_prefix + ".aim_btn", aim_r, vp, "hud_ui")
+	_check_rect_in_bounds(label_prefix + ".pause_btn", pause_r, vp, "hud_ui")
+	_check_rect_in_bounds(label_prefix + ".resources", res_r, vp, "hud_ui")
+	_check_rect_in_bounds(label_prefix + ".loadout", loadout_r, vp, "hud_ui")
+	_check_no_overlap(label_prefix + ".hp_bar", hp_r, label_prefix + ".clock", clock_r, "hud_ui")
+	_check_no_overlap(label_prefix + ".clock", clock_r, label_prefix + ".aim_btn", aim_r, "hud_ui")
+	if is_instance_valid(hud.minimap_panel) and hud.minimap_panel.visible:
+		var mm_r := hud.minimap_panel.get_global_rect()
+		_check_rect_in_bounds(label_prefix + ".minimap", mm_r, vp, "hud_ui")
+		_check_no_overlap(label_prefix + ".minimap", mm_r, label_prefix + ".loadout", loadout_r, "hud_ui")
+	if is_instance_valid(hud.touch_action_bar) and hud.touch_action_bar.visible:
+		var tb_r := hud.touch_action_bar.get_global_rect()
+		_check_rect_in_bounds(label_prefix + ".touch_bar", tb_r, vp, "hud_ui")
+		_check_no_overlap(label_prefix + ".touch_bar", tb_r, label_prefix + ".loadout", loadout_r, "hud_ui")
+
+func _audit_map_doorways(arena: Node, district_tag: String) -> void:
+	for h in arena._houses:
+		if not is_instance_valid(h):
+			continue
+		var door_pos: Vector2 = h.get_door_center()
+		var door_clearance := Rect2(door_pos - Vector2(42.0, 26.0), Vector2(84.0, 56.0))
+		for child in arena.props_layer.get_children():
+			if not (child is StaticBody2D):
+				continue
+			var body := child as StaticBody2D
+			var cs := body.get_node_or_null("CollisionShape2D") as CollisionShape2D
+			var sz := Vector2(48.0, 32.0)
+			if is_instance_valid(cs) and cs.shape is RectangleShape2D:
+				sz = (cs.shape as RectangleShape2D).size
+			var prop_rect := Rect2(body.global_position - sz * 0.5, sz)
+			if door_clearance.intersects(prop_rect):
+				var msg := "%s: %s doorway %s blocked by %s (%s)" % [district_tag, h.house_label, door_pos, body.name, prop_rect]
+				_metrics["doorway_collisions"].append(msg)
+				_add_issue("high", "map_layout", msg)
+
+func _kill_all_live_zombies(arena: Node) -> int:
+	var killed := 0
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if is_instance_valid(z) and not z.get("is_dead"):
+			if z.get("is_boss"):
+				_metrics["bosses_slain"].append("%s@W%d" % [str(z.get("kind")), GameData.current_wave])
+			z.take_damage(float(z.get("max_hp")) * 3.0 + 500.0, arena.player.global_position, true, 120.0)
+			killed += 1
+	return killed
+
+func _audit_animations(arena: Node) -> void:
+	var p: Player = arena.player
+	var audit: Dictionary = {}
+	p._aim_mode_mouse = false
+	p.velocity = Vector2.ZERO
+	p._facing = Vector2.DOWN
+	p._aim_direction = Vector2.DOWN
+	p._animate_body(0.05, Vector2.ZERO)
+	audit["idle_anim"] = str(p.sprite.animation)
+	audit["idle_playing"] = p.sprite.is_playing()
+	if not str(p.sprite.animation).begins_with("idle_"):
+		_add_issue("high", "animation", "Player idle expected idle_*, got %s" % p.sprite.animation)
+
+	# Walk 4 cardinal directions via virtual_joy (real physics loop) & verify frame advances
+	var dir_vectors := {"right": Vector2.RIGHT, "left": Vector2.LEFT, "down": Vector2.DOWN, "up": Vector2.UP}
+	var walk_results: Dictionary = {}
+	var walk_origin := p.global_position
+	for dname in dir_vectors.keys():
+		var dv: Vector2 = dir_vectors[dname]
+		p.global_position = walk_origin
+		p._facing = dv
+		p._aim_direction = dv
+		arena.hud.joy_vector = dv
+		p.virtual_joy = dv
+		p._dir_switch_hold = 0.0
+		var seen_frames: Array[int] = []
+		for _step in range(10):
+			await get_tree().physics_frame
+			var fr: int = p.sprite.frame
+			if not (fr in seen_frames):
+				seen_frames.append(fr)
+		walk_results[dname] = {"anim": str(p.sprite.animation), "frames_seen": seen_frames.size(), "playing": p.sprite.is_playing()}
+		if str(p.sprite.animation) != "walk_%s" % dname or not p.sprite.is_playing() or seen_frames.size() < 2:
+			_add_issue("high", "animation", "Player walk_%s mismatch: anim=%s playing=%s frames=%d" % [dname, p.sprite.animation, p.sprite.is_playing(), seen_frames.size()])
+		if dname == "right":
+			await _record_frame("anim_walk_right", "Anim Review — Player Walk Right", 2)
+		elif dname == "left":
+			await _record_frame("anim_walk_left", "Anim Review — Player Walk Left", 2)
+	arena.hud.joy_vector = Vector2.ZERO
+	p.virtual_joy = Vector2.ZERO
+	p.velocity = Vector2.ZERO
+	p.global_position = walk_origin
+	audit["player_walk"] = walk_results
+
+	# Backpedal while attacking (must keep negative speed_scale)
+	p._aim_mode_mouse = true
+	p._aim_direction = Vector2.RIGHT
+	p._facing = Vector2.LEFT
+	p.velocity = Vector2(-130.0, 0.0)
+	p._attack_anim_t = 0.20
+	p._animate_body(0.05, Vector2.LEFT)
+	audit["backpedal_attack_speed_scale"] = snappedf(p.sprite.speed_scale, 0.01)
+	if p.sprite.speed_scale >= 0.0:
+		_add_issue("high", "animation", "Backpedal while attacking lost reverse speed_scale (got %.2f)" % p.sprite.speed_scale)
+	await _record_frame("anim_backpedal_shoot", "Anim Review — Backpedal + Shoot", 2)
+
+	# Standing attack must keep idle_* (not snap to walk frame 0)
+	p._aim_mode_mouse = false
+	p.velocity = Vector2.ZERO
+	p._facing = Vector2.RIGHT
+	p._aim_direction = Vector2.RIGHT
+	p._attack_anim_t = 0.20
+	p._animate_body(0.05, Vector2.ZERO)
+	audit["standing_attack_anim"] = str(p.sprite.animation)
+	if str(p.sprite.animation) != "idle_right":
+		_add_issue("high", "animation", "Standing attack snapped to %s instead of idle_right" % p.sprite.animation)
+	p._attack_anim_t = 0.0
+
+	# Crouch stealth stance
+	p.set_crouching(true)
+	p._animate_body(0.05, Vector2.ZERO)
+	audit["crouch_scale_y"] = snappedf(p.visual_pivot.scale.y, 0.01)
+	await _record_frame("anim_crouch", "Anim Review — Crouch Stealth Stance", 2)
+	p.set_crouching(false)
+
+	# Audit all 8 zombie/boss SpriteFrames (walk playing + idle neutral frame 1)
+	var z_scene := load("res://scenes/zombie.tscn") as PackedScene
+	var z_audit: Dictionary = {}
+	for z_kind in ["walker", "runner", "bloater", "spitter", "breacher", "screamer", "boss", "juggernaut_boss"]:
+		var zi := z_scene.instantiate() as Zombie
+		zi.setup(z_kind, 2, 0)
+		zi.global_position = p.global_position + Vector2(80.0, 0.0)
+		arena.world_layer.add_child(zi)
+		zi.velocity = Vector2(90.0, 0.0)
+		zi._animate_zombie(0.05, Vector2.RIGHT)
+		var walk_ok := zi.sprite.is_playing() and zi.sprite.sprite_frames.get_frame_count(zi.sprite.animation) >= 2
+		zi.velocity = Vector2.ZERO
+		zi.set_dormant_sleeper(null)
+		zi._animate_zombie(0.05, Vector2.ZERO)
+		var idle_frame := zi.sprite.frame
+		z_audit[z_kind] = {"walk_ok": walk_ok, "idle_frame": idle_frame, "scale": snappedf(zi.sprite.scale.x, 0.01)}
+		if not walk_ok:
+			_add_issue("high", "animation", "Zombie %s walk animation not playing or <2 frames" % z_kind)
+		if idle_frame != 1:
+			_add_issue("medium", "animation", "Zombie %s idle stopped on frame %d instead of neutral 1" % [z_kind, idle_frame])
+		zi.queue_free()
+	audit["zombies"] = z_audit
+	_metrics["animation_audit"] = audit
+
+func _audit_weapon_switching(arena: Node) -> void:
+	var p: Player = arena.player
+	var melee_ids := ["knife", "baton", "machete", "fire_axe"]
+	var gun_ids := ["pistol", "smg", "shotgun", "sawed_off", "rifle", "crossbow", "flamer", "rpg", "flare_gun", "sawblade"]
+	var results: Dictionary = {"tested_weapons": [], "holster_swaps_ok": true, "reload_verified": false}
+
+	# Give plenty of reserve ammo for every type so we can fire & reload cleanly
+	for at in GameData.ammo_reserve.keys():
+		GameData.ammo_reserve[at] = 60
+
+	p._aim_mode_mouse = false
+	p._facing = Vector2.RIGHT
+	p._aim_direction = Vector2.RIGHT
+	p.velocity = Vector2.ZERO
+
+	# Test every melee + firearm pair (10 iterations covering all 4 melee + all 10 firearms)
+	for i in range(gun_ids.size()):
+		var mid: String = melee_ids[i % melee_ids.size()]
+		var gid: String = gun_ids[i]
+		GameData.equipped_weapons = [{"id": mid, "tier": 1}, {"id": gid, "tier": 1}]
+		p._rebuild_weapon_rig(GameData.equipped_weapons)
+		arena.hud.update_guns(GameData.equipped_weapons)
+		# Give loaded mag
+		p._gun_slots[1]["ammo"] = int(p._gun_slots[1]["mag_size"])
+		p._gun_slots[1]["cd"] = 0.0
+		p._gun_slots[0]["cd"] = 0.0
+
+		# Switch to melee (slot 0) -> verify visibility, grip hands, back-holster shows firearm
+		p.select_weapon_slot(1)
+		p.select_weapon_slot(0)
+		p._update_flashlight(0.016)
+		p._animate_body(0.016, Vector2.ZERO)
+		var melee_sp: Sprite2D = p._gun_slots[0]["sprite"]
+		var gun_sp: Sprite2D = p._gun_slots[1]["sprite"]
+		if not melee_sp.visible or gun_sp.visible:
+			_add_issue("high", "weapon_switch", "Slot 0 visibility mismatch for %s/%s" % [mid, gid])
+		if not is_instance_valid(p._back_holster_sprite) or not p._back_holster_sprite.visible or p._back_holster_sprite.texture != gun_sp.texture:
+			results["holster_swaps_ok"] = false
+			_add_issue("medium", "weapon_switch", "Back holster failed to show inactive gun %s" % gid)
+		var melee_grips := 0
+		for ch in melee_sp.get_children():
+			if ch.name.begins_with("GripHand"):
+				melee_grips += 1
+		if melee_grips < 1:
+			_add_issue("medium", "weapon_grip", "Melee %s has 0 GripHand nodes" % mid)
+		p._attack_selected_weapon()
+
+		# Switch to firearm (slot 1) -> verify visibility, grip hands, back-holster shows melee, fire shot
+		p.select_weapon_slot(1)
+		p._update_flashlight(0.016)
+		p._animate_body(0.016, Vector2.ZERO)
+		if melee_sp.visible or not gun_sp.visible:
+			_add_issue("high", "weapon_switch", "Slot 1 visibility mismatch for %s/%s" % [mid, gid])
+		if p._back_holster_sprite.texture != melee_sp.texture:
+			results["holster_swaps_ok"] = false
+			_add_issue("medium", "weapon_switch", "Back holster failed to show inactive melee %s" % mid)
+		var gun_grips := 0
+		for ch in gun_sp.get_children():
+			if ch.name.begins_with("GripHand"):
+				gun_grips += 1
+		if gun_grips < 1:
+			_add_issue("medium", "weapon_grip", "Firearm %s has 0 GripHand nodes" % gid)
+		var ammo_before: int = int(p._gun_slots[1]["ammo"])
+		p._attack_selected_weapon()
+		var ammo_after: int = int(p._gun_slots[1]["ammo"])
+		if ammo_after >= ammo_before:
+			_add_issue("high", "weapon_switch", "Firearm %s did not consume ammo on fire (%d -> %d)" % [gid, ammo_before, ammo_after])
+
+		# Also test reload bar on shotgun
+		if gid == "shotgun":
+			p.reload_weapons()
+			p._process_weapons(0.02)
+			if is_instance_valid(p._reload_bar) and p._reload_bar.visible:
+				results["reload_verified"] = true
+			await _record_frame("wpn_shotgun_reload", "Weapon Switch — Shotgun Fire & Reload Bar", 2)
+		elif gid in ["rifle", "flamer", "crossbow", "rpg"]:
+			await _record_frame("wpn_" + gid, "Weapon Switch — %s + Holster %s" % [gid.to_upper(), mid.to_upper()], 2)
+		elif gid == "pistol" and mid == "knife":
+			p.select_weapon_slot(0)
+			p._update_flashlight(0.016)
+			await _record_frame("wpn_knife_melee", "Weapon Switch — Knife Melee + Holster Pistol", 2)
+
+		results["tested_weapons"].append("%s+%s" % [mid, gid])
+
+	# Test aiming LEFT flip on both firearm & back-holster
+	p.select_weapon_slot(1)
+	p._facing = Vector2.LEFT
+	p._aim_direction = Vector2.LEFT
+	p._update_flashlight(0.016)
+	p._animate_body(0.016, Vector2.ZERO)
+	if not (p._gun_slots[1]["sprite"] as Sprite2D).flip_v:
+		_add_issue("high", "weapon_grip", "Firearm sprite did not flip_v when aiming left")
+	if not is_instance_valid(p._back_holster_sprite) or not p._back_holster_sprite.flip_h:
+		_add_issue("high", "weapon_grip", "Back-holster sprite did not flip_h when aiming left")
+	await _record_frame("wpn_aim_left", "Weapon Switch — Aiming Left Flip & Grip", 2)
+
+	if not bool(results["reload_verified"]):
+		_add_issue("medium", "weapon_switch", "Reload bar did not become visible on shotgun reload")
+	_metrics["weapon_switch_audit"] = results
+
+func _tour_all_buildings(arena: Node, district_key: String) -> void:
+	var visited: Array[String] = []
+	for h in arena._houses:
+		if not is_instance_valid(h):
+			continue
+		var label_slug := str(h.house_label).to_lower().replace(" ", "_")
+		# 1. Exterior doorway approach (roof opaque)
+		var door_pos: Vector2 = h.get_door_center()
+		arena.player.global_position = door_pos + Vector2(0.0, 34.0)
+		h._player_inside = false
+		if h.door_open:
+			h.toggle_door()
+		arena.cam.global_position = arena.player.global_position
+		for _f in range(4):
+			h._process(0.1)
+		await _record_frame("map_%s_%s_ext" % [district_key, label_slug], "Map %s — %s Exterior" % [district_key.to_upper(), h.house_label], 2)
+
+		# 2. Open door & step inside (verify roof fades out cleanly)
+		h.toggle_door()
+		arena.player.global_position = h.global_position + Vector2(-10.0, 14.0)
+		h._player_inside = true
+		arena.cam.global_position = arena.player.global_position
+		for _f in range(12):
+			h._process(0.1)
+		if h._roof_alpha > 0.25:
+			_add_issue("medium", "map_layout", "%s/%s roof did not fade when inside (alpha=%.2f)" % [district_key, h.house_label, h._roof_alpha])
+		await _record_frame("map_%s_%s_int" % [district_key, label_slug], "Map %s — %s Interior" % [district_key.to_upper(), h.house_label], 2)
+		visited.append(str(h.house_label))
+		h._player_inside = false
+
+	_metrics["map_buildings_visited"][district_key] = visited
+
+	# Check map North Gate & Central Helipad LZ
+	arena.player.global_position = Vector2(0.0, 0.0)
+	arena.cam.global_position = arena.player.global_position
+	arena._sync_boss_and_nav_hud()
+	await _record_frame("map_%s_center_lz" % district_key, "Map %s — Central Helipad LZ" % district_key.to_upper(), 2)
+
+	if is_instance_valid(arena._transit_gate_node):
+		arena.player.global_position = arena._transit_gate_node.global_position + Vector2(0.0, 110.0)
+		arena.cam.global_position = arena.player.global_position
+		arena._sync_boss_and_nav_hud()
+		await _record_frame("map_%s_north_gate" % district_key, "Map %s — North Transit Gate" % district_key.to_upper(), 2)
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	print("=== SOAK PLAYTEST + VISUAL RECORDER START ===")
+	assert(OS.is_debug_build(), "Soak playtest requires debug build for god_mode")
+	_can_capture = DisplayServer.get_name() != "headless"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://" + FRAMES_DIR))
+	if _can_capture:
+		get_window().size = Vector2i(960, 540)
+		get_window().content_scale_size = Vector2i(960, 540)
+	get_viewport().size = Vector2i(960, 540)
+
+	# Snapshot user save state
+	var saved_locale := GameData.locale
+	var saved_operator := GameData.selected_operator
+	var saved_district := GameData.selected_district
+	var saved_sector := GameData.selected_sector
+	var saved_total_gold := GameData.total_gold
+	var saved_meta_scrap := GameData.meta_scrap
+	var saved_best_wave := GameData.best_wave
+	var saved_best_by_dist: Dictionary = GameData.best_wave_by_district.duplicate(true)
+	var saved_total_kills := GameData.total_kills
+	var saved_total_rescued := GameData.total_survivors_rescued
+	var saved_total_containers := GameData.total_containers_searched
+	var saved_total_barricades := GameData.total_barricades_built
+	var saved_intel: Array[String] = GameData.unlocked_intel_logs.duplicate()
+	var saved_daily := GameData.is_daily_outbreak
+	var saved_intro := GameData.intro_seen
+
+	var main_scene := load("res://scenes/main.tscn") as PackedScene
+	var arena := main_scene.instantiate()
+	add_child(arena)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# ---------------------------------------------------------
+	# 1. LOBBY AUDIT (4 operators EN + VI + Story Intro + Intel Codex)
+	# ---------------------------------------------------------
+	GameData.locale = "en"
+	GameData.selected_district = "sector_7"
+	for op_id in ["swat", "scout", "pyro", "medic"]:
+		GameData.selected_operator = op_id
+		arena.lobby._refresh()
+		await get_tree().process_frame
+		_audit_lobby_ui(arena.lobby, "lobby_en_" + op_id)
+		await _record_frame("lobby_" + op_id, "Lobby — %s (EN)" % op_id.to_upper(), 2)
+
+	GameData.locale = "vi"
+	GameData.selected_operator = "medic"
+	arena.lobby._refresh()
+	await get_tree().process_frame
+	_audit_lobby_ui(arena.lobby, "lobby_vi_medic")
+	await _record_frame("lobby_vi_medic", "Lobby — Medic (VI)", 2)
+
+	GameData.locale = "en"
+	GameData.selected_operator = "swat"
+	arena.lobby._refresh()
+	arena.lobby.story_modal.show_intro()
+	await _record_frame("story_intro_s7", "Story Intro — Sector 7", 2)
+	arena.lobby.story_modal.show_intel_codex(false)
+	await _record_frame("intel_codex", "Intel Codex Modal", 2)
+	arena.lobby.story_modal._close()
+
+	# ---------------------------------------------------------
+	# 2. SECTOR 7 START (GOD MODE ON) — VERIFY LOBBY HIDES
+	# ---------------------------------------------------------
+	GameData.selected_district = "sector_7"
+	GameData.selected_operator = "swat"
+	GameData.configure_run_seed(false, 20261210)
+	arena._start_run()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert(not arena.lobby.visible, "_start_run must hide TitleLobby")
+	arena.player.set_god_mode(true)
+	assert(arena.player.is_god_mode(), "God mode should activate in debug build")
+
+	_audit_map_doorways(arena, "sector_7")
+	arena._sync_boss_and_nav_hud()
+	_audit_hud_ui(arena.hud, "s7_day_hud")
+	await _record_frame("s7_day_spawn", "Sector 7 — Day 1 Spawn & Street Props", 3)
+
+	# ---------------------------------------------------------
+	# 3. CHARACTER SCALE & ANIMATION REVIEW + FULL WEAPON SWITCHING
+	# ---------------------------------------------------------
+	var z_scene := load("res://scenes/zombie.tscn") as PackedScene
+	var comp_walker := z_scene.instantiate() as Zombie
+	comp_walker.setup("walker", 1, 0)
+	comp_walker.global_position = arena.player.global_position + Vector2(54.0, 0.0)
+	arena.world_layer.add_child(comp_walker)
+	var comp_runner := z_scene.instantiate() as Zombie
+	comp_runner.setup("runner", 1, 0)
+	comp_runner.global_position = arena.player.global_position + Vector2(92.0, -18.0)
+	arena.world_layer.add_child(comp_runner)
+	var comp_breacher := z_scene.instantiate() as Zombie
+	comp_breacher.setup("breacher", 1, 0)
+	comp_breacher.global_position = arena.player.global_position + Vector2(-62.0, 12.0)
+	arena.world_layer.add_child(comp_breacher)
+	await get_tree().process_frame
+
+	_metrics["character_scale_check"] = {
+		"player": [snappedf(arena.player.sprite.scale.x, 0.01), snappedf(arena.player.sprite.scale.y, 0.01)],
+		"walker": [snappedf(comp_walker.sprite.scale.x, 0.01), snappedf(comp_walker.sprite.scale.y, 0.01)],
+		"runner": [snappedf(comp_runner.sprite.scale.x, 0.01), snappedf(comp_runner.sprite.scale.y, 0.01)],
+		"breacher": [snappedf(comp_breacher.sprite.scale.x, 0.01), snappedf(comp_breacher.sprite.scale.y, 0.01)],
+	}
+	for op_id in ["swat", "scout", "pyro", "medic"]:
+		GameData.selected_operator = op_id
+		var op_d: Dictionary = GameData.OPERATORS[op_id]
+		GameData.equipped_weapons = [{"id": op_d["starter_melee"], "tier": 1}, {"id": op_d["starter_weapon"], "tier": 1}]
+		arena.player.apply_operator()
+		arena.player._aim_mode_mouse = false
+		arena.player._facing = Vector2.RIGHT
+		arena.player._aim_direction = Vector2.RIGHT
+		arena.player.select_weapon_slot(1)
+		arena.hud.set_active_weapon_slot(1)
+		arena.player._update_flashlight(0.016)
+		arena.player._animate_body(0.016, Vector2.ZERO)
+		await _record_frame("cast_" + op_id + "_vs_z", "Scale & Grip — %s vs Zombies" % op_id.to_upper(), 2)
+
+	comp_walker.queue_free()
+	comp_runner.queue_free()
+	comp_breacher.queue_free()
+	await get_tree().process_frame
+
+	GameData.selected_operator = "swat"
+	arena.player.apply_operator()
+	await _audit_animations(arena)
+	await _audit_weapon_switching(arena)
+
+	# Restore SWAT starter kit
+	GameData.equipped_weapons = [{"id": "baton", "tier": 1}, {"id": "shotgun", "tier": 1}]
+	arena.player._rebuild_weapon_rig(GameData.equipped_weapons)
+	arena.hud.update_guns(GameData.equipped_weapons)
+	arena.player.select_weapon_slot(1)
+	arena.hud.set_active_weapon_slot(1)
+
+	# ---------------------------------------------------------
+	# 4. FULL SECTOR 7 MAP TOUR (ALL 5 BUILDINGS EXT + INT, LZ, NORTH GATE)
+	# ---------------------------------------------------------
+	await _tour_all_buildings(arena, "s7")
+
+	# Barricade stages + Container closed->open + Rescue NPC trapped->escort
+	var safehouse: HouseBuilding = arena._get_safehouse()
+	if is_instance_valid(safehouse):
+		var door_pos: Vector2 = safehouse.get_door_center()
+		arena.player.global_position = door_pos + Vector2(0.0, 26.0)
+		arena.cam.global_position = arena.player.global_position
+		var bar := DoorBarricade.new()
+		bar.position = Vector2(0.0, safehouse.house_size.y * 0.5 - 8.0)
+		safehouse.add_child(bar)
+		safehouse._barricade = bar
+		GameData.record_barricade_built()
+		await _record_frame("s7_barricade_intact", "Barricade Stage 3 (Intact)", 2)
+		bar.take_damage(55.0)
+		await _record_frame("s7_barricade_damaged", "Barricade Stage 2 (Damaged)", 2)
+
+	var searched_n := 0
+	for c_node in get_tree().get_nodes_in_group("searchable_containers"):
+		if not is_instance_valid(c_node) or not (c_node is SearchableContainer):
+			continue
+		var cont := c_node as SearchableContainer
+		arena.player.global_position = cont.global_position + Vector2(0.0, 24.0)
+		arena.cam.global_position = arena.player.global_position
+		if searched_n == 0:
+			await _record_frame("s7_container_closed", "Container Closed (%s)" % cont.loot_theme, 2)
+		cont._searched = true
+		cont._apply_searched_visual()
+		cont._grant_supplies()
+		if searched_n == 0:
+			await _record_frame("s7_container_open", "Container Opened (%s)" % cont.loot_theme, 2)
+		searched_n += 1
+		if searched_n >= 2:
+			break
+
+	for s_node in get_tree().get_nodes_in_group("survivors"):
+		if is_instance_valid(s_node) and str(s_node.get("survivor_id")) == "vance":
+			var vance := s_node as SurvivorRescue
+			arena.player.global_position = vance.global_position + Vector2(0.0, 28.0)
+			arena.cam.global_position = arena.player.global_position
+			await _record_frame("s7_npc_trapped", "Rescue NPC Trapped (Dr. Vance)", 2)
+			if is_instance_valid(vance.barricade):
+				vance.barricade.take_damage(500.0)
+				await get_tree().process_frame
+			var joined := vance.interact_rescue(arena.player)
+			assert(joined and vance.state == SurvivorRescue.STATE_FOLLOWING, "Dr. Vance should join player on rescue")
+			arena.player.global_position = vance.camp_position + Vector2(18.0, 0.0)
+			vance.global_position = vance.camp_position + Vector2(30.0, 0.0)
+			arena.cam.global_position = arena.player.global_position
+			await _record_frame("s7_npc_escort", "Escorting Dr. Vance to Safehouse", 3)
+			vance._complete_rescue()
+			break
+
+	# Wave Shop + Craft + Mobile Touch Bar
+	GameData.add_gold(150)
+	arena.wave_shop.open_shop()
+	await _record_frame("s7_wave_shop", "Wave Shop Modal", 2)
+	arena.wave_shop.open_craft_panel()
+	await _record_frame("s7_craft_panel", "Safehouse Crafting Modal", 2)
+	arena.wave_shop.visible = false
+	get_tree().paused = false
+
+	arena.hud.show_touch_controls(true)
+	await get_tree().process_frame
+	_audit_hud_ui(arena.hud, "s7_touch_hud")
+	await _record_frame("s7_touch_hud", "Mobile Touch Bar + Tactical Minimap", 2)
+	arena.hud.show_touch_controls(false)
+
+	# ---------------------------------------------------------
+	# 5. FULL 10-NIGHT SECTOR 7 PROGRESSION + DAWN DILEMMAS + EXTRACTION + ENDLESS
+	# ---------------------------------------------------------
+	arena.player.global_position = Vector2(0.0, 120.0)
+	arena.cam.global_position = arena.player.global_position
+	for wave_i in range(1, GameData.MAX_WAVES + 1):
+		assert(GameData.current_wave == wave_i, "Expected wave %d, got %d" % [wave_i, GameData.current_wave])
+		if is_instance_valid(arena.dawn_modal) and arena.dawn_modal.visible:
+			var d_idx: int = arena.dawn_modal._dilemma_idx
+			var d_id := str(DawnDilemmaModal.DILEMMAS[d_idx]["id"])
+			if d_id in _metrics["dawn_dilemmas_seen"]:
+				_add_issue("medium", "dawn_dilemma", "Duplicate dawn dilemma %s on wave %d" % [d_id, wave_i])
+			_metrics["dawn_dilemmas_seen"].append(d_id)
+			if wave_i == 2:
+				await _record_frame("s7_dawn_dilemma", "Dawn Dilemma Modal (Day 2)", 2)
+			arena.dawn_modal._choose(wave_i % 2 == 0)
+			await get_tree().process_frame
+
+		arena._begin_horde_phase()
+		await get_tree().process_frame
+		arena.player.set_god_mode(true)
+
+		if wave_i == 1:
+			arena.phase_time_left = 15.0
+			arena._process(0.05)
+			await _record_frame("s7_night1_alpha", "Night 1 — Alpha Brute + Fog of War", 3)
+			arena.player._attack_selected_weapon()
+			arena.player.trigger_shove()
+			arena.player.throw_bim(arena.player.global_position + Vector2(110.0, 0.0))
+			await _record_frame("s7_night1_action", "Night 1 — Gunfire + Molotov + Minimap", 3)
+			_kill_all_live_zombies(arena)
+			arena._zombie_spawn_queue.clear()
+			arena._sync_boss_and_nav_hud()
+			assert(GameData.story_alpha_slain and GameData.story_quest_stage >= 3, "Slaying Alpha Brute must unlock North Gate")
+			arena.player.global_position = arena._transit_gate_node.global_position
+			arena.cam.global_position = arena.player.global_position
+			arena._sync_boss_and_nav_hud()
+			assert(GameData.story_sector4_entered, "Entering open North Gate must transition to Sector 4 Rail Yard")
+			_metrics["sector4_entered"] = true
+			await _record_frame("s7_sector4_entered", "Sector 4 Rail Yard Unlocked", 3)
+		elif wave_i == 5:
+			arena.phase_time_left = 17.0
+			arena._process(0.05)
+			var live_b: Zombie = arena._get_live_boss() as Zombie
+			if is_instance_valid(live_b):
+				live_b.global_position = arena.player.global_position + Vector2(110.0, 0.0)
+				arena._sync_boss_and_nav_hud()
+			await _record_frame("s7_night5_boss", "Night 5 — Apex Bio-Titan Boss", 3)
+			_kill_all_live_zombies(arena)
+			arena._zombie_spawn_queue.clear()
+		elif wave_i == 10:
+			arena.phase_time_left = 17.0
+			arena._process(0.05)
+			var live_b10: Zombie = arena._get_live_boss() as Zombie
+			if is_instance_valid(live_b10):
+				live_b10.global_position = arena.player.global_position + Vector2(110.0, 0.0)
+				arena._sync_boss_and_nav_hud()
+			await _record_frame("s7_night10_boss", "Night 10 — Final Bio-Titan Boss", 3)
+			_kill_all_live_zombies(arena)
+			arena._zombie_spawn_queue.clear()
+		else:
+			arena._spawn_zombie("screamer", 120.0)
+			arena._spawn_zombie("spitter", 145.0)
+			arena._process(0.05)
+			if wave_i == 3:
+				arena.trigger_grid_blackout(6.0)
+				await _record_frame("s7_night3_blackout", "Night 3 — Grid Blackout", 3)
+				arena._end_grid_blackout()
+			_kill_all_live_zombies(arena)
+			arena._zombie_spawn_queue.clear()
+
+		arena.phase = "clear"
+		arena.phase_time_left = 0.0
+		arena._process(0.05)
+		_metrics["waves_cleared_sector7"] = wave_i
+		await get_tree().process_frame
+
+	if _can_capture and (_metrics["dawn_dilemmas_seen"] as Array).size() < 5:
+		_add_issue("medium", "dawn_dilemma", "Expected >=5 Dawn Dilemmas over 10 nights, got %d" % (_metrics["dawn_dilemmas_seen"] as Array).size())
+
+	# Extraction LZ -> Victory -> Epilogue -> Endless Mode
+	assert(arena._extraction_active and is_instance_valid(arena._lz_node), "Clearing Wave 10 must activate Extraction LZ")
+	arena.player.global_position = arena._lz_node.global_position
+	arena.cam.global_position = arena.player.global_position
+	arena._sync_boss_and_nav_hud()
+	await _record_frame("s7_extraction_lz", "Extraction LZ Active — Holding Helipad", 3)
+
+	arena._extraction_timer = 0.05
+	arena._process(0.10)
+	await get_tree().process_frame
+	assert(arena.hud.end_overlay.visible, "Holding Extraction LZ must trigger Victory End Screen")
+	_metrics["extraction_victory"] = true
+	await _record_frame("s7_epilogue", "Victory + Dynamic Epilogue", 2)
+	arena.lobby.story_modal._close()
+	await _record_frame("s7_victory_screen", "Victory Screen + Copy Run Card", 2)
+
+	arena._start_endless_mode()
+	await get_tree().process_frame
+	assert(GameData.endless_mode and GameData.current_wave == 11, "Endless mode should start on Wave 11")
+	arena._spawn_zombie("breacher", 120.0)
+	await _record_frame("s7_endless_w11", "Endless Mode — Wave 11", 2)
+	_kill_all_live_zombies(arena)
+	arena._zombie_spawn_queue.clear()
+	arena.phase = "clear"
+	arena.phase_time_left = 0.0
+	arena._process(0.05)
+	assert(GameData.current_wave == 12, "Clearing Endless Wave 11 must advance to Wave 12")
+	_metrics["endless_wave_reached"] = GameData.current_wave
+
+	# ---------------------------------------------------------
+	# 6. SECTOR 9 — INDUSTRIAL YARD FULL MAP TOUR + JUGGERNAUT BOSS
+	# ---------------------------------------------------------
+	GameData.selected_district = "industrial_yard"
+	GameData.selected_operator = "pyro"
+	GameData.configure_run_seed(false, 20261211)
+	arena._start_run()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert(not arena.lobby.visible, "_start_run on Sector 9 must hide TitleLobby")
+	arena.player.set_god_mode(true)
+	assert(GameData.selected_sector == "sector7" and not GameData.story_sector4_entered, "New Sector 9 run must reset Sector 4 flags")
+	_audit_map_doorways(arena, "industrial_yard")
+	arena._sync_boss_and_nav_hud()
+	_audit_hud_ui(arena.hud, "s9_day_hud")
+	await _tour_all_buildings(arena, "s9")
+
+	GameData.current_wave = 5
+	arena._begin_horde_phase()
+	arena.phase_time_left = 17.0
+	arena._process(0.05)
+	var jugg: Zombie = arena._get_live_boss() as Zombie
+	assert(is_instance_valid(jugg) and jugg.kind == "juggernaut_boss", "Sector 9 Wave 5 boss must be Juggernaut")
+	jugg.global_position = arena.player.global_position + Vector2(115.0, 0.0)
+	arena._sync_boss_and_nav_hud()
+	await _record_frame("s9_night_juggernaut", "Sector 9 Night — Juggernaut Boss", 3)
+	_kill_all_live_zombies(arena)
+	_metrics["industrial_yard_verified"] = true
+
+	# ---------------------------------------------------------
+	# 7. NORMAL-MODE DAMAGE, DEATH & SECOND WIND REVIVE (GOD MODE OFF)
+	# ---------------------------------------------------------
+	arena.player.set_god_mode(false)
+	assert(not arena.player.is_god_mode(), "God mode should disable cleanly")
+	arena.player.invuln_timer = 0.0
+	arena.player.take_damage(arena.player.max_hp + 500.0, false)
+	await get_tree().process_frame
+	assert(arena.player.hp <= 0.0 and arena.hud.end_overlay.visible, "Normal-mode lethal damage must trigger death & end screen")
+	await _record_frame("s9_gameover_screen", "Game Over Screen + Second Wind + Run Card", 2)
+
+	arena._on_second_wind_pressed()
+	await get_tree().process_frame
+	assert(arena.player.hp > 0.0 and not arena.hud.end_overlay.visible and not get_tree().paused, "Second Wind must revive player and resume run")
+	_metrics["normal_death_and_revive_ok"] = true
+
+	var report := {
+		"status": "PASS" if _issues.is_empty() else "WARN",
+		"captured_frames": _frames_manifest.size(),
+		"metrics": _metrics,
+		"issues": _issues,
+		"frames": _frames_manifest,
+	}
+	var report_file := FileAccess.open(ProjectSettings.globalize_path("res://" + OUT_DIR + "/soak_report.json"), FileAccess.WRITE)
+	if report_file:
+		report_file.store_string(JSON.stringify(report, "  "))
+		report_file.close()
+
+	print("=== SOAK PLAYTEST COMPLETE | frames=%d | issues=%d | peak_nodes=%d ===" % [
+		_frames_manifest.size(), _issues.size(), int(_metrics["peak_node_count"])
+	])
+
+	# Restore user's save state
+	GameData.end_run(false)
+	GameData.locale = saved_locale
+	GameData.selected_operator = saved_operator
+	GameData.selected_district = saved_district
+	GameData.selected_sector = saved_sector
+	GameData.total_gold = saved_total_gold
+	GameData.meta_scrap = saved_meta_scrap
+	GameData.best_wave = saved_best_wave
+	GameData.best_wave_by_district = saved_best_by_dist
+	GameData.total_kills = saved_total_kills
+	GameData.total_survivors_rescued = saved_total_rescued
+	GameData.total_containers_searched = saved_total_containers
+	GameData.total_barricades_built = saved_total_barricades
+	GameData.unlocked_intel_logs = saved_intel
+	GameData.is_daily_outbreak = saved_daily
+	GameData.intro_seen = saved_intro
+	GameData.save_game()
+
+	arena._clear_entities()
+	arena.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	for grp in ["blood_splats", "hit_sparks", "dust_puffs", "bullets", "zombies"]:
+		for n in get_tree().get_nodes_in_group(grp):
+			if is_instance_valid(n):
+				n.free()
+	get_tree().quit(0)

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://7q8qnkfyyysh"
-path="res://.godot/imported/custom_juggernaut_boss.png-c443019691b5987f0a7b951c3dc0d153.ctex"
+uid="uid://b3qqqgbei1hxb"
+path="res://.godot/imported/custom_juggernaut_boss_walk_strip.png-85215765aa7054ace6b7a8673980cf2a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/custom/custom_juggernaut_boss.png"
-dest_files=["res://.godot/imported/custom_juggernaut_boss.png-c443019691b5987f0a7b951c3dc0d153.ctex"]
+source_file="res://assets/textures/custom/custom_juggernaut_boss_walk_strip.png"
+dest_files=["res://.godot/imported/custom_juggernaut_boss_walk_strip.png-85215765aa7054ace6b7a8673980cf2a.ctex"]
 
 [params]
 

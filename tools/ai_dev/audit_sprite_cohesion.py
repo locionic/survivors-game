@@ -83,8 +83,9 @@ def main() -> None:
     for path in paths:
         im = Image.open(path).convert("RGBA")
         arr = np.array(im)
-        n = arr.shape[1] // 64
-        cells = [arr[:, i * 64 : (i + 1) * 64] for i in range(n)]
+        cell_size = arr.shape[0]
+        n = arr.shape[1] // cell_size
+        cells = [arr[:, i * cell_size : (i + 1) * cell_size] for i in range(n)]
         medoid_idx, sil_d, col_d = _frame_metrics(cells)
         max_sil = max(sil_d)
         max_col = max(col_d)

@@ -1,45 +1,57 @@
-[gd_resource type="SpriteFrames" load_steps=3 format=3]
+[gd_resource type="SpriteFrames" load_steps=6 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/textures/custom/custom_night_boss.png" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/custom/custom_night_boss_walk_strip.png" id="1"]
 
-[sub_resource type="AtlasTexture" id="pose_0"]
+[sub_resource type="AtlasTexture" id="frame_0"]
 atlas = ExtResource("1")
 region = Rect2(0, 0, 128, 128)
+
+[sub_resource type="AtlasTexture" id="frame_1"]
+atlas = ExtResource("1")
+region = Rect2(128, 0, 128, 128)
+
+[sub_resource type="AtlasTexture" id="frame_2"]
+atlas = ExtResource("1")
+region = Rect2(256, 0, 128, 128)
+
+[sub_resource type="AtlasTexture" id="frame_3"]
+atlas = ExtResource("1")
+region = Rect2(384, 0, 128, 128)
 
 [resource]
 animations = [
 {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("pose_0")
+"texture": SubResource("frame_0")
 }, {
 "duration": 1.0,
-"texture": SubResource("pose_0")
+"texture": SubResource("frame_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("pose_0")
+"texture": SubResource("frame_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("pose_0")
+"texture": SubResource("frame_3")
 }],
 "loop": true,
 "name": &"walk_right",
-"speed": 8.0
+"speed": 6.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("pose_0")
+"texture": SubResource("frame_0")
 }, {
 "duration": 1.0,
-"texture": SubResource("pose_0")
+"texture": SubResource("frame_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("pose_0")
+"texture": SubResource("frame_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("pose_0")
+"texture": SubResource("frame_3")
 }],
 "loop": true,
 "name": &"walk_left",
-"speed": 8.0
+"speed": 6.0
 }]

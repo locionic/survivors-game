@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://mtf2ci3lvnyk"
-path="res://.godot/imported/custom_zombie_screamer.png-8d7fc9f373e123397928bf8fce488bd5.ctex"
+uid="uid://cete5j66rj3vd"
+path="res://.godot/imported/custom_zombie_screamer_walk_strip.png-3944660a89dc77320b0a98d6737a8d40.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/custom/custom_zombie_screamer.png"
-dest_files=["res://.godot/imported/custom_zombie_screamer.png-8d7fc9f373e123397928bf8fce488bd5.ctex"]
+source_file="res://assets/textures/custom/custom_zombie_screamer_walk_strip.png"
+dest_files=["res://.godot/imported/custom_zombie_screamer_walk_strip.png-3944660a89dc77320b0a98d6737a8d40.ctex"]
 
 [params]
 

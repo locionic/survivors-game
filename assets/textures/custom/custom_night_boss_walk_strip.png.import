@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cidrx8jydlrsk"
-path="res://.godot/imported/custom_zombie_spitter.png-8e564c5faaffd04548feaaf7a1d3b86b.ctex"
+uid="uid://cxm85dx8gwww5"
+path="res://.godot/imported/custom_night_boss_walk_strip.png-145c553dfb25f938c60f0973c8d8bcb0.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/custom/custom_zombie_spitter.png"
-dest_files=["res://.godot/imported/custom_zombie_spitter.png-8e564c5faaffd04548feaaf7a1d3b86b.ctex"]
+source_file="res://assets/textures/custom/custom_night_boss_walk_strip.png"
+dest_files=["res://.godot/imported/custom_night_boss_walk_strip.png-145c553dfb25f938c60f0973c8d8bcb0.ctex"]
 
 [params]
 

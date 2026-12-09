@@ -8,9 +8,15 @@ func _verify_directional_frames(resource_path: String, directions: Array[String]
 		assert(sprite_frames.has_animation(animation), "%s should include %s" % [resource_path, animation])
 		assert(sprite_frames.get_frame_count(animation) >= 4, "%s should have four %s frames" % [resource_path, animation])
 		assert(sprite_frames.get_animation_speed(animation) > 0.0, "%s should animate %s at non-zero FPS" % [resource_path, animation])
+		var distinct_regions: Dictionary = {}
 		for frame_index in range(sprite_frames.get_frame_count(animation)):
 			var texture := sprite_frames.get_frame_texture(animation, frame_index)
 			assert(texture != null and texture.get_size() == Vector2(expected_size, expected_size), "%s %s frames should be %dx%d" % [resource_path, animation, expected_size, expected_size])
+			if texture is AtlasTexture:
+				distinct_regions[(texture as AtlasTexture).region] = true
+			else:
+				distinct_regions[texture.get_rid()] = true
+		assert(distinct_regions.size() >= 4, "%s %s must have >= 4 distinct walk frames (got %d)" % [resource_path, animation, distinct_regions.size()])
 	return sprite_frames
 
 func _verify_custom_resource_paths() -> void:
@@ -718,7 +724,7 @@ func _ready() -> void:
 	assert(anim_z.sprite != null and anim_z.sprite.sprite_frames != null and anim_z.sprite.sprite_frames.resource_path.ends_with("zombie_walker_spriteframes.tres"), "Walker must load its unique SpriteFrames resource")
 	assert(anim_z.sprite.visible and anim_z.sprite.scale == Vector2.ONE, "Standard zombie sprites should be visible at native 64x64 scale")
 	var zombie_paths: Dictionary = {}
-	for zombie_kind in ["walker", "runner", "bloater", "spitter"]:
+	for zombie_kind in ["walker", "runner", "bloater", "spitter", "breacher", "screamer"]:
 		var zombie_path := "res://assets/textures/custom/zombie_%s_spriteframes.tres" % zombie_kind
 		_verify_directional_frames(zombie_path, ["right", "left", "down", "up"])
 		zombie_paths[zombie_path] = true
@@ -727,11 +733,14 @@ func _ready() -> void:
 		roster_zombie.position = arena.player.position + Vector2(160.0 + zombie_paths.size() * 12.0, 0.0)
 		arena.world_layer.add_child(roster_zombie)
 		assert(roster_zombie.sprite.sprite_frames.resource_path == zombie_path, "%s must load its dedicated zombie SpriteFrames" % zombie_kind)
-		assert(roster_zombie.sprite.visible and roster_zombie.sprite.scale == Vector2.ONE, "%s art should render at native 64x64 scale" % zombie_kind)
+		var expected_scale := Vector2(1.28, 1.28) if zombie_kind == "breacher" else Vector2.ONE
+		assert(roster_zombie.sprite.visible and roster_zombie.sprite.scale == expected_scale, "%s art should render at expected scale" % zombie_kind)
 		if zombie_kind == "spitter":
 			roster_zombie._fire_spit_projectile(arena.player.global_position)
 			assert(roster_zombie._squash_scale != Vector2.ONE and roster_zombie._attack_lunge_t > 0.0, "Spitter ranged attack should trigger squash/stretch and lunge telegraph")
-	assert(zombie_paths.size() == 4, "All four standard zombie types must have distinct resources")
+	assert(zombie_paths.size() == 6, "All six zombie types must have distinct resources")
+	_verify_directional_frames("res://assets/textures/custom/survivor_npc_spriteframes.tres", ["right", "left", "down", "up"])
+	_verify_directional_frames("res://assets/textures/custom/juggernaut_boss_spriteframes.tres", ["right", "left"], 128)
 	anim_z.velocity = Vector2.ZERO
 	anim_z.visual_pivot.rotation = 0.0
 	anim_z.take_damage(1.0, arena.player.global_position)

@@ -141,7 +141,7 @@ func _ready() -> void:
 			_bgm_player.play()
 
 func play(cue: String, pitch_jitter: float = 0.08, vol_db: float = -4.0) -> void:
-	if is_muted:
+	if is_muted or DisplayServer.get_name() == "headless":
 		return
 	var stream: AudioStream = null
 	if _sfx_variants.has(cue):
@@ -162,7 +162,7 @@ func play(cue: String, pitch_jitter: float = 0.08, vol_db: float = -4.0) -> void
 			return
 
 func play_thunder() -> void:
-	if is_muted:
+	if is_muted or DisplayServer.get_name() == "headless":
 		return
 	var stream: AudioStream = _sfx.get("thunder")
 	if stream == null:
@@ -237,3 +237,21 @@ func toggle_mute() -> bool:
 	if _bgm_alt_player:
 		_bgm_alt_player.stream_paused = is_muted
 	return is_muted
+
+func _exit_tree() -> void:
+	if _bgm_fade_tween and _bgm_fade_tween.is_valid():
+		_bgm_fade_tween.kill()
+	_bgm_fade_tween = null
+	for p in _pool:
+		if is_instance_valid(p):
+			p.stop()
+			p.stream = null
+	if is_instance_valid(_bgm_player):
+		_bgm_player.stop()
+		_bgm_player.stream = null
+	if is_instance_valid(_bgm_alt_player):
+		_bgm_alt_player.stop()
+		_bgm_alt_player.stream = null
+	_sfx.clear()
+	_sfx_variants.clear()
+	_bgm_streams.clear()

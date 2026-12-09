@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Deploy Z-Survivor: Outbreak to itch.io (locionic/z-survivor-outbreak:html5)
 TARGET="${ITCH_TARGET:-locionic/z-survivor-outbreak:html5}"
-BUTLER_BIN="${BUTLER_BIN:-/home/codespace/.local/bin/butler}"
+BUTLER_BIN="${BUTLER_BIN:-$(command -v butler || echo "$HOME/.local/bin/butler")}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="$REPO_ROOT/build/web"
 

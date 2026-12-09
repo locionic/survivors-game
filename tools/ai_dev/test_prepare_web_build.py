@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Focused tests for portal SDK injection."""
 
+from __future__ import annotations
+
 from html.parser import HTMLParser
 
 from prepare_web_build import _inject_portal_sdk

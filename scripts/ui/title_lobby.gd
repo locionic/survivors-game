@@ -278,9 +278,6 @@ func _build_ui() -> void:
 		sector_buttons[sid] = s_btn
 	sector_hb.visible = false
 
-	var district_header := Label.new()
-	district_header.text = ""
-
 	var district_hb := HBoxContainer.new()
 	district_hb.add_theme_constant_override("separation", 8)
 	left_vb.add_child(district_hb)

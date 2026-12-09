@@ -248,6 +248,8 @@ func _spawn_napalm_zone(scene: Node) -> void:
 				return
 			for z in scene.get_tree().get_nodes_in_group("zombies"):
 				if is_instance_valid(z) and z.global_position.distance_to(zone.global_position) <= blast_radius * 0.85:
+					if z.has_method("apply_burn"):
+						z.apply_burn(3.0, maxf(12.0, damage * 0.40))
 					if z.has_method("take_damage"):
 						z.take_damage(damage * 0.28, zone.global_position, false)
 		)

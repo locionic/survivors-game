@@ -129,7 +129,7 @@ func _process(delta: float) -> void:
 				rescue_blocking = true
 				break
 	_prompt.visible = not rescue_blocking and _label_fits_viewport()
-	if not rescue_blocking and Input.is_key_pressed(KEY_F):
+	if not rescue_blocking and (Input.is_key_pressed(KEY_F) or GameData.touch_interact_held):
 		if _progress > 0.0 and not player.is_searching:
 			_progress = 0.0
 		player.set_searching(true)

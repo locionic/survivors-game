@@ -531,11 +531,12 @@ func _physics_process(delta: float) -> void:
 			var arena_node := get_tree().current_scene
 			var move_noise_mult := float(GameData.run_bonuses.get("move_noise_mult", 1.0))
 			if sprinting:
+				var sprint_mult := 0.5 if GameData.selected_operator == "scout" else 1.0
 				_step_noise_t = 0.25
-				GameData.add_noise(1.2 * move_noise_mult)
+				GameData.add_noise(1.2 * move_noise_mult * sprint_mult)
 				if arena_node and arena_node.has_method("emit_noise"):
-					arena_node.emit_noise(global_position, 190.0 * move_noise_mult, 2)
-				_spawn_noise_ring(46.0 * move_noise_mult, Color(1.0, 0.76, 0.32, 0.36))
+					arena_node.emit_noise(global_position, 190.0 * move_noise_mult * sprint_mult, 1 if GameData.selected_operator == "scout" else 2)
+				_spawn_noise_ring(46.0 * move_noise_mult * sprint_mult, Color(1.0, 0.76, 0.32, 0.36))
 			elif is_stealthing():
 				_step_noise_t = 0.44
 				if arena_node and arena_node.has_method("emit_noise"):
@@ -552,7 +553,7 @@ func _physics_process(delta: float) -> void:
 		if float(_noise_rings[i]["age"]) >= float(_noise_rings[i]["duration"]):
 			_noise_rings.remove_at(i)
 
-	if sprinting:
+	if sprinting and GameData.selected_operator != "scout":
 		for ci in range(get_slide_collision_count()):
 			var col := get_slide_collision(ci).get_collider()
 			if is_instance_valid(col) and col.has_method("trigger_alarm"):
@@ -1378,11 +1379,28 @@ func _get_grabbing_zombie_count() -> int:
 			count += 1
 	return count
 
+func reload_weapons() -> void:
+	_reload_all()
+
+func toggle_crouch() -> void:
+	set_crouching(not is_crouching)
+
+func trigger_shove() -> void:
+	if dash_cd <= 0.0 and stamina >= 20.0 and not is_searching:
+		stamina -= 20.0
+		dash_cd = 0.65
+		_perform_shove()
+		emit_signal("stamina_changed", stamina, max_stamina)
+
 func _perform_shove() -> void:
 	# Tactical Shove: 0 Noise, knocks back & staggers zombies in front, breaks grabs
-	SoundFX.play("hit", 0.12, -4.0)
+	# SWAT Passive: Heavy Bash Shove — wider reach (124px), 1.6x knockback/stagger, 14 bash damage
+	var is_swat := GameData.selected_operator == "swat"
+	var shove_range := 124.0 if is_swat else 98.0
+	var force_mult := 1.6 if is_swat else 1.0
+	SoundFX.play("hit", 0.12, -3.0 if is_swat else -4.0, 0.82 if is_swat else 1.0)
 	var shove_dir := get_aim_direction()
-	_lunge_offset = shove_dir * 6.0
+	_lunge_offset = shove_dir * (8.5 if is_swat else 6.0)
 	_spawn_shove_arc(shove_dir)
 	var shoved := 0
 	var broke_grab := false
@@ -1391,16 +1409,19 @@ func _perform_shove() -> void:
 			continue
 		var to_z: Vector2 = z.global_position - global_position
 		var d := to_z.length()
-		if d <= 98.0 and (d < 34.0 or to_z.normalized().dot(shove_dir) > 0.15):
+		if d <= shove_range and (d < 36.0 or to_z.normalized().dot(shove_dir) > 0.15):
 			if z.get("is_grabbing"):
 				broke_grab = true
 			if z.has_method("apply_shove"):
-				z.apply_shove(global_position)
+				z.apply_shove(global_position, force_mult)
+			if is_swat and z.has_method("take_damage"):
+				z.take_damage(14.0, global_position, false, 180.0)
 			shoved += 1
 	var arena := get_tree().current_scene
-	if broke_grab and arena and arena.has_method("trigger_hitstop"):
+	if (broke_grab or (is_swat and shoved > 0)) and arena and arena.has_method("trigger_hitstop"):
 		arena.trigger_hitstop(0.038)
-	FloatingText.spawn(global_position + Vector2(0, -54), GameData.t("SHOVE!", "ĐẨY LÙI!"), UITheme.CYAN, 14)
+	var shove_txt := GameData.t("HEAVY SHOVE!", "HÚC MẠNH!") if is_swat else GameData.t("SHOVE!", "ĐẨY LÙI!")
+	FloatingText.spawn(global_position + Vector2(0, -54), shove_txt, UITheme.CYAN, 14)
 
 func _spawn_shove_arc(direction: Vector2) -> void:
 	var scene := get_tree().current_scene
@@ -1480,6 +1501,14 @@ func use_bandage() -> void:
 	bleeding_time = 0.0
 	_bleed_tick = 0.0
 	heal(18.0)
+	if GameData.selected_operator == "medic":
+		if GameData.fever_level > 0.0:
+			GameData.add_fever(-15.0)
+		for s in get_tree().get_nodes_in_group("survivors"):
+			if is_instance_valid(s) and str(s.get("state")) == SurvivorRescue.STATE_FOLLOWING:
+				if (s as Node2D).global_position.distance_to(global_position) <= 160.0:
+					s.set("hp", minf(100.0, float(s.get("hp")) + 30.0))
+					FloatingText.spawn((s as Node2D).global_position + Vector2(0, -28), "+30 HP", UITheme.GREEN, 12)
 	_spawn_item_use_fx(Color("#22C55E"))
 	_emit_survival_state()
 	SoundFX.play("powerup", 0.04, -5.0)

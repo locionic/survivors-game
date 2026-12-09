@@ -1338,6 +1338,78 @@ func _ready() -> void:
 	arena.hud._unhandled_input(m_ev)
 	assert(arena.hud.minimap_panel.visible == mm_was_visible, "Pressing M again should restore tactical minimap visibility")
 
+	# Verify Phase 9: Touch Action Controls auto-show & bindings
+	assert(is_instance_valid(arena.hud.touch_action_bar), "Touch action bar should be constructed")
+	var touch_ev := InputEventScreenTouch.new()
+	touch_ev.pressed = true
+	touch_ev.index = 0
+	touch_ev.position = Vector2(260.0, 260.0)
+	arena.hud._unhandled_input(touch_ev)
+	assert(arena.hud.touch_action_bar.visible, "Screen touch should reveal touch action controls")
+	touch_ev.pressed = false
+	arena.hud._unhandled_input(touch_ev)
+	var was_crouching: bool = arena.player.is_crouching
+	arena.hud.touch_crouch_btn.emit_signal("pressed")
+	assert(arena.player.is_crouching != was_crouching, "Touch crouch button should toggle player stealth crouch")
+	arena.player.set_crouching(was_crouching)
+	arena.hud.show_touch_controls(false)
+
+	# Verify Phase 10: Distinct operator passives & Copyable Daily Seed run card
+	var saved_op_p10 := GameData.selected_operator
+	# SWAT heavy bash shove deals damage + stronger stagger
+	GameData.selected_operator = "swat"
+	var swat_z := z_scene.instantiate() as Zombie
+	swat_z.setup("walker", 1, 0)
+	arena.world_layer.add_child(swat_z)
+	swat_z.global_position = arena.player.global_position + Vector2(60.0, 0.0)
+	arena.player._aim_direction = Vector2.RIGHT
+	var swat_z_hp_before := swat_z.hp
+	arena.player._perform_shove()
+	assert(swat_z.hp < swat_z_hp_before and swat_z.stagger_t > 1.0, "SWAT Heavy Bash Shove should deal damage and extend stagger")
+	swat_z.queue_free()
+
+	# Pyro wildfire spreads burn on burning zombie death
+	GameData.selected_operator = "pyro"
+	var pyro_a := z_scene.instantiate() as Zombie
+	var pyro_b := z_scene.instantiate() as Zombie
+	pyro_a.setup("walker", 1, 0)
+	pyro_b.setup("walker", 1, 0)
+	arena.world_layer.add_child(pyro_a)
+	arena.world_layer.add_child(pyro_b)
+	pyro_a.global_position = arena.player.global_position + Vector2(220.0, 0.0)
+	pyro_b.global_position = pyro_a.global_position + Vector2(45.0, 0.0)
+	pyro_a.apply_burn(3.0, 14.0)
+	pyro_a.take_damage(pyro_a.hp + 20.0, arena.player.global_position)
+	assert(pyro_b.burn_timer > 0.0, "Pyro wildfire passive should spread burn to nearby zombies on death")
+	pyro_a.queue_free()
+	pyro_b.queue_free()
+
+	# Medic bandage reduces fever & heals following escort survivor
+	GameData.selected_operator = "medic"
+	GameData.fever_level = 30.0
+	GameData.bandage_count = 2
+	var med_npc := SurvivorRescue.new()
+	med_npc.setup("ash", "Ash", "DINER", arena.player.global_position + Vector2(40.0, 0.0), Vector2(-340.0, -260.0))
+	med_npc.state = SurvivorRescue.STATE_FOLLOWING
+	med_npc.hp = 50.0
+	arena.world_layer.add_child(med_npc)
+	arena.player.use_bandage()
+	assert(GameData.fever_level < 30.0 and med_npc.hp > 50.0, "Medic bandage passive should lower fever and heal nearby escort survivor")
+	med_npc.queue_free()
+	GameData.fever_level = 0.0
+	GameData.selected_operator = saved_op_p10
+
+	# Copyable Daily Seed run card format
+	var saved_daily_p10 := GameData.is_daily_outbreak
+	var saved_label_p10 := GameData.daily_seed_label
+	GameData.is_daily_outbreak = true
+	GameData.daily_seed_label = "2026-12-10"
+	var share_card: String = arena.hud.build_run_share_card(true)
+	assert("Z-Survivor: Outbreak" in share_card and "DAILY 2026-12-10" in share_card and "SURVIVED" in share_card and "Kills:" in share_card, "Run share card should include daily seed, verdict, and stats: %s" % share_card)
+	assert(is_instance_valid(arena.hud.copy_card_btn), "End screen should expose Copy Run Card button")
+	GameData.is_daily_outbreak = saved_daily_p10
+	GameData.daily_seed_label = saved_label_p10
+
 	GameData.end_run(false)
 
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")

@@ -226,6 +226,8 @@ var story_alpha_slain: bool = false
 var story_sector4_entered: bool = false
 var dawn_choices_compassion: int = 0
 var dawn_choices_pragmatic: int = 0
+var touch_interact_held: bool = false
+var touch_barricade_held: bool = false
 
 const SECTORS: Dictionary = {
 	"sector7": {
@@ -461,8 +463,8 @@ const OPERATORS: Dictionary = {
 		"sprite_id": "survivor",
 		"role_en": "Ballistic Vanguard",
 		"role_vi": "Đặc Nhiệm SWAT",
-		"desc_en": "+25 HP • +1 Armor • +15% Gun DMG",
-		"desc_vi": "+25 Máu • +1 Giáp • +15% ST Súng",
+		"desc_en": "+25 HP • +1 Armor • +15% Gun • Heavy Bash Shove",
+		"desc_vi": "+25 Máu • +1 Giáp • +15% Súng • Húc Đẩy Mạnh",
 		"texture": "res://assets/textures/hero_survivor.png",
 		"starter_melee": "baton", "starter_weapon": "shotgun", "starting_ammo": 6, "starting_reserve": 12,
 		"hp_bonus": 25.0, "armor": 1, "damage_mult": 1.0, "firearm_damage_mult": 1.15,
@@ -475,8 +477,8 @@ const OPERATORS: Dictionary = {
 		"sprite_id": "ranger",
 		"role_en": "High-Speed Flanker",
 		"role_vi": "Trinh Sát Cơ Động",
-		"desc_en": "+20% Speed • +25% Stamina • -20% Search Time",
-		"desc_vi": "+20% Tốc Độ • +25% Thể Lực • -20% Thời Gian Lục Soát",
+		"desc_en": "+20% Speed • +25 Stamina • Quiet Sprint (No Alarms)",
+		"desc_vi": "+20% Tốc Độ • +25 Thể Lực • Chạy Êm (Không Hú Còi)",
 		"texture": "res://assets/textures/hero_ranger.png",
 		"starter_melee": "knife", "starter_weapon": "pistol", "starting_ammo": 12, "starting_reserve": 18,
 		"hp_bonus": 0.0, "armor": 0, "damage_mult": 1.0, "firearm_damage_mult": 1.0,
@@ -489,8 +491,8 @@ const OPERATORS: Dictionary = {
 		"sprite_id": "pyro",
 		"role_en": "Demolition & Burn",
 		"role_vi": "Chuyên Gia Hỏa Lực",
-		"desc_en": "+20% Melee DMG • +1 Molotov • +15% Fire DMG",
-		"desc_vi": "+20% ST Cận Chiến • +1 Molotov • +15% ST Lửa",
+		"desc_en": "+20% Melee • +1 Molotov • Wildfire Burn Spread",
+		"desc_vi": "+20% Cận Chiến • +1 Molotov • Lửa Lan Khi Hạ Địch",
 		"texture": "res://assets/textures/hero_pyro.png",
 		"starter_melee": "fire_axe", "starter_weapon": "sawed_off", "starting_ammo": 4, "starting_reserve": 10,
 		"hp_bonus": 0.0, "armor": 0, "damage_mult": 1.0, "firearm_damage_mult": 1.0,
@@ -504,8 +506,8 @@ const OPERATORS: Dictionary = {
 		"sprite_id": "knight",
 		"role_en": "Combat Bio-Medic",
 		"role_vi": "Bác Sĩ Quân Y",
-		"desc_en": "+2 Bandages • +30% Healing • Bleed Resist",
-		"desc_vi": "+2 Băng Gạc • +30% Hồi Máu • Kháng Chảy Máu",
+		"desc_en": "+2 Bandages • +30% Heal • Escort Aura & Anti-Fever",
+		"desc_vi": "+2 Băng Gạc • +30% Hồi • Hào Quang Hộ Tống & Hạ Sốt",
 		"texture": "res://assets/textures/hero_knight.png",
 		"starter_melee": "machete", "starter_weapon": "pistol", "starting_ammo": 10, "starting_reserve": 15,
 		"hp_bonus": 0.0, "armor": 0, "damage_mult": 1.0, "firearm_damage_mult": 1.0,
@@ -899,6 +901,8 @@ func start_new_run() -> void:
 	story_quest_stage = 0
 	dawn_choices_compassion = 0
 	dawn_choices_pragmatic = 0
+	touch_interact_held = false
+	touch_barricade_held = false
 	car_alarms_triggered = 0
 	bullets_fired = 0
 	run_cause_of_death = ""

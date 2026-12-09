@@ -16,6 +16,10 @@ signal tool_pressed
 signal heal_pressed
 signal endless_mode_requested
 signal intel_log_requested
+signal touch_interact_pressed
+signal touch_reload_pressed
+signal touch_crouch_pressed
+signal touch_shove_pressed
 
 var hp_bar: ProgressBar
 var hp_lbl: Label
@@ -86,7 +90,9 @@ var end_stats_lbl: Label
 var second_wind_btn: Button
 var retry_btn: Button
 var lobby_btn: Button
+var copy_card_btn: Button
 var endless_btn: Button
+var _last_end_victory: bool = false
 
 var pause_overlay: PanelContainer
 var pause_title_lbl: Label
@@ -116,6 +122,14 @@ var minimap_title_lbl: Label
 var _minimap_canvas: Control
 var _minimap_data: Dictionary = {}
 var _minimap_enabled: bool = true
+
+var touch_action_bar: VBoxContainer
+var touch_interact_btn: Button
+var touch_barricade_btn: Button
+var touch_reload_btn: Button
+var touch_crouch_btn: Button
+var touch_shove_btn: Button
+var _touch_controls_visible: bool = false
 
 func _ready() -> void:
 	layer = 10
@@ -693,12 +707,12 @@ func _build_ui() -> void:
 	# End Run Overlay (Victory / Game Over)
 	end_overlay = PanelContainer.new()
 	end_overlay.visible = false
-	end_overlay.custom_minimum_size = Vector2(500, 340)
+	end_overlay.custom_minimum_size = Vector2(540, 360)
 	end_overlay.set_anchors_preset(Control.PRESET_CENTER)
-	end_overlay.offset_left = -250
-	end_overlay.offset_right = 250
-	end_overlay.offset_top = -170
-	end_overlay.offset_bottom = 170
+	end_overlay.offset_left = -270
+	end_overlay.offset_right = 270
+	end_overlay.offset_top = -180
+	end_overlay.offset_bottom = 180
 	end_overlay.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 2))
 	root.add_child(end_overlay)
 
@@ -760,6 +774,13 @@ func _build_ui() -> void:
 	UITheme.style_button(lobby_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
 	lobby_btn.pressed.connect(func(): emit_signal("return_lobby_pressed"))
 	end_hb.add_child(lobby_btn)
+
+	copy_card_btn = Button.new()
+	copy_card_btn.name = "CopyRunCardButton"
+	copy_card_btn.custom_minimum_size = Vector2(146, 44)
+	UITheme.style_button(copy_card_btn, Color("#122336"), UITheme.CYAN, UITheme.CYAN)
+	copy_card_btn.pressed.connect(_copy_run_card)
+	end_hb.add_child(copy_card_btn)
 
 	endless_btn = Button.new()
 	endless_btn.custom_minimum_size = Vector2(210, 44)
@@ -881,6 +902,52 @@ func _build_ui() -> void:
 	_minimap_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_minimap_canvas.draw.connect(_draw_minimap)
 	mm_vb.add_child(_minimap_canvas)
+
+	# Touch Action Controls (auto-shown on touchscreen input; hidden on desktop keyboard/mouse)
+	_touch_controls_visible = DisplayServer.is_touchscreen_available()
+	touch_action_bar = VBoxContainer.new()
+	touch_action_bar.name = "TouchActionBar"
+	touch_action_bar.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	touch_action_bar.offset_left = 14
+	touch_action_bar.offset_right = 198
+	touch_action_bar.offset_top = -104
+	touch_action_bar.offset_bottom = -14
+	touch_action_bar.add_theme_constant_override("separation", 6)
+	touch_action_bar.visible = _touch_controls_visible
+	root.add_child(touch_action_bar)
+
+	var touch_row_top := HBoxContainer.new()
+	touch_row_top.add_theme_constant_override("separation", 6)
+	touch_action_bar.add_child(touch_row_top)
+
+	touch_interact_btn = _make_touch_btn("ACT [F]", UITheme.GREEN)
+	touch_interact_btn.button_down.connect(func():
+		GameData.touch_interact_held = true
+		emit_signal("touch_interact_pressed")
+	)
+	touch_interact_btn.button_up.connect(func(): GameData.touch_interact_held = false)
+	touch_row_top.add_child(touch_interact_btn)
+
+	touch_barricade_btn = _make_touch_btn("BAR [B]", UITheme.AMBER)
+	touch_barricade_btn.button_down.connect(func(): GameData.touch_barricade_held = true)
+	touch_barricade_btn.button_up.connect(func(): GameData.touch_barricade_held = false)
+	touch_row_top.add_child(touch_barricade_btn)
+
+	var touch_row_bot := HBoxContainer.new()
+	touch_row_bot.add_theme_constant_override("separation", 6)
+	touch_action_bar.add_child(touch_row_bot)
+
+	touch_reload_btn = _make_touch_btn("RLD [R]", UITheme.CYAN)
+	touch_reload_btn.pressed.connect(func(): emit_signal("touch_reload_pressed"))
+	touch_row_bot.add_child(touch_reload_btn)
+
+	touch_crouch_btn = _make_touch_btn("CRCH", UITheme.BORDER)
+	touch_crouch_btn.pressed.connect(func(): emit_signal("touch_crouch_pressed"))
+	touch_row_bot.add_child(touch_crouch_btn)
+
+	touch_shove_btn = _make_touch_btn("SHV", UITheme.CRIMSON)
+	touch_shove_btn.pressed.connect(func(): emit_signal("touch_shove_pressed"))
+	touch_row_bot.add_child(touch_shove_btn)
 
 	_refresh_static_labels()
 
@@ -1598,7 +1665,50 @@ func update_weapon_status(slots: Array) -> void:
 		overlay.offset_top = 0.0
 		overlay.offset_bottom = 0.0
 
+func _make_touch_btn(caption: String, accent: Color) -> Button:
+	var btn := Button.new()
+	btn.text = caption
+	btn.custom_minimum_size = Vector2(56, 40)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.add_theme_font_size_override("font_size", 10)
+	btn.focus_mode = Control.FOCUS_NONE
+	UITheme.style_button(btn, Color(0.06, 0.09, 0.14, 0.88), accent, UITheme.TEXT)
+	_style_header_button(btn)
+	return btn
+
+func show_touch_controls(active: bool = true) -> void:
+	_touch_controls_visible = active
+	if is_instance_valid(touch_action_bar):
+		touch_action_bar.visible = active and (not is_instance_valid(end_overlay) or not end_overlay.visible)
+
+func build_run_share_card(victory: bool) -> String:
+	var seed_tag := ("DAILY %s" % GameData.daily_seed_label) if GameData.is_daily_outbreak else ("SEED #%d" % GameData.run_seed)
+	var district_tag := "Sector 9 Industrial" if GameData.selected_district == "industrial_yard" else "Sector 7 Suburbs"
+	var op_name := str(GameData.get_operator_data().get("name", GameData.selected_operator.to_upper()))
+	var outcome := "SURVIVED" if victory else "FALLEN"
+	var saved_count := 0
+	for k in GameData.rescued_survivors.keys():
+		if bool(GameData.rescued_survivors[k]):
+			saved_count += 1
+	return "Z-Survivor: Outbreak | %s | %s | %s | %s Night %d | Kills: %d | Saved: %d/3" % [
+		seed_tag, district_tag, op_name, outcome, GameData.current_wave, GameData.run_kills, saved_count
+	]
+
+func _copy_run_card() -> void:
+	var card := build_run_share_card(_last_end_victory)
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.clipboard_set(card)
+	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
+		var js_payload := JSON.stringify(card)
+		JavaScriptBridge.eval("try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(%s); } catch(e) {}" % js_payload)
+	SoundFX.play("click", 0.04, -4.0)
+	if is_instance_valid(copy_card_btn):
+		copy_card_btn.text = GameData.t("COPIED!", "ĐÃ SAO CHÉP!")
+
 func show_end_screen(victory: bool, can_second_wind: bool = false) -> void:
+	_last_end_victory = victory
+	GameData.touch_interact_held = false
+	GameData.touch_barricade_held = false
 	if is_instance_valid(pause_overlay):
 		pause_overlay.visible = false
 	end_overlay.visible = true
@@ -1632,8 +1742,12 @@ func show_end_screen(victory: bool, can_second_wind: bool = false) -> void:
 		endless_btn.text = GameData.t("HOLD OUT — ENDLESS MODE", "GIỮ THÀNH — CHẾ ĐỘ VÔ TẬN")
 	if is_instance_valid(lobby_btn):
 		lobby_btn.text = GameData.t("EXTRACT — RETURN TO LOBBY", "GIẢI CỨU — VỀ SẢNH") if victory else GameData.t("MAIN LOBBY", "VỀ SẢNH")
+	if is_instance_valid(copy_card_btn):
+		copy_card_btn.text = GameData.t("COPY RUN CARD", "SAO CHÉP THẺ")
 	if is_instance_valid(minimap_panel):
 		minimap_panel.visible = false
+	if is_instance_valid(touch_action_bar):
+		touch_action_bar.visible = false
 
 func hide_end_screen() -> void:
 	end_overlay.visible = false
@@ -1641,6 +1755,8 @@ func hide_end_screen() -> void:
 		pause_overlay.visible = false
 	if is_instance_valid(minimap_panel):
 		minimap_panel.visible = _minimap_enabled
+	if is_instance_valid(touch_action_bar):
+		touch_action_bar.visible = _touch_controls_visible
 
 func set_pause_menu_visible(show_pause: bool) -> void:
 	if is_instance_valid(pause_overlay):
@@ -1662,6 +1778,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle_minimap()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenTouch:
+		if event.pressed:
+			show_touch_controls(true)
 		if event.pressed and joy_touch_id == -1:
 			joy_touch_id = event.index
 			joy_active = true

@@ -927,7 +927,7 @@ func _process(delta: float) -> void:
 			not is_instance_valid(_barricade)
 			and player.global_position.distance_to(door_position) <= 62.0
 		)
-		_building_barricade = _door_prompt.visible and Input.is_key_pressed(KEY_B)
+		_building_barricade = _door_prompt.visible and (Input.is_key_pressed(KEY_B) or GameData.touch_barricade_held)
 		if _building_barricade:
 			if GameData.run_gold < 15 or int(GameData.run_materials.get("wood_planks", 0)) < 3:
 				_barricade_build_progress = 0.0
@@ -949,7 +949,7 @@ func _process(delta: float) -> void:
 						player.set_searching(false)
 		else:
 			_barricade_build_progress = 0.0
-			if player.has_method("set_searching") and bool(player.get("is_searching")) and not Input.is_key_pressed(KEY_F):
+			if player.has_method("set_searching") and bool(player.get("is_searching")) and not (Input.is_key_pressed(KEY_F) or GameData.touch_interact_held):
 				player.set_searching(false)
 			if _door_prompt.visible:
 				var door_act := GameData.t("[F] CLOSE DOOR", "[F] ĐÓNG CỬA") if door_open else GameData.t("[F] OPEN DOOR", "[F] MỞ CỬA")

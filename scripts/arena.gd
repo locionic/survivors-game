@@ -155,6 +155,19 @@ func _ready() -> void:
 		if is_instance_valid(lobby) and is_instance_valid(lobby.story_modal):
 			lobby.story_modal.show_intel_codex(true)
 	)
+	hud.touch_interact_pressed.connect(_on_touch_interact_pressed)
+	hud.touch_reload_pressed.connect(func():
+		if is_instance_valid(player):
+			player.reload_weapons()
+	)
+	hud.touch_crouch_pressed.connect(func():
+		if is_instance_valid(player):
+			player.toggle_crouch()
+	)
+	hud.touch_shove_pressed.connect(func():
+		if is_instance_valid(player):
+			player.trigger_shove()
+	)
 	hud.return_lobby_pressed.connect(_return_to_lobby)
 	add_child(hud)
 	hud.add_to_group("game_hud")
@@ -1004,6 +1017,23 @@ func _open_workbench() -> void:
 func _open_craft() -> void:
 	if GameData.is_run_active and phase == "scavenge":
 		wave_shop.open_craft_panel()
+
+func _on_touch_interact_pressed() -> void:
+	if not is_instance_valid(player) or get_tree().paused:
+		return
+	for s in get_tree().get_nodes_in_group("survivors"):
+		if is_instance_valid(s) and s.has_method("interact_rescue") and s.interact_rescue(player):
+			return
+	for h in _houses:
+		if not is_instance_valid(h):
+			continue
+		var door_pos: Vector2 = h.to_global(Vector2(0.0, h.house_size.y * 0.5))
+		if player.global_position.distance_to(door_pos) <= 62.0 and not is_instance_valid(h._barricade):
+			h.toggle_door()
+			return
+		if h.is_safehouse() and h.workbench_enabled and player.global_position.distance_to(h.to_global(h._workbench_position)) <= 64.0:
+			_open_workbench()
+			return
 
 func _add_streetlamps() -> void:
 	var lamp_tex: Texture2D = load("res://assets/textures/env/streetlamp.png") if ResourceLoader.exists("res://assets/textures/env/streetlamp.png") else null

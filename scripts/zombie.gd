@@ -79,6 +79,10 @@ var _alert_jolt_t: float = 0.0
 var _alert_snarl_cd: float = 0.0
 var is_sleeper: bool = false
 var sleeper_house: HouseBuilding = null
+var burn_timer: float = 0.0
+var burn_dps: float = 0.0
+var _burn_tick_t: float = 0.0
+static var _wildfire_spreading: bool = false
 
 const MAX_CORPSES: int = 25
 static var _corpse_pool: Array[Node2D] = []
@@ -344,6 +348,14 @@ func _physics_process(delta: float) -> void:
 	_alert_jolt_t = maxf(0.0, _alert_jolt_t - delta)
 	_alert_snarl_cd = maxf(0.0, _alert_snarl_cd - delta)
 	stagger_t = maxf(0.0, stagger_t - delta)
+	if burn_timer > 0.0:
+		burn_timer = maxf(0.0, burn_timer - delta)
+		_burn_tick_t -= delta
+		if _burn_tick_t <= 0.0:
+			_burn_tick_t = 0.5
+			take_damage(maxf(2.0, burn_dps * 0.5), global_position, false, 0.0)
+			if is_dead:
+				return
 	var player: Node2D = get_tree().get_first_node_in_group("player") as Node2D
 	if not is_instance_valid(player):
 		return
@@ -797,10 +809,19 @@ func _spawn_runner_dust() -> void:
 	tw.parallel().tween_property(puff, "modulate:a", 0.0, 0.2)
 	tw.tween_callback(puff.queue_free)
 
-func apply_shove(from_pos: Vector2) -> void:
+func apply_burn(duration: float, dps: float) -> void:
+	if is_dead:
+		return
+	var fire_mult := float(GameData.run_bonuses.get("fire_damage_mult", 1.0))
+	burn_timer = maxf(burn_timer, duration)
+	burn_dps = maxf(burn_dps, dps * fire_mult)
+	if _burn_tick_t <= 0.0:
+		_burn_tick_t = 0.35
+
+func apply_shove(from_pos: Vector2, force_mult: float = 1.0) -> void:
 	is_grabbing = false
-	stagger_t = 0.35 if kind == "breacher" else 0.90
-	var push := (global_position - from_pos).normalized() * (90.0 if is_boss else (70.0 if kind == "breacher" else 260.0))
+	stagger_t = (0.35 if kind == "breacher" else 0.90) * clampf(force_mult, 1.0, 2.0)
+	var push := (global_position - from_pos).normalized() * (90.0 if is_boss else (70.0 if kind == "breacher" else 260.0)) * force_mult
 	knockback += push
 	var away := (global_position - from_pos).normalized() if from_pos != global_position else Vector2.RIGHT
 	FloatingText.spawn(global_position + away * 28.0 + Vector2(0, -14), GameData.t("STAGGER", "CHOÁNG"), UITheme.CYAN, 11)
@@ -1105,6 +1126,24 @@ func _die() -> void:
 	if is_dead:
 		return
 	is_dead = true
+	# Pyro Passive: Wildfire Ignition — burning zombies erupt & spread flames on death
+	if burn_timer > 0.0 and GameData.selected_operator == "pyro" and not _wildfire_spreading:
+		_wildfire_spreading = true
+		var spread_count := 0
+		for other in get_tree().get_nodes_in_group("zombies"):
+			if other == self or not is_instance_valid(other) or other.get("is_dead"):
+				continue
+			if (other as Node2D).global_position.distance_to(global_position) <= 85.0:
+				if other.has_method("apply_burn"):
+					other.apply_burn(2.6, maxf(10.0, burn_dps * 0.85))
+				if other.has_method("take_damage"):
+					other.take_damage(12.0 * float(GameData.run_bonuses.get("fire_damage_mult", 1.0)), global_position, false, 40.0)
+				spread_count += 1
+				if spread_count >= 4:
+					break
+		if spread_count > 0:
+			FloatingText.spawn(global_position + Vector2(0, -24), GameData.t("WILDFIRE!", "CHÁY LAN!"), Color("#FB923C"), 13)
+		_wildfire_spreading = false
 	if is_boss:
 		AdManager.notify_happytime()
 	var arena := get_tree().current_scene

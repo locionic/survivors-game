@@ -201,6 +201,8 @@ func _on_body_entered(body: Node2D) -> void:
 			queue_free()
 			return
 		body.take_damage(damage, global_position, is_crit, knockback_force)
+		if is_flame and body.has_method("apply_burn"):
+			body.apply_burn(3.0, maxf(10.0, damage * 0.55))
 		var arena_z := get_tree().current_scene
 		if arena_z:
 			if arena_z.has_method("spawn_impact_sparks"):
@@ -256,6 +258,8 @@ func _detonate_flare() -> void:
 		arena_scene.emit_noise(global_position, 520.0, 3)
 	for z in get_tree().get_nodes_in_group("zombies"):
 		if is_instance_valid(z) and z.global_position.distance_to(global_position) <= radius:
+			if z.has_method("apply_burn"):
+				z.apply_burn(3.5, 16.0)
 			if z.has_method("take_damage"):
 				z.take_damage(damage, global_position, is_crit, 80.0)
 	if is_instance_valid(arena_scene):

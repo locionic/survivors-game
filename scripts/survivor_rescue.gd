@@ -141,13 +141,17 @@ func _process(delta: float) -> void:
 		_animate_npc(delta, move_spd)
 		_damage_cooldown = maxf(0.0, _damage_cooldown - delta)
 		_speech_cd = maxf(0.0, _speech_cd - delta)
+		var medic_aura := GameData.selected_operator == "medic" and player.global_position.distance_to(global_position) <= 140.0
+		if medic_aura and hp < 100.0:
+			hp = minf(100.0, hp + 4.0 * delta)
 		for z_node in get_tree().get_nodes_in_group("zombies"):
 			var zombie := z_node as Node2D
 			if not is_instance_valid(zombie) or zombie.get("is_dead"):
 				continue
 			var zd: float = zombie.global_position.distance_to(global_position)
 			if zd < 24.0 and _damage_cooldown <= 0.0:
-				hp = maxf(0.0, hp - 15.0)
+				var bite_dmg := 9.75 if medic_aura else 15.0
+				hp = maxf(0.0, hp - bite_dmg)
 				_damage_cooldown = 0.8
 				speak("MY LEG—HELP!", "CHÂN TÔI—CỨU!", UITheme.CRIMSON, 1.8)
 				if hp <= 0.0:

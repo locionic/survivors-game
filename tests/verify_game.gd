@@ -1289,6 +1289,55 @@ func _ready() -> void:
 	GameData.dawn_choices_compassion = saved_comp
 	GameData.dawn_choices_pragmatic = saved_prag
 
+	# Verify Phase 7 core object upgrades (searchable container open state, 3-stage barricade, hinge door & roof sprites)
+	var test_container := SearchableContainer.new()
+	test_container.setup("clinic", "CLINIC CABINET")
+	arena.world_layer.add_child(test_container)
+	assert(test_container._sprite_key() == "clinic", "Clinic container should map to clinic sprite key")
+	assert(test_container.find_child("ContainerSprite", true, false) is Sprite2D, "SearchableContainer should render pixel-art ContainerSprite")
+	var closed_tex: Texture2D = test_container._sprite.texture
+	test_container._apply_searched_visual()
+	assert(test_container._sprite.texture != closed_tex, "Searching container should swap to open container texture")
+	test_container.queue_free()
+
+	var test_bar := DoorBarricade.new()
+	arena.world_layer.add_child(test_bar)
+	assert(test_bar.find_child("BarricadeSprite", true, false) is Sprite2D and test_bar._current_stage == 3, "Fresh barricade should render stage 3 BarricadeSprite")
+	test_bar.take_damage(50.0)
+	assert(test_bar._current_stage == 2, "Mid-HP barricade should drop to stage 2")
+	test_bar.take_damage(40.0)
+	assert(test_bar._current_stage == 1, "Low-HP barricade should drop to stage 1")
+	test_bar.queue_free()
+
+	assert(arena._houses.size() >= 1 and arena._houses[0]._door_leaf is Node2D, "House door leaf should use Node2D hinge pivot")
+	for house_sprite_name in ["DoorLeafSprite", "RoofHVAC", "RoofSkylight", "RoofVent", "DoorAwning"]:
+		assert(arena._houses[0].find_child(house_sprite_name, true, false) is Sprite2D, "House should render pixel-art %s" % house_sprite_name)
+
+	# Verify Phase 8: Sector 4 / Sector 9 unification + cross-run reset + Tactical Minimap (M)
+	GameData.selected_sector = "sector4"
+	GameData.selected_district = "industrial_yard"
+	GameData.start_new_run()
+	assert(GameData.selected_sector == "sector7" and not GameData.story_sector4_entered and GameData.story_quest_stage == 0, "start_new_run must reset selected_sector and story_quest_stage")
+	GameData.story_quest_stage = 3
+	assert("FREIGHT" in GameData.get_story_quest_text().to_upper(), "Industrial Yard CH4 objective must reference North Freight Yard instead of Sector 4")
+	GameData.story_quest_stage = 4
+	assert("JUGGERNAUT" in GameData.get_story_quest_text().to_upper(), "Industrial Yard CH5 objective must reference Juggernaut")
+	GameData.selected_district = saved_story_district
+
+	assert(is_instance_valid(arena.hud.minimap_panel) and is_instance_valid(arena.hud._minimap_canvas), "Tactical minimap panel and canvas should exist")
+	var mm_rect: Rect2 = arena.hud.minimap_panel.get_global_rect()
+	assert(mm_rect.position.x >= 780.0 and mm_rect.position.y >= 410.0 and mm_rect.end.x <= 960.0 and mm_rect.end.y <= 540.0, "Minimap must sit cleanly in bottom-right safe corner (got %s)" % mm_rect)
+	arena._sync_boss_and_nav_hud()
+	assert(not arena.hud._minimap_data.is_empty(), "Minimap snapshot should populate during HUD sync")
+	var mm_was_visible: bool = arena.hud.minimap_panel.visible
+	var m_ev := InputEventKey.new()
+	m_ev.keycode = KEY_M
+	m_ev.pressed = true
+	arena.hud._unhandled_input(m_ev)
+	assert(arena.hud.minimap_panel.visible != mm_was_visible, "Pressing M should toggle tactical minimap visibility")
+	arena.hud._unhandled_input(m_ev)
+	assert(arena.hud.minimap_panel.visible == mm_was_visible, "Pressing M again should restore tactical minimap visibility")
+
 	GameData.end_run(false)
 
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")

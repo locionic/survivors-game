@@ -8,6 +8,8 @@ var display_name: String = "SUPPLY CACHE"
 var _progress := 0.0
 var _searched := false
 var _prompt: WorldInteractionPrompt
+var _sprite: Sprite2D = null
+var _fallback_lid: ColorRect = null
 
 func setup(theme: String, name: String) -> void:
 	loot_theme = theme
@@ -19,33 +21,69 @@ func _ready() -> void:
 	_build_visual()
 	queue_redraw()
 
+func _sprite_key() -> String:
+	match loot_theme:
+		"police":
+			return "police"
+		"clinic":
+			return "clinic"
+		"diner":
+			return "diner"
+		"hardware", "warehouse", "power":
+			return "hardware"
+		_:
+			return "street"
+
 func _build_visual() -> void:
-	var base := ColorRect.new()
-	base.position = Vector2(-14, -10)
-	base.size = Vector2(28, 20)
-	base.color = _theme_color()
-	base.z_index = 0
-	add_child(base)
+	var shadow := UITheme.make_ground_shadow(Vector2(17.0, 6.0), 11.0, 0.36)
+	shadow.z_index = -1
+	add_child(shadow)
 
-	var lid := ColorRect.new()
-	lid.position = Vector2(-16, -13)
-	lid.size = Vector2(32, 6)
-	lid.color = _theme_color().lightened(0.28)
-	lid.z_index = 1
-	add_child(lid)
+	var closed_path := "res://assets/textures/env/container_%s_closed.png" % _sprite_key()
+	if ResourceLoader.exists(closed_path):
+		_sprite = Sprite2D.new()
+		_sprite.name = "ContainerSprite"
+		_sprite.texture = load(closed_path) as Texture2D
+		_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_sprite.z_index = 1
+		add_child(_sprite)
+	else:
+		var base := ColorRect.new()
+		base.position = Vector2(-14, -10)
+		base.size = Vector2(28, 20)
+		base.color = _theme_color()
+		base.z_index = 0
+		add_child(base)
 
-	var latch := ColorRect.new()
-	latch.position = Vector2(-2, -3)
-	latch.size = Vector2(4, 7)
-	latch.color = Color("#CBD5E1")
-	latch.z_index = 2
-	add_child(latch)
+		_fallback_lid = ColorRect.new()
+		_fallback_lid.position = Vector2(-16, -13)
+		_fallback_lid.size = Vector2(32, 6)
+		_fallback_lid.color = _theme_color().lightened(0.28)
+		_fallback_lid.z_index = 1
+		add_child(_fallback_lid)
+
+		var latch := ColorRect.new()
+		latch.position = Vector2(-2, -3)
+		latch.size = Vector2(4, 7)
+		latch.color = Color("#CBD5E1")
+		latch.z_index = 2
+		add_child(latch)
 
 	_prompt = WorldInteractionPrompt.new()
 	_prompt.position = Vector2(0, -44)
 	_prompt.configure(GameData.t("[F] SEARCH %s" % display_name, "[F] LỤC SOÁT %s" % _localized_name()), 230.0)
 	_prompt.visible = false
 	add_child(_prompt)
+
+func _apply_searched_visual() -> void:
+	var open_path := "res://assets/textures/env/container_%s_open.png" % _sprite_key()
+	if is_instance_valid(_sprite):
+		if ResourceLoader.exists(open_path):
+			_sprite.texture = load(open_path) as Texture2D
+		_sprite.modulate = Color(0.74, 0.76, 0.80, 0.92)
+	elif is_instance_valid(_fallback_lid):
+		_fallback_lid.position.y -= 5.0
+		modulate = Color(0.72, 0.74, 0.78, 0.90)
 
 func _theme_color() -> Color:
 	match loot_theme:
@@ -104,6 +142,7 @@ func _process(delta: float) -> void:
 			_searched = true
 			_progress = 0.0
 			_prompt.visible = false
+			_apply_searched_visual()
 			queue_redraw()
 			_grant_supplies()
 	else:

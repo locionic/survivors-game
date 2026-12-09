@@ -111,6 +111,12 @@ var _onboarding_step_labels: Array[Label] = []
 var _onboarding_done: Array[bool] = [false, false, false]
 var _onboarding_active: bool = false
 
+var minimap_panel: PanelContainer
+var minimap_title_lbl: Label
+var _minimap_canvas: Control
+var _minimap_data: Dictionary = {}
+var _minimap_enabled: bool = true
+
 func _ready() -> void:
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -837,13 +843,52 @@ func _build_ui() -> void:
 	joy_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	joy_base.add_child(joy_knob)
 
+	# Bottom-Right Tactical Minimap (toggleable with M; sits outside nav-arrow & loadout safe bounds)
+	minimap_panel = PanelContainer.new()
+	minimap_panel.name = "TacticalMinimapPanel"
+	minimap_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	minimap_panel.offset_left = -164
+	minimap_panel.offset_right = -14
+	minimap_panel.offset_top = -114
+	minimap_panel.offset_bottom = -14
+	minimap_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mm_style := UITheme.make_panel(Color(0.03, 0.05, 0.08, 0.86), UITheme.BORDER, 5, 1)
+	mm_style.content_margin_left = 5
+	mm_style.content_margin_right = 5
+	mm_style.content_margin_top = 4
+	mm_style.content_margin_bottom = 4
+	mm_style.shadow_size = 2
+	minimap_panel.add_theme_stylebox_override("panel", mm_style)
+	root.add_child(minimap_panel)
+
+	var mm_vb := VBoxContainer.new()
+	mm_vb.add_theme_constant_override("separation", 2)
+	mm_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap_panel.add_child(mm_vb)
+
+	minimap_title_lbl = Label.new()
+	minimap_title_lbl.text = "RADAR [M]"
+	minimap_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	minimap_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UITheme.apply_label(minimap_title_lbl, true, 9, UITheme.CYAN)
+	mm_vb.add_child(minimap_title_lbl)
+
+	_minimap_canvas = Control.new()
+	_minimap_canvas.name = "MinimapCanvas"
+	_minimap_canvas.custom_minimum_size = Vector2(138, 74)
+	_minimap_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_minimap_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_minimap_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_minimap_canvas.draw.connect(_draw_minimap)
+	mm_vb.add_child(_minimap_canvas)
+
 	_refresh_static_labels()
 
 func _refresh_static_labels() -> void:
 	if is_instance_valid(controls_hint_lbl):
 		controls_hint_lbl.text = GameData.t(
-			"WASD MOVE • CTRL/C CROUCH • F SEARCH/DOOR • B BARRICADE • MOUSE AIM",
-			"WASD DI CHUYỂN • CTRL/C NGỒI • F LỤC SOÁT/CỬA • B ĐÓNG VÁN • CHUỘT NGẮM"
+			"WASD MOVE • CTRL/C CROUCH • F SEARCH/DOOR • B BARRICADE • M MAP",
+			"WASD DI CHUYỂN • CTRL/C NGỒI • F LỤC SOÁT/CỬA • B ĐÓNG VÁN • M BẢN ĐỒ"
 		)
 	if is_instance_valid(noise_label):
 		noise_label.text = GameData.t("NOISE", "TIẾNG ĐỘNG")
@@ -1286,6 +1331,98 @@ func update_rescue_objective(display_name: String) -> void:
 	rescue_panel.visible = not display_name.is_empty()
 	rescue_lbl.text = GameData.t("RESCUE: %s", "GIẢI CỨU: %s") % display_name if not display_name.is_empty() else ""
 
+func toggle_minimap() -> void:
+	_minimap_enabled = not _minimap_enabled
+	if is_instance_valid(minimap_panel):
+		minimap_panel.visible = _minimap_enabled and (not is_instance_valid(end_overlay) or not end_overlay.visible)
+		if minimap_panel.visible and is_instance_valid(_minimap_canvas):
+			_minimap_canvas.queue_redraw()
+
+func update_minimap(snapshot: Dictionary) -> void:
+	_minimap_data = snapshot
+	if is_instance_valid(minimap_title_lbl):
+		var tag := str(snapshot.get("district_tag", "SEC-7"))
+		minimap_title_lbl.text = GameData.t("%s RADAR [M]" % tag, "RADA %s [M]" % tag)
+	if is_instance_valid(_minimap_canvas) and is_instance_valid(minimap_panel) and minimap_panel.visible:
+		_minimap_canvas.queue_redraw()
+
+func _minimap_project(world_pos: Vector2, canvas_size: Vector2) -> Vector2:
+	# Arena bounds: x in [-1800, 1800], y in [-1050, 850]
+	var nx := clampf((world_pos.x + 1800.0) / 3600.0, 0.02, 0.98)
+	var ny := clampf((world_pos.y + 1050.0) / 1900.0, 0.03, 0.97)
+	return Vector2(nx * canvas_size.x, ny * canvas_size.y)
+
+func _draw_minimap() -> void:
+	if not is_instance_valid(_minimap_canvas):
+		return
+	var sz := _minimap_canvas.size
+	if sz.x < 10.0 or sz.y < 10.0:
+		return
+	_minimap_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color("#0B111A"), true)
+	# Subtle tactical grid lines
+	for gx in [0.25, 0.5, 0.75]:
+		_minimap_canvas.draw_line(Vector2(sz.x * gx, 0.0), Vector2(sz.x * gx, sz.y), Color(0.22, 0.30, 0.40, 0.28), 1.0)
+	for gy in [0.33, 0.66]:
+		_minimap_canvas.draw_line(Vector2(0.0, sz.y * gy), Vector2(sz.x, sz.y * gy), Color(0.22, 0.30, 0.40, 0.28), 1.0)
+
+	if _minimap_data.is_empty():
+		return
+
+	# Landmarks / buildings
+	for h in _minimap_data.get("houses", []):
+		var hpos: Vector2 = h.get("pos", Vector2.ZERO)
+		var hsize: Vector2 = h.get("size", Vector2(240.0, 180.0))
+		var center := _minimap_project(hpos, sz)
+		var rw := maxf(6.0, (hsize.x / 3600.0) * sz.x)
+		var rh := maxf(5.0, (hsize.y / 1900.0) * sz.y)
+		var rect := Rect2(center - Vector2(rw * 0.5, rh * 0.5), Vector2(rw, rh))
+		var is_sh := bool(h.get("is_safehouse", false))
+		var fill_col := Color(0.14, 0.52, 0.34, 0.85) if is_sh else Color(0.26, 0.33, 0.42, 0.80)
+		var border_col := UITheme.GREEN if is_sh else Color(0.55, 0.65, 0.78, 0.75)
+		_minimap_canvas.draw_rect(rect, fill_col, true)
+		_minimap_canvas.draw_rect(rect, border_col, false, 1.0)
+
+	# Central LZ pad
+	var lz_pt := _minimap_project(_minimap_data.get("lz_pos", Vector2.ZERO), sz)
+	var lz_active := bool(_minimap_data.get("lz_active", false))
+	var lz_col := UITheme.GREEN if lz_active else Color(0.95, 0.75, 0.25, 0.55)
+	_minimap_canvas.draw_arc(lz_pt, 5.0 if lz_active else 3.5, 0.0, TAU, 14, lz_col, 1.5)
+
+	# North Transit Gate
+	if bool(_minimap_data.get("gate_visible", false)):
+		var gate_pt := _minimap_project(_minimap_data.get("gate_pos", Vector2(0.0, -760.0)), sz)
+		var g_col := UITheme.GREEN if bool(_minimap_data.get("gate_open", false)) else Color(0.94, 0.27, 0.27, 0.75)
+		_minimap_canvas.draw_rect(Rect2(gate_pt - Vector2(4.0, 2.0), Vector2(8.0, 4.0)), g_col, true)
+
+	# Airdrops
+	for ap in _minimap_data.get("airdrops", []):
+		var apt := _minimap_project(ap, sz)
+		_minimap_canvas.draw_colored_polygon(PackedVector2Array([
+			apt + Vector2(0, -3.5), apt + Vector2(3.5, 0), apt + Vector2(0, 3.5), apt + Vector2(-3.5, 0)
+		]), UITheme.CYAN)
+
+	# Active rescue survivors
+	for s in _minimap_data.get("survivors", []):
+		var spt := _minimap_project(s.get("pos", Vector2.ZERO), sz)
+		var scol := UITheme.GREEN if bool(s.get("following", false)) else UITheme.AMBER
+		_minimap_canvas.draw_circle(spt, 2.4, scol)
+
+	# Boss blip
+	var bpos: Vector2 = _minimap_data.get("boss_pos", Vector2.INF)
+	if bpos != Vector2.INF:
+		var bpt := _minimap_project(bpos, sz)
+		_minimap_canvas.draw_colored_polygon(PackedVector2Array([
+			bpt + Vector2(0, -4.2), bpt + Vector2(4.2, 0), bpt + Vector2(0, 4.2), bpt + Vector2(-4.2, 0)
+		]), UITheme.CRIMSON)
+
+	# Player position + aim heading
+	var ppos: Vector2 = _minimap_data.get("player_pos", Vector2.ZERO)
+	var pdir: Vector2 = (_minimap_data.get("aim_dir", Vector2.RIGHT) as Vector2).normalized()
+	var ppt := _minimap_project(ppos, sz)
+	_minimap_canvas.draw_line(ppt, ppt + pdir * 6.5, UITheme.CYAN, 1.5)
+	_minimap_canvas.draw_circle(ppt, 2.6, Color.WHITE)
+	_minimap_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.28, 0.38, 0.50, 0.65), false, 1.0)
+
 func _make_status_pill(minimum_size: Vector2) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = minimum_size
@@ -1495,11 +1632,15 @@ func show_end_screen(victory: bool, can_second_wind: bool = false) -> void:
 		endless_btn.text = GameData.t("HOLD OUT — ENDLESS MODE", "GIỮ THÀNH — CHẾ ĐỘ VÔ TẬN")
 	if is_instance_valid(lobby_btn):
 		lobby_btn.text = GameData.t("EXTRACT — RETURN TO LOBBY", "GIẢI CỨU — VỀ SẢNH") if victory else GameData.t("MAIN LOBBY", "VỀ SẢNH")
+	if is_instance_valid(minimap_panel):
+		minimap_panel.visible = false
 
 func hide_end_screen() -> void:
 	end_overlay.visible = false
 	if is_instance_valid(pause_overlay):
 		pause_overlay.visible = false
+	if is_instance_valid(minimap_panel):
+		minimap_panel.visible = _minimap_enabled
 
 func set_pause_menu_visible(show_pause: bool) -> void:
 	if is_instance_valid(pause_overlay):
@@ -1516,6 +1657,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE):
 		emit_signal("pause_pressed")
+		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M and not get_tree().paused:
+		toggle_minimap()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenTouch:
 		if event.pressed and joy_touch_id == -1:

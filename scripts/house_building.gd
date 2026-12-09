@@ -35,7 +35,8 @@ var door_open: bool = false
 var door_hp: float = 90.0
 var _door_body: StaticBody2D
 var _door_shape: CollisionShape2D
-var _door_leaf: ColorRect
+var _door_leaf: Node2D
+var _door_leaf_rest_pos: Vector2 = Vector2(-34.0, 0.0)
 var _dark_occlusion: ColorRect
 
 func _ready() -> void:
@@ -271,77 +272,110 @@ func _add_roof_architecture(hw: float, hh: float, door_w: float) -> void:
 	_roof_node.add_child(ridge_hi)
 
 	# Rooftop HVAC Unit (left upper quadrant)
-	var hvac := Node2D.new()
-	hvac.position = Vector2(-hw + 44.0, -hh + 36.0)
-	var hvac_sh := ColorRect.new()
-	hvac_sh.position = Vector2(-18, -12)
-	hvac_sh.size = Vector2(40, 28)
-	hvac_sh.color = Color(0.02, 0.02, 0.04, 0.45)
-	hvac.add_child(hvac_sh)
-	var hvac_box := ColorRect.new()
-	hvac_box.position = Vector2(-20, -14)
-	hvac_box.size = Vector2(38, 26)
-	hvac_box.color = Color("#64748B")
-	hvac.add_child(hvac_box)
-	var hvac_top := ColorRect.new()
-	hvac_top.position = Vector2(-18, -12)
-	hvac_top.size = Vector2(34, 22)
-	hvac_top.color = Color("#475569")
-	hvac.add_child(hvac_top)
-	var fan_ring := ColorRect.new()
-	fan_ring.position = Vector2(-11, -8)
-	fan_ring.size = Vector2(16, 14)
-	fan_ring.color = Color("#1E293B")
-	hvac.add_child(fan_ring)
-	for slat_y in [-5, -1, 3]:
-		var slat := ColorRect.new()
-		slat.position = Vector2(-9, slat_y)
-		slat.size = Vector2(12, 2)
-		slat.color = Color("#334155")
-		hvac.add_child(slat)
-	_roof_node.add_child(hvac)
+	if ResourceLoader.exists("res://assets/textures/env/roof_hvac.png"):
+		var hvac_sp := Sprite2D.new()
+		hvac_sp.name = "RoofHVAC"
+		hvac_sp.texture = load("res://assets/textures/env/roof_hvac.png") as Texture2D
+		hvac_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		hvac_sp.position = Vector2(-hw + 44.0, -hh + 36.0)
+		_roof_node.add_child(hvac_sp)
+	else:
+		var hvac := Node2D.new()
+		hvac.position = Vector2(-hw + 44.0, -hh + 36.0)
+		var hvac_sh := ColorRect.new()
+		hvac_sh.position = Vector2(-18, -12)
+		hvac_sh.size = Vector2(40, 28)
+		hvac_sh.color = Color(0.02, 0.02, 0.04, 0.45)
+		hvac.add_child(hvac_sh)
+		var hvac_box := ColorRect.new()
+		hvac_box.position = Vector2(-20, -14)
+		hvac_box.size = Vector2(38, 26)
+		hvac_box.color = Color("#64748B")
+		hvac.add_child(hvac_box)
+		var hvac_top := ColorRect.new()
+		hvac_top.position = Vector2(-18, -12)
+		hvac_top.size = Vector2(34, 22)
+		hvac_top.color = Color("#475569")
+		hvac.add_child(hvac_top)
+		var fan_ring := ColorRect.new()
+		fan_ring.position = Vector2(-11, -8)
+		fan_ring.size = Vector2(16, 14)
+		fan_ring.color = Color("#1E293B")
+		hvac.add_child(fan_ring)
+		for slat_y in [-5, -1, 3]:
+			var slat := ColorRect.new()
+			slat.position = Vector2(-9, slat_y)
+			slat.size = Vector2(12, 2)
+			slat.color = Color("#334155")
+			hvac.add_child(slat)
+		_roof_node.add_child(hvac)
 
 	# Skylight / Roof Hatch (right upper quadrant)
-	var sky := Node2D.new()
-	sky.position = Vector2(hw - 48.0, -hh + 36.0)
-	var sky_frame := ColorRect.new()
-	sky_frame.position = Vector2(-20, -14)
-	sky_frame.size = Vector2(40, 28)
-	sky_frame.color = Color("#1E293B")
-	sky.add_child(sky_frame)
-	var sky_glass := ColorRect.new()
-	sky_glass.position = Vector2(-16, -10)
-	sky_glass.size = Vector2(32, 20)
-	sky_glass.color = Color("#0F293A")
-	sky.add_child(sky_glass)
-	var sky_glint := ColorRect.new()
-	sky_glint.position = Vector2(-13, -7)
-	sky_glint.size = Vector2(12, 4)
-	sky_glint.color = Color("#38BDF8", 0.35)
-	sky.add_child(sky_glint)
-	_roof_node.add_child(sky)
+	if ResourceLoader.exists("res://assets/textures/env/roof_skylight.png"):
+		var sky_sp := Sprite2D.new()
+		sky_sp.name = "RoofSkylight"
+		sky_sp.texture = load("res://assets/textures/env/roof_skylight.png") as Texture2D
+		sky_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		sky_sp.position = Vector2(hw - 48.0, -hh + 36.0)
+		_roof_node.add_child(sky_sp)
+	else:
+		var sky := Node2D.new()
+		sky.position = Vector2(hw - 48.0, -hh + 36.0)
+		var sky_frame := ColorRect.new()
+		sky_frame.position = Vector2(-20, -14)
+		sky_frame.size = Vector2(40, 28)
+		sky_frame.color = Color("#1E293B")
+		sky.add_child(sky_frame)
+		var sky_glass := ColorRect.new()
+		sky_glass.position = Vector2(-16, -10)
+		sky_glass.size = Vector2(32, 20)
+		sky_glass.color = Color("#0F293A")
+		sky.add_child(sky_glass)
+		var sky_glint := ColorRect.new()
+		sky_glint.position = Vector2(-13, -7)
+		sky_glint.size = Vector2(12, 4)
+		sky_glint.color = Color("#38BDF8", 0.35)
+		sky.add_child(sky_glint)
+		_roof_node.add_child(sky)
 
 	# Exhaust Vent Pipe (lower right quadrant)
-	var vent := Node2D.new()
-	vent.position = Vector2(hw - 34.0, hh - 38.0)
-	var v_base := ColorRect.new()
-	v_base.position = Vector2(-8, -8)
-	v_base.size = Vector2(16, 16)
-	v_base.color = Color("#334155")
-	vent.add_child(v_base)
-	var v_hole := ColorRect.new()
-	v_hole.position = Vector2(-4, -4)
-	v_hole.size = Vector2(8, 8)
-	v_hole.color = Color("#0F172A")
-	vent.add_child(v_hole)
-	_roof_node.add_child(vent)
+	if ResourceLoader.exists("res://assets/textures/env/roof_vent.png"):
+		var vent_sp := Sprite2D.new()
+		vent_sp.name = "RoofVent"
+		vent_sp.texture = load("res://assets/textures/env/roof_vent.png") as Texture2D
+		vent_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		vent_sp.position = Vector2(hw - 34.0, hh - 38.0)
+		_roof_node.add_child(vent_sp)
+	else:
+		var vent := Node2D.new()
+		vent.position = Vector2(hw - 34.0, hh - 38.0)
+		var v_base := ColorRect.new()
+		v_base.position = Vector2(-8, -8)
+		v_base.size = Vector2(16, 16)
+		v_base.color = Color("#334155")
+		vent.add_child(v_base)
+		var v_hole := ColorRect.new()
+		v_hole.position = Vector2(-4, -4)
+		v_hole.size = Vector2(8, 8)
+		v_hole.color = Color("#0F172A")
+		vent.add_child(v_hole)
+		_roof_node.add_child(vent)
 
 	# Accent strip above front doorway eaves
-	var awning := ColorRect.new()
-	awning.position = Vector2(-door_w * 0.5 - 8.0, hh - 2.0)
-	awning.size = Vector2(door_w + 16.0, 10.0)
-	awning.color = _house_accent_color().darkened(0.35)
-	_roof_node.add_child(awning)
+	if ResourceLoader.exists("res://assets/textures/env/door_awning.png"):
+		var awning_sp := Sprite2D.new()
+		awning_sp.name = "DoorAwning"
+		awning_sp.texture = load("res://assets/textures/env/door_awning.png") as Texture2D
+		awning_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		awning_sp.position = Vector2(0.0, hh + 3.0)
+		awning_sp.modulate = _house_accent_color().lightened(0.08)
+		_roof_node.add_child(awning_sp)
+	else:
+		var awning := ColorRect.new()
+		awning.position = Vector2(-door_w * 0.5 - 8.0, hh - 2.0)
+		awning.size = Vector2(door_w + 16.0, 10.0)
+		awning.color = _house_accent_color().darkened(0.35)
+		_roof_node.add_child(awning)
 
 func _add_front_facade(hw: float, hh: float, side_w: float, door_w: float) -> void:
 	## 3/4 top-down exterior front wall facade sitting below the roof eaves (hh + 6).
@@ -786,12 +820,25 @@ func _add_interactive_door(center: Vector2, door_w: float, wall_t: float) -> voi
 	_door_shape.disabled = door_open
 	_door_body.add_child(_door_shape)
 
-	_door_leaf = ColorRect.new()
-	_door_leaf.position = Vector2(-door_w * 0.5, -5.0)
-	_door_leaf.size = Vector2(door_w, 10.0)
-	_door_leaf.pivot_offset = Vector2(0.0, 5.0)
-	_door_leaf.color = Color("#78350F")
+	_door_leaf_rest_pos = Vector2(-door_w * 0.5, 0.0)
+	_door_leaf = Node2D.new()
+	_door_leaf.name = "DoorLeafPivot"
+	_door_leaf.position = _door_leaf_rest_pos
 	_door_leaf.z_index = 3
+	if ResourceLoader.exists("res://assets/textures/env/door_leaf.png"):
+		var leaf_sp := Sprite2D.new()
+		leaf_sp.name = "DoorLeafSprite"
+		leaf_sp.texture = load("res://assets/textures/env/door_leaf.png") as Texture2D
+		leaf_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		leaf_sp.centered = false
+		leaf_sp.position = Vector2(0.0, -7.0)
+		_door_leaf.add_child(leaf_sp)
+	else:
+		var leaf_rect := ColorRect.new()
+		leaf_rect.position = Vector2(0.0, -5.0)
+		leaf_rect.size = Vector2(door_w, 10.0)
+		leaf_rect.color = Color("#78350F")
+		_door_leaf.add_child(leaf_rect)
 	_door_body.add_child(_door_leaf)
 	add_child(_door_body)
 
@@ -961,9 +1008,9 @@ func take_door_damage(amount: float) -> void:
 	door_hp -= amount
 	SoundFX.play("zombie_hit", 0.12, -5.0)
 	if is_instance_valid(_door_leaf):
-		_door_leaf.position = Vector2(-34.0 + randf_range(-2.5, 2.5), -5.0 + randf_range(-1.5, 1.5))
+		_door_leaf.position = _door_leaf_rest_pos + Vector2(randf_range(-2.5, 2.5), randf_range(-1.5, 1.5))
 		var tw := create_tween()
-		tw.tween_property(_door_leaf, "position", Vector2(-34.0, -5.0), 0.1)
+		tw.tween_property(_door_leaf, "position", _door_leaf_rest_pos, 0.1)
 	var arena := get_tree().current_scene
 	if arena and arena.has_method("spawn_wood_splinters"):
 		arena.spawn_wood_splinters(get_door_center(), Vector2.DOWN, 5)

@@ -4,7 +4,10 @@ extends StaticBody2D
 var hp: float = 120.0
 var max_hp: float = 120.0
 var shootable: bool = false
-var _visual: Polygon2D
+var _visual: Node2D
+var _sprite: Sprite2D = null
+var _stage_textures: Dictionary = {}
+var _current_stage: int = 3
 var _hp_bar: ProgressBar
 var _planks: Array[ColorRect] = []
 
@@ -18,13 +21,37 @@ func _ready() -> void:
 	collision.shape = shape
 	add_child(collision)
 
-	_visual = Polygon2D.new()
-	_visual.polygon = PackedVector2Array([
-		Vector2(-34, -9), Vector2(34, -9), Vector2(34, 9), Vector2(-34, 9)
-	])
-	_visual.color = Color("#9C6638")
-	_visual.z_index = 2
-	add_child(_visual)
+	for st in [1, 2, 3]:
+		var tex_path := "res://assets/textures/env/barricade_stage_%d.png" % st
+		if ResourceLoader.exists(tex_path):
+			_stage_textures[st] = load(tex_path) as Texture2D
+
+	if _stage_textures.has(3):
+		_sprite = Sprite2D.new()
+		_sprite.name = "BarricadeSprite"
+		_sprite.texture = _stage_textures[3]
+		_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_sprite.z_index = 2
+		add_child(_sprite)
+		_visual = _sprite
+	else:
+		var poly := Polygon2D.new()
+		poly.polygon = PackedVector2Array([
+			Vector2(-34, -9), Vector2(34, -9), Vector2(34, 9), Vector2(-34, 9)
+		])
+		poly.color = Color("#9C6638")
+		poly.z_index = 2
+		add_child(poly)
+		_visual = poly
+		for plank_y in [-5.0, 0.0, 5.0]:
+			var plank := ColorRect.new()
+			plank.position = Vector2(-33.0, plank_y)
+			plank.size = Vector2(66.0, 2.0)
+			plank.color = Color("#D99B5E")
+			plank.z_index = 3
+			add_child(plank)
+			_planks.append(plank)
+
 	_hp_bar = ProgressBar.new()
 	_hp_bar.position = Vector2(-32.0, -20.0)
 	_hp_bar.size = Vector2(64.0, 5.0)
@@ -42,14 +69,17 @@ func _ready() -> void:
 	background.set_corner_radius_all(2)
 	_hp_bar.add_theme_stylebox_override("background", background)
 	add_child(_hp_bar)
-	for plank_y in [-5.0, 0.0, 5.0]:
-		var plank := ColorRect.new()
-		plank.position = Vector2(-33.0, plank_y)
-		plank.size = Vector2(66.0, 2.0)
-		plank.color = Color("#D99B5E")
-		plank.z_index = 3
-		add_child(plank)
-		_planks.append(plank)
+
+func _sync_damage_stage() -> void:
+	var ratio := clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
+	var stage := 3 if ratio > 0.66 else (2 if ratio > 0.33 else 1)
+	_current_stage = stage
+	if is_instance_valid(_sprite) and _stage_textures.has(stage):
+		_sprite.texture = _stage_textures[stage]
+	elif _planks.size() >= 3:
+		_planks[0].visible = ratio > 0.66
+		_planks[1].visible = ratio > 0.33
+		_planks[2].visible = ratio > 0.0
 
 func take_damage(amount: float) -> void:
 	if hp <= 0.0:
@@ -58,11 +88,7 @@ func take_damage(amount: float) -> void:
 	if is_instance_valid(_hp_bar):
 		_hp_bar.value = maxf(0.0, hp)
 		_hp_bar.visible = true
-	var ratio := clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
-	if _planks.size() >= 3:
-		_planks[0].visible = ratio > 0.66
-		_planks[1].visible = ratio > 0.33
-		_planks[2].visible = ratio > 0.0
+	_sync_damage_stage()
 	SoundFX.play("hit", 0.08, -6.0)
 	if _visual:
 		_visual.modulate = Color(1.7, 0.75, 0.5)

@@ -751,6 +751,202 @@ def make_prop_generator() -> Image.Image:
     return apply_outline(img)
 
 
+def _make_container_sprite(
+    body_hex: str,
+    lid_hex: str,
+    accent_hex: str,
+    seed: int,
+    opened: bool = False,
+    style: str = "crate",
+) -> Image.Image:
+    """36x28 3/4 top-down searchable container (closed or looted/open)."""
+    img = Image.new("RGBA", (36, 28), CLEAR)
+    body = rgba(body_hex)
+    lid = rgba(lid_hex)
+    accent = rgba(accent_hex)
+    dark_interior = rgba("#11161f")
+    # Front face + base body
+    fill_textured_rect(img, 4, 11, 32, 24, shade(body, -14), jitter=6, seed=seed, bevel_top=6, bevel_bot=-14)
+    if opened:
+        # Tilted open lid behind top rim + dark empty cavity
+        fill_textured_rect(img, 3, 2, 33, 8, shade(lid, -6), jitter=5, seed=seed + 1, bevel_top=12, bevel_bot=-10)
+        fill_textured_rect(img, 6, 8, 30, 14, dark_interior, jitter=3, seed=seed + 2, bevel_top=-6, bevel_bot=4)
+        # Rim edges
+        draw_pixel_line(img, 4, 8, 31, 8, shade(lid, 12))
+        draw_pixel_line(img, 4, 14, 31, 14, shade(body, 10))
+    else:
+        # Closed top lid with crisp overhang
+        fill_textured_rect(img, 3, 5, 33, 13, lid, jitter=6, seed=seed + 3, bevel_top=16, bevel_bot=-12)
+        draw_pixel_line(img, 4, 12, 31, 12, rgba("#161b22"))
+        # Center metal clasp/latch
+        fill_textured_rect(img, 16, 11, 20, 17, rgba("#cbd5e1"), jitter=4, seed=seed + 4, bevel_top=14, bevel_bot=-14)
+        fill_textured_rect(img, 17, 13, 19, 15, rgba("#334155"), jitter=2, seed=seed + 5)
+
+    # Corner iron brackets
+    for bx in (4, 29):
+        fill_textured_rect(img, bx, 14, bx + 3, 23, rgba("#3b4452"), jitter=4, seed=seed + 6)
+
+    # Theme detailing
+    if style == "clinic":
+        # Red medical cross on lid (closed) or front face (open)
+        cy = 8 if not opened else 18
+        fill_textured_rect(img, 15, cy - 1, 21, cy + 2, accent, jitter=3, seed=seed + 7, bevel_top=0, bevel_bot=0)
+        fill_textured_rect(img, 17, cy - 3, 19, cy + 4, accent, jitter=3, seed=seed + 8, bevel_top=0, bevel_bot=0)
+    elif style == "police":
+        # Tactical blue ID band + corner stencils
+        fill_textured_rect(img, 6, 16, 30, 19, accent, jitter=4, seed=seed + 9, bevel_top=6, bevel_bot=-6)
+    elif style == "diner":
+        # Red/cream diner supply band & slat lines
+        fill_textured_rect(img, 6, 16, 30, 19, accent, jitter=5, seed=seed + 10)
+        draw_pixel_line(img, 6, 21, 29, 21, shade(body, -24))
+    elif style == "hardware":
+        # Top carry handle + amber hazard stripe
+        if not opened:
+            fill_textured_rect(img, 13, 3, 23, 5, rgba("#cbd5e1"), jitter=4, seed=seed + 11)
+        fill_textured_rect(img, 7, 17, 29, 20, accent, jitter=5, seed=seed + 12)
+    else:
+        # Weathered wooden slats
+        for sy in (16, 20):
+            draw_pixel_line(img, 5, sy, 30, sy, shade(body, -26))
+        draw_pixel_line(img, 10, 13, 25, 22, shade(body, -18))
+
+    add_rust_speckles(img, 4, 6, 32, 24, density=0.06, seed=seed + 20)
+    return apply_outline(img)
+
+
+def make_barricade_stage(stage: int) -> Image.Image:
+    """72x22 3-stage nailed timber door barricade (3=intact, 2=damaged, 1=critical)."""
+    img = Image.new("RGBA", (72, 22), CLEAR)
+    wood_a = rgba("#9c6638")
+    wood_b = rgba("#b47a45")
+    wood_c = rgba("#87552d")
+    nail = rgba("#cbd5e1")
+    bracket = rgba("#3d4652")
+
+    # Side anchor posts
+    for px0 in (2, 65):
+        fill_textured_rect(img, px0, 2, px0 + 5, 20, bracket, jitter=5, seed=950 + px0, bevel_top=12, bevel_bot=-12)
+
+    # Bottom plank (present in all stages 1..3)
+    if stage >= 1:
+        fill_textured_rect(img, 4, 14, 68, 19, wood_c, jitter=8, seed=951, bevel_top=14, bevel_bot=-16)
+        if stage == 1:
+            # Deep splinter gap in center
+            px = img.load()
+            for y in range(14, 18):
+                for x in range(32, 39):
+                    if (x + y) % 2 == 0 or y < 16:
+                        px[x, y] = CLEAR
+
+    # Middle plank (present in stages 2..3)
+    if stage >= 2:
+        fill_textured_rect(img, 3, 8, 69, 14, wood_b, jitter=8, seed=952, bevel_top=14, bevel_bot=-14)
+        if stage == 2:
+            # Jagged crack right of center
+            draw_pixel_line(img, 44, 8, 41, 13, OUTLINE)
+            draw_pixel_line(img, 45, 8, 42, 13, rgba("#3b2210"))
+
+    # Top plank (present in stage 3 only)
+    if stage >= 3:
+        fill_textured_rect(img, 4, 3, 68, 8, wood_a, jitter=8, seed=953, bevel_top=16, bevel_bot=-14)
+        # Diagonal reinforcement brace
+        for t in range(18):
+            bx = 16 + t * 2
+            by = 4 + int(t * 0.72)
+            fill_textured_rect(img, bx, by, bx + 4, by + 3, shade(wood_b, -8), jitter=4, seed=954 + t, bevel_top=0, bevel_bot=0)
+
+    # Nails along left/right ends of active planks
+    nail_ys = [16]
+    if stage >= 2:
+        nail_ys.append(10)
+    if stage >= 3:
+        nail_ys.append(5)
+    for ny in nail_ys:
+        for nx in (7, 10, 61, 64):
+            img.putpixel((nx, ny), nail)
+            img.putpixel((nx, ny + 1), rgba("#1e293b"))
+
+    return apply_outline(img)
+
+
+def make_door_leaf() -> Image.Image:
+    """68x14 reinforced timber/steel doorway leaf with hinges & brass handle."""
+    img = Image.new("RGBA", (68, 14), CLEAR)
+    fill_textured_rect(img, 2, 2, 66, 12, rgba("#7c4622"), jitter=7, seed=960, bevel_top=16, bevel_bot=-16)
+    # Recessed horizontal panel trim
+    draw_pixel_line(img, 6, 5, 61, 5, rgba("#4a2914"))
+    draw_pixel_line(img, 6, 8, 61, 8, rgba("#9b5d33"))
+    # Steel kick/hinge plates on left pivot
+    fill_textured_rect(img, 2, 3, 8, 11, rgba("#475569"), jitter=4, seed=961, bevel_top=12, bevel_bot=-10)
+    # Brass handle & lock plate near right latch edge
+    fill_textured_rect(img, 55, 4, 62, 10, rgba("#334155"), jitter=3, seed=962)
+    fill_textured_rect(img, 57, 6, 61, 8, rgba("#e5b84b"), jitter=4, seed=963, bevel_top=14, bevel_bot=-10)
+    return apply_outline(img)
+
+
+def make_roof_hvac() -> Image.Image:
+    """44x32 weathered rooftop HVAC unit with recessed fan grille & slats."""
+    img = Image.new("RGBA", (44, 32), CLEAR)
+    # Shadow skirt
+    fill_textured_rect(img, 3, 26, 42, 30, rgba("#0c1016", 150), jitter=0, seed=970, bevel_top=0, bevel_bot=0)
+    # Main steel housing
+    fill_textured_rect(img, 3, 4, 41, 27, rgba("#5a6778"), jitter=6, seed=971, bevel_top=18, bevel_bot=-16)
+    # Top recessed deck
+    fill_textured_rect(img, 5, 6, 39, 23, rgba("#465261"), jitter=5, seed=972, bevel_top=-8, bevel_bot=10)
+    # Circular fan housing (left)
+    draw = ImageDraw.Draw(img)
+    draw.ellipse((8, 8, 22, 22), fill=rgba("#1b232e"), outline=rgba("#2b3544"))
+    draw.line((10, 15, 20, 15), fill=rgba("#3b4757"), width=2)
+    draw.line((15, 10, 15, 20), fill=rgba("#3b4757"), width=2)
+    draw.ellipse((13, 13, 17, 17), fill=rgba("#64748b"))
+    # Louvered side vents (right)
+    fill_textured_rect(img, 25, 8, 37, 21, rgba("#252f3d"), jitter=3, seed=973)
+    for vy in (10, 13, 16, 19):
+        draw_pixel_line(img, 26, vy, 36, vy, rgba("#6b798b"))
+    add_rust_speckles(img, 4, 5, 40, 26, density=0.08, seed=974)
+    return apply_outline(img)
+
+
+def make_roof_skylight() -> Image.Image:
+    """44x30 steel-framed rooftop skylight with wet cyan reflection & crack."""
+    img = Image.new("RGBA", (44, 30), CLEAR)
+    fill_textured_rect(img, 3, 3, 41, 27, rgba("#2c3644"), jitter=5, seed=975, bevel_top=16, bevel_bot=-16)
+    # Dual glass panes
+    fill_textured_rect(img, 6, 6, 21, 24, rgba("#133348"), jitter=5, seed=976, bevel_top=-8, bevel_bot=8)
+    fill_textured_rect(img, 23, 6, 38, 24, rgba("#163a52"), jitter=5, seed=977, bevel_top=-8, bevel_bot=8)
+    # Diagonal sky glints
+    draw_pixel_line(img, 8, 9, 14, 15, rgba("#67c8f5", 170))
+    draw_pixel_line(img, 9, 8, 16, 15, rgba("#bae6fd", 130))
+    draw_pixel_line(img, 26, 9, 32, 15, rgba("#67c8f5", 160))
+    # Hairline glass crack on right pane
+    draw_pixel_line(img, 35, 10, 30, 17, rgba("#08131d"))
+    draw_pixel_line(img, 30, 17, 33, 22, rgba("#08131d"))
+    return apply_outline(img)
+
+
+def make_roof_vent() -> Image.Image:
+    """20x20 square industrial rooftop exhaust vent stack."""
+    img = Image.new("RGBA", (20, 20), CLEAR)
+    fill_textured_rect(img, 2, 2, 18, 18, rgba("#475569"), jitter=5, seed=978, bevel_top=16, bevel_bot=-16)
+    fill_textured_rect(img, 5, 5, 15, 15, rgba("#141b26"), jitter=3, seed=979, bevel_top=-10, bevel_bot=8)
+    for sy in (7, 10, 13):
+        draw_pixel_line(img, 6, sy, 13, sy, rgba("#334155"))
+    add_rust_speckles(img, 3, 3, 17, 17, density=0.07, seed=980)
+    return apply_outline(img)
+
+
+def make_door_awning() -> Image.Image:
+    """84x14 neutral corrugated storefront awning (tinted via Sprite2D.modulate)."""
+    img = Image.new("RGBA", (84, 14), CLEAR)
+    fill_textured_rect(img, 2, 2, 82, 12, rgba("#c8d0da"), jitter=5, seed=981, bevel_top=18, bevel_bot=-22)
+    # Alternating awning ribs
+    for x in range(4, 80, 8):
+        fill_textured_rect(img, x, 3, x + 4, 11, rgba("#98a4b2"), jitter=4, seed=982 + x, bevel_top=10, bevel_bot=-16)
+    # Scalloped shadow trim along front edge
+    draw_pixel_line(img, 2, 11, 81, 11, rgba("#475569"))
+    return apply_outline(img)
+
+
 def main() -> None:
     ENV_DIR.mkdir(parents=True, exist_ok=True)
     builders: Dict[str, Image.Image] = {
@@ -774,6 +970,24 @@ def main() -> None:
         "prop_diner_counter.png": make_prop_diner_counter(),
         "prop_metal_shelf.png": make_prop_metal_shelf(),
         "prop_generator.png": make_prop_generator(),
+        "container_police_closed.png": _make_container_sprite("#465569", "#64748b", "#38bdf8", 1001, False, "police"),
+        "container_police_open.png": _make_container_sprite("#465569", "#64748b", "#38bdf8", 1001, True, "police"),
+        "container_clinic_closed.png": _make_container_sprite("#cbd5e1", "#e2e8f0", "#dc2626", 1011, False, "clinic"),
+        "container_clinic_open.png": _make_container_sprite("#cbd5e1", "#e2e8f0", "#dc2626", 1011, True, "clinic"),
+        "container_diner_closed.png": _make_container_sprite("#8a533c", "#a86b4c", "#c84b38", 1021, False, "diner"),
+        "container_diner_open.png": _make_container_sprite("#8a533c", "#a86b4c", "#c84b38", 1021, True, "diner"),
+        "container_hardware_closed.png": _make_container_sprite("#55606e", "#707e8f", "#d99b26", 1031, False, "hardware"),
+        "container_hardware_open.png": _make_container_sprite("#55606e", "#707e8f", "#d99b26", 1031, True, "hardware"),
+        "container_street_closed.png": _make_container_sprite("#8a6844", "#a88154", "#64748b", 1041, False, "crate"),
+        "container_street_open.png": _make_container_sprite("#8a6844", "#a88154", "#64748b", 1041, True, "crate"),
+        "barricade_stage_3.png": make_barricade_stage(3),
+        "barricade_stage_2.png": make_barricade_stage(2),
+        "barricade_stage_1.png": make_barricade_stage(1),
+        "door_leaf.png": make_door_leaf(),
+        "roof_hvac.png": make_roof_hvac(),
+        "roof_skylight.png": make_roof_skylight(),
+        "roof_vent.png": make_roof_vent(),
+        "door_awning.png": make_door_awning(),
     }
     for fname, img in builders.items():
         out_path = ENV_DIR / fname

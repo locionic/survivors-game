@@ -377,6 +377,21 @@ func get_district_lz_label() -> String:
 		return "SECTOR 9 LZ"
 	return "SECTOR 7 LZ"
 
+func get_north_gate_short_label() -> String:
+	if selected_district == "industrial_yard":
+		return t("NORTH FREIGHT YARD", "BÃI HÀNG PHÍA BẮC")
+	return t("SECTOR 4 GATE", "CỔNG KHU 4")
+
+func get_escalation_zone_name() -> String:
+	if selected_district == "industrial_yard":
+		return t("Sector 9 Freight Core", "Lõi Hàng Hóa Khu 9")
+	return t("Sector 4 Rail Yard", "Bãi Tàu Khu 4")
+
+func get_final_boss_name() -> String:
+	if selected_district == "industrial_yard":
+		return t("Juggernaut", "Juggernaut")
+	return t("Bio-Titan", "Bio-Titan")
+
 func record_dawn_choice(dilemma_id: String, take_risk: bool) -> void:
 	match dilemma_id:
 		"wounded_newcomer", "clinic_surgery", "storm_rations", "diner_brew":
@@ -879,8 +894,9 @@ func start_new_run() -> void:
 	abandoned_survivor_ids.clear()
 	story_containers_run = 0
 	story_alpha_slain = false
-	story_sector4_entered = (selected_sector == "sector4")
-	story_quest_stage = 4 if story_sector4_entered else 0
+	selected_sector = "sector7"
+	story_sector4_entered = false
+	story_quest_stage = 0
 	dawn_choices_compassion = 0
 	dawn_choices_pragmatic = 0
 	car_alarms_triggered = 0
@@ -1041,8 +1057,12 @@ func get_story_quest_text() -> String:
 		2:
 			return t("CH3: SLAY ALPHA BRUTE", "CH3: DIỆT TRÙM ALPHA")
 		3:
+			if selected_district == "industrial_yard":
+				return t("CH4: NORTH FREIGHT YARD", "CH4: BÃI HÀNG PHÍA BẮC")
 			return t("CH4: NORTH GATE -> SEC 4", "CH4: CỔNG BẮC -> KHU 4")
 		_:
+			if selected_district == "industrial_yard":
+				return t("CH5: SLAY JUGGERNAUT", "CH5: DIỆT JUGGERNAUT")
 			return t("CH5: SLAY BIO-TITAN", "CH5: DIỆT BIO-TITAN")
 
 func record_barricade_built() -> void:

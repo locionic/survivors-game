@@ -99,15 +99,28 @@ func _build_house() -> void:
 	curb.z_index = -7
 	add_child(curb)
 
-	# Interior wooden/tile floor
-	if ResourceLoader.exists("res://assets/textures/wood_floor.webp"):
+	# Interior themed 16-bit floor (clinic tile, industrial concrete, or warm wooden floorboards)
+	var floor_theme := _resolved_theme()
+	var floor_tex_path := "res://assets/textures/env/floor_wood_pixel.png"
+	var floor_tint := Color(0.92, 0.88, 0.82)
+	if floor_theme == "clinic":
+		floor_tex_path = "res://assets/textures/env/floor_clinic_tile.png"
+		floor_tint = Color(0.94, 0.98, 0.98)
+	elif floor_theme in ["hardware", "warehouse", "power", "police"]:
+		floor_tex_path = "res://assets/textures/env/floor_industrial_concrete.png"
+		floor_tint = Color(0.88, 0.91, 0.95)
+	if not ResourceLoader.exists(floor_tex_path):
+		floor_tex_path = "res://assets/textures/wood_floor.webp"
+		floor_tint = Color(0.68, 0.64, 0.58)
+	if ResourceLoader.exists(floor_tex_path):
 		var floor_sp := Sprite2D.new()
-		floor_sp.texture = load("res://assets/textures/wood_floor.webp")
+		floor_sp.name = "InteriorFloor"
+		floor_sp.texture = load(floor_tex_path)
 		floor_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		floor_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		floor_sp.region_enabled = true
 		floor_sp.region_rect = Rect2(0, 0, house_size.x, house_size.y)
-		floor_sp.modulate = Color(0.68, 0.64, 0.58)
+		floor_sp.modulate = floor_tint
 		floor_sp.z_index = -6
 		add_child(floor_sp)
 	else:
@@ -117,15 +130,13 @@ func _build_house() -> void:
 		floor_rect.color = floor_color.lightened(0.12)
 		floor_rect.z_index = -6
 		add_child(floor_rect)
-
-	# Subtle floorboard planks
-	for y in range(int(-hh) + 22, int(hh), 24):
-		var plank := ColorRect.new()
-		plank.position = Vector2(-hw + 8, float(y))
-		plank.size = Vector2(house_size.x - 16, 2)
-		plank.color = floor_color.darkened(0.25)
-		plank.z_index = -5
-		add_child(plank)
+		for y in range(int(-hh) + 22, int(hh), 24):
+			var plank := ColorRect.new()
+			plank.position = Vector2(-hw + 8, float(y))
+			plank.size = Vector2(house_size.x - 16, 2)
+			plank.color = floor_color.darkened(0.25)
+			plank.z_index = -5
+			add_child(plank)
 
 	_add_doorway_highlight(hh)
 	_add_thematic_props(hw, hh)

@@ -25,6 +25,38 @@ static var _bold_font: Font = null
 static var _reg_font: Font = null
 static var _radial_light: Texture2D = null
 static var _cone_light: Texture2D = null
+static var _codec_portraits: Dictionary = {}
+
+static func resolve_codec_portrait_id(speaker_or_id: String) -> String:
+	var key := speaker_or_id.strip_edges().to_lower()
+	if key in ["swat", "scout", "pyro", "medic", "vance", "ash", "kuro", "vanguard"]:
+		return key
+	if "vance" in key:
+		return "vance"
+	if "ash" in key:
+		return "ash"
+	if "kuro" in key:
+		return "kuro"
+	if "reyes" in key or "swat" in key or "police" in key:
+		return "swat"
+	if "scout" in key or "ranger" in key:
+		return "scout"
+	if "pyro" in key:
+		return "pyro"
+	if "medic" in key:
+		return "medic"
+	return "vanguard"
+
+static func get_codec_portrait(speaker_or_id: String) -> Texture2D:
+	var pid := resolve_codec_portrait_id(speaker_or_id)
+	if _codec_portraits.has(pid):
+		return _codec_portraits[pid] as Texture2D
+	var path := "res://assets/textures/portraits/portrait_%s.webp" % pid
+	if ResourceLoader.exists(path):
+		var tex := load(path) as Texture2D
+		_codec_portraits[pid] = tex
+		return tex
+	return null
 
 static func bold_font() -> Font:
 	if _bold_font == null and ResourceLoader.exists("res://assets/fonts/BeVietnamPro-Bold.ttf"):

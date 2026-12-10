@@ -239,9 +239,9 @@ func _build_ui() -> void:
 	op_portrait.custom_minimum_size = Vector2(80, 80)
 	op_portrait.size = Vector2(80, 80)
 	op_portrait.position = Vector2(1, 1)
-	op_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	op_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	op_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	op_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	op_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	portrait_stack.add_child(op_portrait)
 
 	var info_vb := VBoxContainer.new()
@@ -804,7 +804,14 @@ func _refresh() -> void:
 		)
 
 	var op := GameData.get_operator_data()
-	if ResourceLoader.exists(op["texture"]):
+	var codec_tex := UITheme.get_codec_portrait(GameData.selected_operator)
+	if codec_tex:
+		op_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		op_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		op_portrait.texture = codec_tex
+	elif ResourceLoader.exists(op["texture"]):
+		op_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		op_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		op_portrait.texture = load(op["texture"])
 	op_role_lbl.text = GameData.t(op["role_en"], op["role_vi"])
 	op_stats_lbl.text = GameData.t(op["desc_en"], op["desc_vi"])

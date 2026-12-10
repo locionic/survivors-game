@@ -78,6 +78,8 @@ var _event_banner_lbl: Label
 var _event_banner_tween: Tween
 var _radio_speaker_lbl: Label
 var _radio_msg_lbl: Label
+var _radio_portrait: TextureRect
+var _radio_portrait_frame: PanelContainer
 var _radio_tween: Tween
 var _nav_overlay: Control
 var _nav_markers: Array[Dictionary] = []
@@ -668,9 +670,9 @@ func _build_ui() -> void:
 	_radio_panel = PanelContainer.new()
 	_radio_panel.visible = false
 	_radio_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_radio_panel.offset_left = -250
-	_radio_panel.offset_right = 250
-	_radio_panel.offset_top = -126
+	_radio_panel.offset_left = -264
+	_radio_panel.offset_right = 264
+	_radio_panel.offset_top = -134
 	_radio_panel.offset_bottom = -84
 	_radio_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 1))
 	_radio_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -702,19 +704,46 @@ func _build_ui() -> void:
 	radio_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_radio_panel.add_child(radio_hb)
 
+	_radio_portrait_frame = PanelContainer.new()
+	_radio_portrait_frame.custom_minimum_size = Vector2(36, 36)
+	_radio_portrait_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_radio_portrait_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rpf_sb := StyleBoxFlat.new()
+	rpf_sb.bg_color = Color("#0B111A")
+	rpf_sb.border_color = UITheme.AMBER
+	rpf_sb.set_border_width_all(1)
+	rpf_sb.set_corner_radius_all(4)
+	rpf_sb.set_content_margin_all(1)
+	_radio_portrait_frame.add_theme_stylebox_override("panel", rpf_sb)
+	radio_hb.add_child(_radio_portrait_frame)
+
+	_radio_portrait = TextureRect.new()
+	_radio_portrait.custom_minimum_size = Vector2(32, 32)
+	_radio_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_radio_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_radio_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_radio_portrait_frame.add_child(_radio_portrait)
+
+	var radio_txt_vb := VBoxContainer.new()
+	radio_txt_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	radio_txt_vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	radio_txt_vb.add_theme_constant_override("separation", 1)
+	radio_txt_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	radio_hb.add_child(radio_txt_vb)
+
 	_radio_speaker_lbl = Label.new()
 	_radio_speaker_lbl.add_theme_font_size_override("font_size", 11)
 	_radio_speaker_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 	if UITheme.bold_font():
 		_radio_speaker_lbl.add_theme_font_override("font", UITheme.bold_font())
-	radio_hb.add_child(_radio_speaker_lbl)
+	radio_txt_vb.add_child(_radio_speaker_lbl)
 
 	_radio_msg_lbl = Label.new()
 	_radio_msg_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_radio_msg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_radio_msg_lbl.add_theme_font_size_override("font_size", 11)
 	_radio_msg_lbl.add_theme_color_override("font_color", UITheme.TEXT)
-	radio_hb.add_child(_radio_msg_lbl)
+	radio_txt_vb.add_child(_radio_msg_lbl)
 
 	# Edge-of-screen Directional Arrows Overlay (Supply Drops & Safehouse)
 	_nav_overlay = Control.new()
@@ -1132,6 +1161,13 @@ func show_radio_dispatch(speaker: String, message: String, accent: Color = UIThe
 	if not SoundFX.is_radio_voice_playing():
 		SoundFX.play("radio_squelch", 0.05, -7.0)
 	_radio_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, accent, 8, 1))
+	if is_instance_valid(_radio_portrait) and is_instance_valid(_radio_portrait_frame):
+		var ptex := UITheme.get_codec_portrait(speaker)
+		_radio_portrait.texture = ptex
+		_radio_portrait_frame.visible = ptex != null
+		var frame_sb := _radio_portrait_frame.get_theme_stylebox("panel") as StyleBoxFlat
+		if frame_sb:
+			frame_sb.border_color = accent
 	_radio_speaker_lbl.text = "[%s]" % speaker
 	_radio_speaker_lbl.add_theme_color_override("font_color", accent)
 	_radio_msg_lbl.text = message

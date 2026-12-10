@@ -5,6 +5,7 @@ signal story_finished
 
 var chapter_lbl: Label
 var body_lbl: Label
+var story_portrait: TextureRect
 var next_btn: Button
 var skip_btn: Button
 var tab_story_btn: Button
@@ -14,6 +15,7 @@ var codex_box: VBoxContainer
 var codex_list: VBoxContainer
 var codex_detail_title: Label
 var codex_detail_body: Label
+var codex_portrait: TextureRect
 
 var _slides: Array[Dictionary] = []
 var _idx: int = 0
@@ -125,12 +127,37 @@ func _build_ui() -> void:
 	story_box.add_theme_constant_override("separation", 14)
 	root_vb.add_child(story_box)
 
+	var story_head := HBoxContainer.new()
+	story_head.add_theme_constant_override("separation", 12)
+	story_box.add_child(story_head)
+
+	var sp_frame := PanelContainer.new()
+	sp_frame.custom_minimum_size = Vector2(72, 72)
+	sp_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var sp_sb := StyleBoxFlat.new()
+	sp_sb.bg_color = Color("#0B111A")
+	sp_sb.border_color = UITheme.AMBER
+	sp_sb.set_border_width_all(1)
+	sp_sb.set_corner_radius_all(6)
+	sp_sb.set_content_margin_all(2)
+	sp_frame.add_theme_stylebox_override("panel", sp_sb)
+	story_head.add_child(sp_frame)
+
+	story_portrait = TextureRect.new()
+	story_portrait.custom_minimum_size = Vector2(68, 68)
+	story_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	story_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	sp_frame.add_child(story_portrait)
+
 	chapter_lbl = Label.new()
+	chapter_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chapter_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chapter_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chapter_lbl.add_theme_font_size_override("font_size", 21)
 	chapter_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 	if UITheme.bold_font():
 		chapter_lbl.add_theme_font_override("font", UITheme.bold_font())
-	story_box.add_child(chapter_lbl)
+	story_head.add_child(chapter_lbl)
 
 	body_lbl = Label.new()
 	body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -171,10 +198,34 @@ func _build_ui() -> void:
 	detail_vb.add_theme_constant_override("separation", 8)
 	detail_panel.add_child(detail_vb)
 
+	var detail_head := HBoxContainer.new()
+	detail_head.add_theme_constant_override("separation", 10)
+	detail_vb.add_child(detail_head)
+
+	var cp_frame := PanelContainer.new()
+	cp_frame.custom_minimum_size = Vector2(56, 56)
+	cp_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var cp_sb := StyleBoxFlat.new()
+	cp_sb.bg_color = Color("#0B111A")
+	cp_sb.border_color = UITheme.CYAN
+	cp_sb.set_border_width_all(1)
+	cp_sb.set_corner_radius_all(6)
+	cp_sb.set_content_margin_all(2)
+	cp_frame.add_theme_stylebox_override("panel", cp_sb)
+	detail_head.add_child(cp_frame)
+
+	codex_portrait = TextureRect.new()
+	codex_portrait.custom_minimum_size = Vector2(52, 52)
+	codex_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	codex_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	cp_frame.add_child(codex_portrait)
+
 	codex_detail_title = Label.new()
+	codex_detail_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	codex_detail_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	codex_detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	UITheme.apply_label(codex_detail_title, true, 16, UITheme.CYAN)
-	detail_vb.add_child(codex_detail_title)
+	UITheme.apply_label(codex_detail_title, true, 15, UITheme.CYAN)
+	detail_head.add_child(codex_detail_title)
 
 	codex_detail_body = Label.new()
 	codex_detail_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -317,6 +368,9 @@ func _render() -> void:
 		_slides = INTRO_SLIDES_SECTOR_7.duplicate()
 	_idx = clampi(_idx, 0, _slides.size() - 1)
 	var s := _slides[_idx]
+	if is_instance_valid(story_portrait):
+		var slide_speaker := "vanguard" if _idx == 0 else GameData.selected_operator
+		story_portrait.texture = UITheme.get_codec_portrait(slide_speaker)
 	chapter_lbl.text = GameData.t(s["title_en"], s["title_vi"])
 	body_lbl.text = GameData.t(s["body_en"], s["body_vi"])
 	skip_btn.text = GameData.t("CLOSE", "ĐÓNG") if _from_pause else GameData.t("SKIP", "BỎ QUA")
@@ -364,10 +418,16 @@ func _render_codex() -> void:
 		var speaker := str(active.get("speaker", "VANGUARD"))
 		codex_detail_title.text = "%s  [%s]" % [GameData.t(str(active["title_en"]), str(active["title_vi"])), speaker]
 		codex_detail_body.text = GameData.t(str(active["body_en"]), str(active["body_vi"]))
+		if is_instance_valid(codex_portrait):
+			codex_portrait.texture = UITheme.get_codec_portrait(speaker)
+			codex_portrait.modulate = Color.WHITE
 	else:
 		codex_detail_title.text = GameData.t("ENCRYPTED SIGNAL #%02d", "TÍN HIỆU MÃ HÓA #%02d") % (_selected_log_idx + 1)
 		var hint := GameData.t(str(active.get("hint_en", "Search landmark containers.")), str(active.get("hint_vi", "Lục soát thùng trong các địa điểm.")))
 		codex_detail_body.text = GameData.t("Unlock condition: %s", "Cách mở khóa: %s") % hint
+		if is_instance_valid(codex_portrait):
+			codex_portrait.texture = UITheme.get_codec_portrait("vanguard")
+			codex_portrait.modulate = Color(0.28, 0.34, 0.44, 0.65)
 
 func _on_next() -> void:
 	SoundFX.play("powerup", 0.1, -8.0)

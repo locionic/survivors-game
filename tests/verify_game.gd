@@ -113,7 +113,7 @@ func _ready() -> void:
 	assert(stamp_rect.end.y <= 540.0, "Build stamp must stay inside 960x540 bounds (end.y=%.1f)" % stamp_rect.end.y)
 	assert(not stamp_rect.intersects(lang_rect) and not stamp_rect.intersects(story_rect) and not stamp_rect.intersects(armory_rect) and not stamp_rect.intersects(daily_rect), "Build stamp must not overlap EN/VI, STORY, Armory panel, or Daily Outbreak button")
 	assert(lang_rect.end.y + 8.0 <= armory_rect.position.y and story_rect.end.y + 8.0 <= armory_rect.position.y, "Top-right buttons must have >=8px clearance above Permanent Armory panel")
-	assert(arena.lobby.op_portrait.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST and arena.lobby.op_portrait.size.x >= 80.0, "Operator preview portrait should render crisp 1.25x nearest-neighbor")
+	assert(arena.lobby.op_portrait.texture != null and arena.lobby.op_portrait.size.x >= 80.0, "Operator preview portrait should render at >=80px")
 	assert(arena.lobby.subtitle_lbl.get_global_rect().end.x <= 960.0, "Survival subtitle should fit the viewport")
 	assert(arena.lobby.best_lbl.get_global_rect().end.x <= 960.0 and arena.lobby.gold_lbl.get_global_rect().end.x <= 960.0, "Survival header stats should fit the viewport")
 	assert(arena.lobby.best_lbl.text.contains("BEST NIGHT:") and arena.lobby.best_lbl.text.contains("RESCUED:"), "Lobby header should show survival stats")
@@ -176,7 +176,7 @@ func _ready() -> void:
 		var expected: Array = expected_loadouts[operator_id]
 		assert(arena.lobby.op_weapon_lbl.text.contains(expected[0]) and arena.lobby.op_weapon_lbl.text.contains(expected[1]) and arena.lobby.op_weapon_lbl.text.contains(expected[2]), "%s should display its melee and limited-ammo firearm" % operator_id)
 		assert(arena.lobby.op_stats_lbl.text == GameData.OPERATORS[operator_id]["desc_en"], "%s should display its survival bonuses" % operator_id)
-		assert(arena.lobby.op_portrait.texture.resource_path.ends_with("hero_%s.png" % GameData.OPERATORS[operator_id]["sprite_id"]), "%s should show its matching 64x64 portrait" % operator_id)
+		assert(arena.lobby.op_portrait.texture.resource_path.ends_with("portrait_%s.webp" % operator_id), "%s should show its matching codec portrait" % operator_id)
 		var info_h: float = arena.lobby.op_info_box.size.y
 		var deploy_end_y: float = arena.lobby.deploy_btn.get_global_rect().end.y
 		if baseline_info_h < 0.0:
@@ -1854,6 +1854,29 @@ func _ready() -> void:
 	assert(is_instance_valid(SoundFX._rain_player) and SoundFX._rain_player.stream != null, "Ambient rain_loop.ogg stream must be loaded")
 	SoundFX.set_rain_ambience(0.8, true)
 	assert(SoundFX._rain_target_db < -20.0, "Indoor rain ambience should duck below -20 dB (got %.1f)" % SoundFX._rain_target_db)
+
+	# v1.6 FLUX Codec Portraits, Key Art & Cohesive Interior Floor Tiles
+	for pid in ["swat", "scout", "pyro", "medic", "vance", "ash", "kuro", "vanguard"]:
+		var ptex := UITheme.get_codec_portrait(pid)
+		assert(ptex != null and ptex.resource_path.ends_with("portrait_%s.webp" % pid), "Missing v1.6 codec portrait: %s" % pid)
+	assert(UITheme.resolve_codec_portrait_id("DR. VANCE") == "vance" and UITheme.resolve_codec_portrait_id("CAPT. REYES") == "swat", "Speaker-to-portrait resolution must map named characters cleanly")
+	arena.hud.show_radio_dispatch("DR. VANCE", "Codec check", UITheme.GREEN)
+	assert(is_instance_valid(arena.hud._radio_portrait) and arena.hud._radio_portrait.texture != null and arena.hud._radio_portrait.texture.resource_path.ends_with("portrait_vance.webp"), "Radio dispatch must display speaker codec portrait")
+	arena.lobby.story_modal.show_intro()
+	assert(is_instance_valid(arena.lobby.story_modal.story_portrait) and arena.lobby.story_modal.story_portrait.texture != null, "Story briefing modal must display codec portrait")
+	arena.lobby.story_modal._close()
+	for fl_path in [
+		"res://assets/textures/env/floor_wood_pixel.png",
+		"res://assets/textures/env/floor_clinic_tile.png",
+		"res://assets/textures/env/floor_industrial_concrete.png"
+	]:
+		assert(ResourceLoader.exists(fl_path), "Missing v1.6 interior floor tile: %s" % fl_path)
+	var clinic_floor_ok := false
+	for h in arena._houses:
+		if is_instance_valid(h) and h.house_label == "CLINIC":
+			var fsp := h.get_node_or_null("InteriorFloor") as Sprite2D
+			clinic_floor_ok = is_instance_valid(fsp) and fsp.texture != null and fsp.texture.resource_path.ends_with("floor_clinic_tile.png")
+	assert(clinic_floor_ok, "Clinic interior must use floor_clinic_tile.png")
 
 	GameData.end_run(false)
 

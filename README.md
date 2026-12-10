@@ -21,6 +21,7 @@ Z-Survivor: Outbreak is a 960x540 tactical zombie survival game built with Godot
 
 - 4 operators (SWAT, Scout, Pyro, Medic) on 3-Band Toon 3D-to-pixel Split-Rigs (16-angle upper body + 4-direction legs)
 - 8 undead/boss archetypes and 3 distinct rescue NPCs (Dr. Vance, Ash, Kuro) on cohesive 3-Band Toon 4-direction sheets
+- Unified FLUX tactical codec portraits (operators, rescue NPCs, Vanguard command) across Title Lobby, Radio Dispatches, Story Briefing, and Intel Codex, plus FLUX twilight key art & themed 16-bit interior floors (wood, clinic tile, industrial concrete)
 - 12 weapons across melee and firearm classes with distinct firearm/melee/stomp/shove/glass/barricade/weather SFX, indoor-ducked rain ambience, dedicated Boss BGM, and tactical radio voice stingers
 - Named Safehouse/Clinic/Diner/Hardware/Police landmarks
 - English and Vietnamese UI/localization

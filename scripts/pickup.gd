@@ -126,7 +126,8 @@ func _apply_visual() -> void:
 			sprite.texture = load("res://assets/textures/medkit_food.png")
 			sprite.scale = Vector2(0.5, 0.5)
 		"planks":
-			sprite.texture = load("res://assets/textures/wood_floor.webp")
+			var plank_tex := "res://assets/textures/env/floor_wood_pixel.png" if ResourceLoader.exists("res://assets/textures/env/floor_wood_pixel.png") else "res://assets/textures/wood_floor.webp"
+			sprite.texture = load(plank_tex)
 			sprite.scale = Vector2(0.42, 0.42)
 
 func _draw() -> void:

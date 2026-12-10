@@ -417,7 +417,7 @@ func _spawn_random_street_props() -> void:
 		if i % 4 == 1 and vend_tex:
 			sp.position = prop_pos
 			sp.texture = vend_tex
-			sp.scale = Vector2(1.4, 1.4)
+			sp.scale = Vector2(1.05, 1.05)
 			sp.add_to_group("random_street_props")
 		elif car_tex or cruiser_tex or ambulance_tex:
 			var car := CarAlarm.new()
@@ -440,7 +440,7 @@ func _spawn_random_street_props() -> void:
 			else:
 				car.setup_vehicle("sedan")
 				sp.texture = car_tex
-				sp.scale = Vector2(1.6, 1.6)
+				sp.scale = Vector2(1.06, 1.06)
 			sp.rotation = randf_range(-0.26, 0.26)
 			var car_sh := UITheme.make_ground_shadow(Vector2(44.0, 18.0), 12.0, 0.36)
 			car_sh.position = Vector2(0.0, 14.0)

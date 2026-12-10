@@ -46,6 +46,7 @@ var _gun_recoil_tilt: float = 0.0
 var _melee_swing_dir: float = 1.0
 var _melee_swing_offset: float = 0.0
 var _melee_animating: bool = false
+var _stomp_anim_t: float = 0.0
 var _walk_sheet: Texture2D = null
 var _walk_hframes: int = 1
 var _melee_sheet: Texture2D = null
@@ -392,6 +393,8 @@ func _update_split_rig(delta: float, moving: bool, spd: float, backpedaling: boo
 	else:
 		_split_leg_phase = 1.0
 		_split_legs_sprite.frame_coords = Vector2i(1, leg_row)
+	if _stomp_anim_t > 0.0:
+		_split_legs_sprite.frame_coords = Vector2i(2, leg_row)
 
 	# 2. Armed upper torso selects stance sheet + exact 16-angle column + ready/action row
 	var active_wid := "pistol"
@@ -421,8 +424,9 @@ func _update_split_rig(delta: float, moving: bool, spd: float, backpedaling: boo
 	var firearm := _firearm_slot()
 	var is_reloading := not firearm.is_empty() and float(firearm.get("reload_timer", 0.0)) > 0.0
 	var reload_dip := sin(float(Time.get_ticks_msec()) * 0.015) * 2.2 if is_reloading else 0.0
+	var stomp_dip := 3.0 if _stomp_anim_t > 0.0 else 0.0
 	var pop_scale := 1.0 + _split_draw_pop * 0.10
-	_split_upper_sprite.position = SPLIT_RIG_BASE_POS + Vector2(0.0, reload_dip)
+	_split_upper_sprite.position = SPLIT_RIG_BASE_POS + Vector2(0.0, reload_dip + stomp_dip)
 	_split_upper_sprite.scale = SPLIT_RIG_SCALE * Vector2(pop_scale, pop_scale)
 
 	var cur_mod := _split_legs_sprite.modulate.lerp(target_tint, clampf(12.0 * delta, 0.0, 1.0))
@@ -798,12 +802,8 @@ func _physics_process(delta: float) -> void:
 		elif absf(move_vec.x) > 0.05:
 			sprite.flip_h = move_vec.x < 0.0
 
-	if (Input.is_action_just_pressed("dash") or Input.is_action_just_pressed("ui_accept")) and dash_cd <= 0.0:
-		if stamina >= 20.0 and not is_searching:
-			stamina -= 20.0
-			dash_cd = 0.65
-			_perform_shove()
-			emit_signal("stamina_changed", stamina, max_stamina)
+	if Input.is_action_just_pressed("dash") or Input.is_action_just_pressed("ui_accept"):
+		trigger_shove()
 
 	var grab_count := _get_grabbing_zombie_count()
 	var spd := base_speed * float(GameData.run_bonuses.get("speed_mult", 1.0))
@@ -1047,6 +1047,7 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 	_loot_sheet_timer = maxf(0.0, _loot_sheet_timer - delta)
 	_attack_anim_t = maxf(0.0, _attack_anim_t - delta)
 	_hurt_anim_t = maxf(0.0, _hurt_anim_t - delta)
+	_stomp_anim_t = maxf(0.0, _stomp_anim_t - delta)
 	if not sprite:
 		return
 	var spd := velocity.length()
@@ -1584,10 +1585,14 @@ func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, d
 		var offset: Vector2 = zombie.global_position - global_position
 		if offset.length() > radius or absf(wrapf(offset.angle() - direction.angle(), -PI, PI)) > half_arc:
 			continue
-		var damage := float(wdata["damage"]) * damage_mult * float(GameData.run_bonuses.get("damage_mult", 1.0))
+		var target_prone := bool(zombie.get("is_knocked_down"))
+		var damage := float(wdata["damage"]) * damage_mult * float(GameData.run_bonuses.get("damage_mult", 1.0)) * (1.45 if target_prone else 1.0)
 		var is_crit := randf() < 0.12
+		var kb_force := 20.0 if target_prone else (340.0 if is_axe else (220.0 if str(wdata["id"]) == "machete" else 100.0))
 		if zombie.has_method("take_damage"):
-			zombie.take_damage(damage * (1.5 if is_crit else 1.0), global_position, is_crit, 340.0 if is_axe else (220.0 if str(wdata["id"]) == "machete" else 100.0))
+			zombie.take_damage(damage * (1.5 if is_crit else 1.0), global_position, is_crit, kb_force)
+			if not zombie.get("is_dead") and not target_prone and (is_axe or is_crit) and zombie.has_method("apply_knockdown"):
+				zombie.apply_knockdown(global_position, 2.2)
 			_spawn_melee_hit_slash(zombie.global_position, direction)
 			if arena:
 				if arena.has_method("spawn_impact_sparks"):
@@ -1737,12 +1742,91 @@ func reload_weapons() -> void:
 func toggle_crouch() -> void:
 	set_crouching(not is_crouching)
 
+func get_stomp_target() -> Zombie:
+	var tree := get_tree()
+	if not tree:
+		return null
+	var zombies := tree.get_nodes_in_group("zombies")
+	for z in zombies:
+		if not is_instance_valid(z) or z.get("is_dead"):
+			continue
+		if not bool(z.get("is_knocked_down")):
+			if bool(z.get("is_grabbing")) or global_position.distance_to((z as Node2D).global_position) <= 42.0:
+				return null
+	var aim_dir := get_aim_direction()
+	var best: Zombie = null
+	var best_dist := 58.0
+	for z in zombies:
+		if not (z is Zombie) or not is_instance_valid(z):
+			continue
+		var zb := z as Zombie
+		if zb.is_dead or not zb.is_knocked_down:
+			continue
+		var to_z: Vector2 = zb.global_position - global_position
+		var d: float = to_z.length()
+		if d <= best_dist and (d < 34.0 or to_z.normalized().dot(aim_dir) > 0.0):
+			best = zb
+			best_dist = d
+	return best
+
 func trigger_shove() -> void:
-	if dash_cd <= 0.0 and stamina >= 20.0 and not is_searching:
+	if dash_cd > 0.0 or is_searching:
+		return
+	var stomp_target := get_stomp_target()
+	if is_instance_valid(stomp_target) and stamina >= 14.0:
+		stamina -= 14.0
+		dash_cd = 0.42
+		_perform_stomp(stomp_target)
+		emit_signal("stamina_changed", stamina, max_stamina)
+	elif stamina >= 20.0:
 		stamina -= 20.0
 		dash_cd = 0.65
 		_perform_shove()
 		emit_signal("stamina_changed", stamina, max_stamina)
+
+func _perform_stomp(target: Zombie) -> void:
+	var is_swat := GameData.selected_operator == "swat"
+	var base_dmg := 58.0 if is_swat else 42.0
+	var dmg := base_dmg * float(GameData.run_bonuses.get("damage_mult", 1.0))
+	var is_crit := target.hp <= target.max_hp * 0.55
+	if is_crit:
+		dmg *= 1.5
+	_stomp_anim_t = 0.18
+	_squash_scale = Vector2(1.18, 0.80)
+	_lunge_offset = (target.global_position - global_position).limit_length(5.0)
+	if target.has_method("take_stomp_damage"):
+		target.take_stomp_damage(dmg, global_position, is_crit)
+	elif target.has_method("take_damage"):
+		target.take_damage(dmg, global_position, is_crit, 0.0)
+	SoundFX.play("hit", 0.06, -2.0, 0.64)
+	var arena := get_tree().current_scene
+	if arena:
+		if arena.has_method("trigger_hitstop"):
+			arena.trigger_hitstop(0.036)
+		if arena.has_method("add_screen_shake"):
+			arena.add_screen_shake(2.4)
+	_spawn_stomp_ring(target.global_position)
+	FloatingText.spawn(target.global_position + Vector2(0, -28), GameData.t("STOMP!", "GIẪM!"), UITheme.AMBER, 14)
+
+func _spawn_stomp_ring(pos: Vector2) -> void:
+	var scene := get_tree().current_scene
+	if not scene:
+		return
+	var ring := Polygon2D.new()
+	var pts := PackedVector2Array()
+	for i in range(12):
+		var a := TAU * float(i) / 12.0
+		pts.append(Vector2(cos(a) * 18.0, sin(a) * 11.0))
+	ring.polygon = pts
+	ring.color = Color(0.96, 0.72, 0.35, 0.68)
+	ring.global_position = pos + Vector2(0.0, 10.0)
+	ring.scale = Vector2(0.35, 0.35)
+	ring.z_index = maxi(1, z_index - 1)
+	scene.add_child(ring)
+	var tw := ring.create_tween()
+	tw.tween_property(ring, "scale", Vector2(1.35, 1.35), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.18)
+	tw.tween_callback(ring.queue_free)
 
 func _perform_shove() -> void:
 	# Tactical Shove: 0 Noise, knocks back & staggers zombies in front, breaks grabs

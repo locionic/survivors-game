@@ -733,6 +733,66 @@ func _ready() -> void:
 	arena.player._perform_shove()
 	assert(arena.player._lunge_offset.length() > 0.5, "Shove should trigger forward shoulder lunge")
 
+	# Verify Project Zomboid style Shove -> Knockdown -> Boot Pin -> Stomp combat
+	var pz_walker: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	pz_walker.setup("walker", 1, 0)
+	pz_walker.global_position = arena.player.global_position + Vector2(28, 0)
+	pz_walker.max_hp = 200.0
+	pz_walker.hp = 200.0
+	arena.world_layer.add_child(pz_walker)
+	pz_walker.is_grabbing = true
+	pz_walker.apply_shove(arena.player.global_position, 1.0)
+	assert(pz_walker.is_knocked_down and not pz_walker.is_grabbing and pz_walker.knockdown_t > 0.0, "Shoving a grabbed walker should knock it down and break grab")
+
+	# Bosses must remain knockdown-immune
+	var pz_boss: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	pz_boss.setup("boss", 5, 0)
+	pz_boss.global_position = arena.player.global_position + Vector2(220, 0)
+	arena.world_layer.add_child(pz_boss)
+	pz_boss.apply_shove(arena.player.global_position, 2.0)
+	assert(not pz_boss.is_knocked_down, "Bosses must remain immune to knockdown")
+	pz_boss.queue_free()
+
+	# Boot Pin: standing within 34px holds knockdown_t >= 0.35
+	pz_walker.global_position = arena.player.global_position + Vector2(20, 0)
+	pz_walker.knockdown_t = 0.20
+	pz_walker._physics_process(0.5)
+	assert(pz_walker.is_knocked_down and pz_walker.knockdown_t >= 0.35, "Standing over a prone zombie within 34px should pin it down")
+	assert(absf(pz_walker.visual_pivot.rotation) > 0.2, "Prone zombie VisualPivot should topple cleanly")
+
+	# Contextual Spacebar: Stomp triggers when prone zombie is in range and no standing threat is within 42px
+	arena.player._aim_direction = Vector2.RIGHT
+	assert(arena.player.get_stomp_target() == pz_walker, "Prone walker within 58px should be selected as stomp target")
+	game_hud.update_dash(0.0, 0.65, true)
+	assert("STOMP" in game_hud.dash_lbl.text and game_hud.touch_shove_btn.text == "STM", "HUD should show STOMP/STM when a stomp target is ready")
+	arena.player.dash_cd = 0.0
+	arena.player.stamina = 100.0
+	var noise_before_stomp := GameData.noiseRating
+	var hp_before_stomp := pz_walker.hp
+	arena.player.trigger_shove()
+	assert(is_equal_approx(arena.player.stamina, 86.0), "Stomp should spend 14 stamina")
+	assert(is_equal_approx(arena.player.dash_cd, 0.42), "Stomp should apply 0.42s cooldown")
+	assert(pz_walker.hp < hp_before_stomp, "Stomp should damage prone zombie")
+	assert(is_equal_approx(GameData.noiseRating, noise_before_stomp), "Stomp should remain silent (0 noise)")
+
+	# Safety-first override: standing threat within 42px forces Shove instead of Stomp
+	var pz_standing: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	pz_standing.setup("walker", 1, 0)
+	pz_standing.global_position = arena.player.global_position + Vector2(30, 0)
+	arena.world_layer.add_child(pz_standing)
+	assert(arena.player.get_stomp_target() == null, "Standing zombie within 42px must override stomp so Space shoves")
+	arena.player.dash_cd = 0.0
+	arena.player.stamina = 100.0
+	arena.player.trigger_shove()
+	assert(is_equal_approx(arena.player.stamina, 80.0) and is_equal_approx(arena.player.dash_cd, 0.65), "Standing threat should trigger a 20-stamina shove instead of stomp")
+	pz_standing._set_prone_player_pass_through(false)
+	pz_standing.queue_free()
+	pz_walker._set_prone_player_pass_through(false)
+	pz_walker.queue_free()
+	arena.player.dash_cd = 0.0
+	arena.player.stamina = arena.player.max_stamina
+	game_hud.update_dash(0.0, 0.65, false)
+
 	var hero_ids := ["survivor", "knight", "pyro", "ranger"]
 	var hero_resources: Dictionary = {}
 	for hero_id in hero_ids:

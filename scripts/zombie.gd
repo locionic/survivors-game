@@ -37,6 +37,13 @@ var _stuck_side: float = 1.0
 var _door_attack_house: Node2D = null
 var stagger_t: float = 0.0
 var is_grabbing: bool = false
+var is_knocked_down: bool = false
+var knockdown_t: float = 0.0
+var standup_t: float = 0.0
+var _prone_dir: float = 1.0
+var _shove_buildup: int = 0
+var _shove_buildup_t: float = 0.0
+var _prone_collision_player: PhysicsBody2D = null
 var _breath_phase: float = randf() * TAU
 var _step_phase: float = randf() * TAU
 var _prev_step_sin: float = 0.0
@@ -348,6 +355,10 @@ func _physics_process(delta: float) -> void:
 	_alert_jolt_t = maxf(0.0, _alert_jolt_t - delta)
 	_alert_snarl_cd = maxf(0.0, _alert_snarl_cd - delta)
 	stagger_t = maxf(0.0, stagger_t - delta)
+	if _shove_buildup_t > 0.0:
+		_shove_buildup_t = maxf(0.0, _shove_buildup_t - delta)
+		if _shove_buildup_t <= 0.0:
+			_shove_buildup = 0
 	if burn_timer > 0.0:
 		burn_timer = maxf(0.0, burn_timer - delta)
 		_burn_tick_t -= delta
@@ -404,6 +415,35 @@ func _physics_process(delta: float) -> void:
 	var to_p: Vector2 = player.global_position - global_position
 	var distance_squared := to_p.length_squared()
 	var dist: float = sqrt(distance_squared)
+	if is_knocked_down:
+		is_grabbing = false
+		_attack_telegraph_t = 0.0
+		_screamer_pending_shriek = false
+		_set_prone_player_pass_through(true)
+		z_index = maxi(1, z_index - 12)
+		if dist < 34.0:
+			knockdown_t = maxf(knockdown_t, 0.35)
+		else:
+			knockdown_t = maxf(0.0, knockdown_t - delta)
+		velocity = velocity.move_toward(knockback, 620.0 * delta)
+		knockback = knockback.move_toward(Vector2.ZERO, 900.0 * delta)
+		move_and_slide()
+		if knockdown_t <= 0.0:
+			is_knocked_down = false
+			standup_t = 0.45
+			_set_prone_player_pass_through(false)
+		_animate_zombie(delta, Vector2.ZERO)
+		return
+	if standup_t > 0.0:
+		standup_t = maxf(0.0, standup_t - delta)
+		is_grabbing = false
+		_attack_telegraph_t = 0.0
+		_screamer_pending_shriek = false
+		velocity = velocity.move_toward(knockback * 0.2, 540.0 * delta)
+		knockback = knockback.move_toward(Vector2.ZERO, 700.0 * delta)
+		move_and_slide()
+		_animate_zombie(delta, Vector2.ZERO)
+		return
 	var mid_attack := _boss_slamming or _boss_charge_t > 0.0 or _dmg_cd > 0.35
 	if kind == "screamer" and _screamer_pending_shriek:
 		_screamer_telegraph = maxf(0.0, _screamer_telegraph - delta)
@@ -692,13 +732,25 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 	elif _alert_jolt_t > 0.0:
 		hop = 3.0 * (_alert_jolt_t / 0.16)
 
-	var moving := spd >= 10.0 and not is_sleeper
+	var moving := spd >= 10.0 and not is_sleeper and not is_knocked_down and standup_t <= 0.0
 	if is_sleeper:
 		breath = sin(_anim_t * 1.4 + _breath_phase)
 		if is_instance_valid(visual_pivot):
 			visual_pivot.scale = Vector2(1.08 - breath * 0.015, 0.72 + breath * 0.015)
 			visual_pivot.rotation = deg_to_rad(6.0)
 			visual_pivot.position = Vector2(0.0, 20.0)
+	elif is_knocked_down:
+		if is_instance_valid(visual_pivot):
+			var jitter := Vector2(randf_range(-2.0, 2.0), randf_range(-1.0, 1.0)) if _hit_jitter_t > 0.0 else Vector2.ZERO
+			visual_pivot.rotation = lerpf(visual_pivot.rotation, _prone_dir * 1.38, clampf(16.0 * delta, 0.0, 1.0))
+			visual_pivot.scale = Vector2(1.06, 0.84) * _squash_scale
+			visual_pivot.position = Vector2(0.0, 22.0) + jitter
+	elif standup_t > 0.0:
+		var rise_frac := clampf(1.0 - standup_t / 0.45, 0.0, 1.0)
+		if is_instance_valid(visual_pivot):
+			visual_pivot.rotation = lerpf(_prone_dir * 1.38, 0.0, rise_frac)
+			visual_pivot.scale = Vector2(lerpf(1.06, 1.0, rise_frac), lerpf(0.84, 1.0, rise_frac)) * _squash_scale
+			visual_pivot.position = Vector2(0.0, lerpf(22.0, 16.0, rise_frac))
 	elif not moving:
 		var breath_amp := 0.036 if kind == "bloater" else 0.025
 		breath = sin(_anim_t * (2.2 if kind == "bloater" else 2.6) + _breath_phase)
@@ -790,8 +842,11 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 					sprite.frame = mini(1, sprite.sprite_frames.get_frame_count(walk_anim) - 1)
 
 	if is_instance_valid(_shadow_node):
-		var shadow_mod := (1.0 - hop * 0.04) if moving else (1.0 - breath * 0.04)
-		_shadow_node.scale = Vector2.ONE * clampf(shadow_mod, 0.78, 1.08)
+		if is_knocked_down:
+			_shadow_node.scale = Vector2(1.22, 0.85)
+		else:
+			var shadow_mod := (1.0 - hop * 0.04) if moving else (1.0 - breath * 0.04)
+			_shadow_node.scale = Vector2.ONE * clampf(shadow_mod, 0.78, 1.08)
 
 func _spawn_runner_dust() -> void:
 	var scene := get_tree().current_scene
@@ -818,12 +873,65 @@ func apply_burn(duration: float, dps: float) -> void:
 	if _burn_tick_t <= 0.0:
 		_burn_tick_t = 0.35
 
+func _set_prone_player_pass_through(enabled: bool) -> void:
+	if enabled:
+		var player_body := get_tree().get_first_node_in_group("player") as PhysicsBody2D if get_tree() else null
+		if is_instance_valid(player_body) and _prone_collision_player != player_body:
+			if is_instance_valid(_prone_collision_player):
+				remove_collision_exception_with(_prone_collision_player)
+				_prone_collision_player.remove_collision_exception_with(self)
+			add_collision_exception_with(player_body)
+			player_body.add_collision_exception_with(self)
+			_prone_collision_player = player_body
+	else:
+		if is_instance_valid(_prone_collision_player):
+			remove_collision_exception_with(_prone_collision_player)
+			_prone_collision_player.remove_collision_exception_with(self)
+		_prone_collision_player = null
+
+func apply_knockdown(from_pos: Vector2, duration: float = 2.8) -> bool:
+	if is_dead or is_boss:
+		return false
+	if is_sleeper:
+		is_sleeper = false
+	is_knocked_down = true
+	standup_t = 0.0
+	knockdown_t = maxf(knockdown_t, duration)
+	is_grabbing = false
+	_attack_telegraph_t = 0.0
+	_screamer_pending_shriek = false
+	_shove_buildup = 0
+	_shove_buildup_t = 0.0
+	var away := (global_position - from_pos).normalized() if from_pos != global_position else Vector2.RIGHT
+	_prone_dir = 1.0 if away.x >= 0.0 else -1.0
+	_squash_scale = Vector2(1.18, 0.80)
+	_set_prone_player_pass_through(true)
+	FloatingText.spawn(global_position + away * 18.0 + Vector2(0, -18), GameData.t("KNOCKDOWN!", "GỤC NGÃ!"), UITheme.AMBER, 12)
+	return true
+
 func apply_shove(from_pos: Vector2, force_mult: float = 1.0) -> void:
+	var was_grabbing := is_grabbing
+	var was_staggered := stagger_t > 0.0
 	is_grabbing = false
 	stagger_t = (0.35 if kind == "breacher" else 0.90) * clampf(force_mult, 1.0, 2.0)
-	var push := (global_position - from_pos).normalized() * (90.0 if is_boss else (70.0 if kind == "breacher" else 260.0)) * force_mult
-	knockback += push
 	var away := (global_position - from_pos).normalized() if from_pos != global_position else Vector2.RIGHT
+	var push := away * (90.0 if is_boss else (70.0 if kind == "breacher" else 260.0)) * force_mult
+	knockback += push
+	if not is_boss:
+		_shove_buildup += 1
+		_shove_buildup_t = 3.0
+		var is_heavy := (kind == "breacher" or kind == "bloater")
+		var prone_dur := 2.2 if (is_heavy or kind == "runner") else 3.0
+		if is_knocked_down:
+			knockdown_t = maxf(knockdown_t, prone_dur)
+			return
+		var should_knock := false
+		if is_heavy:
+			should_knock = _shove_buildup >= 2 or force_mult >= 1.5
+		else:
+			should_knock = was_grabbing or was_staggered or force_mult >= 1.5 or _shove_buildup >= 2 or randf() < 0.65
+		if should_knock and apply_knockdown(from_pos, prone_dur):
+			return
 	FloatingText.spawn(global_position + away * 28.0 + Vector2(0, -14), GameData.t("STAGGER", "CHOÁNG"), UITheme.CYAN, 11)
 
 func _nearest_noise_decoy() -> Node2D:
@@ -1060,6 +1168,14 @@ func _process_boss_attacks(delta: float, player: Node2D, to_p: Vector2, dist: fl
 		_boss_charge_t = 0.55
 		SoundFX.play("zombie_groan", 0.1, 0.0)
 
+func take_stomp_damage(amount: float, from_pos: Vector2, is_crit: bool = false) -> void:
+	if is_dead:
+		return
+	take_damage(amount, from_pos, is_crit, 0.0)
+	if not is_dead:
+		_squash_scale = Vector2(1.24, 0.72)
+		knockdown_t = maxf(knockdown_t, 0.90)
+
 func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool = false, knockback_force: float = 140.0) -> void:
 	if is_dead:
 		return
@@ -1221,6 +1337,11 @@ func _die() -> void:
 			scene.add_screen_shake(12.0 if is_boss else 5.0)
 
 	set_physics_process(false)
+	_set_prone_player_pass_through(false)
+	var was_prone := is_knocked_down
+	is_knocked_down = false
+	knockdown_t = 0.0
+	standup_t = 0.0
 	collision_layer = 0
 	collision_mask = 0
 	is_grabbing = false
@@ -1237,19 +1358,20 @@ func _die() -> void:
 			oldest.queue_free()
 
 	var pivot_target: Node2D = visual_pivot if is_instance_valid(visual_pivot) else self
-	var slide_dist := randf_range(8.0, 14.0)
+	var slide_dist := 0.0 if was_prone else randf_range(8.0, 14.0)
 	var death_tween := create_tween()
 	var death_anim := "death_%s" % _dir_suffix(_last_dir)
 	var has_death_anim := sprite != null and sprite.sprite_frames != null and sprite.sprite_frames.has_animation(death_anim)
-	if is_boss or not has_death_anim:
-		var collapse_angle := (1.48 if is_boss else 1.42) * (1.0 if _death_direction.x >= 0.0 else -1.0)
+	if is_boss or was_prone or not has_death_anim:
+		var collapse_dir := _prone_dir if was_prone else (1.0 if _death_direction.x >= 0.0 else -1.0)
+		var collapse_angle := (1.48 if is_boss else 1.42) * collapse_dir
 		if sprite:
 			sprite.pause()
 		if is_boss:
 			_spawn_boss_death_burst()
 		else:
 			_spawn_zombie_death_burst()
-		var extra_slide := 8.0 if is_boss else 4.0
+		var extra_slide := 0.0 if was_prone else (8.0 if is_boss else 4.0)
 		death_tween.tween_property(pivot_target, "rotation", collapse_angle, 0.34 if is_boss else 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		death_tween.parallel().tween_property(self, "global_position", global_position + _death_direction * (slide_dist + extra_slide), 0.34 if is_boss else 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		death_tween.parallel().tween_property(self, "modulate", Color(0.55, 0.50, 0.50, 0.90), 0.34 if is_boss else 0.28)

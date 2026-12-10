@@ -1666,7 +1666,8 @@ func _process(delta: float) -> void:
 
 	hud.update_clock(GameData.day_count, GameData.time_of_day, is_night)
 	hud.update_kills(GameData.run_kills)
-	hud.update_dash(player.dash_cd, 0.65)
+	var can_stomp := player.get_stomp_target() != null
+	hud.update_dash(player.dash_cd, 0.65, can_stomp)
 	hud.update_radio_objective()
 	_update_rescue_hud(delta)
 	_sync_boss_and_nav_hud()

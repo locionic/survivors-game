@@ -610,6 +610,25 @@ func _build_ui() -> void:
 			emit_signal("heal_pressed")
 	)
 
+	dash_lbl = Label.new()
+	dash_lbl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	dash_lbl.offset_left = -96
+	dash_lbl.offset_right = 96
+	dash_lbl.offset_top = -92
+	dash_lbl.offset_bottom = -74
+	dash_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dash_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	dash_lbl.add_theme_font_size_override("font_size", 11)
+	dash_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+	dash_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+	dash_lbl.add_theme_constant_override("outline_size", 3)
+	if UITheme.bold_font():
+		dash_lbl.add_theme_font_override("font", UITheme.bold_font())
+	dash_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dash_lbl.text = GameData.t("[SPACE] SHOVE", "[SPACE] ĐẨY LÙI")
+	dash_lbl.visible = false
+	root.add_child(dash_lbl)
+
 	# Top-Center Boss HP Bar
 	boss_panel = PanelContainer.new()
 	boss_panel.visible = false
@@ -1137,17 +1156,29 @@ func show_event_banner(message: String, accent: Color = UITheme.AMBER, duration:
 			_event_banner_panel.visible = false
 	)
 
-func update_dash(cd: float, max_cd: float) -> void:
-	if not dash_bar or not dash_lbl:
-		return
+func update_dash(cd: float, max_cd: float, can_stomp: bool = false) -> void:
 	var ratio := clampf(1.0 - cd / maxf(0.01, max_cd), 0.0, 1.0)
-	dash_bar.value = ratio
-	if cd <= 0.01:
-		dash_lbl.text = GameData.t("[SPACE] SHOVE", "[SPACE] ĐẨY LÙI")
-		dash_lbl.add_theme_color_override("font_color", UITheme.CYAN)
-	else:
-		dash_lbl.text = GameData.t("SHOVE: %.1fs", "ĐẨY: %.1fs") % cd
-		dash_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+	if is_instance_valid(dash_bar):
+		dash_bar.value = ratio
+	if is_instance_valid(dash_lbl):
+		if cd <= 0.01:
+			if can_stomp:
+				dash_lbl.text = GameData.t("[SPACE] STOMP", "[SPACE] GIẪM")
+				dash_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+				dash_lbl.visible = true
+				dash_lbl.modulate.a = 0.72 + 0.28 * absf(sin(float(Time.get_ticks_msec()) * 0.010))
+			else:
+				dash_lbl.text = GameData.t("[SPACE] SHOVE", "[SPACE] ĐẨY LÙI")
+				dash_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+				dash_lbl.visible = false
+				dash_lbl.modulate.a = 1.0
+		else:
+			dash_lbl.text = GameData.t("SHOVE: %.1fs", "ĐẨY: %.1fs") % cd
+			dash_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+			dash_lbl.visible = false
+			dash_lbl.modulate.a = 1.0
+	if is_instance_valid(touch_shove_btn):
+		touch_shove_btn.text = "STM" if (cd <= 0.01 and can_stomp) else "SHV"
 
 func update_nav_markers(markers: Array[Dictionary]) -> void:
 	_nav_markers = markers

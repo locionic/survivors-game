@@ -13,7 +13,7 @@ echo "[1/3] Importing assets and checking scripts..."
 "$GODOT_BIN" --headless --path . --import --quit
 
 echo "[2/3] Running Z-Survivor verification scene..."
-OUT=$("$GODOT_BIN" --headless --path . res://tests/verify_game.tscn 2>&1)
+OUT=$("$GODOT_BIN" --headless --path . res://tests/verify_game.tscn 2>&1) || { echo "$OUT"; exit 1; }
 echo "$OUT"
 ! echo "$OUT" | grep -q "SCRIPT ERROR"
 echo "$OUT" | grep -q "ALL Z-SURVIVOR CHECKS PASSED"

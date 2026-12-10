@@ -283,9 +283,13 @@ func _audit_weapon_switching(arena: Node) -> void:
 		var gun_sp: Sprite2D = p._gun_slots[1]["sprite"]
 		if not melee_sp.visible or gun_sp.visible:
 			_add_issue("high", "weapon_switch", "Slot 0 visibility mismatch for %s/%s" % [mid, gid])
-		if not is_instance_valid(p._back_holster_sprite) or not p._back_holster_sprite.visible or p._back_holster_sprite.texture != gun_sp.texture:
-			results["holster_swaps_ok"] = false
-			_add_issue("medium", "weapon_switch", "Back holster failed to show inactive gun %s" % gid)
+		if not p.is_split_rig_active():
+			if not is_instance_valid(p._back_holster_sprite) or not p._back_holster_sprite.visible or p._back_holster_sprite.texture != gun_sp.texture:
+				results["holster_swaps_ok"] = false
+				_add_issue("medium", "weapon_switch", "Back holster failed to show inactive gun %s" % gid)
+		else:
+			if not is_instance_valid(p._split_upper_sprite) or not p._split_upper_sprite.visible or p.weapon_rig.visible:
+				_add_issue("high", "weapon_switch", "Split-rig visibility mismatch on melee %s" % mid)
 		var melee_grips := 0
 		for ch in melee_sp.get_children():
 			if ch.name.begins_with("GripHand"):

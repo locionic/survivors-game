@@ -1446,7 +1446,11 @@ func _ready() -> void:
 	arena.player._animate_body(0.016, Vector2.ZERO)
 	assert(not arena.player._back_holster_sprite.flip_h, "Back-holster should unflip when hero faces right")
 
-	# Verify weapon-in-hand rig (chest/hand height + connected forearm sleeve polygons + melee handle pivot)
+	# Verify legacy 2D weapon-in-hand rig on Scout (non-split operator)
+	var saved_op_rig := GameData.selected_operator
+	GameData.selected_operator = "scout"
+	arena.player.apply_operator()
+	assert(not arena.player.is_split_rig_active(), "Scout should remain on 2D weapon rig until split sheets are generated")
 	arena.player.select_weapon_slot(1)
 	arena.player._update_flashlight(0.016)
 	assert(arena.player.weapon_rig.position.y >= -11.5 and arena.player.weapon_rig.position.y <= -3.0, "Weapon rig should mount at chest/hand height instead of neck (got y=%.1f)" % arena.player.weapon_rig.position.y)
@@ -1505,6 +1509,73 @@ func _ready() -> void:
 	arena.player._facing = Vector2.LEFT
 	arena.player._update_flashlight(0.016)
 	assert(is_equal_approx((arena.player._gun_slots[0]["sprite"] as Sprite2D).rotation, -0.62), "Melee ready-guard angle left should mirror symmetrically")
+
+	# Verify SWAT 3D Blender Split-Rig (legs + 16-angle armed upper body + exact 3D muzzle projection)
+	GameData.selected_operator = "swat"
+	GameData.equipped_weapons = [{"id": "baton", "tier": 1}, {"id": "shotgun", "tier": 1}]
+	arena.player.apply_operator()
+	assert(arena.player.is_split_rig_active(), "SWAT should activate 3D Split-Rig when rig_swat_* assets are installed")
+	assert(is_instance_valid(arena.player._split_legs_sprite) and arena.player._split_legs_sprite.visible, "SWAT split legs sprite should be visible")
+	assert(is_instance_valid(arena.player._split_upper_sprite) and arena.player._split_upper_sprite.visible, "SWAT split upper sprite should be visible")
+	assert(not arena.player.sprite.visible and not arena.player.weapon_rig.visible, "Legacy body and 2D weapon_rig must hide when Split-Rig is active")
+
+	# Verify all 4 stances swap upper-body textures cleanly (melee, pistol, long_gun, heavy)
+	for st_case in [
+		{"w": "baton", "slot": 0, "stance": "melee"},
+		{"w": "pistol", "slot": 1, "stance": "pistol"},
+		{"w": "shotgun", "slot": 1, "stance": "long_gun"},
+		{"w": "flamer", "slot": 1, "stance": "heavy"},
+	]:
+		GameData.equipped_weapons = [{"id": "baton", "tier": 1}, {"id": str(st_case["w"]) if int(st_case["slot"]) == 1 else "shotgun", "tier": 1}]
+		arena.player._rebuild_weapon_rig(GameData.equipped_weapons)
+		arena.player.select_weapon_slot(int(st_case["slot"]))
+		arena.player._animate_body(0.016, Vector2.ZERO)
+		assert(arena.player._split_current_stance == str(st_case["stance"]), "Weapon %s should select split stance %s (got %s)" % [st_case["w"], st_case["stance"], arena.player._split_current_stance])
+
+	# Verify all 16 aim angles map 0..15 with valid 3D-projected muzzle coordinates
+	GameData.equipped_weapons = [{"id": "baton", "tier": 1}, {"id": "shotgun", "tier": 1}]
+	arena.player._rebuild_weapon_rig(GameData.equipped_weapons)
+	arena.player.select_weapon_slot(1)
+	arena.player._aim_mode_mouse = false
+	for idx16 in range(16):
+		var a_rad := deg_to_rad(float(idx16) * 22.5)
+		var d16 := Vector2(cos(a_rad), sin(a_rad))
+		arena.player._facing = d16
+		arena.player._update_flashlight(0.016)
+		arena.player._animate_body(0.016, Vector2.ZERO)
+		assert(arena.player._split_upper_sprite.frame_coords.x == idx16, "Angle %.1f° should select upper column %d (got %d)" % [idx16 * 22.5, idx16, arena.player._split_upper_sprite.frame_coords.x])
+		var mp16: Vector2 = arena.player._get_weapon_muzzle_global_pos("shotgun", d16)
+		var from_center: Vector2 = mp16 - arena.player._split_upper_sprite.global_position
+		assert(from_center.length() >= 10.0 and from_center.length() <= 36.0, "3D split muzzle out of plausible range at angle %d: %s" % [idx16, from_center])
+
+	# Verify recoil & melee slash action row (frame_coords.y == 1)
+	arena.player._gun_recoil_offset = 5.0
+	arena.player._animate_body(0.016, Vector2.ZERO)
+	assert(arena.player._split_upper_sprite.frame_coords.y == 1, "Gun recoil should switch split upper body to action row 1")
+	arena.player._gun_recoil_offset = 0.0
+	arena.player._attack_anim_t = 0.0
+	arena.player._animate_body(0.016, Vector2.ZERO)
+	assert(arena.player._split_upper_sprite.frame_coords.y == 0, "Settled firearm should return to ready row 0")
+	arena.player.select_weapon_slot(0)
+	arena.player._melee_sheet_timer = 0.20
+	arena.player._animate_body(0.016, Vector2.ZERO)
+	assert(arena.player._split_upper_sprite.frame_coords.y == 1, "Melee swing should switch split upper body to slash row 1")
+	arena.player._melee_sheet_timer = 0.0
+
+	# Verify split legs animate across all 4 directional rows
+	var dir_rows := {"right": 0, "down": 1, "left": 2, "up": 3}
+	for dn in dir_rows.keys():
+		var dv: Vector2 = Vector2.RIGHT if dn == "right" else (Vector2.DOWN if dn == "down" else (Vector2.LEFT if dn == "left" else Vector2.UP))
+		arena.player.velocity = dv * 130.0
+		arena.player._facing = dv
+		arena.player._aim_direction = dv
+		arena.player._animate_body(0.12, dv)
+		assert(arena.player._split_legs_sprite.frame_coords.y == int(dir_rows[dn]), "Split legs moving %s should use row %d (got %d)" % [dn, dir_rows[dn], arena.player._split_legs_sprite.frame_coords.y])
+	arena.player.velocity = Vector2.ZERO
+	arena.player._animate_body(0.016, Vector2.ZERO)
+	assert(arena.player._split_legs_sprite.frame_coords.x == 1, "Idle split legs should rest on neutral column 1")
+	GameData.selected_operator = saved_op_rig
+	arena.player.apply_operator()
 
 	GameData.end_run(false)
 

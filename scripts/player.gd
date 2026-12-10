@@ -73,6 +73,17 @@ var _current_hop: float = 0.0
 var _equip_draw_tilt: float = 0.0
 var _back_holster_sprite: Sprite2D = null
 var _holster_base_scale: Vector2 = Vector2.ONE
+var _split_rig_active: bool = false
+var _split_legs_sprite: Sprite2D = null
+var _split_upper_sprite: Sprite2D = null
+var _split_stance_textures: Dictionary = {}
+var _split_muzzle_offsets: Dictionary = {}
+var _split_leg_phase: float = 1.0
+var _split_draw_pop: float = 0.0
+var _split_current_stance: String = ""
+
+const SPLIT_RIG_SCALE: Vector2 = Vector2(1.04, 1.04)
+const SPLIT_RIG_BASE_POS: Vector2 = Vector2(0.0, -27.5)
 
 var _gun_slots: Array[Dictionary] = [] # { "id": String, "tier": int, "sprite": Sprite2D, "cd": float, "recoil": float }
 
@@ -188,7 +199,7 @@ func _update_flashlight(delta: float) -> void:
 		var active_wid := ""
 		if selected_weapon_slot >= 0 and selected_weapon_slot < _gun_slots.size():
 			active_wid = str(_gun_slots[selected_weapon_slot].get("id", ""))
-		weapon_rig.visible = selected_weapon_slot == 0 or active_wid != ""
+		weapon_rig.visible = (not _split_rig_active) and (selected_weapon_slot == 0 or active_wid != "")
 		var aiming_left := _aim_left_facing
 		weapon_rig.z_index = -1 if _aim_direction.y < -0.25 else 2
 		var reload_tilt := (0.24 if not aiming_left else -0.24) if is_reloading else 0.0
@@ -241,6 +252,7 @@ func apply_operator() -> void:
 	var op := GameData.get_operator_data()
 	if sprite:
 		_apply_survivor_spriteframes(sprite, op)
+	_setup_split_rig(GameData.selected_operator)
 	refresh_stats()
 	hp = max_hp
 	if is_instance_valid(_flashlight):
@@ -248,6 +260,174 @@ func apply_operator() -> void:
 	emit_signal("hp_changed", hp, max_hp)
 	emit_signal("xp_changed", xp, xp_req, level)
 	_rebuild_weapon_rig(GameData.equipped_weapons)
+
+func is_split_rig_active() -> bool:
+	return _split_rig_active
+
+func _split_stance_for_weapon(weapon_id: String, is_melee: bool) -> String:
+	if is_melee or weapon_id in ["knife", "baton", "machete", "fire_axe"]:
+		return "melee"
+	if weapon_id in ["pistol", "flare_gun"]:
+		return "pistol"
+	if weapon_id in ["flamer", "rpg", "sawblade"]:
+		return "heavy"
+	return "long_gun"
+
+func _split_angle_index(dir: Vector2) -> int:
+	var d := dir if dir.length_squared() > 0.0001 else Vector2.RIGHT
+	var ang := wrapf(d.angle(), 0.0, TAU)
+	return int(round(ang / (TAU / 16.0))) % 16
+
+func _setup_split_rig(op_id: String) -> void:
+	var legs_path := "res://assets/textures/custom/rig_%s_legs.png" % op_id
+	var meta_path := "res://assets/textures/custom/rig_%s_meta.json" % op_id
+	var has_split := ResourceLoader.exists(legs_path) and FileAccess.file_exists(meta_path)
+	if not has_split:
+		_split_rig_active = false
+		_split_stance_textures.clear()
+		_split_muzzle_offsets.clear()
+		_split_current_stance = ""
+		if is_instance_valid(_split_legs_sprite):
+			_split_legs_sprite.visible = false
+		if is_instance_valid(_split_upper_sprite):
+			_split_upper_sprite.visible = false
+		if is_instance_valid(sprite):
+			sprite.visible = true
+		return
+
+	var meta_raw := FileAccess.get_file_as_string(meta_path)
+	var parsed: Variant = JSON.parse_string(meta_raw)
+	if not (parsed is Dictionary):
+		_split_rig_active = false
+		return
+	var meta: Dictionary = parsed as Dictionary
+	var stances_dict: Dictionary = meta.get("stances", {})
+	_split_stance_textures.clear()
+	_split_muzzle_offsets.clear()
+	for st_key in stances_dict.keys():
+		var st_entry: Dictionary = stances_dict[st_key]
+		var st_sheet := str(st_entry.get("sheet", ""))
+		if ResourceLoader.exists(st_sheet):
+			_split_stance_textures[str(st_key)] = load(st_sheet) as Texture2D
+		var raw_muzzles: Array = st_entry.get("muzzle_offsets", [])
+		var vec_muzzles: Array[Vector2] = []
+		for pt in raw_muzzles:
+			if pt is Array and pt.size() >= 2:
+				vec_muzzles.append(Vector2(float(pt[0]), float(pt[1])))
+		_split_muzzle_offsets[str(st_key)] = vec_muzzles
+
+	if _split_stance_textures.is_empty():
+		_split_rig_active = false
+		return
+
+	var parent_node: Node2D = visual_pivot if is_instance_valid(visual_pivot) else self
+	if not is_instance_valid(_split_legs_sprite):
+		_split_legs_sprite = Sprite2D.new()
+		_split_legs_sprite.name = "SplitRigLegs"
+		_split_legs_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_split_legs_sprite.hframes = 4
+		_split_legs_sprite.vframes = 4
+		_split_legs_sprite.z_index = 0
+		parent_node.add_child(_split_legs_sprite)
+	_split_legs_sprite.texture = load(legs_path) as Texture2D
+	_split_legs_sprite.scale = SPLIT_RIG_SCALE
+	_split_legs_sprite.position = SPLIT_RIG_BASE_POS
+	_split_legs_sprite.frame_coords = Vector2i(1, 1)
+	_split_legs_sprite.modulate = Color.WHITE
+	_split_legs_sprite.visible = true
+
+	if not is_instance_valid(_split_upper_sprite):
+		_split_upper_sprite = Sprite2D.new()
+		_split_upper_sprite.name = "SplitRigUpper"
+		_split_upper_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_split_upper_sprite.hframes = 16
+		_split_upper_sprite.vframes = 2
+		_split_upper_sprite.z_index = 1
+		parent_node.add_child(_split_upper_sprite)
+	_split_upper_sprite.scale = SPLIT_RIG_SCALE
+	_split_upper_sprite.position = SPLIT_RIG_BASE_POS
+	_split_upper_sprite.modulate = Color.WHITE
+	_split_upper_sprite.visible = true
+	_split_current_stance = ""
+	_split_leg_phase = 1.0
+	_split_rig_active = true
+	if is_instance_valid(sprite):
+		sprite.visible = false
+	if is_instance_valid(weapon_rig):
+		weapon_rig.visible = false
+	if is_instance_valid(_back_holster_sprite):
+		_back_holster_sprite.visible = false
+
+func _update_split_rig(delta: float, moving: bool, spd: float, backpedaling: bool, target_tint: Color) -> void:
+	if not _split_rig_active or not is_instance_valid(_split_legs_sprite) or not is_instance_valid(_split_upper_sprite):
+		return
+	_split_draw_pop = maxf(0.0, _split_draw_pop - delta * 6.0)
+	_split_legs_sprite.visible = true
+	_split_upper_sprite.visible = true
+	if is_instance_valid(sprite):
+		sprite.visible = false
+	if is_instance_valid(weapon_rig):
+		weapon_rig.visible = false
+	if is_instance_valid(_back_holster_sprite):
+		_back_holster_sprite.visible = false
+
+	# 1. Legs follow movement direction (or aim direction when idle / backpedaling)
+	var leg_vec := _aim_direction if (not moving or backpedaling or velocity.length_squared() < 16.0) else velocity.normalized()
+	var leg_dir := _dir_suffix(leg_vec)
+	var leg_row := 1
+	match leg_dir:
+		"right":
+			leg_row = 0
+		"down":
+			leg_row = 1
+		"left":
+			leg_row = 2
+		"up":
+			leg_row = 3
+	if moving:
+		var walk_fps := 9.2 * clampf(spd / maxf(1.0, base_speed), 0.75, 1.35)
+		_split_leg_phase += delta * walk_fps * (-0.85 if backpedaling else 1.0)
+		var leg_col := posmod(int(floor(_split_leg_phase)), 4)
+		_split_legs_sprite.frame_coords = Vector2i(leg_col, leg_row)
+	else:
+		_split_leg_phase = 1.0
+		_split_legs_sprite.frame_coords = Vector2i(1, leg_row)
+
+	# 2. Armed upper torso selects stance sheet + exact 16-angle column + ready/action row
+	var active_wid := "pistol"
+	var active_melee := false
+	if selected_weapon_slot >= 0 and selected_weapon_slot < _gun_slots.size():
+		var slot: Dictionary = _gun_slots[selected_weapon_slot]
+		active_wid = str(slot.get("id", "pistol"))
+		active_melee = bool(slot.get("is_melee", false))
+	var stance := _split_stance_for_weapon(active_wid, active_melee)
+	if stance != _split_current_stance and _split_stance_textures.has(stance):
+		_split_upper_sprite.texture = _split_stance_textures[stance] as Texture2D
+		_split_current_stance = stance
+	elif _split_upper_sprite.texture == null and _split_stance_textures.has("long_gun"):
+		_split_upper_sprite.texture = _split_stance_textures["long_gun"] as Texture2D
+		_split_current_stance = "long_gun"
+
+	var angle_col := _split_angle_index(_aim_direction)
+	var action_row := 0
+	if active_melee:
+		if _melee_sheet_timer > 0.08 or (_melee_animating and absf(_melee_swing_offset) > 0.45):
+			action_row = 1
+	else:
+		if _gun_recoil_offset > 1.2 or _attack_anim_t > 0.11:
+			action_row = 1
+	_split_upper_sprite.frame_coords = Vector2i(angle_col, action_row)
+
+	var firearm := _firearm_slot()
+	var is_reloading := not firearm.is_empty() and float(firearm.get("reload_timer", 0.0)) > 0.0
+	var reload_dip := sin(float(Time.get_ticks_msec()) * 0.015) * 2.2 if is_reloading else 0.0
+	var pop_scale := 1.0 + _split_draw_pop * 0.10
+	_split_upper_sprite.position = SPLIT_RIG_BASE_POS + Vector2(0.0, reload_dip)
+	_split_upper_sprite.scale = SPLIT_RIG_SCALE * Vector2(pop_scale, pop_scale)
+
+	var cur_mod := _split_legs_sprite.modulate.lerp(target_tint, clampf(12.0 * delta, 0.0, 1.0))
+	_split_legs_sprite.modulate = cur_mod
+	_split_upper_sprite.modulate = cur_mod
 
 func _apply_survivor_spriteframes(sp: AnimatedSprite2D, op: Dictionary) -> void:
 	var sprite_id := str(op.get("sprite_id", ""))
@@ -561,6 +741,8 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 		})
 	_update_weapon_visibility()
 	_update_back_holster()
+	if _split_rig_active:
+		_update_split_rig(0.0, velocity.length() >= 10.0, velocity.length(), false, _base_sprite_modulate)
 
 func _physics_process(delta: float) -> void:
 	if hp <= 0.0:
@@ -960,6 +1142,7 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 			else:
 				sprite.pause()
 				sprite.frame = mini(1, sprite.sprite_frames.get_frame_count(walk_anim) - 1)
+	_update_split_rig(delta, moving, spd, moving and velocity.length_squared() > 100.0 and velocity.normalized().dot(_aim_direction.normalized()) < -0.25, target_tint)
 	_publish_visual_qa_state(delta)
 	if is_instance_valid(_shadow_node):
 		var shadow_base := 0.88 if stealth_active else 1.0
@@ -1152,9 +1335,12 @@ func select_weapon_slot(slot_index: int) -> void:
 		tw.parallel().tween_property(active_sp, "position", target_mount, 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(active_sp, "scale", base_sc, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	_equip_draw_tilt = deg_to_rad(-18.0)
+	_split_draw_pop = 1.0
 	var tilt_tw := create_tween()
 	tilt_tw.tween_property(self, "_equip_draw_tilt", 0.0, 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_update_back_holster(true)
+	if _split_rig_active:
+		_update_split_rig(0.0, velocity.length() >= 10.0, velocity.length(), false, _base_sprite_modulate)
 	SoundFX.play("click", 0.08, -4.0)
 	emit_signal("active_weapon_changed", slot_index)
 	_emit_survival_state()
@@ -1172,7 +1358,7 @@ func _ensure_back_holster_sprite() -> void:
 	parent_node.add_child(_back_holster_sprite)
 
 func _sync_back_holster_facing() -> void:
-	if not is_instance_valid(_back_holster_sprite) or not _back_holster_sprite.visible:
+	if not is_instance_valid(_back_holster_sprite):
 		return
 	var facing_left := _last_facing_left
 	_back_holster_sprite.flip_h = facing_left
@@ -1193,9 +1379,9 @@ func _update_back_holster(flash_holster: bool = false) -> void:
 	_holster_base_scale = base_sc * 0.78
 	_back_holster_sprite.texture = inactive_sp.texture
 	_back_holster_sprite.scale = _holster_base_scale
-	_back_holster_sprite.visible = true
+	_back_holster_sprite.visible = not _split_rig_active
 	_sync_back_holster_facing()
-	if flash_holster:
+	if flash_holster and not _split_rig_active:
 		_back_holster_sprite.modulate = Color(1.35, 1.35, 1.40, 1.0)
 		_back_holster_sprite.scale = _holster_base_scale * 1.15
 		var tw := _back_holster_sprite.create_tween()
@@ -1253,6 +1439,13 @@ func _find_nearest_target(zombies: Array, crates: Array, max_range: float) -> No
 
 func _get_weapon_muzzle_global_pos(weapon_id: String, dir: Vector2) -> Vector2:
 	var d := dir.normalized() if dir.length_squared() > 0.0001 else Vector2.RIGHT
+	if _split_rig_active and is_instance_valid(_split_upper_sprite):
+		var st := _split_stance_for_weapon(weapon_id, false)
+		var muzzles: Array = _split_muzzle_offsets.get(st, [])
+		if muzzles.size() == 16:
+			var idx := _split_angle_index(d)
+			var local_off: Vector2 = muzzles[idx]
+			return _split_upper_sprite.to_global(local_off)
 	var origin := weapon_rig.global_position if is_instance_valid(weapon_rig) else (global_position + Vector2(0.0, -7.5))
 	var forward_reach := _weapon_target_length(weapon_id) * 0.56 + 4.0
 	var lateral_off := 0.0
@@ -1633,17 +1826,30 @@ func take_damage(amount: float, can_bleed: bool = true) -> void:
 	emit_signal("hp_changed", hp, max_hp)
 	_hurt_anim_t = 0.18
 	_squash_scale = Vector2(1.14, 0.86)
-	if sprite:
+	var flash_targets: Array[CanvasItem] = []
+	if _split_rig_active:
+		if is_instance_valid(_split_legs_sprite):
+			flash_targets.append(_split_legs_sprite)
+		if is_instance_valid(_split_upper_sprite):
+			flash_targets.append(_split_upper_sprite)
+	elif is_instance_valid(sprite):
+		flash_targets.append(sprite)
+	if not flash_targets.is_empty():
 		if _hit_shader == null:
 			_hit_shader = Shader.new()
 			_hit_shader.code = HIT_FLASH_CODE
-		if not (sprite.material is ShaderMaterial):
-			var sm := ShaderMaterial.new()
-			sm.shader = _hit_shader
-			sprite.material = sm
-		(sprite.material as ShaderMaterial).set_shader_parameter("flash", 1.0)
+		for target in flash_targets:
+			if not (target.material is ShaderMaterial) or (target.material as ShaderMaterial).shader != _hit_shader:
+				var sm := ShaderMaterial.new()
+				sm.shader = _hit_shader
+				target.material = sm
+			(target.material as ShaderMaterial).set_shader_parameter("flash", 1.0)
 		var tw := create_tween()
-		tw.tween_method(func(v: float): if is_instance_valid(sprite): (sprite.material as ShaderMaterial).set_shader_parameter("flash", v), 1.0, 0.0, 0.14)
+		tw.tween_method(func(v: float):
+			for t in flash_targets:
+				if is_instance_valid(t) and t.material is ShaderMaterial:
+					(t.material as ShaderMaterial).set_shader_parameter("flash", v)
+		, 1.0, 0.0, 0.14)
 	if hp <= 0.0:
 		emit_signal("died")
 

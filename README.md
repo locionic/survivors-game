@@ -1,24 +1,28 @@
 # Z-Survivor: Outbreak
 
-Z-Survivor: Outbreak is a 960x540 tactical zombie survival game built with Godot 4.3. It combines scavenging, stealth, building defense, and Day/Night survival across two distinct quarantine districts.
+Z-Survivor: Outbreak is a 960x540 tactical zombie survival game built with Godot 4.3. It combines scavenging, stealth, building defense, close-quarters survival combat, and Day/Night hordes across quarantined districts.
 
 ## Core Loop
 
-- **Day Scavenge:** search containers, collect scrap and supplies, enter buildings, trade at the workbench, and barricade doors.
-- **Night Horde:** survive escalating infected waves while managing noise, ammunition, fever, stamina, and rescue objectives.
-- **Fog of War:** flashlight cones, proximity light, building shadows, and line-of-sight effects control visibility.
-- **Stealth & Noise:** crouching, controlled movement, gunfire, alarms, and barricades affect how quickly hordes arrive.
+- **Day Scavenge:** search landmark containers and vehicle trunks (Police Cruisers, Ambulances, Sedans—prying risks triggering car alarms unless crouched), collect scrap and supplies, trade at the workbench, and barricade doors and side windows.
+- **Night Horde:** survive escalating infected waves while managing noise, ammunition, panic, fever, stamina, grid blackouts, and rescue objectives.
+- **Shove, Knockdown & Stomp:** shove encroaching zombies (`Space`) to knock them prone, then stomp downed targets for lethal finishers.
+- **Panic & Heartbeat:** surrounding zombies, grabs, and nearby bosses drive panic, tightening sightlines, adding aim spread/flashlight tremor, and triggering a dynamic heartbeat pulse.
+- **Breakable & Vaultable Windows:** buildings feature interactive West/East windows that can be opened, shattered, cleared of glass, vaulted through (`F`), or boarded up (`Hold B`); non-boss zombies climb through open/broken windows and tumble prone inside.
+- **Fog of War:** flashlight cones, proximity light, burning barrels, building shadows, and window sightlines control visibility.
+- **Stealth & Noise:** crouching, controlled movement, gunfire, glass shatters, car alarms, and barricades affect how quickly hordes arrive.
 - **Extraction:** endure 10 waves, defeat boss threats, and reach extraction—or choose Endless Mode to continue Wave 11+.
-- **Districts:** Sector 7 — Suburbs offers balanced loot and open sightlines; Sector 9 — Industrial Yard adds tighter alleys, more scrap/planks and barrels, heavier horde pressure, and a Juggernaut boss.
+- **Districts & Sectors:** Sector 7 — Suburbs (with North Transit Gate to Sector 4 — Rail Yard freight tracks & boxcars) and Sector 9 — Industrial Yard (tighter alleys, heavier horde pressure, Juggernaut boss).
 - **Dawn Dilemmas:** 11 rotating bilingual risk/reward choices appear without repeating within a run.
 - **Special Threats:** Breachers smash doors and barricades, Screamers telegraph and emit noise spikes that pull nearby hordes, and Juggernauts charge and slam doors.
 - **Daily Seed:** run deterministic daily outbreaks or choose an unrestricted run seed.
 
-## Playable Cast
+## Playable Cast & Art Pipeline
 
-- 4 operators: SWAT, Scout, Pyro, and Medic
+- 4 operators (SWAT, Scout, Pyro, Medic) on 3-Band Toon 3D-to-pixel Split-Rigs (16-angle upper body + 4-direction legs)
+- 8 undead/boss archetypes and 3 distinct rescue NPCs (Dr. Vance, Ash, Kuro) on cohesive 3-Band Toon 4-direction sheets
 - 12 weapons across melee and firearm classes
-- Rescue characters, named Safehouse/Clinic/Diner/Hardware/Police landmarks
+- Named Safehouse/Clinic/Diner/Hardware/Police landmarks
 - English and Vietnamese UI/localization
 
 ## Controls
@@ -26,13 +30,15 @@ Z-Survivor: Outbreak is a 960x540 tactical zombie survival game built with Godot
 | Action | Keyboard / Pointer |
 |---|---|
 | Move | WASD or arrow keys |
-| Crouch / stealth | Ctrl or C |
-| Sprint / shove | Shift / Space |
-| Search / interact / open door | F |
-| Barricade door | Hold B |
+| Crouch / stealth (quieter movement & lower car-alarm risk) | Ctrl or C |
+| Sprint | Shift |
+| Shove / Stomp downed zombie | Space |
+| Search / pry trunk / rescue / open door / vault window | F |
+| Barricade door or window | Hold B |
 | Reload | R |
 | Throw tool | E |
-| Quick heal | Q |
+| Quick heal (bandage) | Q |
+| Take antibiotics (fever) | H |
 | Aim | Mouse / aim mode button |
 | Pause | Esc |
 | Switch weapon | 1 / 2 |
@@ -52,7 +58,7 @@ godot --headless --path . --import
 ./scripts/ci.sh
 ```
 
-The executable verification scene is [tests/verify_game.gd](tests/verify_game.gd). It validates lobby bounds, 64x64 SpriteFrames, roster animations, HUD, Wave/Dawn state, zombies, houses, and portal-safe fallbacks.
+The executable verification scene is [tests/verify_game.gd](tests/verify_game.gd). It validates lobby bounds, 64x64 SpriteFrames, 3-Band Toon rigs/NPCs, shove/stomp, panic, breakable/vaultable windows, lootable vehicle trunks & alarms, HUD, Wave/Dawn state, and portal-safe fallbacks.
 
 ## Web Export
 

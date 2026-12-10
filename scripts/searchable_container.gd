@@ -5,15 +5,17 @@ const SEARCH_TIME := 1.2
 
 var loot_theme: String = "street"
 var display_name: String = "SUPPLY CACHE"
+var linked_vehicle: Node = null
 var _progress := 0.0
 var _searched := false
 var _prompt: WorldInteractionPrompt
 var _sprite: Sprite2D = null
 var _fallback_lid: ColorRect = null
 
-func setup(theme: String, name: String) -> void:
+func setup(theme: String, name: String, vehicle: Node = null) -> void:
 	loot_theme = theme
 	display_name = name
+	linked_vehicle = vehicle
 
 func _ready() -> void:
 	add_to_group("searchable_containers")
@@ -23,9 +25,9 @@ func _ready() -> void:
 
 func _sprite_key() -> String:
 	match loot_theme:
-		"police":
+		"police", "police_car":
 			return "police"
-		"clinic":
+		"clinic", "ambulance":
 			return "clinic"
 		"diner":
 			return "diner"
@@ -87,9 +89,9 @@ func _apply_searched_visual() -> void:
 
 func _theme_color() -> Color:
 	match loot_theme:
-		"police":
+		"police", "police_car":
 			return Color("#475569")
-		"clinic":
+		"clinic", "ambulance":
 			return Color("#4B7663")
 		"diner":
 			return Color("#8A533C")
@@ -145,11 +147,24 @@ func _process(delta: float) -> void:
 			_apply_searched_visual()
 			queue_redraw()
 			_grant_supplies()
+			if is_instance_valid(linked_vehicle) and linked_vehicle.has_method("on_trunk_pried"):
+				linked_vehicle.on_trunk_pried(player.is_stealthing())
 	else:
 		player.set_searching(false)
 		_progress = 0.0
-		_prompt.set_prompt(GameData.t("[F] SEARCH %s" % display_name, "[F] LỤC SOÁT %s" % _localized_name()))
+		_prompt.set_prompt(_idle_prompt_text(player))
 		queue_redraw()
+
+func _idle_prompt_text(player: Player) -> String:
+	if is_instance_valid(linked_vehicle) and linked_vehicle.has_method("get_alarm_risk"):
+		var is_stealth := is_instance_valid(player) and player.is_stealthing()
+		var risk := float(linked_vehicle.get_alarm_risk(is_stealth))
+		if risk > 0.0:
+			var pct := int(round(risk * 100.0))
+			if is_stealth:
+				return GameData.t("[F] PRY %s (%d%% ALARM)" % [display_name, pct], "[F] CẠY %s (%d%% CÒI)" % [_localized_name(), pct])
+			return GameData.t("[F] PRY %s (%d%% • C:QUIET)" % [display_name, pct], "[F] CẠY %s (%d%% • C:ÊM)" % [_localized_name(), pct])
+	return GameData.t("[F] SEARCH %s" % display_name, "[F] LỤC SOÁT %s" % _localized_name())
 
 func _localized_name() -> String:
 	var names := {
@@ -158,6 +173,8 @@ func _localized_name() -> String:
 		"DINER COUNTER": "QUẦY ĂN",
 		"HARDWARE CACHE": "KHO ĐỒ NGHỀ",
 		"CAR TRUNK": "CỐP XE",
+		"CRUISER TRUNK": "CỐP XE CẢNH SÁT",
+		"AMBULANCE BAY": "KHOANG XE CỨU THƯƠNG",
 		"SUPPLY CRATE": "THÙNG TIẾP TẾ"
 	}
 	return str(names.get(display_name, display_name))
@@ -194,6 +211,18 @@ func _grant_supplies() -> void:
 			GameData.add_wood_planks(1)
 			GameData.add_gold(8)
 			_show_find(GameData.t("PLANKS + 8 SCRAP", "VÁN GỖ + 8 PHẾ LIỆU"))
+		"police_car":
+			var ammo_type := _ammo_type_for_current_firearm()
+			var rounds := _scavenge_rounds(randi_range(8, 14) if ammo_type != "shells" else randi_range(4, 7))
+			GameData.add_ammo(ammo_type, rounds)
+			GameData.add_craft_material("gun_parts", 1)
+			GameData.add_gold(10)
+			_show_find(GameData.t("+%d %s + GUN PARTS" % [rounds, ammo_type.to_upper()], "+%d ĐẠN %s + PHỤ TÙNG" % [rounds, ammo_type.to_upper()]))
+		"ambulance":
+			GameData.add_bandages(1)
+			GameData.add_antibiotics(1)
+			GameData.add_craft_material("med_chemicals", 1)
+			_show_find(GameData.t("BANDAGE + ANTIBIOTICS", "BĂNG GẠC + KHÁNG SINH"))
 		"car":
 			if randf() < 0.5:
 				var ammo_type := _ammo_type_for_current_firearm()
@@ -201,7 +230,11 @@ func _grant_supplies() -> void:
 				_show_find(GameData.t("%s AMMO" % ammo_type.to_upper(), "ĐẠN %s" % ammo_type.to_upper()))
 			else:
 				GameData.add_gold(12)
-				_show_find(GameData.t("+12 SCRAP", "+12 PHẾ LIỆU"))
+				if randf() < 0.35:
+					GameData.add_wood_planks(1)
+					_show_find(GameData.t("+12 SCRAP + PLANK", "+12 PHẾ LIỆU + VÁN"))
+				else:
+					_show_find(GameData.t("+12 SCRAP", "+12 PHẾ LIỆU"))
 		_:
 			var ammo_type := _ammo_type_for_current_firearm()
 			GameData.add_ammo(ammo_type, _scavenge_rounds(6))

@@ -152,16 +152,16 @@ const HIT_FLASH_CODE: String = "shader_type canvas_item;\nuniform float flash : 
 func _attach_flashlight() -> void:
 	_personal_light = PointLight2D.new()
 	_personal_light.position = Vector2(0.0, -14.0)
-	_personal_light.energy = 0.24
+	_personal_light.energy = 0.36
 	_personal_light.color = Color("#FDE68A")
 	_personal_light.texture = UITheme.radial_light_texture()
-	_personal_light.texture_scale = 1.62
+	_personal_light.texture_scale = 1.85
 	add_child(_personal_light)
 
 	_flashlight = PointLight2D.new()
 	_flashlight.position = Vector2(0.0, -14.0)
-	_flashlight.energy = 0.44
-	_flashlight.color = Color("#FFF1C2")
+	_flashlight.energy = 0.66
+	_flashlight.color = Color("#FFF4CF")
 	_flashlight.texture = UITheme.cone_light_texture()
 	_flashlight.texture_scale = 3.90
 	add_child(_flashlight)
@@ -284,7 +284,7 @@ func _update_flashlight(delta: float) -> void:
 	var is_night := GameData.is_night_time()
 	var target_cone_scale := get_flashlight_target_scale()
 	_flashlight.texture_scale = lerpf(_flashlight.texture_scale, target_cone_scale, clampf(10.0 * delta, 0.0, 1.0))
-	var base_energy := 0.46 if is_night else 0.04
+	var base_energy := 0.68 if is_night else 0.05
 	if (hp < max_hp * 0.30 or panic_level > 0.70) and is_night:
 		var t_ms := float(Time.get_ticks_msec())
 		var flicker_depth := 0.28 if hp < max_hp * 0.30 else 0.14 * clampf((panic_level - 0.70) / 0.30, 0.0, 1.0)
@@ -292,7 +292,7 @@ func _update_flashlight(delta: float) -> void:
 	else:
 		_flashlight.energy = base_energy
 	if is_instance_valid(_personal_light):
-		_personal_light.energy = 0.34 if is_night else 0.04
+		_personal_light.energy = 0.50 if is_night else 0.05
 	_gun_recoil_offset = lerpf(_gun_recoil_offset, 0.0, clampf(18.0 * delta, 0.0, 1.0))
 	_gun_recoil_tilt = lerpf(_gun_recoil_tilt, 0.0, clampf(18.0 * delta, 0.0, 1.0))
 	var firearm := _firearm_slot()

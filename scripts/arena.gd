@@ -430,12 +430,15 @@ func _spawn_random_street_props() -> void:
 			var use_cruiser := (i % 5 == 2 and cruiser_tex != null)
 			var use_amb := (i % 6 == 3 and ambulance_tex != null)
 			if use_cruiser:
+				car.setup_vehicle("police")
 				sp.texture = cruiser_tex
 				sp.scale = Vector2(1.08, 1.08)
 			elif use_amb:
+				car.setup_vehicle("ambulance")
 				sp.texture = ambulance_tex
 				sp.scale = Vector2(1.05, 1.05)
 			else:
+				car.setup_vehicle("sedan")
 				sp.texture = car_tex
 				sp.scale = Vector2(1.6, 1.6)
 			sp.rotation = randf_range(-0.26, 0.26)
@@ -633,7 +636,7 @@ func _spawn_sector_landmarks() -> void:
 	props_layer.add_child(clinic_mat)
 	var amb_landmark_tex: Texture2D = load("res://assets/textures/env/wrecked_ambulance.png") if ResourceLoader.exists("res://assets/textures/env/wrecked_ambulance.png") else null
 	if amb_landmark_tex and not _inside_any_house(Vector2(598.0, -48.0), 36.0):
-		_spawn_solid_street_prop(amb_landmark_tex, Vector2(598.0, -48.0), Vector2(92.0, 44.0), Vector2(1.04, 1.04), "ClinicWreckedAmbulance", -0.14)
+		_spawn_landmark_vehicle(amb_landmark_tex, Vector2(598.0, -48.0), Vector2(92.0, 44.0), Vector2(1.04, 1.04), "ClinicWreckedAmbulance", "ambulance", -0.14)
 
 	# 3. Diner patio booth outside Diner
 	var patio_tex: Texture2D = load("res://assets/textures/env/prop_diner_booth.png") if ResourceLoader.exists("res://assets/textures/env/prop_diner_booth.png") else null
@@ -688,7 +691,7 @@ func _spawn_sector_landmarks() -> void:
 	props_layer.add_child(pd_strip)
 	var pd_cruiser_tex: Texture2D = load("res://assets/textures/env/wrecked_police_cruiser.png") if ResourceLoader.exists("res://assets/textures/env/wrecked_police_cruiser.png") else null
 	if pd_cruiser_tex and not _inside_any_house(Vector2(-128.0, -398.0), 18.0):
-		_spawn_solid_street_prop(pd_cruiser_tex, Vector2(-128.0, -398.0), Vector2(86.0, 42.0), Vector2(1.06, 1.06), "PoliceWreckedCruiser", 0.18)
+		_spawn_landmark_vehicle(pd_cruiser_tex, Vector2(-128.0, -398.0), Vector2(86.0, 42.0), Vector2(1.06, 1.06), "PoliceWreckedCruiser", "police", 0.18)
 
 	# Sector 4 Rail Yard overlay (tiled weathered steel tracks, bumper stops & freight boxcars)
 	var rail_yard_node := Node2D.new()
@@ -1019,26 +1022,33 @@ uniform vec2 viewport_size = vec2(960.0, 540.0);
 uniform vec2 player_screen = vec2(480.0, 270.0);
 uniform vec2 flashlight_direction = vec2(1.0, 0.0);
 uniform float fog_max_alpha = 0.42;
-uniform float aura_inner = 48.0;
-uniform float aura_outer = 210.0;
+uniform float aura_inner = 58.0;
+uniform float aura_outer = 228.0;
 uniform float cone_range = 260.0;
 uniform float cone_cos_inner = 0.89;
 uniform float cone_cos_outer = 0.73;
 uniform int barrel_count = 0;
 uniform vec2 barrel_screens[8];
-uniform float barrel_radius = 104.0;
+uniform float barrel_radius = 128.0;
 uniform int house_count = 0;
 uniform vec4 house_rects[6];
 void fragment() {
 	vec2 pixel = UV * viewport_size;
 	vec2 to_pixel = pixel - player_screen;
 	float distance_to_player = length(to_pixel);
-	float awareness = 0.92 * pow(1.0 - smoothstep(aura_inner, aura_outer, distance_to_player), 1.25);
+	float awareness = 0.96 * pow(1.0 - smoothstep(aura_inner, aura_outer, distance_to_player), 1.15);
 	vec2 direction = distance_to_player > 0.001 ? (to_pixel / distance_to_player) : normalize(flashlight_direction);
 	float cone_dot = dot(direction, normalize(flashlight_direction));
 	float cone_base = smoothstep(8.0, 84.0, distance_to_player);
-	float cone = cone_base * smoothstep(cone_cos_outer, cone_cos_inner, cone_dot) * pow(1.0 - smoothstep(cone_range * 0.42, cone_range, distance_to_player), 1.35);
-	float visible = clamp(awareness + cone * (1.0 - awareness * 0.55), 0.0, 1.0);
+	float cone = cone_base * smoothstep(cone_cos_outer, cone_cos_inner, cone_dot) * pow(1.0 - smoothstep(cone_range * 0.45, cone_range, distance_to_player), 1.25);
+	float barrel_vis = 0.0;
+	for (int b = 0; b < 8; b++) {
+		if (b < barrel_count) {
+			float bd = length(pixel - barrel_screens[b]);
+			barrel_vis = max(barrel_vis, 0.78 * (1.0 - smoothstep(barrel_radius * 0.25, barrel_radius, bd)));
+		}
+	}
+	float visible = clamp(max(awareness + cone * (1.0 - awareness * 0.55), barrel_vis), 0.0, 1.0);
 	if (fog_max_alpha > 0.7) {
 		for (int h = 0; h < 6; h++) {
 			if (h < house_count) {
@@ -1057,7 +1067,7 @@ void fragment() {
 	}
 	float dither = (fract(sin(dot(pixel, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 1.5 / 255.0;
 	float darkness = clamp(fog_max_alpha * (1.0 - clamp(visible, 0.0, 1.0)) + dither, 0.0, 1.0);
-	COLOR = vec4(vec3(0.024, 0.035, 0.063), darkness);
+	COLOR = vec4(vec3(0.032, 0.048, 0.082), darkness);
 }
 """
 	_fog_material = ShaderMaterial.new()
@@ -1230,7 +1240,9 @@ func _start_run() -> void:
 		_spawn_searchable_container(str(hd["theme"]), container_name, hd["pos"] + Vector2(35, -20))
 	for car in get_tree().get_nodes_in_group("cars"):
 		if is_instance_valid(car):
-			_spawn_searchable_container("car", "CAR TRUNK", car.global_position + Vector2(38, 4))
+			var trunk_theme: String = car.get_trunk_theme() if car.has_method("get_trunk_theme") else "car"
+			var trunk_name: String = car.get_trunk_name() if car.has_method("get_trunk_name") else "CAR TRUNK"
+			_spawn_searchable_container(trunk_theme, trunk_name, car.global_position + Vector2(38, 4), car)
 	rescued_survivor_ids.clear()
 	second_wind_used = false
 	_spawn_rescue_survivors()
@@ -1478,7 +1490,7 @@ func trigger_grid_blackout(duration: float = -1.0) -> void:
 		if is_instance_valid(_streetlamp_lights[i]):
 			_streetlamp_lights[i].energy = 0.0
 	if is_instance_valid(_canvas_modulate):
-		_canvas_modulate.color = Color(0.18, 0.24, 0.36)
+		_canvas_modulate.color = Color(0.24, 0.31, 0.44)
 	if is_instance_valid(_rain_particles):
 		_rain_particles.amount = 165
 		_rain_particles.initial_velocity_min = 560.0
@@ -1515,14 +1527,14 @@ func _end_grid_blackout() -> void:
 	if was_active:
 		_set_phase_environment(phase == "horde" or GameData.is_night_time())
 	else:
-		var target_energy := 0.32 if (phase == "horde" or GameData.is_night_time()) else 0.5
+		var target_energy := 0.52 if (phase == "horde" or GameData.is_night_time()) else 0.55
 		for i in range(_streetlamp_lights.size()):
 			if is_instance_valid(_streetlamp_lights[i]):
 				_streetlamp_lights[i].energy = target_energy
 
 func _set_phase_environment(horde_night: bool) -> void:
 	if _canvas_modulate:
-		var target := Color(0.26, 0.33, 0.46) if (horde_night or GameData.is_night_time()) else Color(0.96, 0.94, 0.89)
+		var target := Color(0.36, 0.44, 0.59) if (horde_night or GameData.is_night_time()) else Color(0.96, 0.94, 0.89)
 		var transition := create_tween()
 		transition.tween_property(_canvas_modulate, "color", target, 1.0)
 	if _rain_particles:
@@ -1538,7 +1550,7 @@ func _set_phase_environment(horde_night: bool) -> void:
 			_rain_particles.color = Color(0.72, 0.82, 0.96, 0.32 if horde_night else 0.20)
 	for i in range(_streetlamp_lights.size()):
 		if is_instance_valid(_streetlamp_lights[i]):
-			_streetlamp_lights[i].energy = 0.32 if horde_night else 0.5
+			_streetlamp_lights[i].energy = 0.52 if horde_night else 0.55
 
 func _spawn_crates_and_barrels(count: int) -> void:
 	var existing := get_tree().get_nodes_in_group("explosive_barrels").size()
@@ -1574,9 +1586,33 @@ func _container_name_for_theme(theme: String) -> String:
 		_:
 			return "SUPPLY CRATE"
 
-func _spawn_searchable_container(theme: String, container_name: String, spawn_position: Vector2) -> void:
+func _spawn_landmark_vehicle(tex: Texture2D, pos: Vector2, box_size: Vector2, sp_scale: Vector2, node_name: String, vehicle_kind: String, rot_rad: float = 0.0) -> CarAlarm:
+	var car := CarAlarm.new()
+	car.name = node_name
+	car.position = pos
+	car.setup_vehicle(vehicle_kind)
+	var car_collision := CollisionShape2D.new()
+	var car_shape := RectangleShape2D.new()
+	car_shape.size = box_size
+	car_collision.shape = car_shape
+	car.add_child(car_collision)
+	var car_sh := UITheme.make_ground_shadow(Vector2(box_size.x * 0.52, box_size.y * 0.44), 12.0, 0.36)
+	car_sh.position = Vector2(0.0, 14.0)
+	car_sh.z_index = -6
+	car.add_child(car_sh)
+	var sp := Sprite2D.new()
+	sp.texture = tex
+	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sp.scale = sp_scale
+	sp.rotation = rot_rad
+	sp.z_index = -4
+	car.add_child(sp)
+	props_layer.add_child(car)
+	return car
+
+func _spawn_searchable_container(theme: String, container_name: String, spawn_position: Vector2, linked_vehicle: Node = null) -> void:
 	var container := SEARCHABLE_CONTAINER_SCRIPT.new() as SearchableContainer
-	container.setup(theme, container_name)
+	container.setup(theme, container_name, linked_vehicle)
 	container.position = spawn_position
 	world_layer.add_child(container)
 
@@ -1712,7 +1748,7 @@ func _process(delta: float) -> void:
 			if _blackout_active:
 				_streetlamp_lights[i].energy = 0.0
 			else:
-				var lamp_base := 0.29 if phase == "horde" or phase == "clear" else 0.45
+				var lamp_base := 0.50 if phase == "horde" or phase == "clear" else 0.55
 				_streetlamp_lights[i].energy = lamp_base + 0.04 * sin(_light_clock * (5.0 + float(i) * 0.4) + float(i))
 
 	# Sync virtual joystick
@@ -1742,7 +1778,7 @@ func _process(delta: float) -> void:
 		if DisplayServer.get_name() != "headless" and not dawn_modal.visible:
 			dawn_modal.open_dilemma(report)
 	if is_instance_valid(_canvas_modulate):
-		var target_mod := Color(0.18, 0.24, 0.36) if _blackout_active else (Color(0.26, 0.33, 0.46) if is_night else Color(1.18, 1.16, 1.10))
+		var target_mod := Color(0.24, 0.31, 0.44) if _blackout_active else (Color(0.36, 0.44, 0.59) if is_night else Color(1.18, 1.16, 1.10))
 		_canvas_modulate.color = _canvas_modulate.color.lerp(target_mod, clampf(1.5 * delta, 0.0, 1.0))
 
 	hud.update_clock(GameData.day_count, GameData.time_of_day, is_night)
@@ -1916,10 +1952,10 @@ func _update_fog_and_visibility(delta: float) -> void:
 		lz_pad.modulate.a = 0.0 if (is_night and not _extraction_active) else 1.0
 	var dusk_fog := 0.0
 	if is_night:
-		dusk_fog = 1.0
+		dusk_fog = 0.94 if _blackout_active else 0.84
 	elif GameData.time_of_day >= 17.0:
 		dusk_fog = lerpf(0.0, 0.45, clampf((GameData.time_of_day - 17.0) / 2.0, 0.0, 1.0))
-	if _blackout_active and dusk_fog < 1.0:
+	if _blackout_active and dusk_fog < 0.94:
 		dusk_fog = maxf(dusk_fog, 0.92)
 	if _lightning_flash_timer > 0.0:
 		dusk_fog = 0.12
@@ -1933,7 +1969,7 @@ func _update_fog_and_visibility(delta: float) -> void:
 	_fog_material.set_shader_parameter("cone_range", cone_range)
 	_fog_material.set_shader_parameter("cone_cos_inner", lerpf(0.89, 0.945, panic))
 	_fog_material.set_shader_parameter("cone_cos_outer", lerpf(0.73, 0.84, panic))
-	_fog_material.set_shader_parameter("aura_outer", lerpf(210.0, 165.0, panic))
+	_fog_material.set_shader_parameter("aura_outer", lerpf(228.0, 168.0, panic))
 	var vp_rect := Rect2(Vector2.ZERO, get_viewport_rect().size).grow(180.0)
 	var barrel_screens := PackedVector2Array()
 	var barrel_idx := 0

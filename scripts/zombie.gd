@@ -1094,9 +1094,9 @@ func _get_steered_target(raw_target: Vector2) -> Vector2:
 				if zombie_inside and not target_inside:
 					return wc if global_position.distance_to(win_in) <= 18.0 else win_in
 				var on_west: bool = wout.x < (h as Node2D).global_position.x
-				var side_clear: bool = (global_position.x <= rect.position.x - 24.0) if on_west else (global_position.x >= rect.end.x + 24.0)
+				var side_clear: bool = (global_position.x <= rect.position.x - 32.0) if on_west else (global_position.x >= rect.end.x + 32.0)
 				if (global_position.y < rect.position.y - 4.0 or global_position.y > rect.end.y + 4.0) and not side_clear:
-					return Vector2(wout.x, rect.position.y - 34.0 if global_position.y < rect.position.y else rect.end.y + 34.0)
+					return Vector2(wout.x, rect.position.y - 40.0 if global_position.y < rect.position.y else rect.end.y + 40.0)
 				return wc if global_position.distance_to(wout) <= 18.0 else wout
 
 		if target_inside and not zombie_inside:
@@ -1105,8 +1105,8 @@ func _get_steered_target(raw_target: Vector2) -> Vector2:
 				return door_pt
 			if absf(global_position.x - door_pt.x) <= 40.0 and global_position.y >= door_pt.y - 10.0 and global_position.y <= out_pt.y + 24.0:
 				return in_pt if passable else door_pt
-			var side_x := (rect.position.x - 26.0) if global_position.x < h.global_position.x else (rect.end.x + 26.0)
-			if global_position.y < rect.end.y - 4.0 and global_position.x > rect.position.x - 20.0 and global_position.x < rect.end.x + 20.0 and absf(global_position.x - side_x) > 18.0:
+			var side_x := (rect.position.x - 38.0) if global_position.x < h.global_position.x else (rect.end.x + 38.0)
+			if global_position.y < rect.end.y - 4.0 and global_position.x > rect.position.x - 32.0 and global_position.x < rect.end.x + 32.0 and absf(global_position.x - side_x) > 10.0:
 				return Vector2(side_x, global_position.y)
 			if global_position.y < out_pt.y - 10.0:
 				return Vector2(side_x, out_pt.y)

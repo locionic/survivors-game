@@ -1791,6 +1791,47 @@ func _ready() -> void:
 	assert(not bool(test_house.get_window_approach_points(0)["barricaded"]), "Destroying window barricade must clear barricaded state")
 	assert(arena.has_unobstructed_sight(west_info["outside"], west_info["inside"]), "Destroying window barricade must restore sightlines")
 
+	# v1.4 Rescue NPC 4-Direction 3-Band Toon Sheets
+	for npc_id in ["vance", "ash", "kuro", "npc"]:
+		var npc_sf_path := "res://assets/textures/custom/survivor_%s_spriteframes.tres" % npc_id
+		_verify_directional_frames(npc_sf_path, ["right", "left", "down", "up"])
+		var npc_sf := load(npc_sf_path) as SpriteFrames
+		assert(npc_sf.get_frame_texture("walk_left", 0) != npc_sf.get_frame_texture("walk_right", 0), "NPC %s must have distinct directional frames (not 1-dir strip)" % npc_id)
+
+	# v1.4 Lootable Vehicles + Crouch-Reducible Car Alarm Gamble
+	var landmark_amb := arena.props_layer.get_node_or_null("ClinicWreckedAmbulance") as CarAlarm
+	var landmark_pd := arena.props_layer.get_node_or_null("PoliceWreckedCruiser") as CarAlarm
+	assert(is_instance_valid(landmark_amb) and landmark_amb.vehicle_kind == "ambulance", "Clinic ambulance must be a lootable CarAlarm(ambulance)")
+	assert(is_instance_valid(landmark_pd) and landmark_pd.vehicle_kind == "police", "Police cruiser must be a lootable CarAlarm(police)")
+	assert(landmark_pd.get_alarm_risk(true) < landmark_pd.get_alarm_risk(false), "Crouching must reduce car alarm risk when prying trunk")
+	var found_police_trunk := false
+	var found_amb_trunk := false
+	for sc in get_tree().get_nodes_in_group("searchable_containers"):
+		if sc is SearchableContainer:
+			if sc.linked_vehicle == landmark_pd and sc.loot_theme == "police_car":
+				found_police_trunk = true
+			elif sc.linked_vehicle == landmark_amb and sc.loot_theme == "ambulance":
+				found_amb_trunk = true
+	assert(found_police_trunk and found_amb_trunk, "Landmark police cruiser and ambulance must spawn linked themed trunk containers")
+	var ab_before := GameData.antibiotics_count
+	var bg_before := GameData.bandage_count
+	var test_amb_trunk := arena.SEARCHABLE_CONTAINER_SCRIPT.new() as SearchableContainer
+	test_amb_trunk.setup("ambulance", "AMBULANCE BAY", landmark_amb)
+	arena.world_layer.add_child(test_amb_trunk)
+	test_amb_trunk._grant_supplies()
+	assert(GameData.antibiotics_count == ab_before + 1 and GameData.bandage_count == bg_before + 1, "Ambulance bay loot must grant +1 bandage and +1 antibiotic")
+	test_amb_trunk.queue_free()
+	var alarms_v14 := GameData.car_alarms_triggered
+	assert(landmark_pd.on_trunk_pried(false, 0.01), "Forced low roll on armed cruiser trunk must trigger car alarm")
+	assert(GameData.car_alarms_triggered == alarms_v14 + 1 and landmark_pd.alarm_active, "Triggered cruiser trunk must activate alarm and increment counter")
+	assert(is_equal_approx(landmark_pd.get_alarm_risk(false), 0.0), "Already-triggered vehicle must have 0% remaining alarm risk")
+
+	# v1.4 Night Readability Checks
+	GameData.time_of_day = 21.0
+	arena._update_fog_and_visibility(0.016)
+	var night_fog_alpha := float(arena._fog_material.get_shader_parameter("fog_max_alpha"))
+	assert(night_fog_alpha >= 0.78 and night_fog_alpha <= 0.88, "Normal night fog alpha should keep silhouettes readable (got %.2f)" % night_fog_alpha)
+
 	GameData.end_run(false)
 
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")

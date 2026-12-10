@@ -1878,6 +1878,52 @@ func _ready() -> void:
 			clinic_floor_ok = is_instance_valid(fsp) and fsp.texture != null and fsp.texture.resource_path.ends_with("floor_clinic_tile.png")
 	assert(clinic_floor_ok, "Clinic interior must use floor_clinic_tile.png")
 
+	# v1.7 Safehouse Backup Generator Loop + Animated Extraction Chopper
+	var sh_house: HouseBuilding = null
+	for h in arena._houses:
+		if is_instance_valid(h) and h.is_safehouse():
+			sh_house = h
+			break
+	assert(sh_house != null, "Safehouse must exist for v1.7 generator verification")
+	sh_house.reset_safehouse_generator()
+	assert(not sh_house.is_generator_powered() and is_equal_approx(sh_house.generator_fuel, 55.0), "Safehouse generator should start off at 55% fuel")
+	arena.player.global_position = sh_house.get_generator_world_pos()
+	assert(sh_house.interact_generator(arena.player), "[F] near Safehouse generator must start it")
+	assert(sh_house.is_generator_powered(), "Generator must report powered once started")
+	sh_house._player_inside = true
+	arena.player.hp = maxf(10.0, arena.player.max_hp - 20.0)
+	sh_house.door_hp = 50.0
+	var hp_pre_gen: float = arena.player.hp
+	var fuel_pre_gen: float = sh_house.generator_fuel
+	sh_house._update_safehouse_generator(1.0, arena.player)
+	assert(sh_house.generator_fuel < fuel_pre_gen, "Running generator must burn fuel over time")
+	assert(arena.player.hp > hp_pre_gen and sh_house.door_hp > 50.0, "Powered Safehouse generator must slowly heal player and repair door")
+	assert(is_instance_valid(sh_house._generator_light) and sh_house._generator_light.energy > 0.7, "Powered generator must illuminate Safehouse floodlight")
+	GameData.run_gold = 25
+	assert(sh_house.refuel_generator(true), "Refueling generator with 10 scrap must succeed")
+	assert(GameData.run_gold == 15 and sh_house.generator_fuel > 90.0, "Refueling generator must spend 10 scrap and add fuel")
+	sh_house.generator_fuel = 1.0
+	sh_house._update_safehouse_generator(1.0, arena.player)
+	assert(not sh_house.is_generator_powered(), "Generator must stall cleanly when fuel hits 0%")
+
+	assert(ResourceLoader.exists("res://assets/textures/env/extraction_chopper_hull.png"), "Missing v1.7 extraction_chopper_hull.png")
+	assert(ResourceLoader.exists("res://assets/textures/env/extraction_chopper_rotor.png"), "Missing v1.7 extraction_chopper_rotor.png")
+	assert(SoundFX._sfx.has("generator_start") and SoundFX._sfx["generator_start"] != null, "Missing v1.7 generator_start.ogg SFX")
+	assert(is_instance_valid(SoundFX._chopper_player) and SoundFX._chopper_player.stream != null, "Missing v1.7 chopper_rotor.ogg stream")
+	arena._start_extraction_lz()
+	assert(is_instance_valid(arena._chopper_node) and is_instance_valid(arena._chopper_rotor), "Extraction LZ must spawn animated ExtractionChopper + rotor")
+	var rot_before: float = arena._chopper_rotor.rotation
+	var pos_before: Vector2 = arena._chopper_node.global_position
+	arena._extraction_timer = 4.0
+	arena._update_extraction_chopper(0.2)
+	assert(arena._chopper_rotor.rotation > rot_before, "Chopper rotor must spin during extraction")
+	assert(arena._chopper_node.global_position.distance_to(arena._lz_node.global_position) < pos_before.distance_to(arena._lz_node.global_position), "Chopper must descend toward LZ as extraction timer ticks down")
+	arena._clear_extraction_chopper()
+	if is_instance_valid(arena._lz_node):
+		arena._lz_node.queue_free()
+		arena._lz_node = null
+	arena._extraction_active = false
+
 	GameData.end_run(false)
 
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")

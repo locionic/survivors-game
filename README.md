@@ -11,7 +11,8 @@ Z-Survivor: Outbreak is a 960x540 tactical zombie survival game built with Godot
 - **Breakable & Vaultable Windows:** buildings feature interactive West/East windows that can be opened, shattered, cleared of glass, vaulted through (`F`), or boarded up (`Hold B`); non-boss zombies climb through open/broken windows and tumble prone inside.
 - **Fog of War:** flashlight cones, proximity light, burning barrels, building shadows, and window sightlines control visibility.
 - **Stealth & Noise:** crouching, controlled movement, gunfire, glass shatters, car alarms, and barricades affect how quickly hordes arrive.
-- **Extraction:** endure 10 waves, defeat boss threats, and reach extraction—or choose Endless Mode to continue Wave 11+.
+- **Safehouse Backup Generator:** start and refuel (`F`, 10 scrap) the Safehouse diesel generator to keep floodlights burning through Grid Blackouts, cut panic, heal HP/stamina, and auto-repair the Safehouse door—at the cost of diesel hum noise that draws nearby zombies.
+- **Extraction:** endure 10 waves, defeat boss threats, and hold the central LZ as the animated Vanguard Extraction Chopper descends through rotor wash—or choose Endless Mode to continue Wave 11+.
 - **Districts & Sectors:** Sector 7 — Suburbs (with North Transit Gate to Sector 4 — Rail Yard freight tracks & boxcars) and Sector 9 — Industrial Yard (tighter alleys, heavier horde pressure, Juggernaut boss).
 - **Dawn Dilemmas:** 11 rotating bilingual risk/reward choices appear without repeating within a run.
 - **Special Threats:** Breachers smash doors and barricades, Screamers telegraph and emit noise spikes that pull nearby hordes, and Juggernauts charge and slam doors.

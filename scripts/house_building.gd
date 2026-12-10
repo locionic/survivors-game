@@ -12,6 +12,9 @@ const WINDOW_HEIGHT: float = 52.0
 const WINDOW_BARRICADE_HP: float = 80.0
 const WINDOW_BARRICADE_PLANKS: int = 2
 const WINDOW_BARRICADE_SCRAP: int = 8
+const GEN_REFUEL_SCRAP: int = 10
+const GEN_REFUEL_AMOUNT: float = 45.0
+const GEN_FUEL_BURN_RATE: float = 2.2
 
 @export var house_size: Vector2 = Vector2(280, 220)
 @export var house_label: String = "SAFEHOUSE"
@@ -44,6 +47,14 @@ var _door_leaf_rest_pos: Vector2 = Vector2(-34.0, 0.0)
 var _dark_occlusion: ColorRect
 var _windows: Array[Dictionary] = []
 var _window_textures: Dictionary = {}
+var generator_running: bool = false
+var generator_fuel: float = 55.0
+var _generator_position: Vector2 = Vector2(72.0, -4.0)
+var _generator_sprite: Sprite2D = null
+var _generator_light: PointLight2D = null
+var _generator_prompt: WorldInteractionPrompt = null
+var _generator_hum_cd: float = 0.0
+var _generator_vib_t: float = 0.0
 
 func _ready() -> void:
 	add_to_group("houses")
@@ -250,6 +261,9 @@ func _build_house() -> void:
 		_bench_prompt = _make_prompt("[F] OPEN WORKBENCH", _workbench_position + Vector2(-95.0, -35.0))
 		_bench_prompt.visible = false
 		add_child(_bench_prompt)
+		_generator_prompt = _make_prompt("[F] START GENERATOR", _generator_position + Vector2(-120.0, -44.0), 320.0)
+		_generator_prompt.visible = false
+		add_child(_generator_prompt)
 
 func _add_roof_architecture(hw: float, hh: float, door_w: float) -> void:
 	# Lower roof slope shading for 3/4 depth
@@ -664,6 +678,16 @@ func _add_thematic_props(hw: float, hh: float) -> void:
 			_add_sprite_prop("res://assets/textures/env/prop_cot_bed.png", Vector2(-hw + 54.0, -hh + 44.0), Vector2.ONE, -3, "SafehouseCot")
 			_add_sprite_prop("res://assets/textures/env/prop_metal_shelf.png", Vector2(hw - 56.0, -hh + 38.0), Vector2.ONE, -3, "SafehouseRack")
 			_add_sprite_prop("res://assets/textures/env/prop_table.png", Vector2(hw - 56.0, hh - 56.0), Vector2(0.95, 0.95), -3, "SafehouseTable")
+			_generator_sprite = _add_sprite_prop("res://assets/textures/env/prop_generator.png", _generator_position, Vector2(1.02, 1.02), -2, "SafehouseGenerator")
+			_generator_light = PointLight2D.new()
+			_generator_light.name = "GeneratorFloodlight"
+			_generator_light.texture = UITheme.radial_light_texture()
+			_generator_light.color = Color("#FFCA62")
+			_generator_light.energy = 0.0
+			_generator_light.texture_scale = 3.2
+			_generator_light.position = _generator_position
+			_generator_light.z_index = -1
+			add_child(_generator_light)
 		"clinic":
 			_add_sprite_prop("res://assets/textures/env/prop_clinic_gurney.png", Vector2(-hw + 62.0, -hh + 52.0), Vector2.ONE, -3, "ClinicGurney")
 			_add_sprite_prop("res://assets/textures/env/prop_med_cabinet.png", Vector2(hw - 42.0, -hh + 46.0), Vector2.ONE, -3, "ClinicMedCabinet")
@@ -897,6 +921,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if interact_nearest_window(player):
 			get_viewport().set_input_as_handled()
 			return
+	if is_safehouse() and event.keycode == KEY_F:
+		if interact_generator(player):
+			get_viewport().set_input_as_handled()
+			return
 	if is_safehouse() and workbench_enabled:
 		if event.keycode == KEY_F and player.global_position.distance_to(to_global(_workbench_position)) <= 64.0:
 			emit_signal("workbench_requested")
@@ -904,6 +932,87 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_C and is_player_inside():
 			emit_signal("craft_requested")
 			get_viewport().set_input_as_handled()
+
+func is_generator_powered() -> bool:
+	return is_safehouse() and generator_running and generator_fuel > 0.0
+
+func get_generator_world_pos() -> Vector2:
+	return to_global(_generator_position)
+
+func reset_safehouse_generator() -> void:
+	if not is_safehouse():
+		return
+	generator_running = false
+	generator_fuel = 55.0
+	_generator_hum_cd = 0.0
+	if is_instance_valid(_generator_light):
+		_generator_light.energy = 0.0
+	if is_instance_valid(_generator_sprite):
+		_generator_sprite.position = _generator_position
+		_generator_sprite.modulate = Color.WHITE
+	queue_redraw()
+
+func refuel_generator(consume_scrap: bool = true) -> bool:
+	if not is_safehouse():
+		return false
+	if generator_fuel >= 99.5:
+		return false
+	if consume_scrap:
+		if GameData.run_gold < GEN_REFUEL_SCRAP:
+			SoundFX.play("deny", 0.05, -6.0)
+			FloatingText.spawn(get_generator_world_pos() + Vector2(0, -24), GameData.t("NEED 10 SCRAP FOR FUEL", "CẦN 10 PHẾ LIỆU ĐỔ XĂNG"), UITheme.CRIMSON, 13)
+			return false
+		GameData.run_gold -= GEN_REFUEL_SCRAP
+		GameData.emit_signal("gold_updated", GameData.total_gold, GameData.run_gold)
+	generator_fuel = minf(100.0, generator_fuel + GEN_REFUEL_AMOUNT)
+	SoundFX.play("shop_buy", 0.06, -6.0)
+	FloatingText.spawn(get_generator_world_pos() + Vector2(0, -24), GameData.t("GENERATOR FUELED (%.0f%%)", "ĐÃ ĐỔ XĂNG MÁY PHÁT (%.0f%%)") % generator_fuel, UITheme.GREEN, 13)
+	queue_redraw()
+	return true
+
+func set_generator_running(active: bool) -> bool:
+	if not is_safehouse():
+		return false
+	if active:
+		if generator_fuel <= 0.0:
+			return false
+		if not generator_running:
+			generator_running = true
+			_generator_hum_cd = 1.5
+			SoundFX.play("generator_start", 0.04, -4.0)
+			var arena := _get_arena_node()
+			if arena and arena.has_method("emit_noise"):
+				arena.emit_noise(get_generator_world_pos(), 480.0, 2)
+			FloatingText.spawn(get_generator_world_pos() + Vector2(0, -28), GameData.t("GENERATOR ONLINE — FLOODLIGHTS ON!", "MÁY PHÁT ĐÃ BẬT — ĐÈN PHA SÁNG!"), UITheme.AMBER, 14)
+	else:
+		if generator_running:
+			generator_running = false
+			SoundFX.play("click", 0.06, -5.0)
+			FloatingText.spawn(get_generator_world_pos() + Vector2(0, -24), GameData.t("GENERATOR SHUT DOWN", "ĐÃ TẮT MÁY PHÁT"), UITheme.MUTED, 13)
+		if is_instance_valid(_generator_light):
+			_generator_light.energy = 0.0
+		if is_instance_valid(_generator_sprite):
+			_generator_sprite.position = _generator_position
+			_generator_sprite.modulate = Color.WHITE
+	queue_redraw()
+	return true
+
+func interact_generator(player: Node2D) -> bool:
+	if not is_safehouse() or not is_instance_valid(player):
+		return false
+	if player.global_position.distance_to(get_generator_world_pos()) > 64.0:
+		return false
+	if not generator_running:
+		if generator_fuel <= 5.0:
+			if not refuel_generator(true):
+				return true
+		set_generator_running(true)
+		return true
+	if generator_fuel < 80.0 and GameData.run_gold >= GEN_REFUEL_SCRAP:
+		refuel_generator(true)
+		return true
+	set_generator_running(false)
+	return true
 
 func _add_wall(center: Vector2, sz: Vector2) -> void:
 	var body := StaticBody2D.new()
@@ -1273,6 +1382,8 @@ func _process(delta: float) -> void:
 			_door_prompt.visible = false
 		if _bench_prompt:
 			_bench_prompt.visible = false
+		if _generator_prompt:
+			_generator_prompt.visible = false
 		for win in _windows:
 			if is_instance_valid(win.get("prompt")):
 				win["prompt"].visible = false
@@ -1350,8 +1461,70 @@ func _process(delta: float) -> void:
 		queue_redraw()
 	if _bench_prompt:
 		_bench_prompt.visible = workbench_enabled and player.global_position.distance_to(to_global(_workbench_position)) <= 64.0
+	if is_safehouse():
+		_update_safehouse_generator(delta, player)
+
+func _update_safehouse_generator(delta: float, player: Node2D) -> void:
+	if generator_running:
+		_generator_vib_t += delta * 36.0
+		generator_fuel = maxf(0.0, generator_fuel - GEN_FUEL_BURN_RATE * delta)
+		if is_instance_valid(_generator_sprite):
+			_generator_sprite.position = _generator_position + Vector2(sin(_generator_vib_t) * 0.7, cos(_generator_vib_t * 1.3) * 0.5)
+			_generator_sprite.modulate = Color(1.12, 1.06, 0.96)
+		if is_instance_valid(_generator_light):
+			_generator_light.energy = 0.95 + 0.08 * sin(_generator_vib_t * 0.25)
+		if _player_inside and is_instance_valid(player):
+			if player.has_method("heal") and float(player.get("hp")) < float(player.get("max_hp")):
+				player.heal(1.8 * delta)
+			if player.has_method("restore_stamina"):
+				player.restore_stamina(10.0 * delta)
+			if "panic_level" in player:
+				player.panic_level = maxf(0.0, float(player.panic_level) - 0.22 * delta)
+		if door_hp < 90.0:
+			door_hp = minf(90.0, door_hp + 4.0 * delta)
+		_generator_hum_cd -= delta
+		if _generator_hum_cd <= 0.0:
+			_generator_hum_cd = 4.5
+			var arena := _get_arena_node()
+			if arena and arena.has_method("emit_noise"):
+				arena.emit_noise(get_generator_world_pos(), 460.0, 2)
+			GameData.add_noise(2.0)
+		if generator_fuel <= 0.0:
+			generator_running = false
+			if is_instance_valid(_generator_light):
+				_generator_light.energy = 0.0
+			if is_instance_valid(_generator_sprite):
+				_generator_sprite.position = _generator_position
+				_generator_sprite.modulate = Color.WHITE
+			SoundFX.play("blackout", 0.06, -5.0)
+			FloatingText.spawn(get_generator_world_pos() + Vector2(0, -28), GameData.t("GENERATOR STALLED — NO FUEL!", "MÁY PHÁT HẾT XĂNG!"), UITheme.CRIMSON, 14)
+		queue_redraw()
+	else:
+		if is_instance_valid(_generator_light):
+			_generator_light.energy = 0.0
+	if is_instance_valid(_generator_prompt):
+		var near_gen := is_instance_valid(player) and player.global_position.distance_to(get_generator_world_pos()) <= 64.0
+		_generator_prompt.visible = near_gen
+		if near_gen:
+			var pct := int(round(generator_fuel))
+			if not generator_running:
+				if generator_fuel <= 5.0:
+					_generator_prompt.set_prompt(GameData.t("[F] FUEL & START GEN (10 SCRAP)", "[F] ĐỔ XĂNG & BẬT MÁY PHÁT (10 PL)"), UITheme.AMBER)
+				else:
+					_generator_prompt.set_prompt(GameData.t("[F] START GENERATOR (%d%% FUEL)", "[F] BẬT MÁY PHÁT (%d%% XĂNG)") % pct, UITheme.GREEN)
+			elif generator_fuel < 80.0:
+				_generator_prompt.set_prompt(GameData.t("[F] REFUEL GEN (%d%% • 10 SCRAP)", "[F] NẠP XĂNG MÁY PHÁT (%d%% • 10 PL)") % pct, UITheme.CYAN)
+			else:
+				_generator_prompt.set_prompt(GameData.t("[F] STOP GENERATOR (%d%% ON)", "[F] TẮT MÁY PHÁT (%d%% ĐANG BẬT)") % pct, UITheme.AMBER)
 
 func _draw() -> void:
+	if is_safehouse() and _roof_alpha < 0.75:
+		var bar_pos := _generator_position + Vector2(-18.0, -26.0)
+		draw_rect(Rect2(bar_pos, Vector2(36.0, 5.0)), Color("#0F172A", 0.88))
+		var fill_w := 34.0 * clampf(generator_fuel / 100.0, 0.0, 1.0)
+		var fuel_col := UITheme.GREEN if generator_running else (UITheme.AMBER if generator_fuel > 20.0 else UITheme.CRIMSON)
+		if fill_w > 0.5:
+			draw_rect(Rect2(bar_pos + Vector2(1.0, 1.0), Vector2(fill_w, 3.0)), fuel_col)
 	if _barricade_build_progress > 0.0:
 		var center := Vector2(0.0, house_size.y * 0.5 + 2.0)
 		draw_arc(center, 20.0, -PI * 0.5, -PI * 0.5 + TAU * _barricade_build_progress, 24, UITheme.AMBER, 2.0)

@@ -40,6 +40,10 @@ var boss_spawned_for_wave: int = 0
 var _extraction_active: bool = false
 var _extraction_timer: float = 8.0
 var _lz_node: Node2D = null
+var _chopper_node: Node2D = null
+var _chopper_rotor: Sprite2D = null
+var _chopper_shadow: Polygon2D = null
+var _chopper_wash_t: float = 0.0
 var _lz_pad_tag: Label = null
 var _transit_gate_node: Node2D = null
 var _transit_gate_beacon: Polygon2D = null
@@ -1114,6 +1118,8 @@ func _on_touch_interact_pressed() -> void:
 			return
 		if h.has_method("interact_nearest_window") and h.interact_nearest_window(player):
 			return
+		if h.is_safehouse() and h.has_method("interact_generator") and h.interact_generator(player):
+			return
 		if h.is_safehouse() and h.workbench_enabled and player.global_position.distance_to(h.to_global(h._workbench_position)) <= 64.0:
 			_open_workbench()
 			return
@@ -1179,7 +1185,11 @@ func _clear_entities() -> void:
 	if is_instance_valid(_lz_node):
 		_lz_node.queue_free()
 		_lz_node = null
+	_clear_extraction_chopper()
 	_extraction_active = false
+	for h in _houses:
+		if is_instance_valid(h) and h.has_method("reset_safehouse_generator"):
+			h.reset_safehouse_generator()
 	_zombie_spawn_queue.clear()
 	_zombie_spatial_cells.clear()
 
@@ -1802,6 +1812,7 @@ func _process(delta: float) -> void:
 		var inside := is_instance_valid(_lz_node) and player.global_position.distance_to(_lz_node.global_position) <= 96.0
 		if inside:
 			_extraction_timer -= delta
+		_update_extraction_chopper(delta)
 		hud.update_extraction(_extraction_timer, inside)
 		spawn_timer -= delta
 		if spawn_timer <= 0.0:
@@ -1934,6 +1945,11 @@ func is_world_point_visible_to_player(world_pos: Vector2) -> bool:
 			var fl_pos := (fl as Node2D).global_position
 			if fl_pos.distance_to(world_pos) <= BARREL_LIGHT_RADIUS and has_unobstructed_sight(fl_pos, world_pos):
 				return true
+	for h in _houses:
+		if is_instance_valid(h) and h.has_method("is_generator_powered") and h.is_generator_powered():
+			var g_pos: Vector2 = h.get_generator_world_pos()
+			if g_pos.distance_to(world_pos) <= 190.0:
+				return true
 	return false
 
 func emit_noise(noise_pos: Vector2, radius: float, priority: int = 1) -> void:
@@ -1990,6 +2006,17 @@ func _update_fog_and_visibility(delta: float) -> void:
 			if vp_rect.has_point(b_screen):
 				barrel_screens.append(b_screen)
 				barrel_idx += 1
+	for h in _houses:
+		if is_instance_valid(h) and barrel_idx < 8 and h.has_method("is_generator_powered") and h.is_generator_powered():
+			var g_screen: Vector2 = xform * h.get_generator_world_pos()
+			if vp_rect.has_point(g_screen):
+				barrel_screens.append(g_screen)
+				barrel_idx += 1
+	if is_instance_valid(_chopper_node) and barrel_idx < 8:
+		var c_screen: Vector2 = xform * _chopper_node.global_position
+		if vp_rect.has_point(c_screen):
+			barrel_screens.append(c_screen)
+			barrel_idx += 1
 	_fog_material.set_shader_parameter("barrel_count", barrel_idx)
 	while barrel_screens.size() < 8:
 		barrel_screens.append(Vector2(-9999.0, -9999.0))
@@ -2155,9 +2182,109 @@ func _start_extraction_lz() -> void:
 	lz_lbl.add_theme_color_override("font_color", UITheme.GREEN)
 	_lz_node.add_child(lz_lbl)
 	world_layer.add_child(_lz_node)
+	_spawn_extraction_chopper()
 	SoundFX.play("boss_alarm", 0.0, -2.0)
 	SoundFX.play_radio_voice("radio_vanguard_extract")
+	SoundFX.set_chopper_audio(true, 0.25)
 	FloatingText.spawn(player.global_position + Vector2(0, -56), GameData.t("CHOPPER INBOUND — REACH LZ!", "TRỰC THĂNG TỚI — CHẠY RA LZ!"), UITheme.GREEN, 20)
+
+func _spawn_extraction_chopper() -> void:
+	_clear_extraction_chopper()
+	if not is_instance_valid(_lz_node):
+		return
+	_chopper_wash_t = 0.0
+	_chopper_node = Node2D.new()
+	_chopper_node.name = "ExtractionChopper"
+	_chopper_node.global_position = _lz_node.global_position + Vector2(340.0, -240.0)
+	_chopper_node.z_index = 26
+
+	_chopper_shadow = UITheme.make_ground_shadow(Vector2(76.0, 34.0), 92.0, 0.28)
+	_chopper_shadow.z_index = -2
+	_chopper_node.add_child(_chopper_shadow)
+
+	var hull_path := "res://assets/textures/env/extraction_chopper_hull.png"
+	if ResourceLoader.exists(hull_path):
+		var hull_sp := Sprite2D.new()
+		hull_sp.name = "ChopperHull"
+		hull_sp.texture = load(hull_path) as Texture2D
+		hull_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		hull_sp.z_index = 1
+		_chopper_node.add_child(hull_sp)
+	else:
+		var fb := ColorRect.new()
+		fb.position = Vector2(-60, -24)
+		fb.size = Vector2(120, 48)
+		fb.color = Color("#344A40")
+		_chopper_node.add_child(fb)
+
+	var rotor_path := "res://assets/textures/env/extraction_chopper_rotor.png"
+	if ResourceLoader.exists(rotor_path):
+		_chopper_rotor = Sprite2D.new()
+		_chopper_rotor.name = "ChopperRotor"
+		_chopper_rotor.texture = load(rotor_path) as Texture2D
+		_chopper_rotor.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_chopper_rotor.position = Vector2(-10.0, -14.0)
+		_chopper_rotor.z_index = 2
+		_chopper_node.add_child(_chopper_rotor)
+
+	var spotlight := PointLight2D.new()
+	spotlight.name = "ChopperSearchlight"
+	spotlight.texture = UITheme.radial_light_texture()
+	spotlight.color = Color("#FEF08A")
+	spotlight.energy = 0.92
+	spotlight.texture_scale = 2.6
+	spotlight.position = Vector2(-56.0, 14.0)
+	_chopper_node.add_child(spotlight)
+
+	world_layer.add_child(_chopper_node)
+
+func _update_extraction_chopper(delta: float) -> void:
+	if not is_instance_valid(_chopper_node) or not is_instance_valid(_lz_node):
+		return
+	var progress := clampf(1.0 - (_extraction_timer / 8.0), 0.0, 1.0)
+	var ease_t := 1.0 - pow(1.0 - progress, 2.2)
+	var start_pos := _lz_node.global_position + Vector2(340.0, -240.0)
+	var land_pos := _lz_node.global_position + Vector2(10.0, -22.0)
+	var hover_bob := sin(float(Time.get_ticks_msec()) * 0.006) * lerpf(5.0, 1.2, ease_t)
+	_chopper_node.global_position = start_pos.lerp(land_pos, ease_t) + Vector2(0.0, hover_bob)
+	var alt_scale := lerpf(1.26, 1.0, ease_t)
+	_chopper_node.scale = Vector2(alt_scale, alt_scale)
+	if is_instance_valid(_chopper_shadow):
+		_chopper_shadow.position = Vector2(0.0, lerpf(92.0, 26.0, ease_t))
+		var sh_s := lerpf(0.72, 1.08, ease_t)
+		_chopper_shadow.scale = Vector2(sh_s, sh_s)
+		_chopper_shadow.color.a = lerpf(0.22, 0.48, ease_t)
+	if is_instance_valid(_chopper_rotor):
+		_chopper_rotor.rotation += delta * 24.0
+	SoundFX.set_chopper_audio(true, lerpf(0.25, 1.0, ease_t))
+	_chopper_wash_t -= delta
+	if _chopper_wash_t <= 0.0 and progress >= 0.25:
+		_chopper_wash_t = 0.42
+		var wash := Polygon2D.new()
+		var wpts := PackedVector2Array()
+		for i in range(20):
+			var a := TAU * float(i) / 20.0
+			wpts.append(Vector2(cos(a) * 38.0, sin(a) * 20.0))
+		wash.polygon = wpts
+		wash.color = Color(0.86, 0.92, 0.98, 0.24)
+		wash.global_position = _lz_node.global_position
+		wash.scale = Vector2(0.45, 0.45)
+		wash.z_index = -1
+		world_layer.add_child(wash)
+		var tw := wash.create_tween()
+		tw.tween_property(wash, "scale", Vector2(2.6, 2.6), 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(wash, "modulate:a", 0.0, 0.48)
+		tw.tween_callback(wash.queue_free)
+		if progress >= 0.6:
+			add_screen_shake(0.8)
+
+func _clear_extraction_chopper() -> void:
+	if is_instance_valid(_chopper_node):
+		_chopper_node.queue_free()
+	_chopper_node = null
+	_chopper_rotor = null
+	_chopper_shadow = null
+	SoundFX.set_chopper_audio(false, 0.0)
 
 func _transition_to_sector4() -> void:
 	if GameData.story_sector4_entered:
@@ -2681,6 +2808,7 @@ func _start_endless_mode() -> void:
 	if is_instance_valid(_lz_node):
 		_lz_node.queue_free()
 		_lz_node = null
+	_clear_extraction_chopper()
 	_extraction_active = false
 	hud.hide_end_screen()
 	get_tree().paused = false
@@ -2696,6 +2824,7 @@ func _start_endless_mode() -> void:
 
 func _on_victory() -> void:
 	_victory_pending = true
+	SoundFX.set_chopper_audio(false, 0.0)
 	GameData.run_cause_of_death = GameData.t(
 		"EXTRACTED AT DAWN • DAY %d" % GameData.day_count,
 		"GIẢI CỨU LÚC BÌNH MINH • NGÀY %d" % GameData.day_count

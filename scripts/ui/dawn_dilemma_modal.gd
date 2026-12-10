@@ -254,6 +254,11 @@ func _choose(take_risk: bool) -> void:
 				var pl := get_tree().get_first_node_in_group("player")
 				if is_instance_valid(pl) and pl.has_method("heal"):
 					pl.heal(15.0)
+				for h in get_tree().get_nodes_in_group("houses"):
+					if is_instance_valid(h) and h.has_method("is_safehouse") and h.is_safehouse():
+						h.generator_fuel = 100.0
+						h.set_generator_running(true)
+						break
 			"radio_convoy":
 				var p := int(GameData.run_materials.get("wood_planks", 0))
 				if p >= 2:

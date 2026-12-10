@@ -11,12 +11,15 @@ var _bgm_player: AudioStreamPlayer = null
 var _bgm_alt_player: AudioStreamPlayer = null
 var _rain_player: AudioStreamPlayer = null
 var _radio_player: AudioStreamPlayer = null
+var _chopper_player: AudioStreamPlayer = null
 var _bgm_streams: Dictionary = {}
 var _active_bgm_key: String = ""
 var _bgm_fade_tween: Tween = null
 var _last_cue_msec: Dictionary = {}
 var _heartbeat_stream: AudioStreamWAV = null
 var _rain_target_db: float = -24.0
+var _chopper_active: bool = false
+var _chopper_target_db: float = -30.0
 
 const SFX_BASE_PITCH: Dictionary = {
 	"sleeper_wake": 0.84,
@@ -34,6 +37,8 @@ const SFX_PATHS: Dictionary = {
 	"shove": "res://assets/audio/pack/v15/shove_whoosh.ogg",
 	"melee_swing": "res://assets/audio/pack/v15/melee_swing.ogg",
 	"car_alarm": "res://assets/audio/pack/v15/car_alarm_horn.ogg",
+	"generator_start": "res://assets/audio/pack/v15/generator_start.ogg",
+	"chopper_rotor": "res://assets/audio/pack/v15/chopper_rotor.ogg",
 	"smg_shot": "res://assets/audio/pack/weapons/smg_shot.ogg",
 	"rifle_shot": "res://assets/audio/pack/weapons/rifle_shot.ogg",
 	"crossbow_shot": "res://assets/audio/pack/weapons/crossbow_shot.ogg",
@@ -200,6 +205,17 @@ func _ready() -> void:
 	_radio_player.volume_db = -4.0
 	add_child(_radio_player)
 
+	_chopper_player = AudioStreamPlayer.new()
+	_chopper_player.volume_db = -30.0
+	_chopper_player.finished.connect(func():
+		if _chopper_active and not is_muted and DisplayServer.get_name() != "headless" and _chopper_player.stream:
+			_chopper_player.play()
+	)
+	add_child(_chopper_player)
+	var chopper_path := "res://assets/audio/pack/v15/chopper_rotor.ogg"
+	if ResourceLoader.exists(chopper_path):
+		_chopper_player.stream = load(chopper_path) as AudioStream
+
 	if _bgm_streams.get("day"):
 		_active_bgm_key = "day"
 		_bgm_player.stream = _bgm_streams["day"]
@@ -211,6 +227,20 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if is_instance_valid(_rain_player) and _rain_player.stream != null and not is_muted:
 		_rain_player.volume_db = lerpf(_rain_player.volume_db, _rain_target_db, clampf(delta * 3.0, 0.0, 1.0))
+	if is_instance_valid(_chopper_player) and _chopper_active and not is_muted:
+		_chopper_player.volume_db = lerpf(_chopper_player.volume_db, _chopper_target_db, clampf(delta * 4.0, 0.0, 1.0))
+
+func set_chopper_audio(active: bool, proximity: float = 0.5) -> void:
+	_chopper_active = active
+	_chopper_target_db = lerpf(-22.0, -7.5, clampf(proximity, 0.0, 1.0))
+	if not is_instance_valid(_chopper_player) or _chopper_player.stream == null:
+		return
+	if active and not is_muted and DisplayServer.get_name() != "headless":
+		if not _chopper_player.playing:
+			_chopper_player.volume_db = -24.0
+			_chopper_player.play()
+	else:
+		_chopper_player.stop()
 
 func set_rain_ambience(intensity: float, indoors: bool = false) -> void:
 	var clamped := clampf(intensity, 0.0, 1.0)
@@ -380,6 +410,8 @@ func toggle_mute() -> bool:
 		_bgm_alt_player.stream_paused = is_muted
 	if _rain_player:
 		_rain_player.stream_paused = is_muted
+	if _chopper_player:
+		_chopper_player.stream_paused = is_muted
 	if _radio_player and is_muted:
 		_radio_player.stop()
 	return is_muted
@@ -401,6 +433,9 @@ func _exit_tree() -> void:
 	if is_instance_valid(_rain_player):
 		_rain_player.stop()
 		_rain_player.stream = null
+	if is_instance_valid(_chopper_player):
+		_chopper_player.stop()
+		_chopper_player.stream = null
 	if is_instance_valid(_radio_player):
 		_radio_player.stop()
 		_radio_player.stream = null

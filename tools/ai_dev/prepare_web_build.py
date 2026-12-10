@@ -25,7 +25,7 @@ def _inject_portal_sdk(html: str, portal: str) -> str:
 (function () {
   try {
     if (!window.CrazyGames || !window.CrazyGames.SDK) return;
-    Promise.resolve(window.CrazyGames.SDK.init())
+    window.__cgInitPromise = Promise.resolve(window.CrazyGames.SDK.init())
       .then(function () {
         return Promise.resolve(window.CrazyGames.SDK.game.loadingStart());
       })

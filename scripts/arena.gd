@@ -2526,6 +2526,7 @@ func _on_second_wind_pressed() -> void:
 		player.emit_signal("hp_changed", player.hp, player.max_hp)
 		hud.hide_end_screen()
 		get_tree().paused = false
+		AdManager.notify_gameplay_start()
 		FloatingText.spawn(player.global_position + Vector2(0, -34), GameData.t("SECOND WIND! +50% HP +4 SHELLS", "HỒI SINH! +50% MÁU +4 ĐẠN"), UITheme.GREEN, 16)
 	)
 

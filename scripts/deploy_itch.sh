@@ -4,6 +4,7 @@ set -euo pipefail
 # Deploy Z-Survivor: Outbreak to itch.io (locionic/survivorquest:html5)
 TARGET="${ITCH_TARGET:-locionic/survivorquest:html5}"
 BUTLER_BIN="${BUTLER_BIN:-$(command -v butler || echo "$HOME/.local/bin/butler")}"
+GODOT_BIN="${GODOT:-$(command -v godot || echo "$HOME/.local/bin/godot")}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="$REPO_ROOT/build/web"
 
@@ -26,15 +27,19 @@ if ! command -v "$BUTLER_BIN" &>/dev/null && [ ! -f "$BUTLER_BIN" ]; then
   chmod +x "$BUTLER_BIN"
 fi
 
+if [ "${SKIP_CI:-0}" != "1" ]; then
+  "$REPO_ROOT/scripts/ci.sh"
+fi
+
+rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR"
 touch "$REPO_ROOT/build/.gdignore"
-rm -f "$BUILD_DIR"/*.import
 echo "Importing latest assets before packing Web resources..."
-godot --headless --path "$REPO_ROOT" --import
+"$GODOT_BIN" --headless --path "$REPO_ROOT" --import --quit
 echo "Rebuilding the complete Web export and fresh index.pck..."
-godot --headless --path "$REPO_ROOT" --export-release "Web" "$BUILD_DIR/index.html"
+"$GODOT_BIN" --headless --path "$REPO_ROOT" --export-release "Web" "$BUILD_DIR/index.html"
 test -s "$BUILD_DIR/index.pck"
-python3 "$REPO_ROOT/tools/ai_dev/prepare_web_build.py"
+python3 "$REPO_ROOT/tools/ai_dev/prepare_web_build.py" --portal itch
 
 GIT_REV="$(git rev-parse --short HEAD 2>/dev/null || echo 'live')"
 VERSION="z-survivor-outbreak-${GIT_REV}"

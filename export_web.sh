@@ -26,12 +26,16 @@ PROJECT_DIR="$SCRIPT_DIR"
 BUILD_DIR="$PROJECT_DIR/build/web"
 GODOT_BIN="${GODOT:-$(command -v godot || echo "$HOME/.local/bin/godot")}"
 
+rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR"
 touch "$PROJECT_DIR/build/.gdignore"
-rm -f "$BUILD_DIR"/*.import
 
 echo "=== Exporting Z-Survivor: Outbreak for Web (CrazyGames / Poki / itch.io) ==="
 echo "Portal target: $PORTAL"
+
+if [ "${SKIP_CI:-0}" != "1" ]; then
+    "$PROJECT_DIR/scripts/ci.sh"
+fi
 
 TEMPLATES_DIR="$HOME/.local/share/godot/export_templates/4.3.stable"
 

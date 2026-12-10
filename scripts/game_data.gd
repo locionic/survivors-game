@@ -1604,6 +1604,12 @@ func save_game() -> void:
 			"high_score": high_score,
 			"best_wave": best_wave,
 			"intro_seen": intro_seen,
+			"total_crates_broken": total_crates_broken,
+			"total_containers_searched": total_containers_searched,
+			"total_barricades_built": total_barricades_built,
+			"total_survivors_rescued": total_survivors_rescued,
+			"total_bims_thrown": total_bims_thrown,
+			"total_kills": total_kills,
 			"selected_operator": selected_operator,
 			"selected_district": selected_district,
 			"best_wave_by_district": best_wave_by_district,
@@ -1611,7 +1617,10 @@ func save_game() -> void:
 			"unlocked_intel_logs": unlocked_intel_logs,
 			"meta_upgrades": meta_upgrades,
 			"camp_upgrades": camp_upgrades,
-			"quest_claimed": quest_claimed
+			"quest_claimed": quest_claimed,
+			"pending_start_ammo": pending_start_ammo,
+			"pending_start_bandages": pending_start_bandages,
+			"pending_start_planks": pending_start_planks
 		}).replace("\\", "\\\\").replace("'", "\\'")
 		JavaScriptBridge.eval("try { localStorage.setItem('z_survivor_save', '%s'); } catch(e) {}" % payload)
 
@@ -1630,6 +1639,12 @@ func load_save() -> void:
 					high_score = int(saved.get("high_score", 0))
 					best_wave = int(saved.get("best_wave", 0))
 					intro_seen = bool(saved.get("intro_seen", false))
+					total_crates_broken = int(saved.get("total_crates_broken", 0))
+					total_containers_searched = int(saved.get("total_containers_searched", 0))
+					total_barricades_built = int(saved.get("total_barricades_built", 0))
+					total_survivors_rescued = int(saved.get("total_survivors_rescued", 0))
+					total_bims_thrown = int(saved.get("total_bims_thrown", 0))
+					total_kills = int(saved.get("total_kills", 0))
 					selected_operator = str(saved.get("selected_operator", "swat"))
 					if not OPERATORS.has(selected_operator):
 						selected_operator = "swat"
@@ -1657,6 +1672,10 @@ func load_save() -> void:
 						camp_upgrades[sk] = clampi(int(saved_camp.get(sk, 0)), 0, int(entry["max_rank"]))
 					for qk in quest_claimed.keys():
 						quest_claimed[qk] = bool(saved.get("quest_claimed", {}).get(qk, false))
+					var saved_web_pending_ammo: Variant = saved.get("pending_start_ammo", {})
+					pending_start_ammo = saved_web_pending_ammo if saved_web_pending_ammo is Dictionary else {}
+					pending_start_bandages = int(saved.get("pending_start_bandages", 0))
+					pending_start_planks = int(saved.get("pending_start_planks", 0))
 		return
 	locale = str(cfg.get_value("meta", "locale", "en"))
 	total_gold = int(cfg.get_value("meta", "total_gold", 100))

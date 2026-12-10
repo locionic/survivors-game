@@ -7,12 +7,28 @@ var _prev_paused: bool = false
 var _prev_muted: bool = false
 var _gameplay_active: bool = false
 
+func _run_crazygames_after_init(js_body: String) -> void:
+	JavaScriptBridge.eval("""
+try {
+  var run = function () {
+    try {
+      %s
+    } catch (e) {}
+  };
+  if (window.__cgInitPromise && typeof window.__cgInitPromise.then === 'function') {
+    window.__cgInitPromise.then(run, run);
+  } else {
+    run();
+  }
+} catch (e) {}
+""" % js_body)
+
 func notify_loading_finished() -> void:
 	if not is_web_sdk_available():
 		return
+	_run_crazygames_after_init("if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game && window.CrazyGames.SDK.game.loadingStop) window.CrazyGames.SDK.game.loadingStop();")
 	JavaScriptBridge.eval("""
 try {
-  if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game && window.CrazyGames.SDK.game.loadingStop) window.CrazyGames.SDK.game.loadingStop();
   if (window.PokiSDK && window.PokiSDK.gameLoadingFinished) window.PokiSDK.gameLoadingFinished();
 } catch(e) {}
 """)
@@ -23,9 +39,9 @@ func notify_gameplay_start() -> void:
 	_gameplay_active = true
 	if not is_web_sdk_available():
 		return
+	_run_crazygames_after_init("if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game && window.CrazyGames.SDK.game.gameplayStart) window.CrazyGames.SDK.game.gameplayStart();")
 	JavaScriptBridge.eval("""
 try {
-  if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game && window.CrazyGames.SDK.game.gameplayStart) window.CrazyGames.SDK.game.gameplayStart();
   if (window.PokiSDK && window.PokiSDK.gameplayStart) window.PokiSDK.gameplayStart();
 } catch(e) {}
 """)
@@ -36,9 +52,9 @@ func notify_gameplay_stop() -> void:
 	_gameplay_active = false
 	if not is_web_sdk_available():
 		return
+	_run_crazygames_after_init("if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game && window.CrazyGames.SDK.game.gameplayStop) window.CrazyGames.SDK.game.gameplayStop();")
 	JavaScriptBridge.eval("""
 try {
-  if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game && window.CrazyGames.SDK.game.gameplayStop) window.CrazyGames.SDK.game.gameplayStop();
   if (window.PokiSDK && window.PokiSDK.gameplayStop) window.PokiSDK.gameplayStop();
 } catch(e) {}
 """)
@@ -46,11 +62,7 @@ try {
 func notify_happytime() -> void:
 	if not is_web_sdk_available():
 		return
-	JavaScriptBridge.eval("""
-try {
-  if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game && window.CrazyGames.SDK.game.happytime) window.CrazyGames.SDK.game.happytime();
-} catch(e) {}
-""")
+	_run_crazygames_after_init("if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game && window.CrazyGames.SDK.game.happytime) window.CrazyGames.SDK.game.happytime();")
 
 func is_web_sdk_available() -> bool:
 	if not OS.has_feature("web") or not Engine.has_singleton("JavaScriptBridge"):
@@ -83,13 +95,7 @@ try {
 """)
 		completed = await _await_js_ad_result()
 	elif bool(JavaScriptBridge.eval("try { Boolean(window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.ad); } catch(e) { false; }")):
-		JavaScriptBridge.eval("""
-try {
-  window.CrazyGames.SDK.ad.requestAd('rewarded', { adFinished: function(){ window.__agyAdResult = 1; }, adError: function(){ window.__agyAdResult = 0; } });
-} catch(e) {
-  window.__agyAdResult = 0;
-}
-""")
+		_run_crazygames_after_init("window.CrazyGames.SDK.ad.requestAd('rewarded', { adStarted: function(){}, adFinished: function(){ window.__agyAdResult = 1; }, adError: function(){ window.__agyAdResult = 0; } });")
 		completed = await _await_js_ad_result()
 	_end_ad_break()
 	if completed and on_reward.is_valid():
@@ -113,13 +119,7 @@ try {
 """)
 		await _await_js_ad_result()
 	elif bool(JavaScriptBridge.eval("try { Boolean(window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.ad); } catch(e) { false; }")):
-		JavaScriptBridge.eval("""
-try {
-  window.CrazyGames.SDK.ad.requestAd('midgame', { adFinished: function(){ window.__agyAdResult = 1; }, adError: function(){ window.__agyAdResult = 1; } });
-} catch(e) {
-  window.__agyAdResult = 1;
-}
-""")
+		_run_crazygames_after_init("window.CrazyGames.SDK.ad.requestAd('midgame', { adStarted: function(){}, adFinished: function(){ window.__agyAdResult = 1; }, adError: function(){ window.__agyAdResult = 1; } });")
 		await _await_js_ad_result()
 	_end_ad_break()
 	if on_done.is_valid():
@@ -141,7 +141,7 @@ func _end_ad_break() -> void:
 
 func _await_js_ad_result() -> bool:
 	var elapsed := 0.0
-	while elapsed < 30.0:
+	while elapsed < 120.0:
 		await get_tree().create_timer(0.1, true).timeout
 		elapsed += 0.1
 		var res := int(JavaScriptBridge.eval("""

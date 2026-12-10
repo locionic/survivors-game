@@ -1700,7 +1700,7 @@ func _copy_run_card() -> void:
 		DisplayServer.clipboard_set(card)
 	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
 		var js_payload := JSON.stringify(card)
-		JavaScriptBridge.eval("try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(%s); } catch(e) {}" % js_payload)
+		JavaScriptBridge.eval("try { if (navigator.clipboard && navigator.clipboard.writeText) Promise.resolve(navigator.clipboard.writeText(%s)).catch(function(){}); } catch(e) {}" % js_payload)
 	SoundFX.play("click", 0.04, -4.0)
 	if is_instance_valid(copy_card_btn):
 		copy_card_btn.text = GameData.t("COPIED!", "ĐÃ SAO CHÉP!")
@@ -1733,7 +1733,10 @@ func show_end_screen(victory: bool, can_second_wind: bool = false) -> void:
 	) % [GameData.day_count, GameData.run_kills, GameData.car_alarms_triggered, GameData.bullets_fired, saved_count, abandoned_count]
 	if is_instance_valid(second_wind_btn):
 		second_wind_btn.visible = (not victory) and can_second_wind
-		second_wind_btn.text = GameData.t("SECOND WIND (50% HP + 4 SHELLS)", "HỒI SINH (50% MÁU + 4 ĐẠN)")
+		if AdManager.is_web_sdk_available():
+			second_wind_btn.text = GameData.t("SECOND WIND [AD] (50% HP + 4 SHELLS)", "HỒI SINH [QC] (50% MÁU + 4 ĐẠN)")
+		else:
+			second_wind_btn.text = GameData.t("SECOND WIND (50% HP + 4 SHELLS)", "HỒI SINH (50% MÁU + 4 ĐẠN)")
 	_refresh_static_labels()
 	if is_instance_valid(retry_btn):
 		retry_btn.text = GameData.t("[R] RETRY SAME SEED", "[R] CHƠI LẠI MÃ NÀY")

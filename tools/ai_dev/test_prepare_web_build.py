@@ -40,7 +40,7 @@ def main() -> None:
         "itch": ([], []),
         "crazygames": (
             ["https://sdk.crazygames.com/crazygames-sdk-v3.js"],
-            ["CrazyGames.SDK.init()", "CrazyGames.SDK.game.loadingStart()"],
+            ["window.__cgInitPromise", "CrazyGames.SDK.init()", "CrazyGames.SDK.game.loadingStart()"],
         ),
         "poki": (
             ["https://game-cdn.poki.com/scripts/v2/poki-sdk.js"],

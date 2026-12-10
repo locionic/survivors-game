@@ -155,7 +155,7 @@ func _build_ui() -> void:
 	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var vignette_shader := Shader.new()
-	vignette_shader.code = "shader_type canvas_item;\nuniform float hp_intensity = 0.0;\nuniform float fever_intensity = 0.0;\nvoid fragment() {\n\tfloat edge_dist = min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y));\n\tfloat vignette = 1.0 - smoothstep(0.0, 0.28, edge_dist);\n\tfloat hp_pulse = 0.76 + 0.24 * sin(TIME * 4.8);\n\tfloat fever_pulse = 0.72 + 0.28 * sin(TIME * 3.1);\n\tfloat hp_a = hp_intensity * hp_pulse;\n\tfloat fv_a = fever_intensity * fever_pulse;\n\tfloat total_a = clamp(vignette * max(hp_a, fv_a * 0.85), 0.0, 0.85);\n\tvec3 hp_col = vec3(0.84, 0.04, 0.03);\n\tvec3 fv_col = vec3(0.45, 0.78, 0.08);\n\tfloat mix_t = (hp_a + fv_a > 0.001) ? (fv_a / (hp_a + fv_a)) : 0.0;\n\tCOLOR = vec4(mix(hp_col, fv_col, mix_t), total_a);\n}"
+	vignette_shader.code = "shader_type canvas_item;\nuniform float hp_intensity = 0.0;\nuniform float fever_intensity = 0.0;\nuniform float panic_intensity = 0.0;\nuniform float heartbeat_pulse = 0.0;\nvoid fragment() {\n\tfloat edge_dist = min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y));\n\tfloat vignette = 1.0 - smoothstep(0.0, 0.28, edge_dist);\n\tfloat hp_pulse = 0.76 + 0.24 * sin(TIME * 4.8);\n\tfloat fever_pulse = 0.72 + 0.28 * sin(TIME * 3.1);\n\tfloat hp_a = hp_intensity * hp_pulse;\n\tfloat fv_a = fever_intensity * fever_pulse;\n\tfloat base_a = vignette * max(hp_a, fv_a * 0.85);\n\tfloat panic_edge = 1.0 - smoothstep(0.0, mix(0.24, 0.36, panic_intensity), edge_dist);\n\tfloat panic_a = panic_edge * panic_intensity * (0.45 + 0.55 * heartbeat_pulse);\n\tfloat total_a = clamp(max(base_a, panic_a), 0.0, 0.85);\n\tvec3 hp_col = vec3(0.84, 0.04, 0.03);\n\tvec3 fv_col = vec3(0.45, 0.78, 0.08);\n\tvec3 panic_col = vec3(0.14, 0.02, 0.04);\n\tfloat mix_t = (hp_a + fv_a > 0.001) ? (fv_a / (hp_a + fv_a)) : 0.0;\n\tvec3 base_col = mix(hp_col, fv_col, mix_t);\n\tfloat panic_mix = (base_a + panic_a > 0.001) ? (panic_a / (base_a + panic_a)) : 0.0;\n\tCOLOR = vec4(mix(base_col, panic_col, panic_mix), total_a);\n}"
 	_vignette_material = ShaderMaterial.new()
 	_vignette_material.shader = vignette_shader
 	vignette.material = _vignette_material
@@ -1029,6 +1029,11 @@ func update_hp(cur: float, max_hp: float) -> void:
 func update_fever(fever_level: float) -> void:
 	if _vignette_material:
 		_vignette_material.set_shader_parameter("fever_intensity", clampf((fever_level - 35.0) / 65.0, 0.0, 1.0) * 0.68)
+
+func update_panic(level: float, pulse: float) -> void:
+	if _vignette_material:
+		_vignette_material.set_shader_parameter("panic_intensity", clampf((level - 0.25) / 0.75, 0.0, 1.0) * 0.62)
+		_vignette_material.set_shader_parameter("heartbeat_pulse", clampf(pulse, 0.0, 1.0))
 
 func update_aim_mode(mouse_aim: bool) -> void:
 	aim_mouse_mode = mouse_aim

@@ -793,6 +793,55 @@ func _ready() -> void:
 	arena.player.stamina = arena.player.max_stamina
 	game_hud.update_dash(0.0, 0.65, false)
 
+	# Verify Project Zomboid style panic feedback (surround ramp, prone decay, cone tightening, spread, FoW, HUD vignette)
+	arena.player.reset_panic()
+	var calm_flashlight_scale: float = arena.player.get_flashlight_target_scale()
+	var panic_mob: Array[Zombie] = []
+	for pm_i in range(4):
+		var pmz: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+		pmz.setup("walker", 1, 0)
+		pmz.global_position = arena.player.global_position + Vector2.from_angle(float(pm_i) * PI * 0.5) * 95.0
+		arena.world_layer.add_child(pmz)
+		panic_mob.append(pmz)
+	for _pt in range(8):
+		arena.player._update_panic(0.1)
+	assert(arena.player.panic_level > 0.50, "4 standing zombies within 155px should ramp player panic above 0.5")
+	var peak_panic: float = arena.player.panic_level
+	for pmz in panic_mob:
+		pmz.is_knocked_down = true
+		pmz.knockdown_t = 3.0
+	for _pt in range(8):
+		arena.player._update_panic(0.1)
+	assert(arena.player.panic_level < peak_panic, "Knocking nearby zombies down should allow panic to decay")
+	for pmz in panic_mob:
+		pmz._set_prone_player_pass_through(false)
+		pmz.queue_free()
+
+	arena.player.panic_level = 1.0
+	var panic_flashlight_scale: float = arena.player.get_flashlight_target_scale()
+	assert(panic_flashlight_scale < calm_flashlight_scale, "High panic must tighten flashlight cone scale")
+	arena.player.set_crouching(false)
+	var pistol_spread_bonus: float = arena.player.get_panic_spread_bonus_deg("pistol")
+	var shotgun_spread_bonus: float = arena.player.get_panic_spread_bonus_deg("shotgun")
+	assert(pistol_spread_bonus > 10.0, "Max panic should widen pistol spread by >10 deg")
+	assert(shotgun_spread_bonus < pistol_spread_bonus, "Shotguns should take a smaller panic spread penalty than pistols")
+	arena.player.set_crouching(true)
+	assert(arena.player.get_panic_spread_bonus_deg("pistol") < pistol_spread_bonus, "Crouching should reduce panic firearm spread")
+	arena.player.set_crouching(false)
+
+	arena._update_fog_and_visibility(0.016)
+	assert(float(arena._fog_material.get_shader_parameter("cone_cos_inner")) > 0.92, "High panic should tighten FoW inner cone cosine")
+	assert(float(arena._fog_material.get_shader_parameter("cone_cos_outer")) > 0.80, "High panic should tighten FoW outer cone cosine")
+	assert(float(arena._fog_material.get_shader_parameter("aura_outer")) < 175.0, "High panic should shrink FoW outer proximity aura")
+	assert(arena.is_world_point_visible_to_player(arena.player.global_position + Vector2(90.0, 0.0)), "Close melee threats at 90px must remain visible even at max panic")
+
+	game_hud.update_panic(0.9, 1.0)
+	assert(float(game_hud._vignette_material.get_shader_parameter("panic_intensity")) > 0.4, "High panic should activate panic vignette intensity")
+	assert(is_equal_approx(float(game_hud._vignette_material.get_shader_parameter("heartbeat_pulse")), 1.0), "Heartbeat pulse uniform should sync with panic beat")
+	arena.player.reset_panic()
+	arena._update_fog_and_visibility(0.016)
+	assert(is_equal_approx(arena.player.panic_level, 0.0) and is_equal_approx(float(game_hud._vignette_material.get_shader_parameter("panic_intensity")), 0.0), "reset_panic should clear panic and vignette")
+
 	var hero_ids := ["survivor", "knight", "pyro", "ranger"]
 	var hero_resources: Dictionary = {}
 	for hero_id in hero_ids:

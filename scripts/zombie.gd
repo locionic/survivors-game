@@ -662,6 +662,8 @@ func _trigger_screamer_shriek(player: Node2D, arena: Node) -> void:
 	tween.parallel().tween_property(ring, "color:a", 0.0, 0.55)
 	tween.tween_callback(ring.queue_free)
 	SoundFX.play("screamer_shriek", 0.12, -3.0)
+	if is_instance_valid(player) and player.has_method("add_panic_spike") and global_position.distance_to(player.global_position) <= 520.0:
+		player.add_panic_spike(0.30)
 	if is_instance_valid(arena) and arena.has_method("emit_noise"):
 		arena.emit_noise(global_position, 520.0, 4)
 	for other in get_tree().get_nodes_in_group("zombies"):

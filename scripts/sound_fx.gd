@@ -13,6 +13,7 @@ var _bgm_streams: Dictionary = {}
 var _active_bgm_key: String = ""
 var _bgm_fade_tween: Tween = null
 var _last_cue_msec: Dictionary = {}
+var _heartbeat_stream: AudioStreamWAV = null
 
 const SFX_BASE_PITCH: Dictionary = {
 	"screamer_shriek": 1.42,
@@ -156,6 +157,46 @@ func _ready() -> void:
 		_bgm_player.stream = _bgm_streams["day"]
 		if DisplayServer.get_name() != "headless":
 			_bgm_player.play()
+	if DisplayServer.get_name() != "headless":
+		_heartbeat_stream = _build_heartbeat_stream()
+
+func _build_heartbeat_stream() -> AudioStreamWAV:
+	var sample_rate := 22050
+	var duration := 0.18
+	var total_samples := int(sample_rate * duration)
+	var data := PackedByteArray()
+	data.resize(total_samples * 2)
+	var phase := 0.0
+	for i in range(total_samples):
+		var t := float(i) / float(sample_rate)
+		var freq := lerpf(56.0, 34.0, clampf(t / duration, 0.0, 1.0))
+		phase += TAU * freq / float(sample_rate)
+		var attack := clampf(t / 0.008, 0.0, 1.0)
+		var decay := exp(-t * 20.0)
+		var wave := sin(phase) * 0.82 + sin(phase * 2.0) * 0.18
+		var s := clampi(int(round(wave * attack * decay * 28000.0)), -32767, 32767)
+		data[i * 2] = s & 0xFF
+		data[i * 2 + 1] = (s >> 8) & 0xFF
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.data = data
+	return wav
+
+func play_heartbeat(intensity: float, is_dub: bool = false) -> void:
+	if is_muted or DisplayServer.get_name() == "headless" or intensity < 0.25 or _heartbeat_stream == null:
+		return
+	var frac := clampf((intensity - 0.25) / 0.75, 0.0, 1.0)
+	var vol_db := lerpf(-16.0, -5.0, frac) - (2.0 if is_dub else 0.0)
+	var pitch := 1.12 if is_dub else 0.95
+	for p in _pool:
+		if not p.playing:
+			p.stream = _heartbeat_stream
+			p.pitch_scale = pitch
+			p.volume_db = vol_db
+			p.play()
+			return
 
 func play(cue: String, pitch_jitter: float = 0.08, vol_db: float = -4.0, base_pitch: float = -1.0) -> void:
 	if is_muted or DisplayServer.get_name() == "headless":
@@ -278,3 +319,4 @@ func _exit_tree() -> void:
 	_sfx.clear()
 	_sfx_variants.clear()
 	_bgm_streams.clear()
+	_heartbeat_stream = null

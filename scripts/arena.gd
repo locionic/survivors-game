@@ -1141,7 +1141,9 @@ func _start_run() -> void:
 	player.died.connect(_on_player_died)
 	player.active_weapon_changed.connect(hud.set_active_weapon_slot)
 	player.aim_mode_changed.connect(hud.update_aim_mode)
+	player.panic_changed.connect(hud.update_panic)
 	hud.update_aim_mode(player.is_mouse_aim_enabled())
+	hud.update_panic(0.0, 0.0)
 
 	# Supplies are tucked into themed buildings and vehicle trunks rather than scattered as street drops.
 	for hd in _house_defs:
@@ -1783,14 +1785,17 @@ func is_world_point_visible_to_player(world_pos: Vector2) -> bool:
 	var p_pos := player.global_position
 	var offset := world_pos - p_pos
 	var dist := offset.length()
-	if dist <= SIGHT_AURA_RADIUS:
+	var panic := clampf(float(player.get("panic_level")), 0.0, 1.0)
+	var aura_radius := lerpf(SIGHT_AURA_RADIUS, 138.0, panic)
+	if dist <= aura_radius:
 		if has_unobstructed_sight(p_pos, world_pos):
 			return true
 	var vision_mult := float(GameData.run_bonuses.get("vision_range_mult", 1.0))
-	var sight_range := (SIGHT_CONE_RANGE_NIGHT if GameData.is_night_time() else SIGHT_CONE_RANGE_DAY) * vision_mult
+	var sight_range := (SIGHT_CONE_RANGE_NIGHT if GameData.is_night_time() else SIGHT_CONE_RANGE_DAY) * vision_mult * lerpf(1.0, 0.82, panic)
+	var half_angle := SIGHT_CONE_HALF_ANGLE_RAD * lerpf(1.0, 0.76, panic)
 	if dist <= sight_range and dist > 0.001:
 		var aim_dir: Vector2 = player.get_aim_direction() if player.has_method("get_aim_direction") else Vector2.RIGHT
-		if offset.normalized().dot(aim_dir.normalized()) >= cos(SIGHT_CONE_HALF_ANGLE_RAD):
+		if offset.normalized().dot(aim_dir.normalized()) >= cos(half_angle):
 			if has_unobstructed_sight(p_pos, world_pos):
 				return true
 	for barrel in get_tree().get_nodes_in_group("burning_barrels"):
@@ -1840,12 +1845,16 @@ func _update_fog_and_visibility(delta: float) -> void:
 	if _lightning_flash_timer > 0.0:
 		dusk_fog = 0.12
 	var vision_mult := float(GameData.run_bonuses.get("vision_range_mult", 1.0))
-	var cone_range := (SIGHT_CONE_RANGE_NIGHT if is_night else SIGHT_CONE_RANGE_DAY) * vision_mult
+	var panic := clampf(float(player.get("panic_level")), 0.0, 1.0)
+	var cone_range := (SIGHT_CONE_RANGE_NIGHT if is_night else SIGHT_CONE_RANGE_DAY) * vision_mult * lerpf(1.0, 0.82, panic)
 	_fog_material.set_shader_parameter("viewport_size", get_viewport_rect().size)
 	_fog_material.set_shader_parameter("player_screen", player_screen)
 	_fog_material.set_shader_parameter("flashlight_direction", player.get_aim_direction())
 	_fog_material.set_shader_parameter("fog_max_alpha", dusk_fog)
 	_fog_material.set_shader_parameter("cone_range", cone_range)
+	_fog_material.set_shader_parameter("cone_cos_inner", lerpf(0.89, 0.945, panic))
+	_fog_material.set_shader_parameter("cone_cos_outer", lerpf(0.73, 0.84, panic))
+	_fog_material.set_shader_parameter("aura_outer", lerpf(210.0, 165.0, panic))
 	var vp_rect := Rect2(Vector2.ZERO, get_viewport_rect().size).grow(180.0)
 	var barrel_screens := PackedVector2Array()
 	var barrel_idx := 0
@@ -2522,6 +2531,9 @@ func _on_second_wind_pressed() -> void:
 		GameData.is_run_active = true
 		player.hp = player.max_hp * 0.5
 		player.invuln_timer = 2.0
+		if player.has_method("reset_panic"):
+			player.reset_panic()
+		hud.update_panic(0.0, 0.0)
 		GameData.ammo_reserve["shells"] = int(GameData.ammo_reserve.get("shells", 0)) + 4
 		GameData.emit_signal("survival_resources_updated")
 		player.emit_signal("hp_changed", player.hp, player.max_hp)
@@ -2578,6 +2590,7 @@ func _return_to_lobby() -> void:
 	_clear_entities()
 	hud.set_pause_menu_visible(false)
 	hud.hide_end_screen()
+	hud.update_panic(0.0, 0.0)
 	hud.visible = false
 	lobby.visible = true
 	lobby._refresh()

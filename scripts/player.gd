@@ -12,6 +12,7 @@ signal aim_mode_changed(mouse_aim: bool)
 signal died
 signal active_weapon_changed(slot_index: int)
 signal weapon_status_changed(slots: Array)
+signal panic_changed(level: float, pulse: float)
 
 var base_max_hp: float = 100.0
 var max_hp: float = 100.0
@@ -24,6 +25,12 @@ var melee_durability: float = 100.0
 var bleeding_time: float = 0.0
 var is_searching: bool = false
 var selected_weapon_slot: int = 0
+var panic_level: float = 0.0
+var _panic_spike: float = 0.0
+var _heartbeat_phase: float = 0.0
+var _heartbeat_dub_t: float = 0.0
+var _heartbeat_dub_pending: bool = false
+var _heartbeat_pulse: float = 0.0
 
 var level: int = 1
 var xp: float = 0.0
@@ -159,10 +166,99 @@ func _attach_flashlight() -> void:
 	_flashlight.texture_scale = 3.90
 	add_child(_flashlight)
 
+func add_panic_spike(amount: float) -> void:
+	if is_god_mode():
+		return
+	var gain_mult := 0.80 if GameData.selected_operator == "swat" else 1.0
+	_panic_spike = clampf(_panic_spike + amount * gain_mult, 0.0, 1.0)
+
+func reset_panic() -> void:
+	panic_level = 0.0
+	_panic_spike = 0.0
+	_heartbeat_phase = 0.0
+	_heartbeat_dub_t = 0.0
+	_heartbeat_dub_pending = false
+	_heartbeat_pulse = 0.0
+	emit_signal("panic_changed", 0.0, 0.0)
+
+func get_panic_spread_bonus_deg(wid: String = "") -> float:
+	var bonus := panic_level * 14.0
+	if wid == "shotgun" or wid == "sawed_off" or wid == "flamer":
+		bonus *= 0.55
+	if is_stealthing():
+		bonus *= 0.65
+	return bonus
+
+func _update_panic(delta: float) -> void:
+	if is_god_mode():
+		panic_level = move_toward(panic_level, 0.0, 2.0 * delta)
+		_panic_spike = 0.0
+		_heartbeat_phase = 0.0
+		_heartbeat_dub_pending = false
+		_heartbeat_dub_t = 0.0
+		_heartbeat_pulse = move_toward(_heartbeat_pulse, 0.0, 4.5 * delta)
+		emit_signal("panic_changed", panic_level, _heartbeat_pulse)
+		return
+	var nearby_standing := 0
+	var grab_count := 0
+	var boss_near := false
+	var tree := get_tree()
+	if tree:
+		for z in tree.get_nodes_in_group("zombies"):
+			if not is_instance_valid(z) or bool(z.get("is_dead")) or bool(z.get("is_knocked_down")) or bool(z.get("is_sleeper")):
+				continue
+			if bool(z.get("is_grabbing")):
+				grab_count += 1
+			var d := global_position.distance_to((z as Node2D).global_position)
+			if d <= 155.0:
+				nearby_standing += 1
+			if bool(z.get("is_boss")) and d <= 240.0:
+				boss_near = true
+	var target_panic := clampf(
+		maxf(0.0, float(nearby_standing - 1)) * 0.18 + float(grab_count) * 0.48 + (0.35 if boss_near else 0.0) + _panic_spike,
+		0.0,
+		1.0
+	)
+	_panic_spike = move_toward(_panic_spike, 0.0, 0.35 * delta)
+	var in_safehouse := false
+	if tree:
+		for h in tree.get_nodes_in_group("houses"):
+			if is_instance_valid(h) and h.has_method("is_safehouse") and h.is_safehouse() and h.has_method("is_player_inside") and h.is_player_inside():
+				in_safehouse = true
+				break
+	if target_panic > panic_level:
+		var rise_rate := 1.6 * (0.80 if GameData.selected_operator == "swat" else 1.0)
+		panic_level = move_toward(panic_level, target_panic, rise_rate * delta)
+	else:
+		var decay_rate := 0.38 if in_safehouse else 0.22
+		panic_level = move_toward(panic_level, target_panic, decay_rate * delta)
+	if panic_level >= 0.30:
+		var beat_interval := lerpf(0.83, 0.41, clampf((panic_level - 0.30) / 0.70, 0.0, 1.0))
+		_heartbeat_phase += delta
+		if _heartbeat_phase >= beat_interval:
+			_heartbeat_phase = fmod(_heartbeat_phase, beat_interval)
+			_heartbeat_pulse = 1.0
+			_heartbeat_dub_pending = true
+			_heartbeat_dub_t = beat_interval * 0.28
+			SoundFX.play_heartbeat(panic_level, false)
+		if _heartbeat_dub_pending:
+			_heartbeat_dub_t -= delta
+			if _heartbeat_dub_t <= 0.0:
+				_heartbeat_dub_pending = false
+				_heartbeat_pulse = maxf(_heartbeat_pulse, 0.72)
+				SoundFX.play_heartbeat(panic_level * 0.85, true)
+	else:
+		_heartbeat_phase = 0.0
+		_heartbeat_dub_pending = false
+		_heartbeat_dub_t = 0.0
+	_heartbeat_pulse = move_toward(_heartbeat_pulse, 0.0, 4.5 * delta)
+	emit_signal("panic_changed", panic_level, _heartbeat_pulse)
+
 func get_flashlight_target_scale() -> float:
 	var is_night := GameData.is_night_time()
 	var vision_mult := float(GameData.run_bonuses.get("vision_range_mult", 1.0))
-	return ((260.0 / (128.0 * 0.92)) if is_night else (460.0 / (128.0 * 0.92))) * vision_mult
+	var panic_scale := lerpf(1.0, 0.82, clampf(panic_level, 0.0, 1.0))
+	return ((260.0 / (128.0 * 0.92)) if is_night else (460.0 / (128.0 * 0.92))) * vision_mult * panic_scale
 
 func _update_flashlight(delta: float) -> void:
 	if not is_instance_valid(_flashlight):
@@ -179,14 +275,20 @@ func _update_flashlight(delta: float) -> void:
 		_aim_left_facing = true
 	elif _aim_direction.x > 0.10:
 		_aim_left_facing = false
-	_flashlight.rotation = lerp_angle(_flashlight.rotation, _aim_direction.angle(), clampf(24.0 * delta, 0.0, 1.0))
+	var tremor_ang := 0.0
+	if panic_level > 0.45:
+		var t_ms_tremor := float(Time.get_ticks_msec())
+		var p_frac := clampf((panic_level - 0.45) / 0.55, 0.0, 1.0)
+		tremor_ang = sin(t_ms_tremor * 0.021) * cos(t_ms_tremor * 0.013) * deg_to_rad(2.5) * p_frac
+	_flashlight.rotation = lerp_angle(_flashlight.rotation, _aim_direction.angle() + tremor_ang, clampf(24.0 * delta, 0.0, 1.0))
 	var is_night := GameData.is_night_time()
 	var target_cone_scale := get_flashlight_target_scale()
 	_flashlight.texture_scale = lerpf(_flashlight.texture_scale, target_cone_scale, clampf(10.0 * delta, 0.0, 1.0))
 	var base_energy := 0.46 if is_night else 0.04
-	if hp < max_hp * 0.30 and is_night:
+	if (hp < max_hp * 0.30 or panic_level > 0.70) and is_night:
 		var t_ms := float(Time.get_ticks_msec())
-		_flashlight.energy = base_energy * (0.72 + 0.28 * absf(sin(t_ms * 0.032) * cos(t_ms * 0.019)))
+		var flicker_depth := 0.28 if hp < max_hp * 0.30 else 0.14 * clampf((panic_level - 0.70) / 0.30, 0.0, 1.0)
+		_flashlight.energy = base_energy * ((1.0 - flicker_depth) + flicker_depth * absf(sin(t_ms * 0.032) * cos(t_ms * 0.019)))
 	else:
 		_flashlight.energy = base_energy
 	if is_instance_valid(_personal_light):
@@ -855,6 +957,7 @@ func _physics_process(delta: float) -> void:
 			var col := get_slide_collision(ci).get_collider()
 			if is_instance_valid(col) and col.has_method("trigger_alarm"):
 				col.trigger_alarm()
+	_update_panic(delta)
 	_update_flashlight(delta)
 	_animate_body(delta, move_vec)
 	_process_weapons(delta)
@@ -1540,8 +1643,8 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 	if wid == "flamer" or modifier == "incendiary":
 		dmg *= float(GameData.run_bonuses.get("fire_damage_mult", 1.0))
 	var pellets := int(wdata["pellets"]) + int(GameData.run_bonuses.get("extra_projectiles", 0))
-	var spread := deg_to_rad(float(wdata["spread_deg"]))
-	var crit_chance := float(GameData.run_bonuses.get("crit_chance", 0.05)) + float(wdata.get("crit_bonus", 0.0)) + (0.15 if modifier == "crit_boost" else 0.0)
+	var spread := deg_to_rad(float(wdata["spread_deg"]) + get_panic_spread_bonus_deg(wid))
+	var crit_chance := maxf(0.02, float(GameData.run_bonuses.get("crit_chance", 0.05)) + float(wdata.get("crit_bonus", 0.0)) + (0.15 if modifier == "crit_boost" else 0.0) - panic_level * 0.08)
 	var lifesteal := float(GameData.run_bonuses.get("lifesteal", 0.0))
 
 	for p_idx in range(pellets):
@@ -1898,6 +2001,7 @@ func take_damage(amount: float, can_bleed: bool = true) -> void:
 	hp = maxf(0.0, hp - final_dmg)
 	invuln_timer = 0.35
 	is_searching = false
+	add_panic_spike(0.25)
 	var bleed_chance := 0.22 * (1.0 - clampf(float(GameData.run_bonuses.get("bleed_resist", 0.0)), 0.0, 1.0))
 	if can_bleed and bleeding_time <= 0.0 and randf() < bleed_chance:
 		bleeding_time = 8.0

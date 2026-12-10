@@ -304,9 +304,13 @@ func _audit_weapon_switching(arena: Node) -> void:
 		p._animate_body(0.016, Vector2.ZERO)
 		if melee_sp.visible or not gun_sp.visible:
 			_add_issue("high", "weapon_switch", "Slot 1 visibility mismatch for %s/%s" % [mid, gid])
-		if p._back_holster_sprite.texture != melee_sp.texture:
-			results["holster_swaps_ok"] = false
-			_add_issue("medium", "weapon_switch", "Back holster failed to show inactive melee %s" % mid)
+		if not p.is_split_rig_active():
+			if not is_instance_valid(p._back_holster_sprite) or not p._back_holster_sprite.visible or p._back_holster_sprite.texture != melee_sp.texture:
+				results["holster_swaps_ok"] = false
+				_add_issue("medium", "weapon_switch", "Back holster failed to show inactive melee %s" % mid)
+		else:
+			if not is_instance_valid(p._split_upper_sprite) or not p._split_upper_sprite.visible or p.weapon_rig.visible:
+				_add_issue("high", "weapon_switch", "Split-rig visibility mismatch on firearm %s" % gid)
 		var gun_grips := 0
 		for ch in gun_sp.get_children():
 			if ch.name.begins_with("GripHand"):
@@ -343,8 +347,12 @@ func _audit_weapon_switching(arena: Node) -> void:
 	p._animate_body(0.016, Vector2.ZERO)
 	if not (p._gun_slots[1]["sprite"] as Sprite2D).flip_v:
 		_add_issue("high", "weapon_grip", "Firearm sprite did not flip_v when aiming left")
-	if not is_instance_valid(p._back_holster_sprite) or not p._back_holster_sprite.flip_h:
-		_add_issue("high", "weapon_grip", "Back-holster sprite did not flip_h when aiming left")
+	if not p.is_split_rig_active():
+		if not is_instance_valid(p._back_holster_sprite) or not p._back_holster_sprite.flip_h:
+			_add_issue("high", "weapon_grip", "Back-holster sprite did not flip_h when aiming left")
+	else:
+		if not is_instance_valid(p._split_upper_sprite) or p._split_upper_sprite.frame_coords.x != 8:
+			_add_issue("high", "weapon_grip", "Split-rig upper did not face left (col 8) when aiming left")
 	await _record_frame("wpn_aim_left", "Weapon Switch — Aiming Left Flip & Grip", 2)
 
 	# 12-angle 360° smooth aiming sweep (shotgun + baton) for visual verification
@@ -429,6 +437,7 @@ func _tour_all_buildings(arena: Node, district_key: String) -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().create_timer(60.0).timeout.connect(func(): push_error("SOAK_PLAYTEST_TIMEOUT"); get_tree().quit(1))
 	print("=== SOAK PLAYTEST + VISUAL RECORDER START ===")
 	assert(OS.is_debug_build(), "Soak playtest requires debug build for god_mode")
 	_can_capture = DisplayServer.get_name() != "headless"
@@ -658,6 +667,7 @@ func _ready() -> void:
 		if wave_i == 1:
 			arena.phase_time_left = 15.0
 			arena._process(0.05)
+			arena._sync_boss_and_nav_hud()
 			await _record_frame("s7_night1_alpha", "Night 1 — Alpha Brute + Fog of War", 3)
 			arena.player._attack_selected_weapon()
 			arena.player.trigger_shove()
@@ -704,12 +714,14 @@ func _ready() -> void:
 			_kill_all_live_zombies(arena)
 			arena._zombie_spawn_queue.clear()
 
+		# Wipe any zombies spawned during recording frames (e.g., Wave 1 Sector 4 transition) before clearing night
+		_kill_all_live_zombies(arena)
+		arena._zombie_spawn_queue.clear()
 		arena.phase = "clear"
 		arena.phase_time_left = 0.0
 		arena._process(0.05)
 		_metrics["waves_cleared_sector7"] = wave_i
 		await get_tree().process_frame
-
 	if _can_capture and (_metrics["dawn_dilemmas_seen"] as Array).size() < 5:
 		_add_issue("medium", "dawn_dilemma", "Expected >=5 Dawn Dilemmas over 10 nights, got %d" % (_metrics["dawn_dilemmas_seen"] as Array).size())
 

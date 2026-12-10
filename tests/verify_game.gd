@@ -1446,11 +1446,12 @@ func _ready() -> void:
 	arena.player._animate_body(0.016, Vector2.ZERO)
 	assert(not arena.player._back_holster_sprite.flip_h, "Back-holster should unflip when hero faces right")
 
-	# Verify legacy 2D weapon-in-hand rig on Scout (non-split operator)
+	# Verify legacy 2D weapon-in-hand rig fallback (non-split operator path)
 	var saved_op_rig := GameData.selected_operator
 	GameData.selected_operator = "scout"
 	arena.player.apply_operator()
-	assert(not arena.player.is_split_rig_active(), "Scout should remain on 2D weapon rig until split sheets are generated")
+	arena.player._setup_split_rig("__legacy_2d_fallback__")
+	assert(not arena.player.is_split_rig_active(), "Fallback operator without rig_* sheets should cleanly use 2D weapon rig")
 	arena.player.select_weapon_slot(1)
 	arena.player._update_flashlight(0.016)
 	assert(arena.player.weapon_rig.position.y >= -11.5 and arena.player.weapon_rig.position.y <= -3.0, "Weapon rig should mount at chest/hand height instead of neck (got y=%.1f)" % arena.player.weapon_rig.position.y)
@@ -1510,16 +1511,18 @@ func _ready() -> void:
 	arena.player._update_flashlight(0.016)
 	assert(is_equal_approx((arena.player._gun_slots[0]["sprite"] as Sprite2D).rotation, -0.62), "Melee ready-guard angle left should mirror symmetrically")
 
-	# Verify SWAT 3D Blender Split-Rig (legs + 16-angle armed upper body + exact 3D muzzle projection)
-	GameData.selected_operator = "swat"
+	# Verify all 4 operators (SWAT, Scout, Pyro, Medic) activate 3D Blender Split-Rig cleanly
 	GameData.equipped_weapons = [{"id": "baton", "tier": 1}, {"id": "shotgun", "tier": 1}]
-	arena.player.apply_operator()
-	assert(arena.player.is_split_rig_active(), "SWAT should activate 3D Split-Rig when rig_swat_* assets are installed")
-	assert(is_instance_valid(arena.player._split_legs_sprite) and arena.player._split_legs_sprite.visible, "SWAT split legs sprite should be visible")
-	assert(is_instance_valid(arena.player._split_upper_sprite) and arena.player._split_upper_sprite.visible, "SWAT split upper sprite should be visible")
-	assert(not arena.player.sprite.visible and not arena.player.weapon_rig.visible, "Legacy body and 2D weapon_rig must hide when Split-Rig is active")
-
-	# Verify all 4 stances swap upper-body textures cleanly (melee, pistol, long_gun, heavy)
+	for split_op in ["scout", "pyro", "medic", "swat"]:
+		GameData.selected_operator = split_op
+		arena.player.apply_operator()
+		assert(arena.player.is_split_rig_active(), "%s should activate 3D Split-Rig when rig_%s_* assets are installed" % [split_op, split_op])
+		assert(is_instance_valid(arena.player._split_legs_sprite) and arena.player._split_legs_sprite.visible, "%s split legs sprite should be visible" % split_op)
+		assert(is_instance_valid(arena.player._split_upper_sprite) and arena.player._split_upper_sprite.visible, "%s split upper sprite should be visible" % split_op)
+		assert(not arena.player.sprite.visible and not arena.player.weapon_rig.visible, "Legacy body and 2D weapon_rig must hide when Split-Rig is active (%s)" % split_op)
+		for req_st in ["melee", "pistol", "long_gun", "heavy"]:
+			assert(arena.player._split_stance_textures.has(req_st), "%s split rig should load stance texture '%s'" % [split_op, req_st])
+			assert(arena.player._split_muzzle_offsets.get(req_st, []).size() == 16, "%s split rig should have 16 muzzle offsets for '%s'" % [split_op, req_st])
 	for st_case in [
 		{"w": "baton", "slot": 0, "stance": "melee"},
 		{"w": "pistol", "slot": 1, "stance": "pistol"},

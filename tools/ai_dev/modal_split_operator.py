@@ -8,8 +8,8 @@ Generates two pixel-aligned 64x64 sprite layers per operator:
 
 Usage:
   modal run tools/ai_dev/modal_split_operator.py --operator swat
+  modal run tools/ai_dev/modal_split_operator.py --operator all
 """
-
 from __future__ import annotations
 
 import io
@@ -31,25 +31,29 @@ blender_image = (
     .pip_install("pillow", "numpy")
 )
 
+# Hue-shifted 3-band 16-bit sRGB palettes per operator:
+#   key: (shadow_hex, mid_hex, hi_hex[, rim_hex])
+# Converted via IEC sRGB->linear inside Blender so ColorRamp + Emission output exact target
+# luminances on Sector 7 Day (luma ~36.5) & Night (luma ~14.0) asphalt without pastel washout.
 OPERATOR_SPECS: Dict[str, Dict[str, Any]] = {
     "swat": {
         "id": "swat",
         "sprite_id": "survivor",
         "palette": {
-            "primary": [0.20, 0.29, 0.44, 1.0],       # Tactical slate navy fatigues
-            "primary_dark": [0.12, 0.18, 0.29, 1.0],  # Shaded navy
-            "armor": [0.11, 0.14, 0.19, 1.0],         # Matte ballistic vest
-            "armor_hi": [0.22, 0.27, 0.35, 1.0],      # Vest plates / pouches
-            "helmet": [0.16, 0.22, 0.31, 1.0],        # Helmet shell
-            "accent": [0.18, 0.78, 0.86, 1.0],        # Bright cyan SWAT visor
-            "skin": [0.13, 0.15, 0.19, 1.0],          # Balaclava mask
-            "glove": [0.10, 0.12, 0.15, 1.0],         # Tactical gloves
-            "boot": [0.09, 0.10, 0.13, 1.0],          # Combat boots
-            "gun_metal": [0.24, 0.28, 0.34, 1.0],     # Gunmetal receiver/barrel
-            "gun_dark": [0.11, 0.13, 0.17, 1.0],      # Grip / barrel shroud
-            "gun_wood": [0.46, 0.28, 0.16, 1.0],      # Tactical wood/tan furniture
-            "gun_accent": [0.86, 0.56, 0.16, 1.0],    # Sight / amber trim
-            "blade": [0.68, 0.76, 0.84, 1.0],         # Steel blade / baton tip
+            "primary":      ["#15203E", "#264278", "#4268A8", "#6898D4"],  # Tactical cobalt-navy fatigues
+            "primary_dark": ["#0E162C", "#1B2E56", "#314D82", "#4E76B2"],  # Deep navy shins / backpack / forearms
+            "armor":        ["#121622", "#232B3E", "#3B4862", "#5B7296"],  # Matte ballistic vest & belt
+            "armor_hi":     ["#1D2434", "#37445C", "#5B6E8C", "#829EC2"],  # Vest plates / pouches / pauldrons / NVG
+            "helmet":       ["#14203A", "#263E6C", "#44669E", "#6A98CC"],  # SWAT ballistic helmet shell
+            "accent":       ["#0D9BB0", "#22DCF0", "#B4FCFF"],             # Glowing cyan tactical visor
+            "skin":         ["#10131C", "#1E2330", "#323A4E"],             # Balaclava mask
+            "glove":        ["#12151C", "#242934", "#3E4656"],             # Tactical gloves
+            "boot":         ["#0F1118", "#1E222E", "#363D4E"],             # Combat boots
+            "gun_metal":    ["#36404F", "#647488", "#9AAAB8", "#C8D6E6"],  # Brushed steel receiver / barrel (~135 luma)
+            "gun_dark":     ["#222732", "#424C5E", "#6B788E"],             # Grip / barrel shroud / under-tube
+            "gun_wood":     ["#5C2E18", "#9C562C", "#D4884E", "#EDA86C"],  # Warm walnut stock / pump foregrip
+            "gun_accent":   ["#9C5810", "#E89A24", "#FFE066"],             # Amber sight / badge / buckle
+            "blade":        ["#5C6C80", "#9EB0C6", "#DCE8F6", "#FFFFFF"],  # Steel melee blade
         },
         "headgear": "swat_helmet",
         "has_backpack": True,
@@ -58,20 +62,20 @@ OPERATOR_SPECS: Dict[str, Dict[str, Any]] = {
         "id": "scout",
         "sprite_id": "ranger",
         "palette": {
-            "primary": [0.24, 0.34, 0.22, 1.0],
-            "primary_dark": [0.15, 0.22, 0.14, 1.0],
-            "armor": [0.28, 0.24, 0.18, 1.0],
-            "armor_hi": [0.42, 0.36, 0.26, 1.0],
-            "helmet": [0.20, 0.28, 0.18, 1.0],
-            "accent": [0.84, 0.64, 0.20, 1.0],
-            "skin": [0.78, 0.58, 0.44, 1.0],
-            "glove": [0.16, 0.14, 0.12, 1.0],
-            "boot": [0.16, 0.13, 0.10, 1.0],
-            "gun_metal": [0.24, 0.28, 0.34, 1.0],
-            "gun_dark": [0.11, 0.13, 0.17, 1.0],
-            "gun_wood": [0.48, 0.31, 0.17, 1.0],
-            "gun_accent": [0.26, 0.78, 0.44, 1.0],
-            "blade": [0.70, 0.78, 0.86, 1.0],
+            "primary":      ["#1E2D1C", "#385232", "#5A7D4E", "#82AA70"],  # Olive-drab recon fatigues
+            "primary_dark": ["#142014", "#263A24", "#3F5C3A", "#5E8254"],  # Deep forest shins / pack
+            "armor":        ["#2E2218", "#56402C", "#826444", "#A6865E"],  # Saddle-brown chest rig & belt
+            "armor_hi":     ["#463A26", "#786644", "#AC9668", "#D2BC8C"],  # Khaki pouches / kneepads / straps
+            "helmet":       ["#1A281A", "#324A2E", "#527248", "#789E68"],  # Forest recon hood
+            "accent":       ["#B06E12", "#F2B428", "#FFF08A"],             # Amber recon goggles
+            "skin":         ["#6E4632", "#B47E5E", "#E4B08C"],             # Face skin tone
+            "glove":        ["#1A1614", "#322B26", "#524840"],             # Brown tactical gloves
+            "boot":         ["#181412", "#2E2620", "#4C4036"],             # Field boots
+            "gun_metal":    ["#36404F", "#647488", "#9AAAB8", "#C8D6E6"],  # Brushed steel receiver / barrel (~135 luma)
+            "gun_dark":     ["#222732", "#424C5E", "#6B788E"],             # Grip / shroud
+            "gun_wood":     ["#5C2E18", "#9C562C", "#D4884E", "#EDA86C"],  # Walnut rifle furniture
+            "gun_accent":   ["#14843E", "#2ED86C", "#9CFFB8"],             # Emerald recon optic / laser
+            "blade":        ["#5C6C80", "#9EB0C6", "#DCE8F6", "#FFFFFF"],  # Steel combat knife
         },
         "headgear": "recon_hood",
         "has_backpack": True,
@@ -80,20 +84,20 @@ OPERATOR_SPECS: Dict[str, Dict[str, Any]] = {
         "id": "pyro",
         "sprite_id": "pyro",
         "palette": {
-            "primary": [0.30, 0.22, 0.18, 1.0],
-            "primary_dark": [0.18, 0.13, 0.11, 1.0],
-            "armor": [0.18, 0.15, 0.14, 1.0],
-            "armor_hi": [0.84, 0.38, 0.12, 1.0],
-            "helmet": [0.22, 0.19, 0.18, 1.0],
-            "accent": [0.96, 0.52, 0.14, 1.0],
-            "skin": [0.14, 0.14, 0.16, 1.0],
-            "glove": [0.18, 0.12, 0.10, 1.0],
-            "boot": [0.12, 0.10, 0.10, 1.0],
-            "gun_metal": [0.26, 0.29, 0.34, 1.0],
-            "gun_dark": [0.12, 0.13, 0.16, 1.0],
-            "gun_wood": [0.76, 0.24, 0.12, 1.0],
-            "gun_accent": [0.96, 0.68, 0.16, 1.0],
-            "blade": [0.76, 0.80, 0.86, 1.0],
+            "primary":      ["#2A1A18", "#50322C", "#7A5044", "#A47260"],  # Flame-retardant russet suit
+            "primary_dark": ["#191416", "#30262A", "#4E4046", "#726068"],  # Soot charcoal shins / pack
+            "armor":        ["#1A181C", "#322E36", "#524C58", "#767080"],  # Dark steel hazard vest
+            "armor_hi":     ["#7C2E10", "#D85A1A", "#FF923C", "#FFBC6E"],  # High-vis burnt-orange plates / filters
+            "helmet":       ["#1B1A20", "#34323C", "#565464", "#7C7A90"],  # Charcoal gas-mask helmet
+            "accent":       ["#C4480A", "#FF881E", "#FFE678"],             # Glowing molten-amber mask visor
+            "skin":         ["#121218", "#24242E", "#3C3C4A"],             # Sealed gas-mask hood
+            "glove":        ["#221614", "#422A24", "#6A463C"],             # Heavy heat-proof gloves
+            "boot":         ["#141214", "#282428", "#443E44"],             # Insulated boots
+            "gun_metal":    ["#384150", "#66768A", "#9CACC0", "#CAD8E8"],  # Brushed steel nozzle / barrel (~135 luma)
+            "gun_dark":     ["#242730", "#444B5C", "#6D778C"],             # Grip / shroud
+            "gun_wood":     ["#6A1C14", "#BC3424", "#F06448", "#FF967A"],  # Crimson fuel canister / heat guard
+            "gun_accent":   ["#A46610", "#F4B022", "#FFF078"],             # Hazard yellow-amber band / sight
+            "blade":        ["#5C6C80", "#9EB0C6", "#DCE8F6", "#FFFFFF"],  # Steel fire-axe / blade
         },
         "headgear": "gas_mask",
         "has_backpack": True,
@@ -102,20 +106,20 @@ OPERATOR_SPECS: Dict[str, Dict[str, Any]] = {
         "id": "medic",
         "sprite_id": "knight",
         "palette": {
-            "primary": [0.76, 0.82, 0.88, 1.0],
-            "primary_dark": [0.54, 0.62, 0.70, 1.0],
-            "armor": [0.16, 0.44, 0.48, 1.0],
-            "armor_hi": [0.86, 0.20, 0.22, 1.0],
-            "helmet": [0.82, 0.86, 0.90, 1.0],
-            "accent": [0.22, 0.82, 0.86, 1.0],
-            "skin": [0.82, 0.64, 0.50, 1.0],
-            "glove": [0.20, 0.60, 0.68, 1.0],
-            "boot": [0.14, 0.17, 0.22, 1.0],
-            "gun_metal": [0.24, 0.28, 0.34, 1.0],
-            "gun_dark": [0.11, 0.13, 0.17, 1.0],
-            "gun_wood": [0.46, 0.28, 0.16, 1.0],
-            "gun_accent": [0.88, 0.22, 0.24, 1.0],
-            "blade": [0.72, 0.80, 0.88, 1.0],
+            "primary":      ["#506278", "#8EA4BC", "#C6D6E6", "#EAF4FC"],  # Crisp ice-slate paramedic fatigues
+            "primary_dark": ["#324258", "#5A708A", "#88A0BC", "#B2CAE2"],  # Cool slate-blue pants / pack
+            "armor":        ["#103A44", "#1E6874", "#3898A6", "#64C4D0"],  # Deep surgical-teal trauma vest
+            "armor_hi":     ["#74181E", "#CC2E34", "#F66064", "#FF9698"],  # Bold crimson medic cross & pouches
+            "helmet":       ["#687A90", "#ACBECD", "#E0ECF6", "#FFFFFF"],  # White paramedic helmet
+            "accent":       ["#129AB0", "#28DCE8", "#BAFDFF"],             # Glowing aqua visor
+            "skin":         ["#744E3A", "#BC886A", "#EAB896"],             # Face skin tone
+            "glove":        ["#144C58", "#288898", "#54C0CE"],             # Surgical-teal nitrile gloves
+            "boot":         ["#121620", "#262E40", "#445068"],             # Tactical boots
+            "gun_metal":    ["#181E28", "#2E3848", "#4E5C72", "#7E90AA"],  # Dark anodized gunmetal (high contrast vs white suit)
+            "gun_dark":     ["#141820", "#262D3A", "#424C5E"],             # Matte grip / shroud
+            "gun_wood":     ["#3E1E12", "#6E381E", "#9A5630", "#B87046"],  # Deep walnut stock / foregrip
+            "gun_accent":   ["#881A20", "#E4363C", "#FF8084"],             # Crimson medic optic / trim
+            "blade":        ["#5C6C80", "#9EB0C6", "#DCE8F6", "#FFFFFF"],  # Steel blade
         },
         "headgear": "medic_helmet",
         "has_backpack": True,
@@ -145,11 +149,16 @@ headgear = spec.get("headgear", "swat_helmet")
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 
-# Crisp Cycles CPU setup with zero blur (pixel-art box filter)
+# Crisp 1-sample Cycles CPU setup for deterministic 3-Band Toon + Cavity AO:
+# Pure Emission shaders need 0 light bounces and 1 camera sample (zero edge blur);
+# ShaderNodeAmbientOcclusion traces its own hemisphere rays per shading evaluation.
 scene.render.engine = "CYCLES"
 scene.cycles.device = "CPU"
-scene.cycles.samples = 6
+scene.cycles.samples = 1
+scene.cycles.use_adaptive_sampling = False
 scene.cycles.use_denoising = False
+scene.cycles.seed = 0
+scene.cycles.use_animated_seed = False
 scene.cycles.max_bounces = 1
 scene.cycles.diffuse_bounces = 0
 scene.cycles.glossy_bounces = 0
@@ -157,32 +166,15 @@ scene.cycles.transparent_max_bounces = 4
 scene.cycles.pixel_filter_type = "BOX"
 scene.cycles.filter_width = 0.01
 scene.view_settings.view_transform = "Standard"
-scene.view_settings.exposure = 0.15
+scene.view_settings.exposure = 0.0
 
-# Bright, readable 16-bit daylight lighting (fixed top-left key + subtle cool fill)
-world = bpy.data.worlds.new("PixelWorld")
+world = bpy.data.worlds.new("ToonWorld")
 scene.world = world
 world.use_nodes = True
 bg = world.node_tree.nodes.get("Background")
 if bg:
-    bg.inputs[0].default_value = (0.58, 0.66, 0.78, 1.0)
-    bg.inputs[1].default_value = 0.95
-
-sun_key_data = bpy.data.lights.new(name="KeySun", type="SUN")
-sun_key_data.energy = 3.2
-sun_key_data.angle = 0.0
-sun_key_data.color = (1.0, 0.97, 0.92)
-sun_key = bpy.data.objects.new(name="KeySun", object_data=sun_key_data)
-scene.collection.objects.link(sun_key)
-sun_key.rotation_euler = Euler((math.radians(42.0), math.radians(-18.0), math.radians(-32.0)), "XYZ")
-
-sun_rim_data = bpy.data.lights.new(name="RimSun", type="SUN")
-sun_rim_data.energy = 1.15
-sun_rim_data.angle = 0.0
-sun_rim_data.color = (0.68, 0.84, 1.0)
-sun_rim = bpy.data.objects.new(name="RimSun", object_data=sun_rim_data)
-scene.collection.objects.link(sun_rim)
-sun_rim.rotation_euler = Euler((math.radians(-35.0), math.radians(20.0), math.radians(150.0)), "XYZ")
+    bg.inputs[0].default_value = (0.0, 0.0, 0.0, 1.0)
+    bg.inputs[1].default_value = 0.0
 
 # Render at 128x128 -> downscale 2x NEAREST to 64x64 with crisp 1px outline
 scene.render.resolution_x = 128
@@ -213,22 +205,161 @@ cam_obj.location = (
 direction = cam_target - cam_obj.location
 cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
+# Fixed world-space 16-bit key & rim directions (consistent across all 16 aim angles)
+KEY_DIR = Vector((-0.55, -0.58, 0.60)).normalized()
+RIM_DIR = Vector((0.45, 0.65, 0.52)).normalized()
 
-def make_mat(name, rgba, emissive=0.0, rough=0.88):
+
+def srgb_ch_to_linear(c: float) -> float:
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def hex_to_linear_rgb(h: str):
+    h = h.lstrip("#")
+    r = srgb_ch_to_linear(int(h[0:2], 16) / 255.0)
+    g = srgb_ch_to_linear(int(h[2:4], 16) / 255.0)
+    b = srgb_ch_to_linear(int(h[4:6], 16) / 255.0)
+    return (r, g, b)
+
+
+def make_toon_mat(
+    name: str,
+    hex_stops,
+    ao_strength: float = 0.40,
+    emissive_boost: float = 0.0,
+    hi_pos: float = 0.74,
+    rim_thresh: float = 0.78,
+):
+    shadow_lin = hex_to_linear_rgb(hex_stops[0])
+    mid_lin = hex_to_linear_rgb(hex_stops[1])
+    hi_lin = hex_to_linear_rgb(hex_stops[2])
+    rim_lin = hex_to_linear_rgb(hex_stops[3]) if len(hex_stops) >= 4 else None
+    # Subtle deep-crease stop (cool-tinted darker shadow for crisp 16-bit seam separation)
+    crease_lin = (shadow_lin[0] * 0.50, shadow_lin[1] * 0.54, shadow_lin[2] * 0.64)
+
     m = bpy.data.materials.new(name=name)
     m.use_nodes = True
-    bsdf = m.node_tree.nodes.get("Principled BSDF")
-    if bsdf:
-        bsdf.inputs["Base Color"].default_value = tuple(rgba)
-        if "Roughness" in bsdf.inputs:
-            bsdf.inputs["Roughness"].default_value = rough
-        if emissive > 0.0 and "Emission Color" in bsdf.inputs:
-            bsdf.inputs["Emission Color"].default_value = tuple(rgba)
-            bsdf.inputs["Emission Strength"].default_value = emissive
+    nt = m.node_tree
+    nt.nodes.clear()
+
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    emit = nt.nodes.new("ShaderNodeEmission")
+    emit.inputs["Strength"].default_value = 1.0 + emissive_boost
+
+    geom = nt.nodes.new("ShaderNodeNewGeometry")
+
+    # N dot KEY_DIR -> [0, 1]
+    dot_key = nt.nodes.new("ShaderNodeVectorMath")
+    dot_key.operation = "DOT_PRODUCT"
+    dot_key.inputs[1].default_value = tuple(KEY_DIR)
+    nt.links.new(geom.outputs["Normal"], dot_key.inputs[0])
+
+    map_r = nt.nodes.new("ShaderNodeMapRange")
+    map_r.inputs["From Min"].default_value = -0.35
+    map_r.inputs["From Max"].default_value = 0.85
+    map_r.clamp = True
+    nt.links.new(dot_key.outputs["Value"], map_r.inputs["Value"])
+
+    shade_sock = map_r.outputs["Result"]
+    ao_remap_sock = None
+
+    if ao_strength > 0.0:
+        # Contact/cavity Ambient Occlusion pulls crevices cleanly down across cel bands
+        ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
+        ao.samples = 12
+        ao.only_local = False
+        ao.inputs["Distance"].default_value = 0.24
+
+        ao_remap = nt.nodes.new("ShaderNodeMapRange")
+        ao_remap.inputs["From Min"].default_value = 0.32
+        ao_remap.inputs["From Max"].default_value = 0.90
+        ao_remap.clamp = True
+        nt.links.new(ao.outputs["AO"], ao_remap.inputs["Value"])
+        ao_remap_sock = ao_remap.outputs["Result"]
+
+        ao_inv = nt.nodes.new("ShaderNodeMath")
+        ao_inv.operation = "SUBTRACT"
+        ao_inv.inputs[0].default_value = 1.0
+        nt.links.new(ao_remap_sock, ao_inv.inputs[1])
+
+        ao_push = nt.nodes.new("ShaderNodeMath")
+        ao_push.operation = "MULTIPLY"
+        ao_push.inputs[1].default_value = ao_strength
+        nt.links.new(ao_inv.outputs["Value"], ao_push.inputs[0])
+
+        sub_ao = nt.nodes.new("ShaderNodeMath")
+        sub_ao.operation = "SUBTRACT"
+        sub_ao.use_clamp = True
+        nt.links.new(shade_sock, sub_ao.inputs[0])
+        nt.links.new(ao_push.outputs["Value"], sub_ao.inputs[1])
+        shade_sock = sub_ao.outputs["Value"]
+
+    # Crisp CONSTANT cel ramp (crease -> shadow -> mid -> highlight)
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.interpolation = "CONSTANT"
+    e0 = ramp.color_ramp.elements[0]
+    e0.position = 0.0
+    e0.color = (*(crease_lin if ao_strength > 0.0 else shadow_lin), 1.0)
+    e1 = ramp.color_ramp.elements[1]
+    e1.position = 0.14 if ao_strength > 0.0 else 0.01
+    e1.color = (*shadow_lin, 1.0)
+    e2 = ramp.color_ramp.elements.new(0.40)
+    e2.color = (*mid_lin, 1.0)
+    e3 = ramp.color_ramp.elements.new(hi_pos)
+    e3.color = (*hi_lin, 1.0)
+    nt.links.new(shade_sock, ramp.inputs["Fac"])
+
+    color_out = ramp.outputs["Color"]
+
+    if rim_lin is not None:
+        dot_rim = nt.nodes.new("ShaderNodeVectorMath")
+        dot_rim.operation = "DOT_PRODUCT"
+        dot_rim.inputs[1].default_value = tuple(RIM_DIR)
+        nt.links.new(geom.outputs["Normal"], dot_rim.inputs[0])
+
+        rim_gt = nt.nodes.new("ShaderNodeMath")
+        rim_gt.operation = "GREATER_THAN"
+        rim_gt.inputs[1].default_value = rim_thresh
+        nt.links.new(dot_rim.outputs["Value"], rim_gt.inputs[0])
+        rim_mask_sock = rim_gt.outputs["Value"]
+
+        # Suppress rim highlights inside occluded crevices
+        if ao_remap_sock is not None:
+            ao_open = nt.nodes.new("ShaderNodeMath")
+            ao_open.operation = "GREATER_THAN"
+            ao_open.inputs[1].default_value = 0.55
+            nt.links.new(ao_remap_sock, ao_open.inputs[0])
+
+            rim_mul = nt.nodes.new("ShaderNodeMath")
+            rim_mul.operation = "MULTIPLY"
+            nt.links.new(rim_mask_sock, rim_mul.inputs[0])
+            nt.links.new(ao_open.outputs["Value"], rim_mul.inputs[1])
+            rim_mask_sock = rim_mul.outputs["Value"]
+
+        mix_rim = nt.nodes.new("ShaderNodeMixRGB")
+        mix_rim.blend_type = "MIX"
+        mix_rim.inputs["Color2"].default_value = (*rim_lin, 1.0)
+        nt.links.new(rim_mask_sock, mix_rim.inputs["Fac"])
+        nt.links.new(color_out, mix_rim.inputs["Color1"])
+        color_out = mix_rim.outputs["Color"]
+
+    nt.links.new(color_out, emit.inputs["Color"])
+    nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
     return m
 
 
-MATS = {k: make_mat(k, v, emissive=(0.45 if k == "accent" else 0.0)) for k, v in pal.items()}
+MAT_TUNING = {
+    "accent":     {"ao_strength": 0.0,  "emissive_boost": 0.12, "hi_pos": 0.72, "rim_thresh": 0.80},
+    "gun_accent": {"ao_strength": 0.15, "emissive_boost": 0.04, "hi_pos": 0.70, "rim_thresh": 0.78},
+    "gun_metal":  {"ao_strength": 0.32, "emissive_boost": 0.0,  "hi_pos": 0.70, "rim_thresh": 0.75},
+    "blade":      {"ao_strength": 0.20, "emissive_boost": 0.0,  "hi_pos": 0.62, "rim_thresh": 0.70},
+    "gun_wood":   {"ao_strength": 0.34, "emissive_boost": 0.0,  "hi_pos": 0.72, "rim_thresh": 0.76},
+}
+
+MATS = {
+    k: make_toon_mat(k, v, **MAT_TUNING.get(k, {}))
+    for k, v in pal.items()
+}
 
 
 def add_rounded_box(name, parent, loc, dims, mat, rot=(0.0, 0.0, 0.0), bevel_w=0.03):
@@ -246,7 +377,6 @@ def add_rounded_box(name, parent, loc, dims, mat, rot=(0.0, 0.0, 0.0), bevel_w=0
     if parent:
         obj.parent = parent
     return obj
-
 
 def add_cyl(name, parent, loc, radius, depth, mat, rot=(0.0, 0.0, 0.0), verts=14):
     bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=radius, depth=depth, location=loc)
@@ -325,9 +455,10 @@ def build_legs(parent):
         scene.collection.objects.link(knee)
         knee.parent = hip
 
-        # Shin + chunky combat boot
+        # Shin + chunky combat boot + contrasting sole
         add_cyl(f"shin_{side}", knee, (0.0, 0.0, -0.13), 0.098, 0.26, MATS["primary_dark"])
         add_rounded_box(f"boot_{side}", knee, (0.0, -0.06, -0.28), (0.17, 0.28, 0.16), MATS["boot"], bevel_w=0.03)
+        add_rounded_box(f"boot_sole_{side}", knee, (0.0, -0.065, -0.342), (0.18, 0.29, 0.035), MATS["armor"], bevel_w=0.008)
         pivots[side] = (hip, knee)
 
     return legs_root, pivots
@@ -448,39 +579,43 @@ def build_upper_body(parent, stance_name):
     # Torso + sculpted ballistic vest
     add_rounded_box("torso_core", upper_root, (0.0, 0.0, 0.95), (0.48, 0.30, 0.42), MATS["primary"], bevel_w=0.06)
     add_rounded_box("vest_plate", upper_root, (0.0, -0.01, 0.96), (0.52, 0.34, 0.36), MATS["armor"], bevel_w=0.05)
-    # Chest mag pouches (left & right front)
-    add_rounded_box("pouch_L", upper_root, (0.12, -0.18, 0.88), (0.13, 0.08, 0.14), MATS["armor_hi"], bevel_w=0.02)
-    add_rounded_box("pouch_R", upper_root, (-0.12, -0.18, 0.88), (0.13, 0.08, 0.14), MATS["armor_hi"], bevel_w=0.02)
-    # Rear tactical backpack
+    # Chest mag pouches (left & right front) + badge + tactical collar
+    add_rounded_box("pouch_L", upper_root, (0.125, -0.182, 0.88), (0.13, 0.08, 0.14), MATS["armor_hi"], bevel_w=0.018)
+    add_rounded_box("pouch_R", upper_root, (-0.125, -0.182, 0.88), (0.13, 0.08, 0.14), MATS["armor_hi"], bevel_w=0.018)
+    add_rounded_box("chest_badge", upper_root, (0.11, -0.182, 1.05), (0.13, 0.04, 0.065), MATS["gun_accent"], bevel_w=0.008)
+    add_rounded_box("collar", upper_root, (0.0, 0.0, 1.15), (0.34, 0.26, 0.08), MATS["armor"], bevel_w=0.02)
+    # Rear tactical backpack + lower pouch
     if spec.get("has_backpack", True):
         add_rounded_box("backpack", upper_root, (0.0, 0.21, 0.97), (0.34, 0.16, 0.34), MATS["primary_dark"], bevel_w=0.04)
-        add_rounded_box("pack_strap", upper_root, (0.0, 0.29, 1.02), (0.28, 0.04, 0.07), MATS["armor_hi"], bevel_w=0.01)
+        add_rounded_box("pack_strap", upper_root, (0.0, 0.29, 1.04), (0.28, 0.04, 0.065), MATS["armor_hi"], bevel_w=0.01)
+        add_rounded_box("pack_pouch", upper_root, (0.0, 0.295, 0.90), (0.24, 0.055, 0.14), MATS["armor"], bevel_w=0.015)
 
     # Head (stylized chibi-tactical sphere + headgear)
     add_sphere("head_base", upper_root, (0.0, 0.0, 1.34), (0.21, 0.21, 0.22), MATS["skin"], segs=18, rings=14)
     if headgear == "swat_helmet":
-        # Rounded tactical ballistic helmet dome + rim + glowing cyan tactical visor + NVG mount
+        # Rounded tactical ballistic helmet dome + rim + glowing cyan tactical visor + NVG + ear comms
         add_sphere("helmet_dome", upper_root, (0.0, 0.02, 1.43), (0.255, 0.265, 0.21), MATS["helmet"], segs=18, rings=14)
         add_rounded_box("helmet_brim", upper_root, (0.0, -0.13, 1.42), (0.44, 0.18, 0.07), MATS["helmet"], bevel_w=0.02)
-        add_rounded_box("visor_glow", upper_root, (0.0, -0.19, 1.34), (0.34, 0.09, 0.105), MATS["accent"], bevel_w=0.03)
-        add_rounded_box("nvg_mount", upper_root, (0.0, -0.22, 1.50), (0.13, 0.10, 0.08), MATS["armor_hi"], bevel_w=0.02)
+        add_rounded_box("visor_glow", upper_root, (0.0, -0.19, 1.34), (0.35, 0.095, 0.11), MATS["accent"], bevel_w=0.025)
+        add_rounded_box("nvg_mount", upper_root, (0.0, -0.22, 1.50), (0.13, 0.10, 0.08), MATS["armor_hi"], bevel_w=0.018)
+        add_cyl("ear_comm_L", upper_root, (0.24, 0.01, 1.35), 0.055, 0.05, MATS["armor_hi"], rot=(0, math.radians(90), 0))
+        add_cyl("ear_comm_R", upper_root, (-0.24, 0.01, 1.35), 0.055, 0.05, MATS["armor_hi"], rot=(0, math.radians(90), 0))
     elif headgear == "recon_hood":
         add_sphere("hood_dome", upper_root, (0.0, 0.03, 1.41), (0.26, 0.27, 0.23), MATS["helmet"], segs=18, rings=14)
-        add_rounded_box("goggles", upper_root, (0.0, -0.19, 1.38), (0.32, 0.08, 0.09), MATS["accent"], bevel_w=0.02)
+        add_rounded_box("goggles", upper_root, (0.0, -0.19, 1.38), (0.33, 0.085, 0.095), MATS["accent"], bevel_w=0.02)
     elif headgear == "gas_mask":
         add_sphere("helmet_dome", upper_root, (0.0, 0.02, 1.42), (0.25, 0.26, 0.21), MATS["helmet"], segs=18, rings=14)
-        add_rounded_box("visor_glow", upper_root, (0.0, -0.19, 1.36), (0.33, 0.09, 0.10), MATS["accent"], bevel_w=0.03)
+        add_rounded_box("visor_glow", upper_root, (0.0, -0.19, 1.36), (0.34, 0.095, 0.105), MATS["accent"], bevel_w=0.025)
         add_cyl("respirator_L", upper_root, (0.11, -0.20, 1.24), 0.065, 0.09, MATS["armor_hi"], rot=(math.radians(90), 0, 0))
         add_cyl("respirator_R", upper_root, (-0.11, -0.20, 1.24), 0.065, 0.09, MATS["armor_hi"], rot=(math.radians(90), 0, 0))
     else:
         add_sphere("helmet_dome", upper_root, (0.0, 0.02, 1.43), (0.25, 0.26, 0.21), MATS["helmet"], segs=18, rings=14)
         add_rounded_box("med_cross_h", upper_root, (0.0, -0.23, 1.48), (0.14, 0.04, 0.045), MATS["armor_hi"], bevel_w=0.005)
         add_rounded_box("med_cross_v", upper_root, (0.0, -0.23, 1.48), (0.045, 0.04, 0.14), MATS["armor_hi"], bevel_w=0.005)
-        add_rounded_box("visor_glow", upper_root, (0.0, -0.19, 1.34), (0.32, 0.08, 0.095), MATS["accent"], bevel_w=0.02)
+        add_rounded_box("visor_glow", upper_root, (0.0, -0.19, 1.34), (0.33, 0.085, 0.10), MATS["accent"], bevel_w=0.02)
 
     weapon_root, arms_holder, muzzle = build_weapon_and_arms(upper_root, stance_name)
     return upper_root, weapon_root, arms_holder, muzzle
-
 
 os.makedirs(out_dir, exist_ok=True)
 meta_out = {}
@@ -563,7 +698,7 @@ print("SPLIT_BLENDER_OK", task_mode, stance)
 
 
 def _postprocess_pixel_frame(im_bytes: bytes, cell_size: int = 64) -> bytes:
-    """Downscale 128->64 NEAREST, quantize subtly for crisp 16-bit look, and add 1px #111318 outline."""
+    """Downscale 128->64 NEAREST preserving exact 3-band cel palette colors + 1px #111318 outline."""
     import numpy as np
     from PIL import Image
 
@@ -571,11 +706,6 @@ def _postprocess_pixel_frame(im_bytes: bytes, cell_size: int = 64) -> bytes:
     small = im.resize((cell_size, cell_size), Image.Resampling.NEAREST)
     arr = np.array(small, dtype=np.uint8)
     alpha = arr[:, :, 3] > 80
-
-    # Gentle 16-bit color quantization (step of 10) for authentic pixel clusters
-    rgb = arr[:, :, :3].astype(np.int16)
-    rgb = np.clip(np.round(rgb / 10.0) * 10.0, 0, 255).astype(np.uint8)
-    arr[:, :, :3] = rgb
 
     # 4-neighbor dilation for crisp 1px #111318 outline
     padded = np.pad(alpha, 1, mode="constant", constant_values=False)
@@ -606,13 +736,15 @@ def render_split_part(spec: Dict[str, Any], mode: str, stance: str = "long_gun",
         script_path.write_text(BLENDER_SPLIT_SCRIPT, encoding="utf-8")
         cfg = json.dumps({"out_dir": str(render_out), "mode": mode, "stance": stance, "spec": spec})
         proc = subprocess.run(
-            ["blender", "-b", "--python", str(script_path), "--", cfg],
+            ["blender", "-b", "--python-exit-code", "1", "--python", str(script_path), "--", cfg],
             capture_output=True,
             text=True,
-            check=True,
         )
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"Blender failed (rc={proc.returncode}):\nSTDOUT:\n{proc.stdout[-1500:]}\nSTDERR:\n{proc.stderr[-1500:]}"
+            )
         print(proc.stdout[-300:])
-
         if mode == "legs":
             # 4 cols (walk frames) x 4 rows (right, down, left, up) = 256x256
             dirs = ["right", "down", "left", "up"]
@@ -624,7 +756,7 @@ def render_split_part(spec: Dict[str, Any], mode: str, stance: str = "long_gun",
                     sheet.paste(fr, (c * cell_size, r * cell_size), fr)
             buf = io.BytesIO()
             sheet.save(buf, format="PNG")
-            return {"mode": "legs", "sheet_png": buf.getvalue(), "dirs": dirs}
+            return {"operator": spec["id"], "mode": "legs", "sheet_png": buf.getvalue(), "dirs": dirs}
         else:
             # 16 cols (0..337.5 deg by 22.5) x 2 rows (0=ready, 1=action/recoil) = 1024x128
             sheet = Image.new("RGBA", (cell_size * 16, cell_size * 2), (0, 0, 0, 0))
@@ -636,86 +768,103 @@ def render_split_part(spec: Dict[str, Any], mode: str, stance: str = "long_gun",
             buf = io.BytesIO()
             sheet.save(buf, format="PNG")
             meta = json.loads((render_out / f"meta_{stance}.json").read_text(encoding="utf-8"))
-            return {"mode": "upper", "stance": stance, "sheet_png": buf.getvalue(), "muzzle_offsets": meta["muzzle_offsets"]}
+            return {
+                "operator": spec["id"],
+                "mode": "upper",
+                "stance": stance,
+                "sheet_png": buf.getvalue(),
+                "muzzle_offsets": meta["muzzle_offsets"],
+            }
+
+
+def _audit_operator_sheet(legs_img, upper_long_gun_img) -> Dict[str, Any]:
+    """Compute objective 64x64 pixel readability metrics over Sector 7 Night asphalt (luma ~14)."""
+    import numpy as np
+    from PIL import Image
+
+    def comp_frame(angle_idx: int, leg_row: int) -> np.ndarray:
+        leg_cell = legs_img.crop((64, leg_row * 64, 128, (leg_row + 1) * 64))
+        up_cell = upper_long_gun_img.crop((angle_idx * 64, 0, (angle_idx + 1) * 64, 64))
+        c = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        c.alpha_composite(leg_cell)
+        c.alpha_composite(up_cell)
+        return np.array(c, dtype=np.uint8)
+
+    f0 = comp_frame(0, 0)    # 0 deg right
+    f90 = comp_frame(4, 1)   # 90 deg front
+
+    def luma_of(slice_rgba: np.ndarray) -> float:
+        m = (slice_rgba[:, :, 3] > 120) & ~(
+            (slice_rgba[:, :, 0] == 17) & (slice_rgba[:, :, 1] == 19) & (slice_rgba[:, :, 2] == 24)
+        )
+        rgb = slice_rgba[m, :3].astype(np.float32)
+        if len(rgb) == 0:
+            return 0.0
+        return float((0.299 * rgb[:, 0] + 0.587 * rgb[:, 1] + 0.114 * rgb[:, 2]).mean())
+
+    wpn_luma = luma_of(f0[:, 40:61, :])
+    torso_luma = luma_of(f0[:, 22:39, :])
+    body_luma = luma_of(f90)
+
+    non_out = (f90[:, :, 3] > 120) & ~(
+        (f90[:, :, 0] == 17) & (f90[:, :, 1] == 19) & (f90[:, :, 2] == 24)
+    )
+    uniq_colors = int(len(np.unique(f90[non_out, :3].reshape(-1, 3), axis=0))) if non_out.any() else 0
+
+    return {
+        "body_luma": round(body_luma, 1),
+        "torso_luma": round(torso_luma, 1),
+        "wpn_luma": round(wpn_luma, 1),
+        "wpn_torso_sep": round(abs(wpn_luma - torso_luma), 1),
+        "wpn_night_contrast": round(wpn_luma - 14.0, 1),
+        "uniq_colors_front": uniq_colors,
+    }
+
+
+def _load_sector7_tiles():
+    import numpy as np
+    from PIL import Image
+
+    street_path = Path("assets/textures/street_tile.png")
+    if street_path.is_file():
+        street = Image.open(street_path).convert("RGB")
+        day_tile = street.crop((0, 0, 64, 64))
+        night_arr = (np.array(day_tile, dtype=np.float32) * np.array([0.32, 0.38, 0.52])).clip(0, 255).astype(np.uint8)
+        night_tile = Image.fromarray(night_arr, "RGB")
+        return day_tile, night_tile
+    return Image.new("RGB", (64, 64), (32, 37, 45)), Image.new("RGB", (64, 64), (10, 14, 23))
 
 
 @app.local_entrypoint()
 def main(operator: str = "swat", install: bool = True) -> None:
     from PIL import Image, ImageDraw, ImageFont
 
-    if operator not in OPERATOR_SPECS:
-        raise ValueError(f"Unknown operator '{operator}'. Choose from: {list(OPERATOR_SPECS.keys())}")
-    spec = OPERATOR_SPECS[operator]
+    if operator == "all":
+        op_list = list(OPERATOR_SPECS.keys())
+    elif operator in OPERATOR_SPECS:
+        op_list = [operator]
+    else:
+        raise ValueError(f"Unknown operator '{operator}'. Choose from: ['all'] + {list(OPERATOR_SPECS.keys())}")
+
     stances = ["pistol", "long_gun", "heavy", "melee"]
 
-    # Launch all 5 Blender jobs (1 legs + 4 weapon stances) in parallel on Modal!
-    jobs = [(spec, "legs", "legs")] + [(spec, "upper", s) for s in stances]
-    handles = [render_split_part.spawn(sp, md, st, 64) for sp, md, st in jobs]
-    results = [h.get() for h in handles]
+    # Launch all Blender CPU jobs (5 per operator -> 20 in parallel for --operator all)
+    handles = []
+    for op in op_list:
+        sp = OPERATOR_SPECS[op]
+        handles.append(render_split_part.spawn(sp, "legs", "legs", 64))
+        for st in stances:
+            handles.append(render_split_part.spawn(sp, "upper", st, 64))
+    all_results = [h.get() for h in handles]
 
-    out_dir = Path(f"tools/ai_dev/out/modal_split_{operator}")
-    out_dir.mkdir(parents=True, exist_ok=True)
+    by_op: Dict[str, List[Dict[str, Any]]] = {op: [] for op in op_list}
+    for res in all_results:
+        by_op[res["operator"]].append(res)
+
     install_dir = Path("assets/textures/custom")
-
-    meta: Dict[str, Any] = {
-        "operator": operator,
-        "sprite_id": spec["sprite_id"],
-        "cell_size": 64,
-        "angles": 16,
-        "angle_step_deg": 22.5,
-        "leg_dirs": ["right", "down", "left", "up"],
-        "stances": {},
-    }
-
-    legs_img = None
-    upper_imgs: Dict[str, Image.Image] = {}
-
-    for res in results:
-        if res["mode"] == "legs":
-            fname = f"rig_{operator}_legs.png"
-            (out_dir / fname).write_bytes(res["sheet_png"])
-            if install:
-                (install_dir / fname).write_bytes(res["sheet_png"])
-            legs_img = Image.open(io.BytesIO(res["sheet_png"])).convert("RGBA")
-        else:
-            st = res["stance"]
-            fname = f"rig_{operator}_upper_{st}.png"
-            (out_dir / fname).write_bytes(res["sheet_png"])
-            if install:
-                (install_dir / fname).write_bytes(res["sheet_png"])
-            upper_imgs[st] = Image.open(io.BytesIO(res["sheet_png"])).convert("RGBA")
-            meta["stances"][st] = {
-                "sheet": f"res://assets/textures/custom/{fname}",
-                "muzzle_offsets": res["muzzle_offsets"],
-            }
-
-    meta_fname = f"rig_{operator}_meta.json"
-    meta_text = json.dumps(meta, indent=2)
-    (out_dir / meta_fname).write_text(meta_text, encoding="utf-8")
-    if install:
-        (install_dir / meta_fname).write_text(meta_text, encoding="utf-8")
-
-    # Build a crisp 3x composited preview sheet (Legs + Upper + Muzzle Red Dot across 8 angles x 4 stances + action row)
+    install_dir.mkdir(parents=True, exist_ok=True)
+    day_tile, night_tile = _load_sector7_tiles()
     font = ImageFont.load_default()
-    scale = 3
-    tile = 64 * scale
-    cols = 8  # 0, 45, 90, 135, 180, 225, 270, 315 deg
-    rows_spec = [
-        ("long_gun", 0, "LONG GUN (Ready)"),
-        ("long_gun", 1, "LONG GUN (Recoil)"),
-        ("pistol", 0, "PISTOL (Ready)"),
-        ("heavy", 0, "HEAVY (Ready)"),
-        ("melee", 0, "MELEE (Guard)"),
-        ("melee", 1, "MELEE (Slash)"),
-    ]
-    sheet_w = 150 + cols * tile
-    sheet_h = 30 + len(rows_spec) * tile
-    preview = Image.new("RGBA", (sheet_w, sheet_h), (28, 34, 44, 255))
-    draw = ImageDraw.Draw(preview)
-
-    for c in range(cols):
-        deg = c * 45
-        draw.text((150 + c * tile + 60, 8), f"{deg} deg", font=font, fill=(240, 220, 140, 255))
 
     # Map angle deg -> closest leg row (0=right, 1=down, 2=left, 3=up)
     def leg_row_for_deg(deg: float) -> int:
@@ -727,32 +876,145 @@ def main(operator: str = "swat", install: bool = True) -> None:
             return 2
         return 3
 
-    for r_idx, (st, act_row, title) in enumerate(rows_spec):
-        y0 = 30 + r_idx * tile
-        draw.text((8, y0 + tile // 2 - 6), title, font=font, fill=(230, 238, 248, 255))
-        u_img = upper_imgs[st]
-        muzzles = meta["stances"][st]["muzzle_offsets"]
-        for c in range(cols):
-            angle_idx = c * 2
-            deg = angle_idx * 22.5
-            lr = leg_row_for_deg(deg)
-            leg_cell = legs_img.crop((64, lr * 64, 128, (lr + 1) * 64))
-            up_cell = u_img.crop((angle_idx * 64, act_row * 64, (angle_idx + 1) * 64, (act_row + 1) * 64))
-            comp = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-            comp.alpha_composite(leg_cell)
-            comp.alpha_composite(up_cell)
-            # Mark muzzle dot on ready row
-            if act_row == 0:
-                mx, my = muzzles[angle_idx]
-                px, py = int(round(32 + mx)), int(round(32 + my))
-                if 1 <= px < 63 and 1 <= py < 63:
-                    comp.putpixel((px, py), (255, 70, 70, 255))
-                    comp.putpixel((px + 1, py), (255, 220, 90, 255))
-            scaled = comp.resize((tile, tile), Image.Resampling.NEAREST)
-            preview.alpha_composite(scaled, (150 + c * tile, y0))
-            draw.rectangle((150 + c * tile, y0, 150 + (c + 1) * tile - 1, y0 + tile - 1), outline=(54, 66, 84, 255))
+    summary_rows: List[Tuple[str, Image.Image, Image.Image, Dict[str, Any]]] = []
 
-    prev_path = out_dir / f"preview_{operator}_split.png"
-    preview.convert("RGB").save(prev_path, "PNG", optimize=True)
-    print(f"[modal_split_operator] DONE operator={operator} -> {out_dir} (installed={install})")
-    print(f"[modal_split_operator] Preview: {prev_path}")
+    for op in op_list:
+        spec = OPERATOR_SPECS[op]
+        out_dir = Path(f"tools/ai_dev/out/modal_split_{op}")
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        meta: Dict[str, Any] = {
+            "operator": op,
+            "sprite_id": spec["sprite_id"],
+            "shader": "blender_3band_toon_cavity_ao",
+            "cell_size": 64,
+            "angles": 16,
+            "angle_step_deg": 22.5,
+            "leg_dirs": ["right", "down", "left", "up"],
+            "stances": {},
+        }
+
+        legs_img = None
+        upper_imgs: Dict[str, Image.Image] = {}
+
+        for res in by_op[op]:
+            if res["mode"] == "legs":
+                fname = f"rig_{op}_legs.png"
+                (out_dir / fname).write_bytes(res["sheet_png"])
+                if install:
+                    (install_dir / fname).write_bytes(res["sheet_png"])
+                legs_img = Image.open(io.BytesIO(res["sheet_png"])).convert("RGBA")
+            else:
+                st = res["stance"]
+                fname = f"rig_{op}_upper_{st}.png"
+                (out_dir / fname).write_bytes(res["sheet_png"])
+                if install:
+                    (install_dir / fname).write_bytes(res["sheet_png"])
+                upper_imgs[st] = Image.open(io.BytesIO(res["sheet_png"])).convert("RGBA")
+                meta["stances"][st] = {
+                    "sheet": f"res://assets/textures/custom/{fname}",
+                    "muzzle_offsets": res["muzzle_offsets"],
+                }
+
+        meta_fname = f"rig_{op}_meta.json"
+        meta_text = json.dumps(meta, indent=2)
+        (out_dir / meta_fname).write_text(meta_text, encoding="utf-8")
+        if install:
+            (install_dir / meta_fname).write_text(meta_text, encoding="utf-8")
+
+        qa = _audit_operator_sheet(legs_img, upper_imgs["long_gun"])
+        summary_rows.append((op, legs_img, upper_imgs["long_gun"], qa))
+
+        # Build crisp 3x composited preview sheet over real Sector 7 Day & Night asphalt
+        scale = 3
+        tile = 64 * scale
+        cols = 8  # 0, 45, 90, 135, 180, 225, 270, 315 deg
+        rows_spec = [
+            ("long_gun", 0, "LONG GUN (Ready)", "day"),
+            ("long_gun", 1, "LONG GUN (Night)", "night"),
+            ("pistol", 0, "PISTOL (Ready)", "day"),
+            ("heavy", 0, "HEAVY (Ready)", "night"),
+            ("melee", 0, "MELEE (Guard)", "day"),
+            ("melee", 1, "MELEE (Slash)", "day"),
+        ]
+        sheet_w = 160 + cols * tile
+        sheet_h = 30 + len(rows_spec) * tile
+        preview = Image.new("RGBA", (sheet_w, sheet_h), (18, 22, 30, 255))
+        draw = ImageDraw.Draw(preview)
+
+        for c in range(cols):
+            deg = c * 45
+            draw.text((160 + c * tile + 60, 8), f"{deg} deg", font=font, fill=(240, 220, 140, 255))
+
+        for r_idx, (st, act_row, title, tod) in enumerate(rows_spec):
+            y0 = 30 + r_idx * tile
+            draw.text((8, y0 + tile // 2 - 6), title, font=font, fill=(230, 238, 248, 255))
+            u_img = upper_imgs[st]
+            muzzles = meta["stances"][st]["muzzle_offsets"]
+            bg_src = day_tile if tod == "day" else night_tile
+            for c in range(cols):
+                angle_idx = c * 2
+                deg = angle_idx * 22.5
+                lr = leg_row_for_deg(deg)
+                leg_cell = legs_img.crop((64, lr * 64, 128, (lr + 1) * 64))
+                up_cell = u_img.crop((angle_idx * 64, act_row * 64, (angle_idx + 1) * 64, (act_row + 1) * 64))
+                comp = bg_src.convert("RGBA")
+                comp.alpha_composite(leg_cell)
+                comp.alpha_composite(up_cell)
+                if act_row == 0:
+                    mx, my = muzzles[angle_idx]
+                    px, py = int(round(32 + mx)), int(round(32 + my))
+                    if 1 <= px < 63 and 1 <= py < 63:
+                        comp.putpixel((px, py), (255, 70, 70, 255))
+                        comp.putpixel((px + 1, py), (255, 220, 90, 255))
+                scaled = comp.resize((tile, tile), Image.Resampling.NEAREST)
+                preview.alpha_composite(scaled, (160 + c * tile, y0))
+                draw.rectangle((160 + c * tile, y0, 160 + (c + 1) * tile - 1, y0 + tile - 1), outline=(54, 66, 84, 255))
+
+        prev_path = out_dir / f"preview_{op}_split.png"
+        preview.convert("RGB").save(prev_path, "PNG", optimize=True)
+        print(f"[modal_split_operator] DONE operator={op} -> {out_dir} (installed={install}) | QA={json.dumps(qa)}")
+        print(f"[modal_split_operator] Preview: {prev_path}")
+
+    if len(summary_rows) > 1:
+        # Build 4x lineup sheet comparing all rendered operators over Sector 7 Day & Night
+        zoom = 4
+        tile_z = 64 * zoom
+        info_w = 230
+        col_specs = [
+            (0, 0, "day", "0 deg RIGHT (Day)"),
+            (4, 1, "day", "90 deg FRONT (Day)"),
+            (8, 2, "night", "180 deg LEFT (Night)"),
+            (12, 3, "day", "270 deg BACK (Day)"),
+        ]
+        lineup = Image.new("RGB", (info_w + len(col_specs) * tile_z, 32 + len(summary_rows) * tile_z), (14, 18, 26))
+        draw = ImageDraw.Draw(lineup)
+        draw.text((12, 10), "OPERATOR / 3-BAND TOON QA", font=font, fill=(245, 220, 120))
+        for ci, (_, _, _, title) in enumerate(col_specs):
+            draw.text((info_w + ci * tile_z + 12, 10), title, font=font, fill=(245, 220, 120))
+
+        for ri, (op, legs_img, u_lg, qa) in enumerate(summary_rows):
+            y0 = 32 + ri * tile_z
+            draw.rectangle((0, y0, lineup.width - 1, y0 + tile_z - 1), outline=(44, 56, 74), width=1)
+            draw.text((12, y0 + 16), f"{op.upper()} ({OPERATOR_SPECS[op]['sprite_id']})", font=font, fill=(255, 255, 255))
+            lines = [
+                f"Body luma: {qa['body_luma']}",
+                f"Torso luma: {qa['torso_luma']}",
+                f"Weapon luma: {qa['wpn_luma']}",
+                f"Wpn/Torso sep: {qa['wpn_torso_sep']}",
+                f"Night contrast: +{qa['wpn_night_contrast']}",
+                f"Unique colors: {qa['uniq_colors_front']}",
+            ]
+            for li, line in enumerate(lines):
+                draw.text((12, y0 + 48 + li * 20), line, font=font, fill=(210, 224, 240))
+            for ci, (a_idx, l_row, tod, _) in enumerate(col_specs):
+                x0 = info_w + ci * tile_z
+                comp = (day_tile if tod == "day" else night_tile).convert("RGBA")
+                comp.alpha_composite(legs_img.crop((64, l_row * 64, 128, (l_row + 1) * 64)))
+                comp.alpha_composite(u_lg.crop((a_idx * 64, 0, (a_idx + 1) * 64, 64)))
+                lineup.paste(comp.convert("RGB").resize((tile_z, tile_z), Image.Resampling.NEAREST), (x0, y0))
+                draw.rectangle((x0, y0, x0 + tile_z - 1, y0 + tile_z - 1), outline=(52, 66, 86), width=1)
+
+        lineup_path = Path("tools/ai_dev/out/preview_all_operators_4x.png")
+        lineup.save(lineup_path, "PNG", optimize=True)
+        print(f"[modal_split_operator] All-operator lineup: {lineup_path}")

@@ -99,6 +99,10 @@ var _last_end_victory: bool = false
 var pause_overlay: PanelContainer
 var pause_title_lbl: Label
 var pause_subtitle_lbl: Label
+var pause_bgm_lbl: Label
+var pause_bgm_slider: HSlider
+var pause_sfx_lbl: Label
+var pause_sfx_slider: HSlider
 var pause_resume_btn: Button
 var pause_intel_btn: Button
 var pause_restart_btn: Button
@@ -840,18 +844,18 @@ func _build_ui() -> void:
 	# Pause Menu Overlay
 	pause_overlay = PanelContainer.new()
 	pause_overlay.visible = false
-	pause_overlay.custom_minimum_size = Vector2(360, 296)
+	pause_overlay.custom_minimum_size = Vector2(360, 356)
 	pause_overlay.set_anchors_preset(Control.PRESET_CENTER)
 	pause_overlay.offset_left = -180
 	pause_overlay.offset_right = 180
-	pause_overlay.offset_top = -148
-	pause_overlay.offset_bottom = 148
+	pause_overlay.offset_top = -178
+	pause_overlay.offset_bottom = 178
 	pause_overlay.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 2))
 	root.add_child(pause_overlay)
 
 	var pause_vb := VBoxContainer.new()
 	pause_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	pause_vb.add_theme_constant_override("separation", 10)
+	pause_vb.add_theme_constant_override("separation", 8)
 	pause_overlay.add_child(pause_vb)
 
 	pause_title_lbl = Label.new()
@@ -867,6 +871,54 @@ func _build_ui() -> void:
 	pause_subtitle_lbl.add_theme_font_size_override("font_size", 12)
 	pause_subtitle_lbl.add_theme_color_override("font_color", UITheme.MUTED)
 	pause_vb.add_child(pause_subtitle_lbl)
+
+	# Portal-compliant BGM & SFX volume controls
+	var vol_box := VBoxContainer.new()
+	vol_box.add_theme_constant_override("separation", 4)
+	pause_vb.add_child(vol_box)
+
+	var bgm_row := HBoxContainer.new()
+	bgm_row.add_theme_constant_override("separation", 8)
+	vol_box.add_child(bgm_row)
+	pause_bgm_lbl = Label.new()
+	pause_bgm_lbl.custom_minimum_size = Vector2(96, 18)
+	UITheme.apply_label(pause_bgm_lbl, true, 11, UITheme.CYAN)
+	bgm_row.add_child(pause_bgm_lbl)
+	pause_bgm_slider = HSlider.new()
+	pause_bgm_slider.min_value = 0.0
+	pause_bgm_slider.max_value = 1.0
+	pause_bgm_slider.step = 0.05
+	pause_bgm_slider.value = SoundFX.bgm_volume
+	pause_bgm_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pause_bgm_slider.value_changed.connect(func(v: float):
+		SoundFX.set_bgm_volume(v)
+		_refresh_volume_labels()
+	)
+	pause_bgm_slider.drag_ended.connect(func(_changed: bool): GameData.save_game())
+	bgm_row.add_child(pause_bgm_slider)
+
+	var sfx_row := HBoxContainer.new()
+	sfx_row.add_theme_constant_override("separation", 8)
+	vol_box.add_child(sfx_row)
+	pause_sfx_lbl = Label.new()
+	pause_sfx_lbl.custom_minimum_size = Vector2(96, 18)
+	UITheme.apply_label(pause_sfx_lbl, true, 11, UITheme.AMBER)
+	sfx_row.add_child(pause_sfx_lbl)
+	pause_sfx_slider = HSlider.new()
+	pause_sfx_slider.min_value = 0.0
+	pause_sfx_slider.max_value = 1.0
+	pause_sfx_slider.step = 0.05
+	pause_sfx_slider.value = SoundFX.sfx_volume
+	pause_sfx_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pause_sfx_slider.value_changed.connect(func(v: float):
+		SoundFX.set_sfx_volume(v)
+		_refresh_volume_labels()
+	)
+	pause_sfx_slider.drag_ended.connect(func(_changed: bool):
+		SoundFX.play("click", 0.04, -5.0)
+		GameData.save_game()
+	)
+	sfx_row.add_child(pause_sfx_slider)
 
 	pause_resume_btn = Button.new()
 	pause_resume_btn.custom_minimum_size = Vector2(240, 40)
@@ -1029,7 +1081,18 @@ func _refresh_static_labels() -> void:
 		pause_restart_btn.text = GameData.t("RESTART RUN", "CHƠI LẠI")
 	if is_instance_valid(pause_lobby_btn):
 		pause_lobby_btn.text = GameData.t("MAIN LOBBY", "VỀ SẢNH")
+	_refresh_volume_labels()
 	update_survival_resources()
+
+func _refresh_volume_labels() -> void:
+	if is_instance_valid(pause_bgm_lbl):
+		pause_bgm_lbl.text = GameData.t("BGM  %d%%", "NHẠC  %d%%") % int(round(SoundFX.bgm_volume * 100.0))
+	if is_instance_valid(pause_sfx_lbl):
+		pause_sfx_lbl.text = GameData.t("SFX  %d%%", "ÂM  %d%%") % int(round(SoundFX.sfx_volume * 100.0))
+	if is_instance_valid(pause_bgm_slider) and not is_equal_approx(pause_bgm_slider.value, SoundFX.bgm_volume):
+		pause_bgm_slider.set_value_no_signal(SoundFX.bgm_volume)
+	if is_instance_valid(pause_sfx_slider) and not is_equal_approx(pause_sfx_slider.value, SoundFX.sfx_volume):
+		pause_sfx_slider.set_value_no_signal(SoundFX.sfx_volume)
 
 func _style_header_button(button: Button) -> void:
 	for state in ["normal", "hover", "pressed", "disabled"]:

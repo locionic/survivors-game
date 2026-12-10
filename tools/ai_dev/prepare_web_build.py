@@ -121,6 +121,13 @@ window.SURVIVOR_BUILD_STAMP = {stamp_json};
   const buildKey = {cache_key_json};
   const originalFetch = window.fetch.bind(window);
   window.Z_SURVIVOR_PORTAL_READY = true;
+  window.__zSurvivorBlurRequested = false;
+  document.addEventListener("visibilitychange", function () {{
+    if (document.hidden) window.__zSurvivorBlurRequested = true;
+  }});
+  window.addEventListener("blur", function () {{
+    window.__zSurvivorBlurRequested = true;
+  }});
   try {{
     window.localStorage.setItem("z_survivor_portal_check", "ok");
   }} catch (e) {{

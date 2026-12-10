@@ -1924,6 +1924,26 @@ func _ready() -> void:
 		arena._lz_node = null
 	arena._extraction_active = false
 
+	# v1.7.1 Portal Compliance: Pause-on-Focus-Loss & Persisted BGM/SFX Volume Sliders
+	assert(is_instance_valid(arena.hud.pause_bgm_slider) and is_instance_valid(arena.hud.pause_sfx_slider), "Pause menu must expose BGM & SFX volume sliders")
+	var saved_bgm_vol: float = SoundFX.bgm_volume
+	var saved_sfx_vol: float = SoundFX.sfx_volume
+	SoundFX.set_bgm_volume(0.45)
+	SoundFX.set_sfx_volume(0.65)
+	GameData.save_game()
+	GameData.bgm_volume = 1.0
+	GameData.sfx_volume = 1.0
+	GameData.load_save()
+	assert(is_equal_approx(GameData.bgm_volume, 0.45) and is_equal_approx(GameData.sfx_volume, 0.65), "BGM/SFX volumes must persist across save/load")
+	SoundFX.set_bgm_volume(saved_bgm_vol)
+	SoundFX.set_sfx_volume(saved_sfx_vol)
+	get_tree().paused = false
+	arena.hud.set_pause_menu_visible(false)
+	arena.handle_focus_lost()
+	assert(get_tree().paused and arena.hud.pause_overlay.visible, "Focus loss during active run must auto-pause and show pause menu")
+	get_tree().paused = false
+	arena.hud.set_pause_menu_visible(false)
+
 	GameData.end_run(false)
 
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")

@@ -42,7 +42,7 @@ Z-Survivor: Outbreak is a 960x540 tactical zombie survival game built with Godot
 | Quick heal (bandage) | Q |
 | Take antibiotics (fever) | H |
 | Aim | Mouse / aim mode button |
-| Pause | Esc |
+| Pause (with BGM & SFX volume sliders) | Esc |
 | Switch weapon | 1 / 2 |
 
 Touch devices use the on-screen movement control and HUD actions.
@@ -78,7 +78,9 @@ The executable verification scene is [tests/verify_game.gd](tests/verify_game.gd
 - Deploy target: `locionic/survivorquest:html5`
 - Override with `ITCH_TARGET=owner/channel ./scripts/deploy_itch.sh`
 - CrazyGames and Poki SDK hooks are optional; itch.io and local web builds use the same no-SDK fallback.
+- Browser tab blur / visibility changes auto-pause active runs and mute background audio; BGM & SFX volume sliders persist across sessions.
 - Meta progression uses `user://z_survivor_save.cfg`, mirrored to `localStorage` in Web builds.
+- Storefront trailer, looping GIFs, covers, and copy live in `build/storefront/` (`python3 tools/ai_dev/capture_marketing.py`).
 
 ## Verification
 

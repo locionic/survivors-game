@@ -22,6 +22,8 @@ const MAX_WEAPON_TIER: int = 4
 const MAX_WAVES: int = 10
 
 var locale: String = "en" # "en" default, "vi" optional
+var bgm_volume: float = 0.80
+var sfx_volume: float = 0.90
 var total_gold: int = 100
 var meta_scrap: int = 0
 var last_banked_meta_scrap: int = 0
@@ -1570,6 +1572,8 @@ func claim_npc_quest(npc_id: String) -> bool:
 func save_game() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("meta", "locale", locale)
+	cfg.set_value("audio", "bgm_volume", bgm_volume)
+	cfg.set_value("audio", "sfx_volume", sfx_volume)
 	cfg.set_value("meta", "total_gold", total_gold)
 	cfg.set_value("meta", "meta_scrap", meta_scrap)
 	cfg.set_value("meta", "high_score", high_score)
@@ -1599,6 +1603,8 @@ func save_game() -> void:
 	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
 		var payload := JSON.stringify({
 			"locale": locale,
+			"bgm_volume": bgm_volume,
+			"sfx_volume": sfx_volume,
 			"total_gold": total_gold,
 			"meta_scrap": meta_scrap,
 			"high_score": high_score,
@@ -1634,6 +1640,8 @@ func load_save() -> void:
 				if parsed is Dictionary:
 					var saved: Dictionary = parsed
 					locale = str(saved.get("locale", "en"))
+					bgm_volume = clampf(float(saved.get("bgm_volume", 0.80)), 0.0, 1.0)
+					sfx_volume = clampf(float(saved.get("sfx_volume", 0.90)), 0.0, 1.0)
 					total_gold = int(saved.get("total_gold", 100))
 					meta_scrap = maxi(0, int(saved.get("meta_scrap", 0)))
 					high_score = int(saved.get("high_score", 0))
@@ -1678,6 +1686,8 @@ func load_save() -> void:
 					pending_start_planks = int(saved.get("pending_start_planks", 0))
 		return
 	locale = str(cfg.get_value("meta", "locale", "en"))
+	bgm_volume = clampf(float(cfg.get_value("audio", "bgm_volume", 0.80)), 0.0, 1.0)
+	sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.90)), 0.0, 1.0)
 	total_gold = int(cfg.get_value("meta", "total_gold", 100))
 	meta_scrap = maxi(0, int(cfg.get_value("meta", "meta_scrap", 0)))
 	high_score = int(cfg.get_value("meta", "high_score", 0))

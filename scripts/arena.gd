@@ -1306,6 +1306,71 @@ func _apply_qa_visual_state() -> void:
 			wave_shop.open_shop()
 		"dawn_dilemma":
 			dawn_modal.open_dilemma({"day": 2, "food_before": 4, "food_consumed": 1, "food_left": 3, "starving": false})
+		"demo_alarm":
+			player.set_god_mode(true)
+			player.select_weapon_slot(1)
+			hud.set_active_weapon_slot(1)
+			var cruiser := props_layer.get_node_or_null("PoliceWreckedCruiser") as CarAlarm
+			if is_instance_valid(cruiser):
+				player.global_position = cruiser.global_position + Vector2(-78.0, 56.0)
+				cam.global_position = player.global_position
+				cruiser.trigger_alarm()
+				for i in range(6):
+					var ang := deg_to_rad(float(i) * 55.0 - 20.0)
+					var zpos := cruiser.global_position + Vector2(cos(ang), sin(ang)) * randf_range(135.0, 210.0)
+					_spawn_demo_zombie("runner" if i % 2 == 0 else "walker", zpos)
+		"demo_window_stomp":
+			player.set_god_mode(true)
+			for h in _houses:
+				if is_instance_valid(h) and h.is_safehouse():
+					var winfo: Dictionary = h.get_window_approach_points(0)
+					if not winfo.is_empty():
+						h.damage_window(0, 60.0, winfo["outside"])
+						h.clear_window_glass(0)
+						player.global_position = winfo["inside"] + Vector2(36.0, 0.0)
+						cam.global_position = h.global_position + Vector2(-60.0, 0.0)
+						h._player_inside = true
+						for i in range(2):
+							var z := _spawn_demo_zombie("runner", winfo["outside"] + Vector2(-18.0 - float(i) * 38.0, float(i) * 14.0))
+							z.enter_chase(player.global_position, false)
+					break
+		"demo_blackout_gen":
+			player.set_god_mode(true)
+			GameData.time_of_day = 21.5
+			_begin_horde_phase()
+			for h in _houses:
+				if is_instance_valid(h) and h.is_safehouse():
+					h._player_inside = true
+					player.global_position = h.get_generator_world_pos() + Vector2(-28.0, 12.0)
+					cam.global_position = h.global_position
+					trigger_grid_blackout(24.0)
+					h.generator_fuel = 85.0
+					h.set_generator_running(true)
+					for i in range(4):
+						var z := _spawn_demo_zombie("breacher" if i == 0 else "walker", h.get_outside_approach_point() + Vector2(float(i - 1) * 34.0, 32.0))
+						z.enter_chase(player.global_position, false)
+					break
+		"demo_extraction":
+			player.set_god_mode(true)
+			GameData.time_of_day = 22.0
+			GameData.current_wave = GameData.MAX_WAVES
+			player.select_weapon_slot(1)
+			hud.set_active_weapon_slot(1)
+			player.global_position = Vector2(-28.0, 74.0)
+			cam.global_position = Vector2(0.0, 48.0)
+			_start_extraction_lz()
+			_extraction_timer = 7.2
+			for i in range(5):
+				var ang := deg_to_rad(float(i) * 72.0 + 15.0)
+				var z := _spawn_demo_zombie("runner" if i % 2 == 0 else "walker", Vector2(0.0, 60.0) + Vector2(cos(ang), sin(ang)) * 185.0)
+				z.enter_chase(player.global_position, false)
+
+func _spawn_demo_zombie(kind: String, pos: Vector2) -> Zombie:
+	var z := ZOMBIE_SCENE.instantiate() as Zombie
+	z.global_position = pos
+	z.setup(kind, maxi(1, GameData.current_wave), GameData.danger_level)
+	world_layer.add_child(z)
+	return z
 
 func _begin_wave(wave_num: int, announce_survival: bool = false, survived_wave: int = 0) -> void:
 	GameData.current_wave = wave_num
@@ -1695,6 +1760,12 @@ func _process(delta: float) -> void:
 		return
 	if not is_instance_valid(player):
 		return
+	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
+		if bool(JavaScriptBridge.eval("try { Boolean(window.__zSurvivorBlurRequested); } catch(e) { false; }")):
+			JavaScriptBridge.eval("try { window.__zSurvivorBlurRequested = false; } catch(e) {}")
+			handle_focus_lost()
+			if get_tree().paused:
+				return
 	if _qa_visual_mode:
 		_qa_visual_state_timer -= delta
 		if _qa_visual_state_timer <= 0.0:
@@ -2744,6 +2815,30 @@ func _complete_onboarding_step(step_idx: int) -> void:
 		_onboarding_active = false
 		if is_instance_valid(_onboarding_indicator):
 			_onboarding_indicator.visible = false
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		handle_focus_lost()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
+		SoundFX.set_tab_hidden(false)
+
+func handle_focus_lost() -> void:
+	if _qa_visual_mode or AdManager.ad_active:
+		return
+	if not GameData.is_run_active or get_tree().paused:
+		return
+	if is_instance_valid(wave_shop) and wave_shop.visible:
+		return
+	if is_instance_valid(dawn_modal) and dawn_modal.visible:
+		return
+	if is_instance_valid(lobby) and is_instance_valid(lobby.story_modal) and lobby.story_modal.visible:
+		return
+	if is_instance_valid(hud) and is_instance_valid(hud.end_overlay) and hud.end_overlay.visible:
+		return
+	get_tree().paused = true
+	if is_instance_valid(hud):
+		hud.set_pause_menu_visible(true)
+	AdManager.notify_gameplay_stop()
 
 func _toggle_pause() -> void:
 	if not GameData.is_run_active or wave_shop.visible or (is_instance_valid(dawn_modal) and dawn_modal.visible):

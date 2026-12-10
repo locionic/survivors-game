@@ -3,6 +3,9 @@ extends Node
 ## Pooled audio, ambient rain, radio voice & BGM manager for Z-Survivor.
 
 var is_muted: bool = false
+var bgm_volume: float = 0.80
+var sfx_volume: float = 0.90
+var _tab_hidden: bool = false
 var _is_boss_bgm: bool = false
 var _sfx: Dictionary = {}
 var _sfx_variants: Dictionary = {}
@@ -149,6 +152,8 @@ const SFX_VARIANT_PATHS: Dictionary = {
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	bgm_volume = clampf(GameData.bgm_volume, 0.0, 1.0)
+	sfx_volume = clampf(GameData.sfx_volume, 0.0, 1.0)
 	for key in SFX_PATHS.keys():
 		var path: String = SFX_PATHS[key]
 		if ResourceLoader.exists(path):
@@ -173,7 +178,7 @@ func _ready() -> void:
 	_bgm_streams["boss"] = boss_bgm
 
 	_bgm_player = AudioStreamPlayer.new()
-	_bgm_player.volume_db = -14.0
+	_bgm_player.volume_db = _scaled_bgm_db(-14.0)
 	_bgm_player.finished.connect(func():
 		if not is_muted and DisplayServer.get_name() != "headless" and _bgm_player.stream:
 			_bgm_player.play()
@@ -224,11 +229,50 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		_heartbeat_stream = _build_heartbeat_stream()
 
+func _volume_to_offset_db(vol: float) -> float:
+	var v := clampf(vol, 0.0, 1.0)
+	if v <= 0.005:
+		return -80.0
+	return linear_to_db(v)
+
+func _scaled_bgm_db(base_db: float) -> float:
+	if bgm_volume <= 0.005:
+		return -80.0
+	return base_db + _volume_to_offset_db(bgm_volume)
+
+func _scaled_sfx_db(base_db: float) -> float:
+	if sfx_volume <= 0.005:
+		return -80.0
+	return base_db + _volume_to_offset_db(sfx_volume)
+
+func set_bgm_volume(val: float) -> void:
+	bgm_volume = clampf(val, 0.0, 1.0)
+	GameData.bgm_volume = bgm_volume
+	if is_instance_valid(_bgm_player):
+		var base := -13.0 if _is_boss_bgm else -14.0
+		_bgm_player.volume_db = _scaled_bgm_db(base)
+
+func set_sfx_volume(val: float) -> void:
+	sfx_volume = clampf(val, 0.0, 1.0)
+	GameData.sfx_volume = sfx_volume
+
+func set_tab_hidden(hidden: bool) -> void:
+	if _tab_hidden == hidden:
+		return
+	_tab_hidden = hidden
+	if AdManager.ad_active:
+		return
+	AudioServer.set_bus_mute(0, _tab_hidden or is_muted)
+
 func _process(delta: float) -> void:
+	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
+		var hidden_now := bool(JavaScriptBridge.eval("try { Boolean(document.hidden); } catch(e) { false; }"))
+		if hidden_now != _tab_hidden:
+			set_tab_hidden(hidden_now)
 	if is_instance_valid(_rain_player) and _rain_player.stream != null and not is_muted:
-		_rain_player.volume_db = lerpf(_rain_player.volume_db, _rain_target_db, clampf(delta * 3.0, 0.0, 1.0))
+		_rain_player.volume_db = lerpf(_rain_player.volume_db, _scaled_sfx_db(_rain_target_db), clampf(delta * 3.0, 0.0, 1.0))
 	if is_instance_valid(_chopper_player) and _chopper_active and not is_muted:
-		_chopper_player.volume_db = lerpf(_chopper_player.volume_db, _chopper_target_db, clampf(delta * 4.0, 0.0, 1.0))
+		_chopper_player.volume_db = lerpf(_chopper_player.volume_db, _scaled_sfx_db(_chopper_target_db), clampf(delta * 4.0, 0.0, 1.0))
 
 func set_chopper_audio(active: bool, proximity: float = 0.5) -> void:
 	_chopper_active = active
@@ -248,7 +292,7 @@ func set_rain_ambience(intensity: float, indoors: bool = false) -> void:
 	_rain_target_db = base_db - (7.5 if indoors else 0.0)
 
 func play_radio_voice(cue: String, vol_db: float = -3.5) -> bool:
-	if is_muted or DisplayServer.get_name() == "headless" or not is_instance_valid(_radio_player):
+	if is_muted or sfx_volume <= 0.005 or DisplayServer.get_name() == "headless" or not is_instance_valid(_radio_player):
 		return false
 	var stream: AudioStream = _sfx.get(cue)
 	if stream == null:
@@ -256,7 +300,7 @@ func play_radio_voice(cue: String, vol_db: float = -3.5) -> bool:
 	_radio_player.stop()
 	_radio_player.stream = stream
 	_radio_player.pitch_scale = 1.0
-	_radio_player.volume_db = vol_db
+	_radio_player.volume_db = _scaled_sfx_db(vol_db)
 	_radio_player.play()
 	return true
 
@@ -288,10 +332,10 @@ func _build_heartbeat_stream() -> AudioStreamWAV:
 	return wav
 
 func play_heartbeat(intensity: float, is_dub: bool = false) -> void:
-	if is_muted or DisplayServer.get_name() == "headless" or intensity < 0.25 or _heartbeat_stream == null:
+	if is_muted or sfx_volume <= 0.005 or DisplayServer.get_name() == "headless" or intensity < 0.25 or _heartbeat_stream == null:
 		return
 	var frac := clampf((intensity - 0.25) / 0.75, 0.0, 1.0)
-	var vol_db := lerpf(-16.0, -5.0, frac) - (2.0 if is_dub else 0.0)
+	var vol_db := _scaled_sfx_db(lerpf(-16.0, -5.0, frac) - (2.0 if is_dub else 0.0))
 	var pitch := 1.12 if is_dub else 0.95
 	for p in _pool:
 		if not p.playing:
@@ -302,7 +346,7 @@ func play_heartbeat(intensity: float, is_dub: bool = false) -> void:
 			return
 
 func play(cue: String, pitch_jitter: float = 0.08, vol_db: float = -4.0, base_pitch: float = -1.0) -> void:
-	if is_muted or DisplayServer.get_name() == "headless":
+	if is_muted or sfx_volume <= 0.005 or DisplayServer.get_name() == "headless":
 		return
 	var now_ms := Time.get_ticks_msec()
 	if cue == "zombie_step":
@@ -324,12 +368,12 @@ func play(cue: String, pitch_jitter: float = 0.08, vol_db: float = -4.0, base_pi
 		if not p.playing:
 			p.stream = stream
 			p.pitch_scale = clampf(pitch_center + randf_range(-jitter, jitter), 0.45, 1.75)
-			p.volume_db = vol_db
+			p.volume_db = _scaled_sfx_db(vol_db)
 			p.play()
 			return
 
 func play_thunder() -> void:
-	if is_muted or DisplayServer.get_name() == "headless":
+	if is_muted or sfx_volume <= 0.005 or DisplayServer.get_name() == "headless":
 		return
 	var stream: AudioStream = null
 	if _sfx_variants.has("thunder") and not (_sfx_variants["thunder"] as Array).is_empty():
@@ -343,7 +387,7 @@ func play_thunder() -> void:
 		if not p.playing:
 			p.stream = stream
 			p.pitch_scale = randf_range(0.92, 1.08)
-			p.volume_db = -3.0
+			p.volume_db = _scaled_sfx_db(-3.0)
 			p.play()
 			return
 
@@ -366,7 +410,7 @@ func set_day_night_bgm(is_night: bool) -> void:
 	_bgm_alt_player.play()
 	_bgm_fade_tween = create_tween()
 	_bgm_fade_tween.tween_property(_bgm_player, "volume_db", -42.0, 1.2)
-	_bgm_fade_tween.parallel().tween_property(_bgm_alt_player, "volume_db", -14.0, 1.2)
+	_bgm_fade_tween.parallel().tween_property(_bgm_alt_player, "volume_db", _scaled_bgm_db(-14.0), 1.2)
 	_bgm_fade_tween.tween_callback(func():
 		_bgm_player.stop()
 		var prev := _bgm_player
@@ -384,7 +428,7 @@ func play_boss_bgm() -> void:
 		if _bgm_fade_tween and _bgm_fade_tween.is_valid():
 			_bgm_fade_tween.kill()
 		_bgm_alt_player.stop()
-		_bgm_player.volume_db = -13.0
+		_bgm_player.volume_db = _scaled_bgm_db(-13.0)
 		_bgm_player.stream = boss_stream
 		_bgm_player.play()
 
@@ -398,12 +442,14 @@ func stop_boss_bgm() -> void:
 	var stream: AudioStream = _bgm_streams.get(target_key)
 	if stream:
 		_active_bgm_key = target_key
-		_bgm_player.volume_db = -14.0
+		_bgm_player.volume_db = _scaled_bgm_db(-14.0)
 		_bgm_player.stream = stream
 		_bgm_player.play()
 
 func toggle_mute() -> bool:
 	is_muted = not is_muted
+	if not AdManager.ad_active:
+		AudioServer.set_bus_mute(0, is_muted or _tab_hidden)
 	if _bgm_player:
 		_bgm_player.stream_paused = is_muted
 	if _bgm_alt_player:

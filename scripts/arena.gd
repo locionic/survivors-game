@@ -235,6 +235,7 @@ func _rebuild_district_layout() -> void:
 			barrel.queue_free()
 	if is_instance_valid(_lz_pad_tag):
 		_lz_pad_tag.text = GameData.get_district_lz_label()
+	_spawn_random_street_props()
 	_spawn_burning_barrels()
 	_build_puddle_glints()
 
@@ -365,7 +366,34 @@ func _build_street_background() -> void:
 			"radius": randf_range(7.0, 12.0)
 		})
 
-	# Atmospheric street props (avoiding house footprints)
+	# Atmospheric street props (avoiding house footprints & entryways)
+	_spawn_random_street_props()
+	_spawn_sector_landmarks()
+	_spawn_burning_barrels()
+	_build_puddle_glints()
+
+func _blocks_any_house_entry(pos: Vector2, prop_half: Vector2 = Vector2(44.0, 24.0)) -> bool:
+	if _inside_any_house(pos, 96.0):
+		return true
+	var prop_rect := Rect2(pos - prop_half, prop_half * 2.0)
+	for hd in _house_defs:
+		var h_pos: Vector2 = hd["pos"]
+		var h_sz: Vector2 = hd["size"]
+		var door_pos := h_pos + Vector2(0.0, h_sz.y * 0.5)
+		if Rect2(door_pos - Vector2(54.0, 36.0), Vector2(108.0, 78.0)).intersects(prop_rect):
+			return true
+		for side in [-1.0, 1.0]:
+			var win_pos := h_pos + Vector2(side * h_sz.x * 0.5, 0.0)
+			if Rect2(win_pos - Vector2(42.0, 42.0), Vector2(84.0, 84.0)).intersects(prop_rect):
+				return true
+	return false
+
+func _spawn_random_street_props() -> void:
+	for old_prop in get_tree().get_nodes_in_group("random_street_props"):
+		if is_instance_valid(old_prop):
+			if old_prop.get_parent():
+				old_prop.get_parent().remove_child(old_prop)
+			old_prop.queue_free()
 	var car_tex: Texture2D = load("res://assets/textures/abandoned_car.png") if ResourceLoader.exists("res://assets/textures/abandoned_car.png") else null
 	var cruiser_tex: Texture2D = load("res://assets/textures/env/wrecked_police_cruiser.png") if ResourceLoader.exists("res://assets/textures/env/wrecked_police_cruiser.png") else null
 	var ambulance_tex: Texture2D = load("res://assets/textures/env/wrecked_ambulance.png") if ResourceLoader.exists("res://assets/textures/env/wrecked_ambulance.png") else null
@@ -373,15 +401,16 @@ func _build_street_background() -> void:
 	var vend_tex: Texture2D = load("res://assets/textures/supply_vending.png") if ResourceLoader.exists("res://assets/textures/supply_vending.png") else null
 	for i in range(18):
 		var prop_pos := Vector2.ZERO
-		for _try in range(12):
+		for _try in range(16):
 			var candidate := Vector2.from_angle(randf() * TAU) * randf_range(260.0, 1300.0)
-			if not _inside_any_house(candidate, 96.0):
+			if not _blocks_any_house_entry(candidate):
 				prop_pos = candidate
 				break
 		if prop_pos == Vector2.ZERO:
 			continue
 		if i % 4 == 0 and dumpster_tex:
-			_spawn_solid_street_prop(dumpster_tex, prop_pos, Vector2(54.0, 28.0), Vector2.ONE, "StreetDumpster_%d" % i)
+			var dump_body := _spawn_solid_street_prop(dumpster_tex, prop_pos, Vector2(54.0, 28.0), Vector2.ONE, "StreetDumpster_%d" % i)
+			dump_body.add_to_group("random_street_props")
 			continue
 		var sp := Sprite2D.new()
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -389,6 +418,7 @@ func _build_street_background() -> void:
 			sp.position = prop_pos
 			sp.texture = vend_tex
 			sp.scale = Vector2(1.4, 1.4)
+			sp.add_to_group("random_street_props")
 		elif car_tex or cruiser_tex or ambulance_tex:
 			var car := CarAlarm.new()
 			car.position = prop_pos
@@ -415,6 +445,7 @@ func _build_street_background() -> void:
 			car.add_child(car_sh)
 			sp.z_index = -4
 			car.add_child(sp)
+			car.add_to_group("random_street_props")
 			props_layer.add_child(car)
 			continue
 		else:
@@ -422,9 +453,6 @@ func _build_street_background() -> void:
 		sp.modulate = Color(0.85, 0.85, 0.9, 0.85)
 		sp.z_index = -5
 		props_layer.add_child(sp)
-	_spawn_sector_landmarks()
-	_spawn_burning_barrels()
-	_build_puddle_glints()
 
 func _spawn_road_markings() -> void:
 	## Places weathered 16-bit crosswalk decals and iron manhole covers at road intersections.
@@ -662,24 +690,67 @@ func _spawn_sector_landmarks() -> void:
 	if pd_cruiser_tex and not _inside_any_house(Vector2(-128.0, -398.0), 18.0):
 		_spawn_solid_street_prop(pd_cruiser_tex, Vector2(-128.0, -398.0), Vector2(86.0, 42.0), Vector2(1.06, 1.06), "PoliceWreckedCruiser", 0.18)
 
-	# Sector 4 Rail Yard overlay (rusted steel tracks across central yard)
+	# Sector 4 Rail Yard overlay (tiled weathered steel tracks, bumper stops & freight boxcars)
 	var rail_yard_node := Node2D.new()
 	rail_yard_node.name = "Sector4RailTracks"
 	rail_yard_node.z_index = -7
-	rail_yard_node.visible = (GameData.selected_sector == "sector4")
+	var s4_active := (GameData.selected_sector == "sector4")
+	rail_yard_node.visible = s4_active
+	var rail_tex: Texture2D = load("res://assets/textures/env/rail_track_tile.png") if ResourceLoader.exists("res://assets/textures/env/rail_track_tile.png") else null
+	var buf_tex: Texture2D = load("res://assets/textures/env/rail_buffer_stop.png") if ResourceLoader.exists("res://assets/textures/env/rail_buffer_stop.png") else null
+	var boxcar_tex: Texture2D = load("res://assets/textures/env/rail_boxcar.png") if ResourceLoader.exists("res://assets/textures/env/rail_boxcar.png") else null
 	for track_y in [-38.0, 152.0]:
-		for tie_x in range(-1400, 1440, 36):
-			var tie := ColorRect.new()
-			tie.position = Vector2(tie_x, track_y - 14.0)
-			tie.size = Vector2(8, 28)
-			tie.color = Color("#3F2E22", 0.55)
-			rail_yard_node.add_child(tie)
-		for rail_dy in [-9.0, 7.0]:
-			var rail := ColorRect.new()
-			rail.position = Vector2(-1450, track_y + rail_dy)
-			rail.size = Vector2(2900, 3)
-			rail.color = Color("#71717A", 0.72)
-			rail_yard_node.add_child(rail)
+		if rail_tex:
+			var track_sp := Sprite2D.new()
+			track_sp.texture = rail_tex
+			track_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			track_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+			track_sp.region_enabled = true
+			track_sp.region_rect = Rect2(0, 0, 2880, 36)
+			track_sp.position = Vector2(0.0, track_y)
+			rail_yard_node.add_child(track_sp)
+		else:
+			for tie_x in range(-1400, 1440, 36):
+				var tie := ColorRect.new()
+				tie.position = Vector2(tie_x, track_y - 14.0)
+				tie.size = Vector2(8, 28)
+				tie.color = Color("#3F2E22", 0.55)
+				rail_yard_node.add_child(tie)
+			for rail_dy in [-9.0, 7.0]:
+				var rail := ColorRect.new()
+				rail.position = Vector2(-1450, track_y + rail_dy)
+				rail.size = Vector2(2900, 3)
+				rail.color = Color("#71717A", 0.72)
+				rail_yard_node.add_child(rail)
+		if buf_tex:
+			for end_x in [-1360.0, 1360.0]:
+				var buf_sp := Sprite2D.new()
+				buf_sp.texture = buf_tex
+				buf_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				buf_sp.position = Vector2(end_x, track_y)
+				buf_sp.flip_h = end_x > 0.0
+				buf_sp.z_index = 2
+				rail_yard_node.add_child(buf_sp)
+	if boxcar_tex:
+		for bc_pos in [Vector2(-580.0, -38.0), Vector2(610.0, 152.0)]:
+			if not _blocks_any_house_entry(bc_pos, Vector2(72.0, 34.0)):
+				var bc_body := StaticBody2D.new()
+				bc_body.name = "Sector4Boxcar"
+				bc_body.position = bc_pos
+				bc_body.collision_layer = 1 if s4_active else 0
+				bc_body.collision_mask = 0
+				bc_body.add_to_group("sector4_boxcars")
+				var bc_cs := CollisionShape2D.new()
+				var bc_sh := RectangleShape2D.new()
+				bc_sh.size = Vector2(124.0, 56.0)
+				bc_cs.shape = bc_sh
+				bc_body.add_child(bc_cs)
+				var bc_sp := Sprite2D.new()
+				bc_sp.texture = boxcar_tex
+				bc_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				bc_sp.z_index = 3
+				bc_body.add_child(bc_sp)
+				rail_yard_node.add_child(bc_body)
 	props_layer.add_child(rail_yard_node)
 
 	# North Highway Transit Gate -> Sector 4 Rail Yard
@@ -1031,6 +1102,8 @@ func _on_touch_interact_pressed() -> void:
 		if player.global_position.distance_to(door_pos) <= 62.0 and not is_instance_valid(h._barricade):
 			h.toggle_door()
 			return
+		if h.has_method("interact_nearest_window") and h.interact_nearest_window(player):
+			return
 		if h.is_safehouse() and h.workbench_enabled and player.global_position.distance_to(h.to_global(h._workbench_position)) <= 64.0:
 			_open_workbench()
 			return
@@ -1100,6 +1173,14 @@ func _clear_entities() -> void:
 	_zombie_spawn_queue.clear()
 	_zombie_spatial_cells.clear()
 
+func _set_sector4_active(active: bool) -> void:
+	var rail_tracks := props_layer.get_node_or_null("Sector4RailTracks")
+	if is_instance_valid(rail_tracks):
+		rail_tracks.visible = active
+	for bc in get_tree().get_nodes_in_group("sector4_boxcars"):
+		if is_instance_valid(bc) and bc is StaticBody2D:
+			(bc as StaticBody2D).collision_layer = 1 if active else 0
+
 func _start_run() -> void:
 	get_tree().paused = false
 	if is_instance_valid(lobby):
@@ -1115,9 +1196,7 @@ func _start_run() -> void:
 		GameData.add_wood_planks(2)
 	if GameData.selected_sector == "sector4":
 		GameData.run_bonuses["gold_mult"] = float(GameData.run_bonuses.get("gold_mult", 1.0)) + 0.15
-	var rail_tracks := props_layer.get_node_or_null("Sector4RailTracks")
-	if is_instance_valid(rail_tracks):
-		rail_tracks.visible = (GameData.selected_sector == "sector4")
+	_set_sector4_active(GameData.selected_sector == "sector4")
 	if OS.has_feature("web"):
 		_qa_visual_mode = bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_visual') === '1'"))
 		if bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_night') === '1'")):
@@ -2040,9 +2119,7 @@ func _transition_to_sector4() -> void:
 	GameData.story_quest_stage = 4
 	GameData.run_bonuses["gold_mult"] = float(GameData.run_bonuses.get("gold_mult", 1.0)) + 0.15
 	GameData.add_gold(50)
-	var rail_tracks := props_layer.get_node_or_null("Sector4RailTracks")
-	if is_instance_valid(rail_tracks):
-		rail_tracks.visible = true
+	_set_sector4_active(true)
 	for z in get_tree().get_nodes_in_group("zombies"):
 		if is_instance_valid(z):
 			z.queue_free()
@@ -2294,7 +2371,8 @@ func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0, from_que
 		else:
 			kind = "walker"
 
-	if _get_live_zombie_count() >= MAX_ACTIVE_ZOMBIES:
+	var is_boss_kind := kind in ["alpha", "boss", "juggernaut_boss"]
+	if not is_boss_kind and _get_live_zombie_count() >= MAX_ACTIVE_ZOMBIES:
 		if not from_queue:
 			_zombie_spawn_queue.append({"kind": kind, "distance": forced_dist})
 		return
@@ -2304,7 +2382,7 @@ func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0, from_que
 	z.global_position = player.global_position + Vector2.from_angle(angle) * dist
 	z.setup(kind, GameData.current_wave, GameData.danger_level)
 	world_layer.add_child(z)
-	if (phase == "horde" or phase == "clear" or _extraction_active or kind == "boss") and z.has_method("set_horde_sector_alert"):
+	if (phase == "horde" or phase == "clear" or _extraction_active or is_boss_kind) and z.has_method("set_horde_sector_alert"):
 		z.set_horde_sector_alert(player.global_position)
 
 func _spawn_rescue_survivors() -> void:

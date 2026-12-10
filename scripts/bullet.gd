@@ -175,6 +175,20 @@ func _on_body_entered(body: Node2D) -> void:
 		_consume_pierce()
 		return
 
+	if body.is_in_group("house_windows"):
+		var meta: Dictionary = body.get_meta("house_window", {})
+		var house: Node = meta.get("house")
+		var win_idx: int = int(meta.get("index", -1))
+		if is_instance_valid(house) and house.has_method("get_window_approach_points"):
+			var info: Dictionary = house.get_window_approach_points(win_idx)
+			var st := str(info.get("state", ""))
+			var barricaded := bool(info.get("barricaded", false))
+			if not barricaded and (st == "open" or st == "broken" or st == "cleared"):
+				return
+			if not barricaded and st == "closed" and house.has_method("damage_window"):
+				house.damage_window(win_idx, maxf(damage, 40.0), global_position)
+				return
+
 	if body is StaticBody2D:
 		if bounces_left > 0:
 			_apply_ricochet_bounce(-direction)

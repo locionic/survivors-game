@@ -1712,6 +1712,23 @@ func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, d
 			barricade.take_damage(float(wdata["damage"]) * damage_mult)
 			if arena and arena.has_method("spawn_wood_splinters"):
 				arena.spawn_wood_splinters(barricade.global_position, direction, 5)
+	for win_body in get_tree().get_nodes_in_group("house_windows"):
+		if not is_instance_valid(win_body):
+			continue
+		var w_offset: Vector2 = win_body.global_position - global_position
+		if w_offset.length() > radius or absf(wrapf(w_offset.angle() - direction.angle(), -PI, PI)) > half_arc:
+			continue
+		var meta: Dictionary = win_body.get_meta("house_window", {})
+		var house: Node = meta.get("house")
+		var win_idx: int = int(meta.get("index", -1))
+		if is_instance_valid(house):
+			if house.has_method("get_window_approach_points"):
+				var winfo: Dictionary = house.get_window_approach_points(win_idx)
+				if not bool(winfo.get("barricaded", false)) and str(winfo.get("state", "")) == "broken" and house.has_method("clear_window_glass"):
+					house.clear_window_glass(win_idx)
+					continue
+			if house.has_method("damage_window"):
+				house.damage_window(win_idx, float(wdata["damage"]) * damage_mult, global_position)
 	var melee_pitch := 0.74 if is_axe else (1.24 if str(wdata.get("id", "")) == "knife" else (0.92 if str(wdata.get("id", "")) == "machete" else 1.04))
 	SoundFX.play("hit", 0.06, -6.0, melee_pitch)
 

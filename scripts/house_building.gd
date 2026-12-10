@@ -8,6 +8,10 @@ signal craft_requested
 signal door_opened
 
 const BARRICADE_SCRIPT: Script = preload("res://scripts/door_barricade.gd")
+const WINDOW_HEIGHT: float = 52.0
+const WINDOW_BARRICADE_HP: float = 80.0
+const WINDOW_BARRICADE_PLANKS: int = 2
+const WINDOW_BARRICADE_SCRAP: int = 8
 
 @export var house_size: Vector2 = Vector2(280, 220)
 @export var house_label: String = "SAFEHOUSE"
@@ -38,6 +42,8 @@ var _door_shape: CollisionShape2D
 var _door_leaf: Node2D
 var _door_leaf_rest_pos: Vector2 = Vector2(-34.0, 0.0)
 var _dark_occlusion: ColorRect
+var _windows: Array[Dictionary] = []
+var _window_textures: Dictionary = {}
 
 func _ready() -> void:
 	add_to_group("houses")
@@ -138,10 +144,10 @@ func _build_house() -> void:
 	# Solid Walls with South Doorway Chokepoint
 	# North Wall
 	_add_wall(Vector2(0, -hh), Vector2(house_size.x, wall_t))
-	# West Wall
-	_add_wall(Vector2(-hw, 0), Vector2(wall_t, house_size.y))
-	# East Wall
-	_add_wall(Vector2(hw, 0), Vector2(wall_t, house_size.y))
+	# West Wall (split with centered interactive window)
+	_add_side_wall_with_window(-hw, hh, wall_t, WINDOW_HEIGHT)
+	# East Wall (split with centered interactive window)
+	_add_side_wall_with_window(hw, hh, wall_t, WINDOW_HEIGHT)
 	# South Wall (left & right of doorway)
 	var side_w := (house_size.x - door_w) * 0.5
 	_add_wall(Vector2(-hw + side_w * 0.5, hh), Vector2(side_w, wall_t))
@@ -877,6 +883,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_door()
 			get_viewport().set_input_as_handled()
 			return
+		if interact_nearest_window(player):
+			get_viewport().set_input_as_handled()
+			return
 	if is_safehouse() and workbench_enabled:
 		if event.keycode == KEY_F and player.global_position.distance_to(to_global(_workbench_position)) <= 64.0:
 			emit_signal("workbench_requested")
@@ -904,23 +913,396 @@ func _add_wall(center: Vector2, sz: Vector2) -> void:
 	body.add_child(vis)
 	add_child(body)
 
+func _add_side_wall_with_window(side_x: float, hh: float, wall_t: float, win_h: float = WINDOW_HEIGHT) -> void:
+	var seg_h := (house_size.y - win_h) * 0.5
+	if seg_h > 0.0:
+		_add_wall(Vector2(side_x, -hh + seg_h * 0.5), Vector2(wall_t, seg_h))
+		_add_wall(Vector2(side_x, hh - seg_h * 0.5), Vector2(wall_t, seg_h))
+	_add_interactive_window(Vector2(side_x, 0.0), -1.0 if side_x < 0.0 else 1.0, win_h, wall_t)
+
+func _add_interactive_window(center: Vector2, side: float, win_h: float, wall_t: float) -> void:
+	var idx := _windows.size()
+	var body := StaticBody2D.new()
+	body.name = "HouseWindow_%d" % idx
+	body.position = center
+	# Bit 2 blocks walking; omit bit 16 so flashlight & sightlines pass through unbarricaded windows.
+	body.collision_layer = 2
+	body.collision_mask = 0
+	body.add_to_group("house_windows")
+	body.set_meta("house_window", {"house": self, "index": idx})
+
+	var cs := CollisionShape2D.new()
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2(wall_t, win_h)
+	cs.shape = shape
+	body.add_child(cs)
+
+	# Window sill caps
+	for cap_y in [-win_h * 0.5, win_h * 0.5 - 4.0]:
+		var cap := ColorRect.new()
+		cap.position = Vector2(-wall_t * 0.5 - 1.0, cap_y)
+		cap.size = Vector2(wall_t + 2.0, 4.0)
+		cap.color = Color("#64748B")
+		cap.z_index = 2
+		body.add_child(cap)
+
+	var glass_rect := ColorRect.new()
+	glass_rect.position = Vector2(-3.0, -win_h * 0.5 + 4.0)
+	glass_rect.size = Vector2(6.0, win_h - 8.0)
+	glass_rect.color = Color(0.56, 0.86, 0.98, 0.65)
+	glass_rect.z_index = 2
+	body.add_child(glass_rect)
+
+	var shard_visuals := Node2D.new()
+	shard_visuals.visible = false
+	shard_visuals.z_index = 2
+	for sy in [-win_h * 0.36, -win_h * 0.10, win_h * 0.14, win_h * 0.34]:
+		var shard := Polygon2D.new()
+		shard.polygon = PackedVector2Array([
+			Vector2(-4.0, sy - 4.0),
+			Vector2(4.0, sy - 1.0),
+			Vector2(-2.0, sy + 4.0),
+		])
+		shard.color = Color(0.75, 0.92, 1.0, 0.80)
+		shard_visuals.add_child(shard)
+	body.add_child(shard_visuals)
+
+	if _window_textures.is_empty():
+		for st_key in ["closed", "open", "broken", "cleared"]:
+			var tp := "res://assets/textures/env/win_%s.png" % st_key
+			if ResourceLoader.exists(tp):
+				_window_textures[st_key] = load(tp) as Texture2D
+
+	var win_sprite: Sprite2D = null
+	if _window_textures.has("closed"):
+		win_sprite = Sprite2D.new()
+		win_sprite.name = "WindowSprite"
+		win_sprite.texture = _window_textures["closed"]
+		win_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		win_sprite.z_index = 2
+		body.add_child(win_sprite)
+		glass_rect.visible = false
+		for child in body.get_children():
+			if child is ColorRect and child != glass_rect:
+				(child as ColorRect).visible = false
+
+	add_child(body)
+
+	var prompt := _make_prompt("", center + Vector2(side * 28.0, -28.0), 270.0)
+	prompt.visible = false
+	add_child(prompt)
+
+	_windows.append({
+		"id": idx,
+		"side": side,
+		"local_pos": center,
+		"state": "closed",
+		"hp": 40.0,
+		"body": body,
+		"shape": cs,
+		"glass_rect": glass_rect,
+		"shard_visuals": shard_visuals,
+		"win_sprite": win_sprite,
+		"barricade": null,
+		"prompt": prompt,
+		"build_progress": 0.0,
+		"win_h": win_h,
+	})
+
+func _sync_window_visual(win: Dictionary) -> void:
+	var st := str(win.get("state", "closed"))
+	var wsp: Sprite2D = win.get("win_sprite")
+	var glass: ColorRect = win.get("glass_rect")
+	var shards: Node2D = win.get("shard_visuals")
+	if is_instance_valid(wsp) and _window_textures.has(st):
+		wsp.texture = _window_textures[st]
+		wsp.visible = true
+		if is_instance_valid(glass):
+			glass.visible = false
+		if is_instance_valid(shards):
+			shards.visible = false
+		return
+	if is_instance_valid(glass):
+		glass.visible = (st == "closed" or st == "open")
+		if st == "open":
+			var win_h := float(win["win_h"])
+			glass.size.y = 10.0
+			glass.position.y = -win_h * 0.5 + 4.0
+			glass.modulate.a = 0.35
+	if is_instance_valid(shards):
+		shards.visible = (st == "broken")
+
+func interact_nearest_window(player: Node2D) -> bool:
+	if not is_instance_valid(player):
+		return false
+	if bool(player.get_meta("window_vaulting", false)):
+		return false
+	var best_idx := -1
+	var best_dist := 56.0
+	for i in range(_windows.size()):
+		var win: Dictionary = _windows[i]
+		if is_instance_valid(win.get("barricade")):
+			continue
+		var d := player.global_position.distance_to(to_global(win["local_pos"]))
+		if d <= best_dist:
+			best_dist = d
+			best_idx = i
+	if best_idx < 0:
+		return false
+	var target_win: Dictionary = _windows[best_idx]
+	var st := str(target_win["state"])
+	if st == "closed":
+		target_win["state"] = "open"
+		SoundFX.play("click", 0.08, -6.0)
+		var glass: ColorRect = target_win["glass_rect"]
+		if is_instance_valid(glass) and not is_instance_valid(target_win.get("win_sprite")):
+			var win_h := float(target_win["win_h"])
+			var tw := create_tween()
+			tw.tween_property(glass, "size:y", 10.0, 0.14)
+			tw.parallel().tween_property(glass, "position:y", -win_h * 0.5 + 4.0, 0.14)
+			tw.parallel().tween_property(glass, "modulate:a", 0.35, 0.14)
+		else:
+			_sync_window_visual(target_win)
+		wake_sleepers(to_global(target_win["local_pos"]))
+		return true
+	if st == "open" or st == "broken" or st == "cleared":
+		_vault_player_through_window(player, target_win)
+		return true
+	return false
+
+func clear_window_glass(idx: int) -> bool:
+	if idx < 0 or idx >= _windows.size():
+		return false
+	var win: Dictionary = _windows[idx]
+	if is_instance_valid(win.get("barricade")) or str(win.get("state", "")) != "broken":
+		return false
+	win["state"] = "cleared"
+	_sync_window_visual(win)
+	var win_pos := to_global(win["local_pos"])
+	SoundFX.play("click", 0.08, -4.0, 1.35)
+	_spawn_glass_shards(win_pos, Vector2(float(win["side"]), 0.0))
+	FloatingText.spawn(win_pos, GameData.t("GLASS CLEARED", "ĐÃ DỌN KÍNH"), UITheme.CYAN, 12)
+	return true
+
+func _vault_player_through_window(player: Node2D, win: Dictionary) -> void:
+	var win_global: Vector2 = to_global(win["local_pos"])
+	var side := float(win["side"])
+	var outside_pt := win_global + Vector2(side * 36.0, 0.0)
+	var inside_pt := win_global + Vector2(-side * 36.0, 0.0)
+	var on_outside := (player.global_position.x - win_global.x) * side >= 0.0
+	var dest_pt := inside_pt if on_outside else outside_pt
+
+	if "stamina" in player:
+		player.stamina = maxf(0.0, float(player.stamina) - 10.0)
+		if "max_stamina" in player:
+			player.emit_signal("stamina_changed", player.stamina, player.max_stamina)
+
+	var win_body: StaticBody2D = win["body"]
+	if is_instance_valid(win_body) and player is PhysicsBody2D:
+		player.add_collision_exception_with(win_body)
+	player.set_meta("window_vaulting", true)
+	SoundFX.play("zombie_step", 0.08, -6.0, 1.25)
+
+	if "_squash_scale" in player:
+		player.set("_squash_scale", Vector2(1.18, 0.82))
+
+	var tw := player.create_tween()
+	tw.tween_property(player, "global_position", dest_pt, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func():
+		if is_instance_valid(player):
+			player.set_meta("window_vaulting", false)
+			if is_instance_valid(win_body) and player is PhysicsBody2D:
+				player.remove_collision_exception_with(win_body)
+	)
+
+	if str(win["state"]) == "broken" and randf() < 0.25:
+		if "bleeding_time" in player:
+			player.bleeding_time = maxf(float(player.bleeding_time), 6.0)
+		if player.has_method("add_panic_spike"):
+			player.add_panic_spike(0.18)
+		FloatingText.spawn(dest_pt + Vector2(0, -24), GameData.t("CUT ON GLASS!", "ĐỨT TAY VÌ KÍNH!"), UITheme.CRIMSON, 13)
+	wake_sleepers(dest_pt)
+
+func barricade_window(idx: int, consume_resources: bool = true) -> bool:
+	if idx < 0 or idx >= _windows.size():
+		return false
+	var win: Dictionary = _windows[idx]
+	if is_instance_valid(win.get("barricade")):
+		return false
+	if consume_resources:
+		if GameData.run_gold < WINDOW_BARRICADE_SCRAP or int(GameData.run_materials.get("wood_planks", 0)) < WINDOW_BARRICADE_PLANKS:
+			return false
+		GameData.run_gold -= WINDOW_BARRICADE_SCRAP
+		GameData.run_materials["wood_planks"] = int(GameData.run_materials["wood_planks"]) - WINDOW_BARRICADE_PLANKS
+		GameData.emit_signal("gold_updated", GameData.total_gold, GameData.run_gold)
+		GameData.emit_signal("materials_updated", GameData.run_materials)
+		GameData.emit_signal("survival_resources_updated")
+		GameData.record_barricade_built()
+
+	var barricade := BARRICADE_SCRIPT.new() as StaticBody2D
+	if barricade.has_method("configure"):
+		barricade.configure(WINDOW_BARRICADE_HP, true, float(win["win_h"]))
+	barricade.position = win["local_pos"]
+	add_child(barricade)
+	win["barricade"] = barricade
+	win["build_progress"] = 0.0
+
+	var win_body: StaticBody2D = win["body"]
+	if is_instance_valid(win_body):
+		win_body.collision_layer = 2 | 16
+	if barricade.has_signal("destroyed"):
+		barricade.destroyed.connect(func():
+			win["barricade"] = null
+			if is_instance_valid(win_body):
+				win_body.collision_layer = 2
+		)
+
+	SoundFX.play("shop_buy", 0.06, -6.0)
+	FloatingText.spawn(to_global(win["local_pos"]), GameData.t("BARRICADE BUILT", "ĐÃ DỰNG BARRICADE"), UITheme.AMBER, 14)
+	return true
+
+func damage_window(idx: int, amount: float, from_pos: Vector2 = Vector2.ZERO) -> void:
+	if idx < 0 or idx >= _windows.size():
+		return
+	var win: Dictionary = _windows[idx]
+	var barricade: Node = win.get("barricade")
+	if is_instance_valid(barricade) and barricade.has_method("take_damage"):
+		barricade.take_damage(amount)
+		return
+	if str(win["state"]) != "closed":
+		return
+	win["hp"] = float(win["hp"]) - amount
+	if float(win["hp"]) <= 0.0:
+		win["hp"] = 0.0
+		win["state"] = "broken"
+		_sync_window_visual(win)
+		var win_pos := to_global(win["local_pos"])
+		SoundFX.play("explosion", 0.14, -9.0, 2.2)
+		var burst_dir := (win_pos - from_pos).normalized() if from_pos != Vector2.ZERO else Vector2(float(win["side"]), 0.0)
+		_spawn_glass_shards(win_pos, burst_dir)
+		var arena := _get_arena_node()
+		if arena and arena.has_method("emit_noise"):
+			arena.emit_noise(win_pos, 420.0, 3)
+		var hud := get_tree().get_first_node_in_group("game_hud")
+		if is_instance_valid(hud) and hud.has_method("add_sound_ripple"):
+			hud.add_sound_ripple(win_pos, UITheme.AMBER)
+		FloatingText.spawn(win_pos, GameData.t("GLASS SHATTERED!", "VỠ KÍNH!"), UITheme.CYAN, 13)
+
+func _get_arena_node() -> Node:
+	var cur := get_tree().current_scene
+	if is_instance_valid(cur) and cur.has_method("emit_noise"):
+		return cur
+	var p := get_parent()
+	while is_instance_valid(p):
+		if p.has_method("emit_noise"):
+			return p
+		p = p.get_parent()
+	return cur
+
+func _spawn_glass_shards(pos: Vector2, dir: Vector2) -> void:
+	var arena := _get_arena_node()
+	var parent_layer: Node = arena.get("props_layer") if arena and "props_layer" in arena else get_parent()
+	if not is_instance_valid(parent_layer):
+		return
+	var base_dir := dir.normalized() if dir.length_squared() > 0.001 else Vector2.RIGHT
+	for _i in range(8):
+		var sp := ColorRect.new()
+		sp.size = Vector2(randf_range(3.0, 6.0), randf_range(2.0, 4.0))
+		sp.color = Color(0.76, 0.93, 1.0, 0.9)
+		sp.position = pos + Vector2(randf_range(-6.0, 6.0), randf_range(-12.0, 12.0))
+		sp.rotation = randf_range(0.0, TAU)
+		sp.z_index = 6
+		parent_layer.add_child(sp)
+		var vel := base_dir.rotated(randf_range(-0.9, 0.9)) * randf_range(22.0, 56.0)
+		var tw := sp.create_tween()
+		tw.tween_property(sp, "position", sp.position + vel, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(sp, "rotation", sp.rotation + randf_range(-3.0, 3.0), 0.25)
+		tw.parallel().tween_property(sp, "modulate:a", 0.0, 0.28)
+		tw.tween_callback(sp.queue_free)
+
+func get_windows() -> Array[Dictionary]:
+	return _windows
+
+func get_window_approach_points(idx: int) -> Dictionary:
+	if idx < 0 or idx >= _windows.size():
+		return {}
+	var win: Dictionary = _windows[idx]
+	var center := to_global(win["local_pos"])
+	var side := float(win["side"])
+	var is_barricaded := is_instance_valid(win.get("barricade"))
+	var st := str(win["state"])
+	return {
+		"center": center,
+		"outside": center + Vector2(side * 36.0, 0.0),
+		"inside": center + Vector2(-side * 36.0, 0.0),
+		"passable": (st == "open" or st == "broken" or st == "cleared") and not is_barricaded,
+		"barricaded": is_barricaded,
+		"state": st,
+	}
+
 func _process(delta: float) -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node2D
 	if _roof_node:
-		var revealed := _player_inside or door_open
+		var peeking_window := false
+		if not _player_inside and not door_open and is_instance_valid(player):
+			for win in _windows:
+				if is_instance_valid(win.get("barricade")):
+					continue
+				if player.global_position.distance_to(to_global(win["local_pos"])) <= 92.0:
+					peeking_window = true
+					break
+		var revealed := _player_inside or door_open or peeking_window
 		var target_a := 0.06 if revealed else 1.0
 		_roof_alpha = lerpf(_roof_alpha, target_a, clampf(10.0 * delta, 0.0, 1.0))
 		_roof_node.modulate.a = _roof_alpha
 	_update_world_label_visibility()
 
-	var player := get_tree().get_first_node_in_group("player") as Node2D
 	if not is_instance_valid(player):
 		if _door_prompt:
 			_door_prompt.visible = false
 		if _bench_prompt:
 			_bench_prompt.visible = false
+		for win in _windows:
+			if is_instance_valid(win.get("prompt")):
+				win["prompt"].visible = false
 		return
 	if get_interior_rect().has_point(player.global_position):
 		wake_sleepers(player.global_position)
+	var any_window_building := false
+	for i in range(_windows.size()):
+		var win: Dictionary = _windows[i]
+		var w_prompt: WorldInteractionPrompt = win.get("prompt")
+		if not is_instance_valid(w_prompt):
+			continue
+		var win_pos := to_global(win["local_pos"])
+		var is_barricaded := is_instance_valid(win.get("barricade"))
+		var near_win := not is_barricaded and player.global_position.distance_to(win_pos) <= 56.0
+		w_prompt.visible = near_win
+		if near_win and (Input.is_key_pressed(KEY_B) or GameData.touch_barricade_held):
+			any_window_building = true
+			if GameData.run_gold < WINDOW_BARRICADE_SCRAP or int(GameData.run_materials.get("wood_planks", 0)) < WINDOW_BARRICADE_PLANKS:
+				win["build_progress"] = 0.0
+				w_prompt.set_prompt(GameData.t("NEED 2 PLANKS + 8 SCRAP", "CẦN 2 TẤM GỖ + 8 PHẾ LIỆU"), UITheme.CRIMSON)
+			else:
+				win["build_progress"] = minf(1.0, float(win["build_progress"]) + delta / 0.85)
+				w_prompt.set_prompt(GameData.t("BARRICADING... %.0f%%", "ĐANG ĐÓNG VÁN... %.0f%%") % (float(win["build_progress"]) * 100.0), UITheme.AMBER)
+				if player.has_method("set_searching"):
+					player.set_searching(true)
+				if float(win["build_progress"]) >= 1.0:
+					if barricade_window(i, true) and player.has_method("set_searching"):
+						player.set_searching(false)
+		else:
+			win["build_progress"] = 0.0
+			if near_win:
+				var st := str(win["state"])
+				var w_act := GameData.t("[F] OPEN", "[F] MỞ")
+				if st == "open" or st == "cleared":
+					w_act = GameData.t("[F] VAULT", "[F] TRÈO QUA")
+				elif st == "broken":
+					w_act = GameData.t("[F] VAULT (GLASS!)  |  [MELEE] CLEAR", "[F] TRÈO QUA (KÍNH!)  |  [CẬN CHIẾN] DỌN")
+				w_prompt.set_prompt("%s  |  %s" % [w_act, GameData.t("[HOLD B] BARRICADE (2+8)", "[GIỮ B] ĐÓNG VÁN (2+8)")])
+	if any_window_building:
+		queue_redraw()
 	if _door_prompt:
 		var door_position := to_global(Vector2(0.0, house_size.y * 0.5))
 		_door_prompt.visible = (
@@ -949,7 +1331,7 @@ func _process(delta: float) -> void:
 						player.set_searching(false)
 		else:
 			_barricade_build_progress = 0.0
-			if player.has_method("set_searching") and bool(player.get("is_searching")) and not (Input.is_key_pressed(KEY_F) or GameData.touch_interact_held):
+			if not any_window_building and player.has_method("set_searching") and bool(player.get("is_searching")) and not (Input.is_key_pressed(KEY_F) or GameData.touch_interact_held):
 				player.set_searching(false)
 			if _door_prompt.visible:
 				var door_act := GameData.t("[F] CLOSE DOOR", "[F] ĐÓNG CỬA") if door_open else GameData.t("[F] OPEN DOOR", "[F] MỞ CỬA")
@@ -962,6 +1344,10 @@ func _draw() -> void:
 	if _barricade_build_progress > 0.0:
 		var center := Vector2(0.0, house_size.y * 0.5 + 2.0)
 		draw_arc(center, 20.0, -PI * 0.5, -PI * 0.5 + TAU * _barricade_build_progress, 24, UITheme.AMBER, 2.0)
+	for win in _windows:
+		var prog := float(win.get("build_progress", 0.0))
+		if prog > 0.0:
+			draw_arc(win["local_pos"], 20.0, -PI * 0.5, -PI * 0.5 + TAU * prog, 24, UITheme.AMBER, 2.0)
 
 func _update_world_label_visibility() -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node2D

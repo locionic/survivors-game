@@ -734,6 +734,11 @@ func _ready() -> void:
 	assert(arena.player._lunge_offset.length() > 0.5, "Shove should trigger forward shoulder lunge")
 
 	# Verify Project Zomboid style Shove -> Knockdown -> Boot Pin -> Stomp combat
+	arena.player.global_position = Vector2(-1400, -1400)
+	for stray_z in get_tree().get_nodes_in_group("zombies"):
+		if is_instance_valid(stray_z):
+			stray_z.queue_free()
+	await get_tree().process_frame
 	var pz_walker: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
 	pz_walker.setup("walker", 1, 0)
 	pz_walker.global_position = arena.player.global_position + Vector2(28, 0)
@@ -1295,12 +1300,19 @@ func _ready() -> void:
 		var z_inst := z_scene.instantiate() as Zombie
 		z_inst.setup(z_kind, 3, 1)
 		arena.add_child(z_inst)
+		var is_single: bool = z_inst._is_single_pose_frames(z_inst.sprite.sprite_frames)
 		z_inst.velocity = Vector2(-85.0, 0.0)
 		z_inst._animate_zombie(0.016, Vector2.LEFT)
-		assert(z_inst.sprite.flip_h, "%s single-pose sprite should flip_h = true when moving left" % z_kind)
+		if is_single:
+			assert(z_inst.sprite.flip_h, "%s single-pose sprite should flip_h = true when moving left" % z_kind)
+		else:
+			assert(z_inst.sprite.animation == "walk_left" and not z_inst.sprite.flip_h, "%s multi-dir sprite should play walk_left without flip_h" % z_kind)
 		z_inst.velocity = Vector2(85.0, 0.0)
 		z_inst._animate_zombie(0.016, Vector2.RIGHT)
-		assert(not z_inst.sprite.flip_h, "%s single-pose sprite should flip_h = false when moving right" % z_kind)
+		if is_single:
+			assert(not z_inst.sprite.flip_h, "%s single-pose sprite should flip_h = false when moving right" % z_kind)
+		else:
+			assert(z_inst.sprite.animation == "walk_right" and not z_inst.sprite.flip_h, "%s multi-dir sprite should play walk_right without flip_h" % z_kind)
 		if z_kind == "screamer":
 			z_inst._screamer_pending_shriek = true
 			z_inst._screamer_telegraph = 0.4
@@ -1688,6 +1700,96 @@ func _ready() -> void:
 	assert(arena.player._split_legs_sprite.frame_coords.x == 1, "Idle split legs should rest on neutral column 1")
 	GameData.selected_operator = saved_op_rig
 	arena.player.apply_operator()
+
+	# v1.3 Breakable, Vaultable & Barricadable Side Windows
+	assert(arena._houses.size() > 0, "Arena must have at least one HouseBuilding")
+	var test_house: HouseBuilding = arena._houses[0]
+	var wins := test_house.get_windows()
+	assert(wins.size() == 2, "Each HouseBuilding must spawn 2 side windows (West & East), got %d" % wins.size())
+	assert(float(wins[0]["side"]) < 0.0 and float(wins[1]["side"]) > 0.0, "Window 0 should be West (-1) and Window 1 East (+1)")
+
+	var west_info := test_house.get_window_approach_points(0)
+	var east_info := test_house.get_window_approach_points(1)
+	assert(str(west_info["state"]) == "closed", "West window should start closed")
+	assert(arena.has_unobstructed_sight(west_info["outside"], west_info["inside"]), "Closed unbarricaded window must not block sightlines")
+
+	# Shatter & noise check + clear glass shards
+	var test_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	test_z.global_position = east_info["outside"] + Vector2(60.0, 0.0)
+	arena.world_layer.add_child(test_z)
+	test_z.setup("walker", 1, 1)
+	test_z.ai_state = Zombie.AIState.IDLE
+	test_house.damage_window(1, 40.0, east_info["outside"])
+	assert(str(test_house.get_window_approach_points(1)["state"]) == "broken", "Damaging closed window to 0 HP must transition to broken")
+	assert(test_z.ai_state == Zombie.AIState.INVESTIGATE or test_z.ai_state == Zombie.AIState.CHASE, "Shattering window must emit noise alerting nearby zombies")
+	test_z.queue_free()
+	assert(test_house.clear_window_glass(1), "Clearing jagged glass on broken window must succeed")
+	assert(str(test_house.get_window_approach_points(1)["state"]) == "cleared" and bool(test_house.get_window_approach_points(1)["passable"]), "Cleared window must remain passable")
+	assert(is_instance_valid(wins[1].get("win_sprite")) and wins[1]["win_sprite"].texture != null, "Window should render with Modal-generated state sprite")
+
+	# Window peek-through roof reveal
+	if test_house.door_open:
+		test_house.toggle_door()
+	test_house._player_inside = false
+	test_house._roof_alpha = 1.0
+	arena.player.global_position = east_info["outside"]
+	for _pk in range(8):
+		test_house._process(0.1)
+	assert(test_house._roof_alpha < 0.65, "Peeking outside an unbarricaded window should fade building roof (alpha=%.2f)" % test_house._roof_alpha)
+
+	# Player vault check (closed -> open -> vault across sill, 10 stamina)
+	arena.player.stamina = 100.0
+	arena.player.global_position = west_info["outside"]
+	assert(test_house.interact_nearest_window(arena.player), "First F near closed window should open it")
+	assert(str(test_house.get_window_approach_points(0)["state"]) == "open", "Window state should now be open")
+	assert(test_house.interact_nearest_window(arena.player), "Second F near open window should vault player")
+	assert(is_equal_approx(arena.player.stamina, 90.0), "Vaulting through window must spend 10 stamina (got %.1f)" % arena.player.stamina)
+	for _vf in range(22):
+		await get_tree().physics_frame
+	assert(arena.player.global_position.distance_to(west_info["inside"]) <= 12.0, "Player should land at inside approach point after vault")
+
+	# Zombie window steering, climb & tumble vs boss door-only steering
+	arena.player.global_position = test_house.global_position
+	var w_walker: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	w_walker.global_position = west_info["outside"] + Vector2(-8.0, 0.0)
+	arena.world_layer.add_child(w_walker)
+	w_walker.setup("walker", 1, 1)
+	w_walker.ai_state = Zombie.AIState.CHASE
+	var steered_w: Vector2 = w_walker._get_steered_target(arena.player.global_position)
+	assert(steered_w.distance_to(west_info["center"]) < 10.0, "Walker outside open West window should steer to West window, not South door")
+	# Simulate physics frames for climb (0.65s = ~40 frames)
+	for _zf in range(55):
+		await get_tree().physics_frame
+		if w_walker.is_knocked_down:
+			break
+	assert(w_walker.is_knocked_down, "Walker climbing through open window must tumble prone (is_knocked_down == true)")
+	w_walker.queue_free()
+
+	var win_boss_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	win_boss_z.global_position = west_info["outside"] + Vector2(-8.0, 0.0)
+	arena.world_layer.add_child(win_boss_z)
+	win_boss_z.setup("juggernaut_boss", 5, 3)
+	win_boss_z.ai_state = Zombie.AIState.CHASE
+	var steered_boss: Vector2 = win_boss_z._get_steered_target(arena.player.global_position)
+	assert(steered_boss.distance_to(west_info["center"]) > 20.0, "Boss must ignore side windows and steer toward South door")
+	win_boss_z.queue_free()
+
+	# Barricade lifecycle: 2 planks + 8 scrap, 80 HP vertical DoorBarricade, blocks vault & sight, restoring on destroy
+	GameData.run_gold = 20
+	GameData.run_materials["wood_planks"] = 4
+	assert(test_house.barricade_window(0, true), "Barricading window with sufficient resources should succeed")
+	assert(GameData.run_gold == 12 and int(GameData.run_materials["wood_planks"]) == 2, "Barricading window must consume 2 planks + 8 scrap")
+	var bar_info := test_house.get_window_approach_points(0)
+	assert(bool(bar_info["barricaded"]) and not bool(bar_info["passable"]), "Barricaded window must report barricaded=true, passable=false")
+	assert(not test_house.interact_nearest_window(arena.player), "Barricaded window must block player vaulting")
+	await get_tree().physics_frame
+	assert(not arena.has_unobstructed_sight(west_info["outside"], west_info["inside"]), "Barricaded window must add bit 16 to occlude sight")
+	var w_bar: DoorBarricade = wins[0]["barricade"] as DoorBarricade
+	assert(is_instance_valid(w_bar) and is_equal_approx(w_bar.max_hp, 80.0), "Window DoorBarricade must have 80 HP")
+	test_house.damage_window(0, 100.0, west_info["outside"])
+	await get_tree().physics_frame
+	assert(not bool(test_house.get_window_approach_points(0)["barricaded"]), "Destroying window barricade must clear barricaded state")
+	assert(arena.has_unobstructed_sight(west_info["outside"], west_info["inside"]), "Destroying window barricade must restore sightlines")
 
 	GameData.end_run(false)
 

@@ -35,6 +35,12 @@ var _stuck_timer: float = 0.0
 var _stuck_nudge_timer: float = 0.0
 var _stuck_side: float = 1.0
 var _door_attack_house: Node2D = null
+var _window_attack_ref: Dictionary = {}
+var _window_climb_t: float = 0.0
+var _window_climb_start: Vector2 = Vector2.ZERO
+var _window_climb_end: Vector2 = Vector2.ZERO
+var _window_climb_center: Vector2 = Vector2.ZERO
+var _window_climb_body: PhysicsBody2D = null
 var stagger_t: float = 0.0
 var is_grabbing: bool = false
 var is_knocked_down: bool = false
@@ -206,7 +212,19 @@ func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
 	sp.scale = Vector2.ONE
 	sp.position = Vector2(0.0, -30.0)
 	sp.flip_h = false
-	if kind == "runner":
+	var has_v2 := sp.sprite_frames != null and sp.sprite_frames.has_animation("attack_right")
+	if has_v2:
+		sp.modulate = Color.WHITE
+		if kind == "breacher":
+			sp.scale = Vector2(1.28, 1.28)
+			sp.position = Vector2(0.0, -38.4)
+		elif kind in ["walker", "runner"]:
+			sp.scale = Vector2(1.06, 1.06)
+			sp.position = Vector2(0.0, -31.8)
+		else:
+			sp.scale = Vector2.ONE
+			sp.position = Vector2(0.0, -30.0)
+	elif kind == "runner":
 		sp.modulate = Color(1.55, 1.34, 1.36, 1.0)
 		sp.scale = Vector2(1.06, 1.06)
 		sp.position = Vector2(0.0, -31.8)
@@ -415,6 +433,19 @@ func _physics_process(delta: float) -> void:
 	var to_p: Vector2 = player.global_position - global_position
 	var distance_squared := to_p.length_squared()
 	var dist: float = sqrt(distance_squared)
+	if _window_climb_t > 0.0:
+		is_grabbing = false
+		_attack_telegraph_t = 0.0
+		_window_climb_t = maxf(0.0, _window_climb_t - delta)
+		var frac := 1.0 - (_window_climb_t / 0.65)
+		global_position = _window_climb_start.lerp(_window_climb_end, clampf(frac, 0.0, 1.0))
+		_animate_zombie(delta, (_window_climb_end - _window_climb_start).normalized())
+		if _window_climb_t <= 0.0:
+			if is_instance_valid(_window_climb_body):
+				remove_collision_exception_with(_window_climb_body)
+			_window_climb_body = null
+			apply_knockdown(_window_climb_center, 1.35)
+		return
 	if is_knocked_down:
 		is_grabbing = false
 		_attack_telegraph_t = 0.0
@@ -566,6 +597,51 @@ func _physics_process(delta: float) -> void:
 						arena.add_screen_shake(4.5 if kind == "breacher" else 7.5)
 			_door_attack_house.take_door_damage(85.0 if kind == "juggernaut_boss" else (52.0 if kind == "breacher" else 24.0))
 			_barricade_attack_cd = 0.75
+	elif not _window_attack_ref.is_empty():
+		var wh: Node2D = _window_attack_ref.get("house")
+		var widx: int = int(_window_attack_ref.get("index", -1))
+		if is_instance_valid(wh) and wh.has_method("get_window_approach_points"):
+			var winfo: Dictionary = wh.get_window_approach_points(widx)
+			var w_center: Vector2 = winfo.get("center", global_position)
+			var w_passable: bool = bool(winfo.get("passable", false))
+			var d_win := global_position.distance_to(w_center)
+			if w_passable and not is_boss and d_win <= 34.0:
+				var wrect: Rect2 = wh.get_interior_rect()
+				var z_inside := wrect.has_point(global_position)
+				_window_climb_start = global_position
+				_window_climb_end = winfo["outside"] if z_inside else winfo["inside"]
+				_window_climb_center = w_center
+				_window_climb_t = 0.65
+				var wins: Array = wh.get_windows()
+				if widx >= 0 and widx < wins.size():
+					var wb: PhysicsBody2D = wins[widx].get("body")
+					if is_instance_valid(wb):
+						add_collision_exception_with(wb)
+						_window_climb_body = wb
+				_window_attack_ref = {}
+				is_grabbing = false
+				desired_vel = Vector2.ZERO
+			elif not w_passable and d_win <= 42.0:
+				is_grabbing = false
+				desired_vel = knockback * 0.2
+				if _barricade_attack_cd <= 0.0 and wh.has_method("damage_window"):
+					if kind == "breacher" or kind == "juggernaut_boss":
+						SoundFX.play("barricade_smash", 0.14, -6.0)
+						if is_instance_valid(arena):
+							if arena.has_method("trigger_hitstop"):
+								arena.trigger_hitstop(0.026 if kind == "breacher" else 0.034)
+							if arena.has_method("add_camera_recoil"):
+								var w_smash_dir: Vector2 = (w_center - global_position).normalized()
+								arena.add_camera_recoil(w_smash_dir * (6.5 if kind == "breacher" else 10.0))
+							if arena.has_method("add_screen_shake"):
+								arena.add_screen_shake(4.5 if kind == "breacher" else 7.5)
+					wh.damage_window(widx, 85.0 if kind == "juggernaut_boss" else (52.0 if kind == "breacher" else 24.0), global_position)
+					_barricade_attack_cd = 0.75
+			else:
+				desired_vel = dir * move_speed + knockback
+		else:
+			_window_attack_ref = {}
+			desired_vel = dir * move_speed + knockback
 	elif is_boss and ai_state == AIState.CHASE:
 		_process_boss_attacks(delta, player, to_p, dist)
 		if _boss_slamming:
@@ -589,9 +665,9 @@ func _physics_process(delta: float) -> void:
 	# Stuck detector: nudge tangent slide & force waypoint recompute if stalled < 4px over 0.4s
 	if _stuck_nudge_timer > 0.0:
 		_stuck_nudge_timer = maxf(0.0, _stuck_nudge_timer - delta)
-		if dir.length_squared() > 0.01 and not is_instance_valid(_door_attack_house):
+		if dir.length_squared() > 0.01 and not is_instance_valid(_door_attack_house) and _window_attack_ref.is_empty():
 			desired_vel = dir.rotated(PI * 0.42 * _stuck_side) * speed + knockback
-	elif desired_vel.length() > 12.0 and stagger_t <= 0.0 and not is_instance_valid(_door_attack_house):
+	elif desired_vel.length() > 12.0 and stagger_t <= 0.0 and not is_instance_valid(_door_attack_house) and _window_attack_ref.is_empty():
 		_stuck_timer += delta
 		if _stuck_timer >= 0.4:
 			if global_position.distance_to(_stuck_pos) < 4.0:
@@ -744,9 +820,15 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 	elif is_knocked_down:
 		if is_instance_valid(visual_pivot):
 			var jitter := Vector2(randf_range(-2.0, 2.0), randf_range(-1.0, 1.0)) if _hit_jitter_t > 0.0 else Vector2.ZERO
-			visual_pivot.rotation = lerpf(visual_pivot.rotation, _prone_dir * 1.38, clampf(16.0 * delta, 0.0, 1.0))
-			visual_pivot.scale = Vector2(1.06, 0.84) * _squash_scale
-			visual_pivot.position = Vector2(0.0, 22.0) + jitter
+			var has_prone_anim := sprite.sprite_frames != null and sprite.sprite_frames.has_animation("prone_right")
+			if has_prone_anim:
+				visual_pivot.rotation = lerpf(visual_pivot.rotation, _prone_dir * 0.28, clampf(16.0 * delta, 0.0, 1.0))
+				visual_pivot.scale = Vector2(1.04, 0.96) * _squash_scale
+				visual_pivot.position = Vector2(0.0, 14.0) + jitter
+			else:
+				visual_pivot.rotation = lerpf(visual_pivot.rotation, _prone_dir * 1.38, clampf(16.0 * delta, 0.0, 1.0))
+				visual_pivot.scale = Vector2(1.06, 0.84) * _squash_scale
+				visual_pivot.position = Vector2(0.0, 22.0) + jitter
 	elif standup_t > 0.0:
 		var rise_frac := clampf(1.0 - standup_t / 0.45, 0.0, 1.0)
 		if is_instance_valid(visual_pivot):
@@ -804,7 +886,12 @@ func _animate_zombie(delta: float, dir: Vector2) -> void:
 			sprite.flip_h = _last_facing_left
 		else:
 			sprite.flip_h = false
-		if is_boss:
+		if is_knocked_down and sprite.sprite_frames.has_animation("prone_right"):
+			var prone_anim := "prone_right" if _prone_dir >= 0.0 else "prone_left"
+			sprite.speed_scale = 1.0
+			if sprite.animation != prone_anim or not sprite.is_playing():
+				sprite.play(prone_anim)
+		elif is_boss and not sprite.sprite_frames.has_animation("walk_down"):
 			if absf(velocity.x) > 6.0:
 				_boss_facing_right = velocity.x >= 0.0
 			var boss_anim := "walk_right" if _boss_facing_right else "walk_left"
@@ -952,6 +1039,7 @@ func _nearest_noise_decoy() -> Node2D:
 
 func _get_steered_target(raw_target: Vector2) -> Vector2:
 	_door_attack_house = null
+	_window_attack_ref = {}
 	for h in get_tree().get_nodes_in_group("houses"):
 		if not is_instance_valid(h) or not h.has_method("get_interior_rect"):
 			continue
@@ -962,6 +1050,54 @@ func _get_steered_target(raw_target: Vector2) -> Vector2:
 		var passable: bool = h.is_door_passable()
 		var zombie_inside := rect.grow(-8.0).has_point(global_position)
 		var target_inside := rect.grow(-4.0).has_point(raw_target)
+
+		if (target_inside and not zombie_inside) or (zombie_inside and not target_inside):
+			var door_barricaded: bool = is_instance_valid(h.get("_barricade"))
+			var best_entry := {
+				"is_window": false,
+				"win_idx": -1,
+				"center": door_pt,
+				"outside": out_pt,
+				"inside": in_pt,
+				"passable": passable,
+				"score": global_position.distance_to(door_pt) + (0.0 if passable else (150.0 if door_barricaded else 85.0)),
+			}
+			if not is_boss and h.has_method("get_windows") and h.has_method("get_window_approach_points"):
+				var wins: Array = h.get_windows()
+				for wi in range(wins.size()):
+					var winfo: Dictionary = h.get_window_approach_points(wi)
+					if winfo.is_empty():
+						continue
+					var w_pass: bool = bool(winfo.get("passable", false))
+					var w_bar: bool = bool(winfo.get("barricaded", false))
+					var w_center: Vector2 = winfo["center"]
+					var w_score := global_position.distance_to(w_center) + (0.0 if w_pass else (150.0 if w_bar else 85.0))
+					if w_score < float(best_entry["score"]):
+						best_entry = {
+							"is_window": true,
+							"win_idx": wi,
+							"center": w_center,
+							"outside": winfo["outside"],
+							"inside": winfo["inside"],
+							"passable": w_pass,
+							"score": w_score,
+						}
+			if bool(best_entry["is_window"]):
+				var wc: Vector2 = best_entry["center"]
+				var wout: Vector2 = best_entry["outside"]
+				var win_in: Vector2 = best_entry["inside"]
+				var wpass: bool = bool(best_entry["passable"])
+				var widx: int = int(best_entry["win_idx"])
+				if (not wpass and global_position.distance_to(wc) <= 44.0) or (wpass and global_position.distance_to(wc) <= 40.0):
+					_window_attack_ref = {"house": h, "index": widx}
+					return wc
+				if zombie_inside and not target_inside:
+					return wc if global_position.distance_to(win_in) <= 18.0 else win_in
+				var on_west: bool = wout.x < (h as Node2D).global_position.x
+				var side_clear: bool = (global_position.x <= rect.position.x - 24.0) if on_west else (global_position.x >= rect.end.x + 24.0)
+				if (global_position.y < rect.position.y - 4.0 or global_position.y > rect.end.y + 4.0) and not side_clear:
+					return Vector2(wout.x, rect.position.y - 34.0 if global_position.y < rect.position.y else rect.end.y + 34.0)
+				return wc if global_position.distance_to(wout) <= 18.0 else wout
 
 		if target_inside and not zombie_inside:
 			if not passable and global_position.distance_to(door_pt) <= 46.0:

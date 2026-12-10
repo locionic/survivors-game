@@ -1,9 +1,14 @@
 class_name DoorBarricade
 extends StaticBody2D
 
+signal destroyed
+
 var hp: float = 120.0
 var max_hp: float = 120.0
 var shootable: bool = false
+var _is_vertical: bool = false
+var _length_px: float = 68.0
+var _collision: CollisionShape2D
 var _visual: Node2D
 var _sprite: Sprite2D = null
 var _stage_textures: Dictionary = {}
@@ -11,15 +16,46 @@ var _current_stage: int = 3
 var _hp_bar: ProgressBar
 var _planks: Array[ColorRect] = []
 
+func configure(custom_hp: float = 120.0, vertical: bool = false, length_px: float = 68.0) -> void:
+	max_hp = maxf(1.0, custom_hp)
+	hp = max_hp
+	_is_vertical = vertical
+	_length_px = length_px
+	if is_node_ready():
+		_apply_configuration()
+
+func _apply_configuration() -> void:
+	rotation = PI * 0.5 if _is_vertical else 0.0
+	var scale_x := _length_px / 68.0
+	if is_instance_valid(_collision) and _collision.shape is RectangleShape2D:
+		(_collision.shape as RectangleShape2D).size = Vector2(_length_px, 16.0)
+	if is_instance_valid(_sprite):
+		_sprite.scale.x = scale_x
+	elif is_instance_valid(_visual):
+		_visual.scale.x = scale_x
+		for plank in _planks:
+			if is_instance_valid(plank):
+				plank.scale.x = scale_x
+				plank.position.x = -33.0 * scale_x
+	if is_instance_valid(_hp_bar):
+		_hp_bar.max_value = max_hp
+		_hp_bar.value = hp
+		if _is_vertical:
+			_hp_bar.rotation = -PI * 0.5
+			_hp_bar.position = Vector2(-38.0, 32.0)
+		else:
+			_hp_bar.rotation = 0.0
+			_hp_bar.position = Vector2(-32.0, -20.0)
+
 func _ready() -> void:
 	add_to_group("barricades")
 	collision_layer = 4
 	collision_mask = 0
-	var collision := CollisionShape2D.new()
+	_collision = CollisionShape2D.new()
 	var shape := RectangleShape2D.new()
-	shape.size = Vector2(68.0, 16.0)
-	collision.shape = shape
-	add_child(collision)
+	shape.size = Vector2(_length_px, 16.0)
+	_collision.shape = shape
+	add_child(_collision)
 
 	for st in [1, 2, 3]:
 		var tex_path := "res://assets/textures/env/barricade_stage_%d.png" % st
@@ -69,6 +105,7 @@ func _ready() -> void:
 	background.set_corner_radius_all(2)
 	_hp_bar.add_theme_stylebox_override("background", background)
 	add_child(_hp_bar)
+	_apply_configuration()
 
 func _sync_damage_stage() -> void:
 	var ratio := clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
@@ -105,6 +142,7 @@ func take_damage(amount: float) -> void:
 		if arena and arena.has_method("spawn_wood_splinters"):
 			arena.spawn_wood_splinters(global_position, Vector2.DOWN, 14)
 		SoundFX.play("explosion", 0.08, -8.0)
+		emit_signal("destroyed")
 		queue_free()
 
 func _spawn_hit_sparks() -> void:

@@ -1,6 +1,6 @@
 extends Node
 
-## Pooled audio & BGM manager for Z-Survivor.
+## Pooled audio, ambient rain, radio voice & BGM manager for Z-Survivor.
 
 var is_muted: bool = false
 var _is_boss_bgm: bool = false
@@ -9,24 +9,43 @@ var _sfx_variants: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _bgm_player: AudioStreamPlayer = null
 var _bgm_alt_player: AudioStreamPlayer = null
+var _rain_player: AudioStreamPlayer = null
+var _radio_player: AudioStreamPlayer = null
 var _bgm_streams: Dictionary = {}
 var _active_bgm_key: String = ""
 var _bgm_fade_tween: Tween = null
 var _last_cue_msec: Dictionary = {}
 var _heartbeat_stream: AudioStreamWAV = null
+var _rain_target_db: float = -24.0
 
 const SFX_BASE_PITCH: Dictionary = {
-	"screamer_shriek": 1.42,
-	"juggernaut_charge": 0.62,
-	"barricade_smash": 0.76,
 	"sleeper_wake": 0.84,
 	"zombie_step": 0.96,
 }
 
 const SFX_PATHS: Dictionary = {
-	"screamer_shriek": "res://assets/audio/boss_alarm.wav",
-	"barricade_smash": "res://assets/audio/explosion.wav",
-	"juggernaut_charge": "res://assets/audio/boss_alarm.wav",
+	"screamer_shriek": "res://assets/audio/pack/v15/screamer_shriek.ogg",
+	"juggernaut_charge": "res://assets/audio/pack/v15/juggernaut_roar.ogg",
+	"blackout": "res://assets/audio/pack/v15/power_blackout.ogg",
+	"barricade_build": "res://assets/audio/pack/v15/barricade_build.ogg",
+	"door_creak": "res://assets/audio/pack/v15/door_creak.ogg",
+	"window_vault": "res://assets/audio/pack/v15/window_vault.ogg",
+	"stomp": "res://assets/audio/pack/v15/stomp_crunch.ogg",
+	"shove": "res://assets/audio/pack/v15/shove_whoosh.ogg",
+	"melee_swing": "res://assets/audio/pack/v15/melee_swing.ogg",
+	"car_alarm": "res://assets/audio/pack/v15/car_alarm_horn.ogg",
+	"smg_shot": "res://assets/audio/pack/weapons/smg_shot.ogg",
+	"rifle_shot": "res://assets/audio/pack/weapons/rifle_shot.ogg",
+	"crossbow_shot": "res://assets/audio/pack/weapons/crossbow_shot.ogg",
+	"flamer_burst": "res://assets/audio/pack/weapons/flamer_burst.ogg",
+	"radio_squelch": "res://assets/audio/pack/radio/radio_squelch.ogg",
+	"radio_vanguard_alpha": "res://assets/audio/pack/radio/radio_vanguard_alpha.ogg",
+	"radio_vanguard_gate": "res://assets/audio/pack/radio/radio_vanguard_gate.ogg",
+	"radio_vanguard_extract": "res://assets/audio/pack/radio/radio_vanguard_extract.ogg",
+	"radio_sensor_boss": "res://assets/audio/pack/radio/radio_sensor_boss.ogg",
+	"radio_vance_saved": "res://assets/audio/pack/radio/radio_vance_saved.ogg",
+	"radio_ash_saved": "res://assets/audio/pack/radio/radio_ash_saved.ogg",
+	"radio_kuro_saved": "res://assets/audio/pack/radio/radio_kuro_saved.ogg",
 	"shotgun": "res://assets/audio/shotgun.wav",
 	"explosion": "res://assets/audio/explosion.wav",
 	"hurt": "res://assets/audio/hurt.wav",
@@ -36,8 +55,6 @@ const SFX_PATHS: Dictionary = {
 	"powerup": "res://assets/audio/powerup.wav",
 	"fanfare": "res://assets/audio/fanfare.wav",
 	"boss_alarm": "res://assets/audio/boss_alarm.wav",
-	"thunder": "res://assets/audio/explosion.wav",
-	"blackout": "res://assets/audio/ui_deny.wav",
 	"sleeper_wake": "res://assets/audio/pack/zombie_voice/zombie_snarl_attack_01.ogg",
 	"click": "res://assets/audio/ui_click.wav",
 	"shop_buy": "res://assets/audio/ui_buy.wav",
@@ -48,6 +65,18 @@ const SFX_PATHS: Dictionary = {
 }
 
 const SFX_VARIANT_PATHS: Dictionary = {
+	"glass_shatter": [
+		"res://assets/audio/pack/v15/glass_shatter_01.ogg",
+		"res://assets/audio/pack/v15/glass_shatter_02.ogg"
+	],
+	"barricade_smash": [
+		"res://assets/audio/pack/v15/barricade_smash_01.ogg",
+		"res://assets/audio/pack/v15/barricade_smash_02.ogg"
+	],
+	"thunder": [
+		"res://assets/audio/pack/v15/thunder_crack_01.ogg",
+		"res://assets/audio/pack/v15/thunder_crack_02.ogg"
+	],
 	"gunshot": [
 		"res://assets/audio/pack/weapons/pistol_shot_01.ogg",
 		"res://assets/audio/pack/weapons/pistol_shot_02.ogg",
@@ -126,15 +155,17 @@ func _ready() -> void:
 				arr.append(load(vpath))
 		if not arr.is_empty():
 			_sfx_variants[key] = arr
-	for i in range(12):
+	for i in range(14):
 		var p := AudioStreamPlayer.new()
 		p.bus = "Master"
 		add_child(p)
 		_pool.append(p)
 	var day_bgm: AudioStream = load("res://assets/audio/bgm_day.ogg") if ResourceLoader.exists("res://assets/audio/bgm_day.ogg") else null
+	var night_bgm: AudioStream = load("res://assets/audio/bgm_night.ogg") if ResourceLoader.exists("res://assets/audio/bgm_night.ogg") else day_bgm
+	var boss_bgm: AudioStream = load("res://assets/audio/bgm_boss.ogg") if ResourceLoader.exists("res://assets/audio/bgm_boss.ogg") else night_bgm
 	_bgm_streams["day"] = day_bgm
-	_bgm_streams["night"] = load("res://assets/audio/bgm_night.ogg") if ResourceLoader.exists("res://assets/audio/bgm_night.ogg") else day_bgm
-	_bgm_streams["boss"] = _bgm_streams["night"]
+	_bgm_streams["night"] = night_bgm
+	_bgm_streams["boss"] = boss_bgm
 
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.volume_db = -14.0
@@ -152,6 +183,23 @@ func _ready() -> void:
 	)
 	add_child(_bgm_alt_player)
 
+	_rain_player = AudioStreamPlayer.new()
+	_rain_player.volume_db = -26.0
+	_rain_player.finished.connect(func():
+		if not is_muted and DisplayServer.get_name() != "headless" and _rain_player.stream:
+			_rain_player.play()
+	)
+	add_child(_rain_player)
+	var rain_path := "res://assets/audio/pack/v15/rain_loop.ogg"
+	if ResourceLoader.exists(rain_path):
+		_rain_player.stream = load(rain_path) as AudioStream
+		if DisplayServer.get_name() != "headless":
+			_rain_player.play()
+
+	_radio_player = AudioStreamPlayer.new()
+	_radio_player.volume_db = -4.0
+	add_child(_radio_player)
+
 	if _bgm_streams.get("day"):
 		_active_bgm_key = "day"
 		_bgm_player.stream = _bgm_streams["day"]
@@ -159,6 +207,31 @@ func _ready() -> void:
 			_bgm_player.play()
 	if DisplayServer.get_name() != "headless":
 		_heartbeat_stream = _build_heartbeat_stream()
+
+func _process(delta: float) -> void:
+	if is_instance_valid(_rain_player) and _rain_player.stream != null and not is_muted:
+		_rain_player.volume_db = lerpf(_rain_player.volume_db, _rain_target_db, clampf(delta * 3.0, 0.0, 1.0))
+
+func set_rain_ambience(intensity: float, indoors: bool = false) -> void:
+	var clamped := clampf(intensity, 0.0, 1.0)
+	var base_db := lerpf(-28.0, -16.0, clamped)
+	_rain_target_db = base_db - (7.5 if indoors else 0.0)
+
+func play_radio_voice(cue: String, vol_db: float = -3.5) -> bool:
+	if is_muted or DisplayServer.get_name() == "headless" or not is_instance_valid(_radio_player):
+		return false
+	var stream: AudioStream = _sfx.get(cue)
+	if stream == null:
+		return false
+	_radio_player.stop()
+	_radio_player.stream = stream
+	_radio_player.pitch_scale = 1.0
+	_radio_player.volume_db = vol_db
+	_radio_player.play()
+	return true
+
+func is_radio_voice_playing() -> bool:
+	return is_instance_valid(_radio_player) and _radio_player.playing
 
 func _build_heartbeat_stream() -> AudioStreamWAV:
 	var sample_rate := 22050
@@ -228,14 +301,19 @@ func play(cue: String, pitch_jitter: float = 0.08, vol_db: float = -4.0, base_pi
 func play_thunder() -> void:
 	if is_muted or DisplayServer.get_name() == "headless":
 		return
-	var stream: AudioStream = _sfx.get("thunder")
+	var stream: AudioStream = null
+	if _sfx_variants.has("thunder") and not (_sfx_variants["thunder"] as Array).is_empty():
+		var variants: Array = _sfx_variants["thunder"]
+		stream = variants[randi() % variants.size()]
+	else:
+		stream = _sfx.get("explosion")
 	if stream == null:
 		return
 	for p in _pool:
 		if not p.playing:
 			p.stream = stream
-			p.pitch_scale = randf_range(0.52, 0.68)
-			p.volume_db = -2.0
+			p.pitch_scale = randf_range(0.92, 1.08)
+			p.volume_db = -3.0
 			p.play()
 			return
 
@@ -276,7 +354,7 @@ func play_boss_bgm() -> void:
 		if _bgm_fade_tween and _bgm_fade_tween.is_valid():
 			_bgm_fade_tween.kill()
 		_bgm_alt_player.stop()
-		_bgm_player.volume_db = -14.0
+		_bgm_player.volume_db = -13.0
 		_bgm_player.stream = boss_stream
 		_bgm_player.play()
 
@@ -300,6 +378,10 @@ func toggle_mute() -> bool:
 		_bgm_player.stream_paused = is_muted
 	if _bgm_alt_player:
 		_bgm_alt_player.stream_paused = is_muted
+	if _rain_player:
+		_rain_player.stream_paused = is_muted
+	if _radio_player and is_muted:
+		_radio_player.stop()
 	return is_muted
 
 func _exit_tree() -> void:
@@ -316,6 +398,12 @@ func _exit_tree() -> void:
 	if is_instance_valid(_bgm_alt_player):
 		_bgm_alt_player.stop()
 		_bgm_alt_player.stream = null
+	if is_instance_valid(_rain_player):
+		_rain_player.stop()
+		_rain_player.stream = null
+	if is_instance_valid(_radio_player):
+		_radio_player.stop()
+		_radio_player.stream = null
 	_sfx.clear()
 	_sfx_variants.clear()
 	_bgm_streams.clear()

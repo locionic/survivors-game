@@ -1587,18 +1587,10 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 	var noise_val := float(wdata.get("noise_rating", 0.0))
 	var fire_pitch := 1.0
 	match wid:
-		"smg":
-			fire_pitch = 1.22
-		"rifle":
-			fire_pitch = 0.82
-		"flamer":
-			fire_pitch = 0.68
 		"sawed_off":
 			fire_pitch = 1.12
 		"flare_gun":
-			fire_pitch = 1.28
-		"crossbow":
-			fire_pitch = 1.35
+			fire_pitch = 1.24
 	if noise_val > 0.0:
 		GameData.add_noise(noise_val)
 		SoundFX.play(wdata["sfx"], 0.10, -7.0, fire_pitch)
@@ -1729,8 +1721,8 @@ func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, d
 					continue
 			if house.has_method("damage_window"):
 				house.damage_window(win_idx, float(wdata["damage"]) * damage_mult, global_position)
-	var melee_pitch := 0.74 if is_axe else (1.24 if str(wdata.get("id", "")) == "knife" else (0.92 if str(wdata.get("id", "")) == "machete" else 1.04))
-	SoundFX.play("hit", 0.06, -6.0, melee_pitch)
+	var melee_pitch := 0.78 if is_axe else (1.18 if str(wdata.get("id", "")) == "knife" else (0.94 if str(wdata.get("id", "")) == "machete" else 1.04))
+	SoundFX.play("melee_swing", 0.08, -6.5, melee_pitch)
 
 func _play_melee_swing_anim() -> void:
 	_melee_swing_dir = -_melee_swing_dir
@@ -1918,7 +1910,7 @@ func _perform_stomp(target: Zombie) -> void:
 		target.take_stomp_damage(dmg, global_position, is_crit)
 	elif target.has_method("take_damage"):
 		target.take_damage(dmg, global_position, is_crit, 0.0)
-	SoundFX.play("hit", 0.06, -2.0, 0.64)
+	SoundFX.play("stomp", 0.08, -2.5)
 	var arena := get_tree().current_scene
 	if arena:
 		if arena.has_method("trigger_hitstop"):
@@ -1954,7 +1946,7 @@ func _perform_shove() -> void:
 	var is_swat := GameData.selected_operator == "swat"
 	var shove_range := 124.0 if is_swat else 98.0
 	var force_mult := 1.6 if is_swat else 1.0
-	SoundFX.play("hit", 0.12, -3.0 if is_swat else -4.0, 0.82 if is_swat else 1.0)
+	SoundFX.play("shove", 0.10, -3.5 if is_swat else -4.5, 0.88 if is_swat else 1.0)
 	var shove_dir := get_aim_direction()
 	_lunge_offset = shove_dir * (8.5 if is_swat else 6.0)
 	_spawn_shove_arc(shove_dir)

@@ -141,7 +141,7 @@ func take_damage(amount: float) -> void:
 		collision_layer = 0
 		if arena and arena.has_method("spawn_wood_splinters"):
 			arena.spawn_wood_splinters(global_position, Vector2.DOWN, 14)
-		SoundFX.play("explosion", 0.08, -8.0)
+		SoundFX.play("barricade_smash", 0.10, -5.0)
 		emit_signal("destroyed")
 		queue_free()
 

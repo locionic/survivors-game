@@ -560,7 +560,7 @@ const WEAPONS: Dictionary = {
 		"pierce": 1,
 		"explosion_radius": 0.0,
 		"bullet_color": Color("#38BDF8"),
-		"sfx": "gunshot"
+		"sfx": "smg_shot"
 	},
 	"shotgun": {
 		"id": "shotgun",
@@ -604,7 +604,7 @@ const WEAPONS: Dictionary = {
 		"pierce": 2,
 		"explosion_radius": 0.0,
 		"bullet_color": Color("#4ADE80"),
-		"sfx": "gunshot"
+		"sfx": "rifle_shot"
 	},
 	"flamer": {
 		"id": "flamer",
@@ -626,7 +626,7 @@ const WEAPONS: Dictionary = {
 		"pierce": 4,
 		"explosion_radius": 0.0,
 		"bullet_color": Color("#FB923C"),
-		"sfx": "gunshot"
+		"sfx": "flamer_burst"
 	},
 	"rpg": {
 		"id": "rpg",
@@ -775,7 +775,7 @@ const WEAPONS: Dictionary = {
 		"texture": "res://assets/textures/gun_crossbow.png", "price": 62, "mode": "ranged",
 		"damage": 64.0, "noise_rating": 0, "cooldown": 0.88, "mag_size": 1, "reload_time": 1.6,
 		"range": 520.0, "pellets": 1, "spread_deg": 0.5, "speed": 900.0, "pierce": 4,
-		"explosion_radius": 0.0, "bullet_color": Color("#E2E8F0"), "sfx": "hit", "crit_bonus": 0.3
+		"explosion_radius": 0.0, "bullet_color": Color("#E2E8F0"), "sfx": "crossbow_shot", "crit_bonus": 0.3
 	}
 }
 

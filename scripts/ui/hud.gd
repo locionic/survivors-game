@@ -1129,6 +1129,8 @@ func show_radio_dispatch(speaker: String, message: String, accent: Color = UIThe
 		return
 	if _radio_tween and _radio_tween.is_valid():
 		_radio_tween.kill()
+	if not SoundFX.is_radio_voice_playing():
+		SoundFX.play("radio_squelch", 0.05, -7.0)
 	_radio_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, accent, 8, 1))
 	_radio_speaker_lbl.text = "[%s]" % speaker
 	_radio_speaker_lbl.add_theme_color_override("font_color", accent)

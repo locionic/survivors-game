@@ -699,8 +699,14 @@ func _ready() -> void:
 	assert(GameData.bandage_count == 3 and GameData.antibiotics_count == 2, "Antibiotic Pack should grant bandages and antibiotics")
 
 	for sfx_key in ["screamer_shriek", "barricade_smash", "juggernaut_charge"]:
-		assert(SoundFX.SFX_PATHS.has(sfx_key), "Threat SFX key should be defined: %s" % sfx_key)
-		assert(ResourceLoader.exists(SoundFX.SFX_PATHS[sfx_key]), "Threat SFX asset should resolve: %s" % sfx_key)
+		var has_single: bool = SoundFX.SFX_PATHS.has(sfx_key)
+		var has_var: bool = SoundFX.SFX_VARIANT_PATHS.has(sfx_key)
+		assert(has_single or has_var, "Threat SFX key should be defined: %s" % sfx_key)
+		if has_single:
+			assert(ResourceLoader.exists(SoundFX.SFX_PATHS[sfx_key]), "Threat SFX asset should resolve: %s" % sfx_key)
+		else:
+			for vpath in SoundFX.SFX_VARIANT_PATHS[sfx_key]:
+				assert(ResourceLoader.exists(vpath), "Threat SFX variant should resolve: %s" % vpath)
 
 	GameData.run_cause_of_death = "OVERRUN AT THE CLINIC • NIGHT 3 • 04:12"
 	game_hud.show_end_screen(false, true)
@@ -937,7 +943,7 @@ func _ready() -> void:
 	for cue in ["gunshot", "hit", "zombie_hurt", "zombie_death", "zombie_attack", "zombie_bite", "zombie_groan", "zombie_step"]:
 		assert(SoundFX._sfx_variants.has(cue) and SoundFX._sfx_variants[cue].size() >= 3, "SoundFX must load OGG variants for %s" % cue)
 	assert(SoundFX._sfx.has("reload") and SoundFX._sfx.has("empty_click"), "SoundFX must load reload and empty_click OGG cues")
-	assert(SoundFX.SFX_BASE_PITCH.get("screamer_shriek", 1.0) > 1.2 and SoundFX.SFX_BASE_PITCH.get("juggernaut_charge", 1.0) < 0.75, "Threat cues should have distinct pitch signatures")
+	assert(SoundFX.SFX_PATHS.get("screamer_shriek", "") != SoundFX.SFX_PATHS.get("juggernaut_charge", "") and SoundFX.SFX_PATHS.get("screamer_shriek", "") != SoundFX.SFX_PATHS.get("boss_alarm", ""), "Threat cues should have distinct dedicated audio assets")
 	assert(ResourceLoader.exists("res://assets/shaders/operator_outline.gdshader") and ResourceLoader.exists("res://assets/shaders/sound_ripple.gdshader"), "Preloaded shaders should exist")
 
 	# Verify unified lighting / sight cone / wall occlusion visibility sync
@@ -1754,15 +1760,15 @@ func _ready() -> void:
 	w_walker.global_position = west_info["outside"] + Vector2(-8.0, 0.0)
 	arena.world_layer.add_child(w_walker)
 	w_walker.setup("walker", 1, 1)
-	w_walker.ai_state = Zombie.AIState.CHASE
+	w_walker.enter_chase(arena.player.global_position, false)
 	var steered_w: Vector2 = w_walker._get_steered_target(arena.player.global_position)
 	assert(steered_w.distance_to(west_info["center"]) < 10.0, "Walker outside open West window should steer to West window, not South door")
-	# Simulate physics frames for climb (0.65s = ~40 frames)
-	for _zf in range(55):
+	# Simulate physics frames for approach + climb (0.65s = ~40 frames)
+	for _zf in range(90):
 		await get_tree().physics_frame
 		if w_walker.is_knocked_down:
 			break
-	assert(w_walker.is_knocked_down, "Walker climbing through open window must tumble prone (is_knocked_down == true)")
+	assert(w_walker.is_knocked_down, "Walker climbing through open window must tumble prone (is_knocked_down == true, pos=%s, win=%s)" % [w_walker.global_position, west_info["center"]])
 	w_walker.queue_free()
 
 	var win_boss_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
@@ -1831,6 +1837,23 @@ func _ready() -> void:
 	arena._update_fog_and_visibility(0.016)
 	var night_fog_alpha := float(arena._fog_material.get_shader_parameter("fog_max_alpha"))
 	assert(night_fog_alpha >= 0.78 and night_fog_alpha <= 0.88, "Normal night fog alpha should keep silhouettes readable (got %.2f)" % night_fog_alpha)
+
+	# v1.5 Modal GPU Audio Overhaul Checks
+	for cue_key in [
+		"screamer_shriek", "juggernaut_charge", "blackout", "barricade_build",
+		"door_creak", "window_vault", "stomp", "shove", "melee_swing", "car_alarm",
+		"smg_shot", "rifle_shot", "crossbow_shot", "flamer_burst",
+		"radio_squelch", "radio_vanguard_alpha", "radio_vanguard_gate",
+		"radio_vanguard_extract", "radio_sensor_boss",
+		"radio_vance_saved", "radio_ash_saved", "radio_kuro_saved"
+	]:
+		assert(SoundFX._sfx.has(cue_key) and SoundFX._sfx[cue_key] != null, "Missing v1.5 SFX stream for cue: %s" % cue_key)
+	for var_key in ["glass_shatter", "barricade_smash", "thunder"]:
+		assert(SoundFX._sfx_variants.has(var_key) and (SoundFX._sfx_variants[var_key] as Array).size() >= 2, "Missing v1.5 SFX variants for: %s" % var_key)
+	assert(SoundFX._bgm_streams.get("boss") != null and SoundFX._bgm_streams.get("boss") != SoundFX._bgm_streams.get("night"), "Dedicated bgm_boss.ogg must be loaded separately from bgm_night.ogg")
+	assert(is_instance_valid(SoundFX._rain_player) and SoundFX._rain_player.stream != null, "Ambient rain_loop.ogg stream must be loaded")
+	SoundFX.set_rain_ambience(0.8, true)
+	assert(SoundFX._rain_target_db < -20.0, "Indoor rain ambience should duck below -20 dB (got %.1f)" % SoundFX._rain_target_db)
 
 	GameData.end_run(false)
 

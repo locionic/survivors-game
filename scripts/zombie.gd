@@ -1071,7 +1071,8 @@ func _get_steered_target(raw_target: Vector2) -> Vector2:
 					var w_pass: bool = bool(winfo.get("passable", false))
 					var w_bar: bool = bool(winfo.get("barricaded", false))
 					var w_center: Vector2 = winfo["center"]
-					var w_score := global_position.distance_to(w_center) + (0.0 if w_pass else (150.0 if w_bar else 85.0))
+					var w_pen := 0.0 if w_pass else (220.0 if w_bar else (195.0 if passable else 85.0))
+					var w_score := global_position.distance_to(w_center) + w_pen
 					if w_score < float(best_entry["score"]):
 						best_entry = {
 							"is_window": true,
@@ -1123,17 +1124,21 @@ func _get_steered_target(raw_target: Vector2) -> Vector2:
 			return raw_target
 
 		if not zombie_inside and not target_inside and _segment_intersects_rect(global_position, raw_target, rect.grow(12.0)):
-			var pad := rect.grow(24.0)
+			var pad := rect.grow(26.0)
 			var corners: Array[Vector2] = [
 				pad.position,
 				Vector2(pad.end.x, pad.position.y),
-				Vector2(pad.position.x, pad.end.y),
-				pad.end
+				pad.end,
+				Vector2(pad.position.x, pad.end.y)
 			]
 			var best_corner: Vector2 = corners[0]
 			var best_score: float = INF
 			for c: Vector2 in corners:
-				var score: float = global_position.distance_to(c) + c.distance_to(raw_target)
+				var d_self: float = global_position.distance_to(c)
+				if d_self < 24.0:
+					continue
+				var seg_blocked: bool = _segment_intersects_rect(global_position, c, rect.grow(8.0))
+				var score: float = d_self + c.distance_to(raw_target) + (1000.0 if seg_blocked else 0.0)
 				if score < best_score:
 					best_score = score
 					best_corner = c

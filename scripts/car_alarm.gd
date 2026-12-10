@@ -86,7 +86,7 @@ func trigger_alarm() -> void:
 	var arena := get_tree().current_scene if get_tree() else null
 	if is_instance_valid(arena) and arena.has_method("emit_noise"):
 		arena.emit_noise(global_position, 920.0, 4)
-	SoundFX.play("boss_alarm", 0.05, -8.0)
+	SoundFX.play("car_alarm", 0.04, -5.0)
 	FloatingText.spawn(global_position + Vector2(0, -32), GameData.t("CAR ALARM!", "CÒI XE BÁO ĐỘNG!"), UITheme.CRIMSON, 15)
 	queue_redraw()
 
@@ -103,8 +103,8 @@ func _process(delta: float) -> void:
 		if is_instance_valid(arena) and arena.has_method("emit_noise"):
 			arena.emit_noise(global_position, 900.0, 4)
 	if _beep_t <= 0.0:
-		_beep_t = 0.55
-		SoundFX.play("click", 0.04, -4.0)
+		_beep_t = 1.65
+		SoundFX.play("car_alarm", 0.03, -8.5)
 	var flash_on := int(floorf(_pulse_t * 6.0)) % 2 == 0
 	for i in range(_headlights.size()):
 		var hl := _headlights[i]

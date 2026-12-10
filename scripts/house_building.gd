@@ -855,7 +855,7 @@ func toggle_door() -> void:
 	if is_instance_valid(_door_leaf):
 		var tw := create_tween()
 		tw.tween_property(_door_leaf, "rotation", -PI * 0.48 if door_open else 0.0, 0.16)
-	SoundFX.play("click", 0.08, -4.0)
+	SoundFX.play("door_creak", 0.08, -6.0)
 	if door_open:
 		emit_signal("door_opened")
 		var pl := get_tree().get_first_node_in_group("player") as Node2D
@@ -1101,7 +1101,7 @@ func _vault_player_through_window(player: Node2D, win: Dictionary) -> void:
 	if is_instance_valid(win_body) and player is PhysicsBody2D:
 		player.add_collision_exception_with(win_body)
 	player.set_meta("window_vaulting", true)
-	SoundFX.play("zombie_step", 0.08, -6.0, 1.25)
+	SoundFX.play("window_vault", 0.08, -5.0)
 
 	if "_squash_scale" in player:
 		player.set("_squash_scale", Vector2(1.18, 0.82))
@@ -1157,7 +1157,7 @@ func barricade_window(idx: int, consume_resources: bool = true) -> bool:
 				win_body.collision_layer = 2
 		)
 
-	SoundFX.play("shop_buy", 0.06, -6.0)
+	SoundFX.play("barricade_build", 0.06, -5.0)
 	FloatingText.spawn(to_global(win["local_pos"]), GameData.t("BARRICADE BUILT", "ĐÃ DỰNG BARRICADE"), UITheme.AMBER, 14)
 	return true
 
@@ -1177,7 +1177,7 @@ func damage_window(idx: int, amount: float, from_pos: Vector2 = Vector2.ZERO) ->
 		win["state"] = "broken"
 		_sync_window_visual(win)
 		var win_pos := to_global(win["local_pos"])
-		SoundFX.play("explosion", 0.14, -9.0, 2.2)
+		SoundFX.play("glass_shatter", 0.10, -4.5)
 		var burst_dir := (win_pos - from_pos).normalized() if from_pos != Vector2.ZERO else Vector2(float(win["side"]), 0.0)
 		_spawn_glass_shards(win_pos, burst_dir)
 		var arena := _get_arena_node()
@@ -1325,7 +1325,7 @@ func _process(delta: float) -> void:
 					add_child(_barricade)
 					GameData.record_barricade_built()
 					_barricade_build_progress = 0.0
-					SoundFX.play("shop_buy", 0.06, -6.0)
+					SoundFX.play("barricade_build", 0.06, -5.0)
 					FloatingText.spawn(door_position, GameData.t("BARRICADE BUILT", "ĐÃ DỰNG BARRICADE"), UITheme.AMBER, 14)
 					if player.has_method("set_searching"):
 						player.set_searching(false)
@@ -1417,7 +1417,7 @@ func repair_door() -> void:
 		_barricade = null
 	if door_open:
 		toggle_door()
-	SoundFX.play("shop_buy", 0.08, -5.0)
+	SoundFX.play("barricade_build", 0.08, -5.0)
 	FloatingText.spawn(get_door_center(), GameData.t("DOOR REPAIRED", "CỬA ĐÃ SỬA"), UITheme.GREEN, 14)
 
 func is_player_inside() -> bool:

@@ -1388,18 +1388,21 @@ func on_survivor_rescued_story(survivor_id: String) -> void:
 		return
 	match survivor_id:
 		"vance":
+			SoundFX.play_radio_voice("radio_vance_saved")
 			hud.show_radio_dispatch(
 				"DR. VANCE",
 				GameData.t("Back at the Safehouse—I've set up triage. Your medkits and HP recovery are boosted.", "Đã về Safehouse—tôi đã lập trạm y tế. Hồi máu và băng gạc của bạn đã được tăng cường."),
 				UITheme.GREEN
 			)
 		"ash":
+			SoundFX.play_radio_voice("radio_ash_saved")
 			hud.show_radio_dispatch(
 				"ASH",
 				GameData.t("Safehouse perimeter locked down. I'm routing extra ammo and armor to your stash.", "Vành đai Safehouse đã khóa chặt. Tôi đang tiếp tế thêm đạn và giáp cho bạn."),
 				UITheme.GREEN
 			)
 		"kuro":
+			SoundFX.play_radio_voice("radio_kuro_saved")
 			hud.show_radio_dispatch(
 				"KURO",
 				GameData.t("Made it inside! Patching Vanguard salvage beacons—more scrap and drops inbound.", "Vào trong an toàn rồi! Đang kết nối trạm thu hồi Vanguard—nhiều phế liệu và tiếp tế hơn sắp tới."),
@@ -1772,6 +1775,12 @@ func _process(delta: float) -> void:
 	if is_instance_valid(lz_pad):
 		lz_pad.modulate.a = 0.0 if (is_night and not _extraction_active) else 1.0
 	SoundFX.set_day_night_bgm(is_night)
+	var player_indoors := false
+	for h in _houses:
+		if is_instance_valid(h) and h.has_method("is_player_inside") and h.is_player_inside():
+			player_indoors = true
+			break
+	SoundFX.set_rain_ambience(1.0 if _blackout_active else (0.78 if is_night else 0.35), player_indoors)
 	if prev_hour < 6.0 and GameData.time_of_day >= 6.0:
 		GameData.day_count += 1
 		var report := GameData.consume_dawn_rations()
@@ -1844,6 +1853,7 @@ func _process(delta: float) -> void:
 				_spawn_zombie("alpha")
 				SoundFX.play("boss_alarm", 0.0, 0.0)
 				SoundFX.play_boss_bgm()
+				SoundFX.play_radio_voice("radio_vanguard_alpha")
 				FloatingText.spawn(player.global_position + Vector2(0, -60), GameData.t("NIGHT 1 ALPHA BRUTE!", "TRÙM ALPHA ĐÊM 1!"), UITheme.AMBER, 22)
 				if is_instance_valid(hud) and hud.has_method("show_radio_dispatch"):
 					var gate_name := GameData.get_north_gate_short_label()
@@ -1855,6 +1865,7 @@ func _process(delta: float) -> void:
 				_spawn_zombie(boss_kind)
 				SoundFX.play("boss_alarm", 0.0, 0.0)
 				SoundFX.play_boss_bgm()
+				SoundFX.play_radio_voice("radio_sensor_boss")
 				FloatingText.spawn(player.global_position + Vector2(0, -60), GameData.t("BIO-TITAN INBOUND!", "TRÙM BIO-TITAN!"), UITheme.CRIMSON, 22)
 				if is_instance_valid(hud) and hud.has_method("show_radio_dispatch"):
 					var breach_zone := GameData.get_district_short_name()
@@ -2145,6 +2156,7 @@ func _start_extraction_lz() -> void:
 	_lz_node.add_child(lz_lbl)
 	world_layer.add_child(_lz_node)
 	SoundFX.play("boss_alarm", 0.0, -2.0)
+	SoundFX.play_radio_voice("radio_vanguard_extract")
 	FloatingText.spawn(player.global_position + Vector2(0, -56), GameData.t("CHOPPER INBOUND — REACH LZ!", "TRỰC THĂNG TỚI — CHẠY RA LZ!"), UITheme.GREEN, 20)
 
 func _transition_to_sector4() -> void:
@@ -2194,6 +2206,7 @@ func _sync_boss_and_nav_hud() -> void:
 				GameData.story_quest_stage = maxi(GameData.story_quest_stage, 3)
 				hud.update_radio_objective()
 				if hud.has_method("show_radio_dispatch"):
+					SoundFX.play_radio_voice("radio_vanguard_gate")
 					var zone_name := GameData.get_escalation_zone_name()
 					hud.show_radio_dispatch("VANGUARD-01", GameData.t("Alpha Brute down! North Gate to %s is now OPEN!" % zone_name, "Đã hạ Trùm Alpha! Cổng Bắc tới %s đã MỞ!" % zone_name), UITheme.GREEN)
 			if phase == "horde" and GameData.current_wave >= GameData.MAX_WAVES and boss_spawned_for_wave == GameData.current_wave:

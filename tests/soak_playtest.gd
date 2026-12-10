@@ -343,6 +343,38 @@ func _audit_weapon_switching(arena: Node) -> void:
 		_add_issue("high", "weapon_grip", "Back-holster sprite did not flip_h when aiming left")
 	await _record_frame("wpn_aim_left", "Weapon Switch — Aiming Left Flip & Grip", 2)
 
+	# 12-angle 360° smooth aiming sweep (shotgun + baton) for visual verification
+	GameData.equipped_weapons = [{"id": "baton", "tier": 1}, {"id": "shotgun", "tier": 1}]
+	p._rebuild_weapon_rig(GameData.equipped_weapons)
+	arena.hud.update_guns(GameData.equipped_weapons)
+	p._aim_mode_mouse = false
+	p.velocity = Vector2.ZERO
+	p.select_weapon_slot(1)
+	arena.cam.global_position = p.global_position
+	var sweep_max_step := 0.0
+	var prev_rpos := Vector2.INF
+	for deg in range(0, 360, 30):
+		var rad := deg_to_rad(float(deg))
+		var dvec := Vector2(cos(rad), sin(rad))
+		p._facing = dvec
+		p._aim_direction = dvec
+		p._update_flashlight(0.016)
+		p._animate_body(0.016, Vector2.ZERO)
+		if prev_rpos != Vector2.INF:
+			sweep_max_step = maxf(sweep_max_step, p.weapon_rig.position.distance_to(prev_rpos))
+		prev_rpos = p.weapon_rig.position
+		await _record_frame("aim360_gun_%03d" % deg, "360° Aim — Shotgun %d°" % deg, 1)
+	p.select_weapon_slot(0)
+	for deg in [0, 90, 180, 270]:
+		var rad := deg_to_rad(float(deg))
+		var dvec := Vector2(cos(rad), sin(rad))
+		p._facing = dvec
+		p._aim_direction = dvec
+		p._update_flashlight(0.016)
+		p._animate_body(0.016, Vector2.ZERO)
+		await _record_frame("aim360_melee_%03d" % deg, "360° Aim — Baton %d°" % deg, 1)
+	results["aim360_max_step_30deg"] = snappedf(sweep_max_step, 0.01)
+
 	if not bool(results["reload_verified"]):
 		_add_issue("medium", "weapon_switch", "Reload bar did not become visible on shotgun reload")
 	_metrics["weapon_switch_audit"] = results

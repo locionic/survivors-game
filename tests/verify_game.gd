@@ -1461,6 +1461,51 @@ func _ready() -> void:
 	var melee_arms: Array = arena.player._gun_slots[0].get("arms", [])
 	assert(melee_arms.size() >= 1 and (melee_arms[0] as Node2D).visible and not (gun_arms[0] as Node2D).visible, "Switching to melee should show melee arm sleeve and hide firearm arm sleeve")
 
+	# Verify 360° smooth weapon aiming (72 steps @ 5°): zero position teleports, flip hysteresis, torso-pinned shoulders, exact muzzle tip
+	arena.player._aim_mode_mouse = false
+	arena.player.select_weapon_slot(1)
+	var active_gun_id := str(arena.player._gun_slots[1]["id"])
+	var prev_rig_pos := Vector2.INF
+	for deg_i in range(0, 365, 5):
+		var rad := deg_to_rad(float(deg_i))
+		var dir360 := Vector2(cos(rad), sin(rad))
+		arena.player._facing = dir360
+		arena.player._update_flashlight(0.016)
+		var rpos: Vector2 = arena.player.weapon_rig.position
+		if prev_rig_pos != Vector2.INF:
+			var step_jump := rpos.distance_to(prev_rig_pos)
+			assert(step_jump < 1.2, "360° weapon_rig jumped %.2fpx at %d° (must be continuous)" % [step_jump, deg_i])
+		prev_rig_pos = rpos
+		# Verify firearm arm shoulder stays pinned on character torso (|x| <= 6.5, y in [-14, -5])
+		var a0_fill := (arena.player._gun_slots[1]["arms"][0] as Node2D).get_node("Fill") as Polygon2D
+		var sh_in_rig: Vector2 = (a0_fill.polygon[0] + a0_fill.polygon[3]) * 0.5
+		var sh_in_player: Vector2 = arena.player.weapon_rig.transform * sh_in_rig
+		assert(absf(sh_in_player.x) <= 6.5 and sh_in_player.y >= -14.0 and sh_in_player.y <= -5.0, "Arm shoulder detached from torso at %d°: %s" % [deg_i, sh_in_player])
+		# Verify muzzle tip stays aligned with aim direction across full 360°
+		var m_pos: Vector2 = arena.player._get_weapon_muzzle_global_pos(active_gun_id, dir360)
+		var m_vec: Vector2 = m_pos - arena.player.weapon_rig.global_position
+		assert(m_vec.length() >= 18.0 and m_vec.normalized().dot(dir360) > 0.90, "Muzzle misaligned at %d° (len=%.1f dot=%.2f)" % [deg_i, m_vec.length(), m_vec.normalized().dot(dir360)])
+
+	# Verify flip hysteresis near straight down (88° -> 92° should NOT flip when |x| < 0.10)
+	arena.player._facing = Vector2.RIGHT
+	arena.player._update_flashlight(0.016)
+	var flip_before: bool = (arena.player._gun_slots[1]["sprite"] as Sprite2D).flip_v
+	arena.player._facing = Vector2(-0.05, 0.998).normalized()
+	arena.player._update_flashlight(0.016)
+	assert((arena.player._gun_slots[1]["sprite"] as Sprite2D).flip_v == flip_before, "Small horizontal wobble near straight down should not flicker flip_v")
+	arena.player._facing = Vector2(-0.35, 0.93).normalized()
+	arena.player._update_flashlight(0.016)
+	assert((arena.player._gun_slots[1]["sprite"] as Sprite2D).flip_v == true, "Past hysteresis threshold (-0.10) weapon should flip_v cleanly")
+
+	# Verify melee blade angle tracks aim direction closely on both right and left
+	arena.player.select_weapon_slot(0)
+	arena.player._facing = Vector2.RIGHT
+	arena.player._update_flashlight(0.016)
+	assert(is_equal_approx((arena.player._gun_slots[0]["sprite"] as Sprite2D).rotation, 0.62), "Melee ready-guard angle right should align near aim vector")
+	arena.player._facing = Vector2.LEFT
+	arena.player._update_flashlight(0.016)
+	assert(is_equal_approx((arena.player._gun_slots[0]["sprite"] as Sprite2D).rotation, -0.62), "Melee ready-guard angle left should mirror symmetrically")
+
 	GameData.end_run(false)
 
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")

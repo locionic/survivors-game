@@ -86,6 +86,7 @@ var _hp_regen_t: float = 0.0
 var _dash_ghost_t: float = 0.0
 var _bleed_tick: float = 0.0
 var _aim_direction: Vector2 = Vector2.RIGHT
+var _aim_left_facing: bool = false
 var _dry_fire_lock: float = 0.0
 var _qa_visual_enabled: bool = false
 var _qa_visual_timer: float = 0.0
@@ -157,11 +158,15 @@ func _update_flashlight(delta: float) -> void:
 	var movement_aim := not _aim_mode_mouse or OS.has_feature("mobile") or virtual_joy.length() > 0.1 or not Input.get_connected_joypads().is_empty()
 	var aim_dir := _facing
 	if not movement_aim:
-		var beam_origin := global_position + Vector2(0.0, -14.0)
+		var beam_origin := global_position + Vector2(0.0, -7.5)
 		var mouse_dir := get_global_mouse_position() - beam_origin
 		if mouse_dir.length_squared() > 16.0:
 			aim_dir = mouse_dir.normalized()
 	_aim_direction = aim_dir.normalized()
+	if _aim_direction.x < -0.10:
+		_aim_left_facing = true
+	elif _aim_direction.x > 0.10:
+		_aim_left_facing = false
 	_flashlight.rotation = lerp_angle(_flashlight.rotation, _aim_direction.angle(), clampf(24.0 * delta, 0.0, 1.0))
 	var is_night := GameData.is_night_time()
 	var target_cone_scale := get_flashlight_target_scale()
@@ -184,26 +189,27 @@ func _update_flashlight(delta: float) -> void:
 		if selected_weapon_slot >= 0 and selected_weapon_slot < _gun_slots.size():
 			active_wid = str(_gun_slots[selected_weapon_slot].get("id", ""))
 		weapon_rig.visible = selected_weapon_slot == 0 or active_wid != ""
-		var aiming_left := _aim_direction.x < 0.0
+		var aiming_left := _aim_left_facing
 		weapon_rig.z_index = -1 if _aim_direction.y < -0.25 else 2
 		var reload_tilt := (0.24 if not aiming_left else -0.24) if is_reloading else 0.0
 		var reload_dip := sin(float(Time.get_ticks_msec()) * 0.015) * 2.5 if is_reloading else 0.0
 		var walk_bob := absf(sin(_step_phase)) * 1.5 if velocity.length() >= 10.0 else 0.0
 		var crouch_dip := 4.5 if is_stealthing() else 0.0
+		var body_y_off := -_current_hop - walk_bob + crouch_dip
 		weapon_rig.rotation = _aim_direction.angle() + _melee_swing_offset + (_gun_recoil_tilt + _equip_draw_tilt) * (-1.0 if aiming_left else 1.0) + reload_tilt
-		var aim_reach := _aim_direction * 1.0
-		var side_sign := 1.0 if _aim_direction.x >= 0.0 else -1.0
-		var shoulder_anchor := Vector2(3.0 * side_sign, -10.5) if _aim_direction.y < -0.25 else (Vector2(3.5 * side_sign, -4.5) if _aim_direction.y > 0.35 else Vector2(4.0 * side_sign, -7.0))
-		weapon_rig.position = shoulder_anchor + aim_reach + _lunge_offset - _aim_direction * _gun_recoil_offset + Vector2(0.0, reload_dip - _current_hop - walk_bob + crouch_dip)
+		# Smooth elliptical 360° chest orbit (zero teleports across cardinal boundaries)
+		var chest_center := Vector2(0.0, -7.5)
+		var rig_orbit := Vector2(_aim_direction.x * 4.5, _aim_direction.y * 3.0)
+		weapon_rig.position = chest_center + rig_orbit + _lunge_offset - _aim_direction * _gun_recoil_offset + Vector2(0.0, reload_dip + body_y_off)
 		for slot in _gun_slots:
 			var sp: Sprite2D = slot.get("sprite")
 			if is_instance_valid(sp):
 				sp.flip_v = aiming_left
 				if bool(slot.get("is_melee", false)):
 					sp.offset = Vector2(18.0, 18.0) if aiming_left else Vector2(18.0, -18.0)
-					sp.rotation = -0.22 if aiming_left else 0.22
+					sp.rotation = -0.62 if aiming_left else 0.62
 				_sync_grip_hands_flip(sp, aiming_left, bool(slot.get("is_melee", false)))
-				_sync_weapon_arms(slot, aiming_left)
+				_sync_weapon_arms(slot, aiming_left, body_y_off)
 
 func _create_reload_bar() -> void:
 	_reload_bar = Control.new()
@@ -454,13 +460,16 @@ func _update_arm_polygon(arm_node: Node2D, p_start: Vector2, p_end: Vector2, hal
 			cuff_start + perp * half_w, p_end + perp * half_w, p_end - perp * half_w, cuff_start - perp * half_w
 		])
 
-func _sync_weapon_arms(slot: Dictionary, aiming_left: bool) -> void:
+func _sync_weapon_arms(slot: Dictionary, aiming_left: bool, body_y_off: float = 0.0) -> void:
 	var sp: Sprite2D = slot.get("sprite")
 	var hands: Array = slot.get("grip_hands", [])
 	var arms: Array = slot.get("arms", [])
-	if not is_instance_valid(sp):
+	if not is_instance_valid(sp) or not is_instance_valid(weapon_rig):
 		return
-	var flip_sign := -1.0 if aiming_left else 1.0
+	var rig_inv := weapon_rig.transform.affine_inverse()
+	var sh_y := -9.5 + body_y_off
+	var two_handed := hands.size() >= 2
+	var spread_side := -1.0 if aiming_left else 1.0
 	for idx in range(mini(hands.size(), arms.size())):
 		var arm_node := arms[idx] as Node2D
 		var hand_sp := hands[idx] as Sprite2D
@@ -469,7 +478,18 @@ func _sync_weapon_arms(slot: Dictionary, aiming_left: bool) -> void:
 		arm_node.visible = sp.visible
 		if not sp.visible:
 			continue
-		var shoulder_pt := Vector2(-4.8, -1.8 * flip_sign) if idx == 0 else Vector2(-3.2, 2.8 * flip_sign)
+		# Pin shoulders to the character's torso in player-local space so sleeves stay attached through 360°
+		var shoulder_player: Vector2
+		if not two_handed:
+			var sx := clampf(_aim_direction.x * 4.5, -4.5, 4.5)
+			shoulder_player = Vector2(sx, sh_y)
+		elif idx == 0:
+			var sx_rear := lerpf(-2.4 * spread_side, -4.6 * signf(_aim_direction.x), absf(_aim_direction.x)) if absf(_aim_direction.x) > 0.01 else -2.4 * spread_side
+			shoulder_player = Vector2(sx_rear, sh_y + 0.4)
+		else:
+			var sx_front := lerpf(2.4 * spread_side, 4.6 * signf(_aim_direction.x), absf(_aim_direction.x)) if absf(_aim_direction.x) > 0.01 else 2.4 * spread_side
+			shoulder_player = Vector2(sx_front, sh_y - 0.3)
+		var shoulder_pt: Vector2 = rig_inv * shoulder_player
 		var hand_pt: Vector2 = sp.transform * hand_sp.position
 		_update_arm_polygon(arm_node, shoulder_pt, hand_pt, 2.3 if idx == 0 else 2.0)
 
@@ -510,7 +530,7 @@ func _rebuild_weapon_rig(weapons: Array) -> void:
 		sp.modulate = Color.WHITE
 		sp.position = mount_cfg["pos"] as Vector2
 		if is_melee_tex:
-			sp.rotation = 0.22
+			sp.rotation = 0.62
 		var grip_hands := _attach_grip_hands(sp, str(w["id"]), is_melee_tex)
 		weapon_rig.add_child(sp)
 		var arm_nodes := _create_arm_segments(grip_hands.size())
@@ -1183,7 +1203,8 @@ func _update_back_holster(flash_holster: bool = false) -> void:
 		tw.parallel().tween_property(_back_holster_sprite, "scale", _holster_base_scale, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _update_weapon_visibility() -> void:
-	var aiming_left := _aim_direction.x < 0.0
+	var aiming_left := _aim_left_facing
+	var body_y_off := -_current_hop + (4.5 if is_stealthing() else 0.0)
 	for i in range(_gun_slots.size()):
 		var slot: Dictionary = _gun_slots[i]
 		var active := (i == selected_weapon_slot)
@@ -1193,7 +1214,7 @@ func _update_weapon_visibility() -> void:
 			if is_instance_valid(arm_node):
 				(arm_node as Node2D).visible = active
 		if active:
-			_sync_weapon_arms(slot, aiming_left)
+			_sync_weapon_arms(slot, aiming_left, body_y_off)
 
 func set_searching(searching: bool) -> void:
 	is_searching = searching
@@ -1231,9 +1252,25 @@ func _find_nearest_target(zombies: Array, crates: Array, max_range: float) -> No
 	return best
 
 func _get_weapon_muzzle_global_pos(weapon_id: String, dir: Vector2) -> Vector2:
-	var origin := weapon_rig.global_position if is_instance_valid(weapon_rig) else (global_position + Vector2(0.0, -7.0))
-	var horiz_offset := Vector2(0.0, -2.0) if absf(dir.x) >= absf(dir.y) else Vector2.ZERO
-	return origin + dir.normalized() * (_weapon_target_length(weapon_id) * 0.56 + 4.0) + horiz_offset
+	var d := dir.normalized() if dir.length_squared() > 0.0001 else Vector2.RIGHT
+	var origin := weapon_rig.global_position if is_instance_valid(weapon_rig) else (global_position + Vector2(0.0, -7.5))
+	var forward_reach := _weapon_target_length(weapon_id) * 0.56 + 4.0
+	var lateral_off := 0.0
+	if selected_weapon_slot >= 0 and selected_weapon_slot < _gun_slots.size():
+		var slot: Dictionary = _gun_slots[selected_weapon_slot]
+		if str(slot.get("id", "")) == weapon_id and not bool(slot.get("is_melee", false)):
+			var sp: Sprite2D = slot.get("sprite")
+			var base_sc: Vector2 = slot.get("base_scale", Vector2.ONE)
+			var mount_pos: Vector2 = slot.get("mount_pos", Vector2(6.5, 0.0))
+			if is_instance_valid(sp) and sp.texture != null:
+				var tex_w := sp.texture.get_size().x
+				forward_reach = mount_pos.x + (tex_w * 0.44 + sp.offset.x) * base_sc.x
+				var barrel_y := -4.0 if weapon_id in ["pistol", "flare_gun", "smg"] else -2.0
+				if _aim_left_facing:
+					barrel_y = -barrel_y
+				lateral_off = mount_pos.y + barrel_y * base_sc.y
+	var perp := Vector2(-d.y, d.x)
+	return origin + d * forward_reach + perp * lateral_off
 
 func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Vector2) -> void:
 	slot["recoil"] = 9.0

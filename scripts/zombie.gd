@@ -95,7 +95,12 @@ var sleeper_house: HouseBuilding = null
 var burn_timer: float = 0.0
 var burn_dps: float = 0.0
 var _burn_tick_t: float = 0.0
+var bleed_timer: float = 0.0
+var bleed_dps: float = 4.0
+var _bleed_tick_t: float = 0.0
+var emp_slow_timer: float = 0.0
 static var _wildfire_spreading: bool = false
+static var _detonating_corpse: bool = false
 
 const MAX_CORPSES: int = 25
 static var _corpse_pool: Array[Node2D] = []
@@ -382,9 +387,21 @@ func _physics_process(delta: float) -> void:
 		_burn_tick_t -= delta
 		if _burn_tick_t <= 0.0:
 			_burn_tick_t = 0.5
+			_spawn_dot_particle(Color("#FB923C"))
 			take_damage(maxf(2.0, burn_dps * 0.5), global_position, false, 0.0)
 			if is_dead:
 				return
+	if bleed_timer > 0.0:
+		bleed_timer = maxf(0.0, bleed_timer - delta)
+		_bleed_tick_t -= delta
+		if _bleed_tick_t <= 0.0:
+			_bleed_tick_t = 0.5
+			_spawn_dot_particle(Color("#DC2626"))
+			take_damage(maxf(1.5, bleed_dps * 0.5), global_position, false, 0.0)
+			if is_dead:
+				return
+	if emp_slow_timer > 0.0:
+		emp_slow_timer = maxf(0.0, emp_slow_timer - delta)
 	var player: Node2D = get_tree().get_first_node_in_group("player") as Node2D
 	if not is_instance_valid(player):
 		return
@@ -565,7 +582,7 @@ func _physics_process(delta: float) -> void:
 		if p_dist < 24.0 and p_dist > 0.01:
 			dir = (p_off / p_dist) * 1.2
 
-	var move_speed := speed
+	var move_speed := speed * (0.55 if emp_slow_timer > 0.0 else 1.0)
 	if not is_instance_valid(_cached_decoy):
 		if ai_state == AIState.IDLE:
 			move_speed = 0.0
@@ -595,7 +612,7 @@ func _physics_process(delta: float) -> void:
 						arena.add_camera_recoil(smash_dir * (6.5 if kind == "breacher" else 10.0))
 					if arena.has_method("add_screen_shake"):
 						arena.add_screen_shake(4.5 if kind == "breacher" else 7.5)
-			_door_attack_house.take_door_damage(85.0 if kind == "juggernaut_boss" else (52.0 if kind == "breacher" else 24.0))
+			_door_attack_house.take_door_damage(85.0 if kind == "juggernaut_boss" else (52.0 if kind == "breacher" else 24.0), self)
 			_barricade_attack_cd = 0.75
 	elif not _window_attack_ref.is_empty():
 		var wh: Node2D = _window_attack_ref.get("house")
@@ -635,7 +652,7 @@ func _physics_process(delta: float) -> void:
 								arena.add_camera_recoil(w_smash_dir * (6.5 if kind == "breacher" else 10.0))
 							if arena.has_method("add_screen_shake"):
 								arena.add_screen_shake(4.5 if kind == "breacher" else 7.5)
-					wh.damage_window(widx, 85.0 if kind == "juggernaut_boss" else (52.0 if kind == "breacher" else 24.0), global_position)
+					wh.damage_window(widx, 85.0 if kind == "juggernaut_boss" else (52.0 if kind == "breacher" else 24.0), global_position, self)
 					_barricade_attack_cd = 0.75
 			else:
 				desired_vel = dir * move_speed + knockback
@@ -701,7 +718,7 @@ func _physics_process(delta: float) -> void:
 						arena.add_camera_recoil(smash_dir * (6.5 if kind == "breacher" else 10.0))
 					if arena.has_method("add_screen_shake"):
 						arena.add_screen_shake(4.5 if kind == "breacher" else 7.5)
-				collider.take_damage(85.0 if kind == "juggernaut_boss" else (52.0 if kind == "breacher" else 24.0))
+				collider.take_damage(85.0 if kind == "juggernaut_boss" else (52.0 if kind == "breacher" else 24.0), self)
 				_barricade_attack_cd = 0.75
 				break
 
@@ -961,6 +978,36 @@ func apply_burn(duration: float, dps: float) -> void:
 	burn_dps = maxf(burn_dps, dps * fire_mult)
 	if _burn_tick_t <= 0.0:
 		_burn_tick_t = 0.35
+
+func apply_bleed(duration: float, dps: float = 4.0) -> void:
+	if is_dead:
+		return
+	bleed_timer = maxf(bleed_timer, duration)
+	bleed_dps = maxf(bleed_dps, dps)
+	if _bleed_tick_t <= 0.0:
+		_bleed_tick_t = 0.35
+
+func apply_emp_slow(duration: float) -> void:
+	if is_dead:
+		return
+	emp_slow_timer = maxf(emp_slow_timer, duration)
+
+func _spawn_dot_particle(col: Color) -> void:
+	if not visible:
+		return
+	var scene := get_tree().current_scene if get_tree() else null
+	if not scene:
+		return
+	var dot := ColorRect.new()
+	dot.size = Vector2(3.0, 3.0)
+	dot.color = col
+	dot.global_position = global_position + Vector2(randf_range(-8.0, 8.0), randf_range(-18.0, -4.0))
+	dot.z_index = z_index + 2
+	scene.add_child(dot)
+	var tw := dot.create_tween()
+	tw.tween_property(dot, "global_position:y", dot.global_position.y - 10.0, 0.25)
+	tw.parallel().tween_property(dot, "modulate:a", 0.0, 0.28)
+	tw.tween_callback(dot.queue_free)
 
 func _set_prone_player_pass_through(enabled: bool) -> void:
 	if enabled:
@@ -1403,9 +1450,46 @@ func _die() -> void:
 		if spread_count > 0:
 			FloatingText.spawn(global_position + Vector2(0, -24), GameData.t("WILDFIRE!", "CHÁY LAN!"), Color("#FB923C"), 13)
 		_wildfire_spreading = false
+	if GameData.has_perk("corpse_detonation") and (burn_timer > 0.0 or bleed_timer > 0.0) and not _detonating_corpse:
+		_detonating_corpse = true
+		var was_burning := burn_timer > 0.0
+		var was_bleeding := bleed_timer > 0.0
+		for other in get_tree().get_nodes_in_group("zombies"):
+			if other == self or not is_instance_valid(other) or other.get("is_dead"):
+				continue
+			if (other as Node2D).global_position.distance_to(global_position) <= 95.0:
+				if was_burning and other.has_method("apply_burn"):
+					other.apply_burn(2.5, maxf(6.0, burn_dps))
+				if was_bleeding and other.has_method("apply_bleed"):
+					other.apply_bleed(3.0, maxf(4.0, bleed_dps))
+				if other.has_method("take_damage"):
+					other.take_damage(38.0, global_position, true, 160.0)
+		var d_scene := get_tree().current_scene
+		if d_scene:
+			var ring := Polygon2D.new()
+			var rpts := PackedVector2Array()
+			for ri in range(18):
+				rpts.append(Vector2.from_angle((TAU / 18.0) * float(ri)) * 95.0)
+			ring.polygon = rpts
+			ring.color = Color(0.98, 0.35, 0.16, 0.55) if was_burning else Color(0.88, 0.14, 0.22, 0.55)
+			ring.global_position = global_position
+			ring.scale = Vector2(0.2, 0.2)
+			ring.z_index = 6
+			d_scene.add_child(ring)
+			var rtw := ring.create_tween()
+			rtw.tween_property(ring, "scale", Vector2.ONE, 0.18)
+			rtw.parallel().tween_property(ring, "modulate:a", 0.0, 0.22)
+			rtw.tween_callback(ring.queue_free)
+			if d_scene.has_method("add_screen_shake"):
+				d_scene.add_screen_shake(4.0)
+		SoundFX.play("explosion", 0.08, -7.0, 1.35)
+		FloatingText.spawn(global_position + Vector2(0, -24), GameData.t("VOLATILE BLOOD!", "MÁU NỔ!"), UITheme.CRIMSON, 13)
+		_detonating_corpse = false
 	if is_boss:
 		AdManager.notify_happytime()
 	var arena := get_tree().current_scene
+	if is_boss and arena and arena.has_method("trigger_boss_kill_cam"):
+		arena.trigger_boss_kill_cam(global_position)
 	if arena and arena.has_method("_on_zombie_killed"):
 		arena._on_zombie_killed()
 	GameData.run_kills += 1

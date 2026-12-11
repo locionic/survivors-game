@@ -98,8 +98,8 @@ func _build_ui() -> void:
 	offers_grid = GridContainer.new()
 	offers_grid.columns = 4
 	offers_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	offers_grid.add_theme_constant_override("h_separation", 12)
-	offers_grid.add_theme_constant_override("v_separation", 12)
+	offers_grid.add_theme_constant_override("h_separation", 8)
+	offers_grid.add_theme_constant_override("v_separation", 8)
 	vb.add_child(offers_grid)
 
 	# Footer Actions
@@ -334,37 +334,70 @@ func _build_draft_cards() -> void:
 		child.queue_free()
 	var item_pool: Array[Dictionary] = GameData.SHOP_ITEMS.duplicate()
 	item_pool.shuffle()
+	var perk_pool: Array[Dictionary] = GameData.get_unowned_perks()
+	perk_pool.shuffle()
 	var choices: Array[Dictionary] = []
 	var weapon_choice := _draft_weapon_choice()
-	if not weapon_choice.is_empty():
-		choices.append(weapon_choice)
-		choices.append({"type": "item", "data": item_pool[0]})
+	if perk_pool.size() >= 2:
+		choices.append({"type": "perk", "data": perk_pool[0]})
+		choices.append({"type": "perk", "data": perk_pool[1]})
+		if not weapon_choice.is_empty():
+			choices.append(weapon_choice)
+		else:
+			choices.append({"type": "scrap"})
+	elif perk_pool.size() == 1:
+		choices.append({"type": "perk", "data": perk_pool[0]})
+		if not weapon_choice.is_empty():
+			choices.append(weapon_choice)
+		else:
+			choices.append({"type": "item", "data": item_pool[0]})
+		choices.append({"type": "scrap"})
 	else:
-		choices.append({"type": "item", "data": item_pool[0]})
-		choices.append({"type": "item", "data": item_pool[1]})
-	choices.append({"type": "scrap"})
+		if not weapon_choice.is_empty():
+			choices.append(weapon_choice)
+			choices.append({"type": "item", "data": item_pool[0]})
+		else:
+			choices.append({"type": "item", "data": item_pool[0]})
+			choices.append({"type": "item", "data": item_pool[1]})
+		choices.append({"type": "scrap"})
 	choices.shuffle()
 	for i in range(choices.size()):
 		var choice: Dictionary = choices[i]
+		var is_perk_card: bool = choice["type"] == "perk"
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		card.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.CARD_BG, UITheme.BORDER, 8, 1))
+		card.add_theme_stylebox_override("panel", UITheme.make_panel(Color("#1A1328") if is_perk_card else UITheme.CARD_BG, Color("#C084FC") if is_perk_card else UITheme.BORDER, 8, 2 if is_perk_card else 1))
 		draft_cards.add_child(card)
 
 		var content := VBoxContainer.new()
 		content.alignment = BoxContainer.ALIGNMENT_CENTER
-		content.add_theme_constant_override("separation", 8)
+		content.add_theme_constant_override("separation", 6)
 		card.add_child(content)
+		if is_perk_card:
+			var badge := Label.new()
+			badge.text = GameData.t("★ SYNERGY • %s" % str(choice["data"].get("tag", "PERK")), "★ HIỆP LỰC • %s" % str(choice["data"].get("tag", "KỸ NĂNG")))
+			badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			badge.add_theme_font_size_override("font_size", 11)
+			badge.add_theme_color_override("font_color", UITheme.AMBER)
+			content.add_child(badge)
 		var icon := TextureRect.new()
-		icon.custom_minimum_size = Vector2(68, 68)
+		icon.custom_minimum_size = Vector2(64, 64)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		var title := ""
 		var description := ""
 		var accent := UITheme.CYAN
-		if choice["type"] == "scrap":
+		if is_perk_card:
+			var perk: Dictionary = choice["data"]
+			var p_icon := _perk_icon_path(perk)
+			if ResourceLoader.exists(p_icon):
+				icon.texture = load(p_icon)
+			title = GameData.t(str(perk["name_en"]), str(perk["name_vi"]))
+			description = GameData.t(str(perk["desc_en"]), str(perk["desc_vi"]))
+			accent = Color("#C084FC")
+		elif choice["type"] == "scrap":
 			icon.texture = load("res://assets/textures/coin.png")
 			title = GameData.t("Field Salvage", "Phế Liệu")
 			description = GameData.t("+20 Scrap", "+20 Phế Liệu")
@@ -427,7 +460,11 @@ func _draft_weapon_choice() -> Dictionary:
 	return {"type": "weapon", "id": weapon_id, "tier": tier}
 
 func _choose_draft_offer(choice: Dictionary) -> void:
-	if choice["type"] == "scrap":
+	if choice["type"] == "perk":
+		var perk: Dictionary = choice["data"]
+		GameData.grant_perk(str(perk["id"]))
+		FloatingText.spawn(Vector2(480, 220), GameData.t("SYNERGY: %s!" % str(perk["name_en"]).to_upper(), "HIỆP LỰC: %s!" % str(perk["name_vi"]).to_upper()), Color("#C084FC"), 17)
+	elif choice["type"] == "scrap":
 		GameData.run_gold += 20
 		GameData.emit_signal("gold_updated", GameData.total_gold, GameData.run_gold)
 	elif choice["type"] == "weapon":
@@ -441,6 +478,25 @@ func _choose_draft_offer(choice: Dictionary) -> void:
 	GameData.consume_scavenged_draft()
 	SoundFX.play("level_up")
 	open_shop(false)
+
+func _perk_icon_path(perk: Dictionary) -> String:
+	var filename := "bio_vial.png"
+	match str(perk.get("icon_hint", "")):
+		"gun":
+			filename = "tactical_gun.png"
+		"shield":
+			filename = "riot_shield.png"
+		"bomb":
+			filename = "frag_grenade.png"
+		"food":
+			filename = "food_burger.png"
+		"magnet":
+			filename = "super_magnet.png"
+		"boot":
+			filename = "food_burger.png"
+		_:
+			filename = "bio_vial.png"
+	return "res://assets/textures/" + filename
 
 func _gear_icon_path(item: Dictionary) -> String:
 	var filename := "medkit_food.png"
@@ -464,8 +520,17 @@ func _gear_icon_path(item: Dictionary) -> String:
 func _roll_offers(respect_locks: bool = true) -> void:
 	offers.resize(4)
 	var weapon_keys := GameData.WEAPONS.keys()
+	var perk_pool := GameData.get_unowned_perks()
+	perk_pool.shuffle()
+	var used_perk_ids: Dictionary = {}
+	var has_perk_offer := false
 	for i in range(4):
 		if respect_locks and locked[i] and not offers[i].is_empty():
+			if offers[i].get("type", "") == "perk":
+				var locked_pid := str(offers[i]["data"]["id"])
+				if not GameData.has_perk(locked_pid):
+					used_perk_ids[locked_pid] = true
+					has_perk_offer = true
 			continue
 		if i % 2 == 0:
 			var wid: String = weapon_keys[randi() % weapon_keys.size()]
@@ -475,8 +540,27 @@ func _roll_offers(respect_locks: bool = true) -> void:
 			var price := int(round(float(w["price"]) * pow(1.55, float(tier - 1))))
 			offers[i] = {"type": "weapon", "id": wid, "tier": tier, "price": price}
 		else:
-			var item: Dictionary = GameData.SHOP_ITEMS[randi() % GameData.SHOP_ITEMS.size()]
-			offers[i] = {"type": "item", "data": item, "tier": 1, "price": int(item["price"])}
+			var picked_perk := {}
+			if not has_perk_offer or randf() < 0.35:
+				for p in perk_pool:
+					var pid := str(p["id"])
+					if not used_perk_ids.has(pid):
+						picked_perk = p
+						used_perk_ids[pid] = true
+						has_perk_offer = true
+						break
+			if not picked_perk.is_empty():
+				offers[i] = {"type": "perk", "data": picked_perk, "tier": 3, "price": int(picked_perk["price"])}
+			else:
+				var item: Dictionary = GameData.SHOP_ITEMS[randi() % GameData.SHOP_ITEMS.size()]
+				offers[i] = {"type": "item", "data": item, "tier": 1, "price": int(item["price"])}
+	if not has_perk_offer and not perk_pool.is_empty():
+		for i in range(3, -1, -1):
+			if respect_locks and locked[i] and not offers[i].is_empty():
+				continue
+			var fp: Dictionary = perk_pool[0]
+			offers[i] = {"type": "perk", "data": fp, "tier": 3, "price": int(fp["price"])}
+			break
 
 func _on_reroll() -> void:
 	if GameData.run_gold < reroll_cost:
@@ -602,9 +686,13 @@ func _refresh() -> void:
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		card.clip_contents = true
 		var tier := int(offer.get("tier", 1))
-		var rarity_color := UITheme.TIER_COLORS[clampi(tier - 1, 0, UITheme.TIER_COLORS.size() - 1)]
-		card.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.CARD_BG, UITheme.CYAN if locked[i] else rarity_color, 8, 2))
+		var is_perk := str(offer.get("type", "")) == "perk"
+		var rarity_color := Color("#C084FC") if is_perk else UITheme.TIER_COLORS[clampi(tier - 1, 0, UITheme.TIER_COLORS.size() - 1)]
+		var card_sb := UITheme.make_panel(Color("#1A1328") if is_perk else UITheme.CARD_BG, UITheme.CYAN if locked[i] else rarity_color, 8, 2)
+		card_sb.set_content_margin_all(8)
+		card.add_theme_stylebox_override("panel", card_sb)
 		offers_grid.add_child(card)
 
 		var cvb := VBoxContainer.new()
@@ -623,16 +711,19 @@ func _refresh() -> void:
 			continue
 
 		var name_lbl := Label.new()
-		name_lbl.add_theme_font_size_override("font_size", 14)
+		name_lbl.add_theme_font_size_override("font_size", 13)
+		name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if UITheme.bold_font():
 			name_lbl.add_theme_font_override("font", UITheme.bold_font())
 		var rarity_lbl := Label.new()
 		rarity_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rarity_lbl.clip_text = true
 		rarity_lbl.add_theme_font_size_override("font_size", 10)
 		rarity_lbl.add_theme_color_override("font_color", rarity_color)
 		rarity_lbl.text = _rarity_label(tier)
 		var desc_lbl := Label.new()
-		desc_lbl.add_theme_font_size_override("font_size", 12)
+		desc_lbl.add_theme_font_size_override("font_size", 11)
 		desc_lbl.add_theme_color_override("font_color", UITheme.MUTED)
 		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -650,6 +741,15 @@ func _refresh() -> void:
 			desc_lbl.text = "%d DMG • %.1f/s • %d PIERCE" % [
 				int(w["damage"]) * int(w["pellets"]), rof, int(w["pierce"])
 			]
+		elif offer["type"] == "perk":
+			var perk: Dictionary = offer["data"]
+			var p_icon := _perk_icon_path(perk)
+			offer_icon.texture = load(p_icon) if ResourceLoader.exists(p_icon) else null
+			rarity_lbl.text = GameData.t("SYNERGY • %s" % str(perk.get("tag", "PERK")), "HIỆP LỰC • %s" % str(perk.get("tag", "KỸ NĂNG")))
+			rarity_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+			name_lbl.text = GameData.t(str(perk["name_en"]), str(perk["name_vi"]))
+			name_lbl.add_theme_color_override("font_color", Color("#C084FC"))
+			desc_lbl.text = GameData.t(str(perk["desc_en"]), str(perk["desc_vi"]))
 		elif offer["type"] == "bim":
 			var b: Dictionary = GameData.BIMS[offer["id"]]
 			name_lbl.text = "%s (+1 MAX)" % GameData.t(b["name_en"], b["name_vi"])
@@ -670,20 +770,26 @@ func _refresh() -> void:
 		cvb.add_child(desc_lbl)
 
 		var act_hb := HBoxContainer.new()
-		act_hb.add_theme_constant_override("separation", 8)
+		act_hb.add_theme_constant_override("separation", 4)
 		cvb.add_child(act_hb)
 
 		var idx := i
 		var price := int(offer["price"])
 		var buy_btn := Button.new()
 		buy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		buy_btn.text = GameData.t("BUY (%d SCRAP)", "MUA (%d PHẾ)") % price
+		buy_btn.add_theme_font_size_override("font_size", 11)
+		buy_btn.text = GameData.t("BUY (%d)", "MUA (%d)") % price
 		buy_btn.disabled = GameData.run_gold < price
 		UITheme.style_button(buy_btn, UITheme.GREEN if not buy_btn.disabled else UITheme.CARD_BG, Color("#15803D"), Color("#052E16") if not buy_btn.disabled else UITheme.MUTED)
 		buy_btn.pressed.connect(func():
 			var ok := false
 			if offer["type"] == "weapon":
 				ok = GameData.buy_weapon(offer["id"], price, int(offer.get("tier", 1)))
+			elif offer["type"] == "perk":
+				var pid := str(offer["data"]["id"])
+				ok = GameData.buy_perk(pid, price)
+				if ok:
+					FloatingText.spawn(Vector2(480, 220), GameData.t("SYNERGY UNLOCKED!", "MỞ KHÓA HIỆP LỰC!"), Color("#C084FC"), 16)
 			elif offer["type"] == "bim":
 				if GameData.run_gold >= price:
 					GameData.run_gold -= price
@@ -706,6 +812,7 @@ func _refresh() -> void:
 		act_hb.add_child(buy_btn)
 
 		var lock_btn := Button.new()
+		lock_btn.add_theme_font_size_override("font_size", 11)
 		lock_btn.text = GameData.t("LOCKED", "ĐÃ KHÓA") if locked[i] else GameData.t("LOCK", "KHÓA")
 		UITheme.style_button(lock_btn, UITheme.CARD_BG, UITheme.CYAN if locked[i] else UITheme.BORDER, UITheme.CYAN if locked[i] else UITheme.TEXT)
 		lock_btn.pressed.connect(func():

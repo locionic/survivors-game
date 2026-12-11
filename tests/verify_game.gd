@@ -1944,6 +1944,157 @@ func _ready() -> void:
 	get_tree().paused = false
 	arena.hud.set_pause_menu_visible(false)
 
+	# v1.8 Viral Outbreak Upgrade: Synergy Perks, Destructible Cars, Shell Casings, Streaks, Mutators, PNG Card, Kill-Cam Safety
+	var saved_v18_kills: int = GameData.total_kills
+	var saved_v18_wave: int = GameData.best_wave
+	var saved_v18_alpha: bool = GameData.story_alpha_slain
+	var saved_v18_mutators: Array[String] = GameData.active_mutators.duplicate()
+	var saved_v18_streak: int = GameData.best_kill_streak
+	var saved_v18_fever: float = GameData.fever_level
+
+	assert(GameData.SYNERGY_PERKS.size() == 12, "Must define all 12 rule-breaking SYNERGY_PERKS")
+	var perk_ids_seen: Dictionary = {}
+	for p in GameData.SYNERGY_PERKS:
+		var pid: String = str(p.get("id", ""))
+		assert(not pid.is_empty() and not perk_ids_seen.has(pid), "SYNERGY_PERKS must have unique non-empty ids")
+		perk_ids_seen[pid] = true
+		assert(not str(p.get("name_en", "")).is_empty() and not str(p.get("name_vi", "")).is_empty(), "Perk %s missing EN/VI name" % pid)
+		assert(not str(p.get("desc_en", "")).is_empty() and not str(p.get("desc_vi", "")).is_empty(), "Perk %s missing EN/VI desc" % pid)
+	GameData.active_perks.clear()
+	assert(not GameData.has_perk("fever_mutation"), "Fresh perks list should not have fever_mutation")
+	assert(GameData.grant_perk("fever_mutation") and GameData.has_perk("fever_mutation"), "grant_perk must grant fever_mutation")
+	assert(not GameData.grant_perk("fever_mutation"), "grant_perk must not duplicate already-owned perk")
+	GameData.fever_level = 80.0
+	assert(GameData.get_fever_damage_mult() > 1.3 and GameData.get_fever_speed_mult() > 1.2, "fever_mutation must boost damage and speed at 80% Fever")
+
+	# shockwave_stomp AoE knockdown
+	GameData.grant_perk("shockwave_stomp")
+	var shock_z1: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	shock_z1.setup("walker", 6, 0)
+	shock_z1.global_position = arena.player.global_position + Vector2(120, 0)
+	arena.world_layer.add_child(shock_z1)
+	var shock_z2: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	shock_z2.setup("walker", 1, 0)
+	shock_z2.global_position = arena.player.global_position + Vector2(36, 0)
+	arena.world_layer.add_child(shock_z2)
+	shock_z2.apply_knockdown(arena.player.global_position, 1.5)
+	arena.player.dash_cd = 0.0
+	arena.player.stamina = 100.0
+	arena.player._perform_stomp(shock_z2)
+	assert(shock_z1.is_knocked_down or shock_z1.is_dead, "shockwave_stomp must knock down or kill nearby standing zombies within 150px")
+	shock_z1.queue_free()
+	if is_instance_valid(shock_z2):
+		shock_z2.queue_free()
+
+	# corpse_detonation blast when burning zombie dies
+	GameData.grant_perk("corpse_detonation")
+	var blast_host: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	blast_host.setup("walker", 1, 0)
+	blast_host.global_position = arena.player.global_position + Vector2(320, 0)
+	arena.world_layer.add_child(blast_host)
+	var blast_neighbor: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	blast_neighbor.setup("walker", 2, 0)
+	blast_neighbor.global_position = blast_host.global_position + Vector2(55, 0)
+	arena.world_layer.add_child(blast_neighbor)
+	var nb_hp_before: float = blast_neighbor.hp
+	blast_host.burn_timer = 2.0
+	blast_host.take_damage(999.0, arena.player.global_position, false, 0.0)
+	assert(blast_host.is_dead and blast_neighbor.hp < nb_hp_before, "corpse_detonation must damage nearby zombies when burning host dies")
+	if is_instance_valid(blast_host):
+		blast_host.queue_free()
+	if is_instance_valid(blast_neighbor):
+		blast_neighbor.queue_free()
+
+	# Destructible CarAlarm + arc_alarm electric arcs
+	GameData.grant_perk("arc_alarm")
+	var v18_car := CarAlarm.new()
+	v18_car.global_position = arena.player.global_position + Vector2(280, -140)
+	arena.props_layer.add_child(v18_car)
+	await get_tree().process_frame
+	v18_car.trigger_alarm()
+	var car_target_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	car_target_z.setup("walker", 3, 0)
+	car_target_z.global_position = v18_car.global_position + Vector2(70, 0)
+	arena.world_layer.add_child(car_target_z)
+	var arc_hp_before: float = car_target_z.hp
+	v18_car._fire_tesla_arcs()
+	assert(car_target_z.hp < arc_hp_before, "arc_alarm must deal electric arc damage from active CarAlarm")
+	v18_car.take_damage(80.0, arena.player.global_position)
+	assert(v18_car.is_burning and not v18_car.is_destroyed, "CarAlarm <= 40% HP must enter burning state before detonation")
+	var pre_boom_hp: float = car_target_z.hp
+	v18_car._explode_vehicle()
+	assert(v18_car.is_destroyed and not v18_car.alarm_active and not v18_car.is_in_group("decoys"), "Exploded CarAlarm must mark destroyed and disable alarm/decoy")
+	assert(car_target_z.is_dead or car_target_z.hp < pre_boom_hp, "Exploded CarAlarm must damage nearby zombies")
+	if is_instance_valid(car_target_z):
+		car_target_z.queue_free()
+	v18_car.queue_free()
+
+	# barricade_thorns reflection
+	GameData.grant_perk("barricade_thorns")
+	var thorns_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	thorns_z.setup("walker", 2, 0)
+	thorns_z.global_position = arena.player.global_position + Vector2(-240, 0)
+	arena.world_layer.add_child(thorns_z)
+	var test_b := DoorBarricade.new()
+	test_b.global_position = thorns_z.global_position + Vector2(20, 0)
+	arena.props_layer.add_child(test_b)
+	var t_hp_before: float = thorns_z.hp
+	test_b.take_damage(12.0, thorns_z)
+	assert(thorns_z.hp < t_hp_before and thorns_z.bleed_timer > 0.0, "barricade_thorns must reflect damage and bleed attacking zombies")
+	test_b.queue_free()
+	if is_instance_valid(thorns_z):
+		thorns_z.queue_free()
+
+	# Shell casing cap + multi-kill streak counter
+	for _ci in range(44):
+		arena.spawn_shell_casing(arena.player.global_position, Vector2.UP, _ci % 2 == 0)
+	assert(arena._shell_casings.size() <= arena.MAX_SHELL_CASINGS, "Shell casings must remain capped at MAX_SHELL_CASINGS (36)")
+	arena._kill_streak = 0
+	arena._kill_streak_timer = 0.0
+	GameData.best_kill_streak = 0
+	for _ki in range(5):
+		arena._on_zombie_killed()
+	assert(arena._kill_streak >= 5 and GameData.best_kill_streak >= 5, "Multi-kill streak tracker must update _kill_streak and best_kill_streak")
+
+	# RUN_MUTATORS unlock checks, save/load persistence, and start_new_run() perks
+	assert(GameData.RUN_MUTATORS.size() == 3, "Must define 3 RUN_MUTATORS")
+	GameData.total_kills = 0
+	GameData.total_containers_searched = 0
+	GameData.story_alpha_slain = false
+	GameData.best_wave = 1
+	assert(not GameData.is_mutator_unlocked("mutant_strain"), "mutant_strain must stay locked under 25 total kills")
+	GameData.total_kills = 30
+	GameData.best_wave = 4
+	assert(GameData.is_mutator_unlocked("mutant_strain") and GameData.is_mutator_unlocked("horde_surge"), "Mutators must unlock from career milestones")
+	GameData.active_mutators.clear()
+	assert(GameData.toggle_mutator("mutant_strain") and GameData.has_mutator("mutant_strain"), "Unlocked mutator must toggle on cleanly")
+	GameData.save_game()
+	GameData.active_mutators.clear()
+	GameData.load_save()
+	assert(GameData.has_mutator("mutant_strain"), "active_mutators must persist across save/load")
+	GameData.is_daily_outbreak = false
+	GameData.start_new_run()
+	assert(GameData.has_perk("fever_mutation") and GameData.fever_level >= 30.0, "mutant_strain mutator must grant fever_mutation + 30% Fever on standard run start")
+
+	# PNG Autopsy Run Card generation + Boss Kill-Cam headless safety
+	arena.hud.show_end_screen(false, false)
+	var card_img: Image = arena.hud._build_run_card_image()
+	assert(card_img != null and not card_img.is_empty() and card_img.get_width() == 640 and card_img.get_height() == 360, "_build_run_card_image must return a valid 640x360 non-empty Image")
+	assert(card_img.save_png_to_buffer().size() > 500, "Generated Run Card PNG buffer must be non-empty")
+	arena.hud._export_run_card_png()
+	arena.hud.hide_end_screen()
+	arena.trigger_boss_kill_cam(arena.player.global_position)
+	assert(is_equal_approx(Engine.time_scale, 1.0), "Headless trigger_boss_kill_cam must keep Engine.time_scale == 1.0")
+	assert(is_instance_valid(arena.lobby.mutators_btn) and is_instance_valid(arena.lobby.mutators_modal), "Lobby must expose Mutators button & modal")
+
+	GameData.total_kills = saved_v18_kills
+	GameData.best_wave = saved_v18_wave
+	GameData.story_alpha_slain = saved_v18_alpha
+	GameData.active_mutators = saved_v18_mutators
+	GameData.best_kill_streak = saved_v18_streak
+	GameData.fever_level = saved_v18_fever
+	GameData.active_perks.clear()
+
 	GameData.end_run(false)
 
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")

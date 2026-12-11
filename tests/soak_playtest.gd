@@ -673,8 +673,8 @@ func _ready() -> void:
 			arena.player.trigger_shove()
 			arena.player.throw_bim(arena.player.global_position + Vector2(110.0, 0.0))
 			await _record_frame("s7_night1_action", "Night 1 — Gunfire + Molotov + Minimap", 3)
-			_kill_all_live_zombies(arena)
 			arena._zombie_spawn_queue.clear()
+			_kill_all_live_zombies(arena)
 			arena._sync_boss_and_nav_hud()
 			assert(GameData.story_alpha_slain and GameData.story_quest_stage >= 3, "Slaying Alpha Brute must unlock North Gate")
 			arena.player.global_position = arena._transit_gate_node.global_position
@@ -691,8 +691,8 @@ func _ready() -> void:
 				live_b.global_position = arena.player.global_position + Vector2(110.0, 0.0)
 				arena._sync_boss_and_nav_hud()
 			await _record_frame("s7_night5_boss", "Night 5 — Apex Bio-Titan Boss", 3)
-			_kill_all_live_zombies(arena)
 			arena._zombie_spawn_queue.clear()
+			_kill_all_live_zombies(arena)
 		elif wave_i == 10:
 			arena.phase_time_left = 17.0
 			arena._process(0.05)
@@ -701,8 +701,8 @@ func _ready() -> void:
 				live_b10.global_position = arena.player.global_position + Vector2(110.0, 0.0)
 				arena._sync_boss_and_nav_hud()
 			await _record_frame("s7_night10_boss", "Night 10 — Final Bio-Titan Boss", 3)
-			_kill_all_live_zombies(arena)
 			arena._zombie_spawn_queue.clear()
+			_kill_all_live_zombies(arena)
 		else:
 			arena._spawn_zombie("screamer", 120.0)
 			arena._spawn_zombie("spitter", 145.0)
@@ -711,12 +711,12 @@ func _ready() -> void:
 				arena.trigger_grid_blackout(6.0)
 				await _record_frame("s7_night3_blackout", "Night 3 — Grid Blackout", 3)
 				arena._end_grid_blackout()
-			_kill_all_live_zombies(arena)
 			arena._zombie_spawn_queue.clear()
+			_kill_all_live_zombies(arena)
 
 		# Wipe any zombies spawned during recording frames (e.g., Wave 1 Sector 4 transition) before clearing night
-		_kill_all_live_zombies(arena)
 		arena._zombie_spawn_queue.clear()
+		_kill_all_live_zombies(arena)
 		arena.phase = "clear"
 		arena.phase_time_left = 0.0
 		arena._process(0.05)
@@ -746,8 +746,8 @@ func _ready() -> void:
 	assert(GameData.endless_mode and GameData.current_wave == 11, "Endless mode should start on Wave 11")
 	arena._spawn_zombie("breacher", 120.0)
 	await _record_frame("s7_endless_w11", "Endless Mode — Wave 11", 2)
-	_kill_all_live_zombies(arena)
 	arena._zombie_spawn_queue.clear()
+	_kill_all_live_zombies(arena)
 	arena.phase = "clear"
 	arena.phase_time_left = 0.0
 	arena._process(0.05)

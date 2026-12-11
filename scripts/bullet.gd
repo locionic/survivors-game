@@ -14,6 +14,7 @@ var knockback_force: float = 140.0
 var chain_shock: bool = false
 var bullet_color: Color = Color("#FACC15")
 var is_flame: bool = false
+var is_incendiary: bool = false
 var is_flare: bool = false
 var bounces_left: int = 0
 var _hit_ids: Dictionary = {}
@@ -37,8 +38,9 @@ func _ready() -> void:
 	width_curve.add_point(Vector2(0.0, 0.15))
 	width_curve.add_point(Vector2(1.0, 1.0))
 	_trail.width_curve = width_curve
+	var trail_col := Color("#FB923C") if (is_incendiary and not is_flame) else bullet_color
 	var grad := Gradient.new()
-	grad.colors = PackedColorArray([Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.0), bullet_color])
+	grad.colors = PackedColorArray([Color(trail_col.r, trail_col.g, trail_col.b, 0.0), trail_col])
 	grad.offsets = PackedFloat32Array([0.0, 1.0])
 	_trail.gradient = grad
 	_trail.add_point(global_position)
@@ -155,23 +157,39 @@ func _physics_process(delta: float) -> void:
 func _on_body_entered(body: Node2D) -> void:
 	if not is_instance_valid(body):
 		return
-	if body.is_in_group("cars"):
-		if body.has_method("trigger_alarm"):
-			body.trigger_alarm()
-		return
 	var bid := body.get_instance_id()
 	if _hit_ids.has(bid):
 		return
 	_hit_ids[bid] = true
 
+	if body.is_in_group("cars"):
+		if body.has_method("trigger_alarm") and not bool(body.get("is_destroyed")):
+			body.trigger_alarm()
+		if body.has_method("take_damage") and not bool(body.get("is_destroyed")):
+			var car_dmg := damage * (2.0 if (is_incendiary or explosion_radius > 0.0) else 1.0)
+			body.take_damage(car_dmg, global_position)
+			var arena_car := get_tree().current_scene
+			if arena_car and arena_car.has_method("spawn_impact_sparks"):
+				arena_car.spawn_impact_sparks(global_position, direction, Color("#FDE68A"), 4)
+			if is_flare:
+				_detonate_flare()
+				queue_free()
+			elif explosion_radius > 0.0:
+				_explode()
+				queue_free()
+			else:
+				_consume_pierce()
+		return
+
 	if body.is_in_group("barricades") and body.has_method("take_damage"):
 		if bool(body.get("shootable")):
-			body.take_damage(damage)
+			body.take_damage(damage * (2.0 if is_incendiary else 1.0))
 			_consume_pierce()
 		return
 
 	if body.is_in_group("crates") and body.has_method("take_damage"):
-		body.take_damage(damage)
+		var crate_dmg := damage * (2.0 if (is_incendiary and bool(body.get("is_barrel"))) else 1.0)
+		body.take_damage(crate_dmg)
 		_consume_pierce()
 		return
 
@@ -217,6 +235,8 @@ func _on_body_entered(body: Node2D) -> void:
 		body.take_damage(damage, global_position, is_crit, knockback_force)
 		if is_flame and body.has_method("apply_burn"):
 			body.apply_burn(3.0, maxf(10.0, damage * 0.55))
+		elif is_incendiary and body.has_method("apply_burn"):
+			body.apply_burn(3.0, 6.0)
 		var arena_z := get_tree().current_scene
 		if arena_z:
 			if arena_z.has_method("spawn_impact_sparks"):
@@ -308,6 +328,10 @@ func _explode() -> void:
 		if is_instance_valid(c) and c.global_position.distance_to(global_position) <= explosion_radius:
 			if c.has_method("take_damage"):
 				c.take_damage(damage)
+	for car in get_tree().get_nodes_in_group("cars"):
+		if is_instance_valid(car) and car.global_position.distance_to(global_position) <= explosion_radius:
+			if car.has_method("take_damage"):
+				car.take_damage(damage * 2.0, global_position)
 	var arena := get_tree().current_scene
 	if arena:
 		if arena.has_method("trigger_hitstop"):

@@ -146,6 +146,11 @@ func _explode_barrel() -> void:
 		if is_instance_valid(c) and c != self and c.global_position.distance_to(global_position) <= 170.0:
 			if c.has_method("take_damage"):
 				c.take_damage(30.0)
+	for car in get_tree().get_nodes_in_group("cars"):
+		if is_instance_valid(car) and car.global_position.distance_to(global_position) <= 170.0 and car.has_method("take_damage"):
+			car.take_damage(140.0, global_position)
+	if GameData.has_perk("chain_barrel") and arena and arena.has_method("spawn_napalm_pools"):
+		arena.spawn_napalm_pools(global_position, 3, 4.5)
 	if GameData.run_kills - kills_before >= 2 and arena and arena.has_method("trigger_hitstop"):
 		arena.trigger_hitstop()
 

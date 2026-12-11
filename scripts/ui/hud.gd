@@ -76,6 +76,9 @@ var _radio_panel: PanelContainer
 var _event_banner_panel: PanelContainer
 var _event_banner_lbl: Label
 var _event_banner_tween: Tween
+var _streak_panel: PanelContainer
+var _streak_lbl: Label
+var _streak_tween: Tween
 var _radio_speaker_lbl: Label
 var _radio_msg_lbl: Label
 var _radio_portrait: TextureRect
@@ -93,6 +96,7 @@ var second_wind_btn: Button
 var retry_btn: Button
 var lobby_btn: Button
 var copy_card_btn: Button
+var save_card_png_btn: Button
 var endless_btn: Button
 var _last_end_victory: bool = false
 
@@ -703,6 +707,27 @@ func _build_ui() -> void:
 		_event_banner_lbl.add_theme_font_override("font", UITheme.bold_font())
 	_event_banner_panel.add_child(_event_banner_lbl)
 
+	_streak_panel = PanelContainer.new()
+	_streak_panel.name = "KillStreakPanel"
+	_streak_panel.visible = false
+	_streak_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_streak_panel.offset_left = -185
+	_streak_panel.offset_right = 185
+	_streak_panel.offset_top = 84
+	_streak_panel.offset_bottom = 112
+	_streak_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_streak_panel.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.14, 0.05, 0.05, 0.90), UITheme.CRIMSON, 6, 1))
+	root.add_child(_streak_panel)
+
+	_streak_lbl = Label.new()
+	_streak_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_streak_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_streak_lbl.add_theme_font_size_override("font_size", 13)
+	_streak_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	if UITheme.bold_font():
+		_streak_lbl.add_theme_font_override("font", UITheme.bold_font())
+	_streak_panel.add_child(_streak_lbl)
+
 	var radio_hb := HBoxContainer.new()
 	radio_hb.add_theme_constant_override("separation", 8)
 	radio_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -759,12 +784,12 @@ func _build_ui() -> void:
 	# End Run Overlay (Victory / Game Over)
 	end_overlay = PanelContainer.new()
 	end_overlay.visible = false
-	end_overlay.custom_minimum_size = Vector2(540, 360)
+	end_overlay.custom_minimum_size = Vector2(600, 368)
 	end_overlay.set_anchors_preset(Control.PRESET_CENTER)
-	end_overlay.offset_left = -270
-	end_overlay.offset_right = 270
-	end_overlay.offset_top = -180
-	end_overlay.offset_bottom = 180
+	end_overlay.offset_left = -300
+	end_overlay.offset_right = 300
+	end_overlay.offset_top = -184
+	end_overlay.offset_bottom = 184
 	end_overlay.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 2))
 	root.add_child(end_overlay)
 
@@ -812,27 +837,38 @@ func _build_ui() -> void:
 
 	var end_hb := HBoxContainer.new()
 	end_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	end_hb.add_theme_constant_override("separation", 12)
+	end_hb.add_theme_constant_override("separation", 6)
 	end_vb.add_child(end_hb)
 
 	retry_btn = Button.new()
-	retry_btn.custom_minimum_size = Vector2(210, 44)
+	retry_btn.custom_minimum_size = Vector2(146, 42)
+	retry_btn.add_theme_font_size_override("font_size", 11)
 	UITheme.style_button(retry_btn, UITheme.GREEN, Color("#15803D"), Color("#052E16"))
 	retry_btn.pressed.connect(func(): emit_signal("retry_pressed"))
 	end_hb.add_child(retry_btn)
 
 	lobby_btn = Button.new()
-	lobby_btn.custom_minimum_size = Vector2(150, 44)
+	lobby_btn.custom_minimum_size = Vector2(130, 42)
+	lobby_btn.add_theme_font_size_override("font_size", 11)
 	UITheme.style_button(lobby_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
 	lobby_btn.pressed.connect(func(): emit_signal("return_lobby_pressed"))
 	end_hb.add_child(lobby_btn)
 
 	copy_card_btn = Button.new()
 	copy_card_btn.name = "CopyRunCardButton"
-	copy_card_btn.custom_minimum_size = Vector2(146, 44)
+	copy_card_btn.custom_minimum_size = Vector2(124, 42)
+	copy_card_btn.add_theme_font_size_override("font_size", 11)
 	UITheme.style_button(copy_card_btn, Color("#122336"), UITheme.CYAN, UITheme.CYAN)
 	copy_card_btn.pressed.connect(_copy_run_card)
 	end_hb.add_child(copy_card_btn)
+
+	save_card_png_btn = Button.new()
+	save_card_png_btn.name = "SaveRunCardPngButton"
+	save_card_png_btn.custom_minimum_size = Vector2(124, 42)
+	save_card_png_btn.add_theme_font_size_override("font_size", 11)
+	UITheme.style_button(save_card_png_btn, Color("#24152E"), Color("#C084FC"), Color("#F3E8FF"))
+	save_card_png_btn.pressed.connect(_export_run_card_png)
+	end_hb.add_child(save_card_png_btn)
 
 	endless_btn = Button.new()
 	endless_btn.custom_minimum_size = Vector2(210, 44)
@@ -1260,6 +1296,28 @@ func show_event_banner(message: String, accent: Color = UITheme.AMBER, duration:
 	_event_banner_tween.tween_callback(func():
 		if is_instance_valid(_event_banner_panel):
 			_event_banner_panel.visible = false
+	)
+
+func show_streak_callout(title: String, bonus_scrap: int = 0) -> void:
+	if not is_instance_valid(_streak_panel):
+		return
+	if _streak_tween and _streak_tween.is_valid():
+		_streak_tween.kill()
+	var full_text := title
+	if bonus_scrap > 0:
+		full_text += GameData.t("  +%d SCRAP" % bonus_scrap, "  +%d PHẾ LIỆU" % bonus_scrap)
+	_streak_lbl.text = full_text
+	_streak_panel.modulate.a = 1.0
+	_streak_panel.pivot_offset = Vector2(185.0, 14.0)
+	_streak_panel.scale = Vector2(1.12, 1.12)
+	_streak_panel.visible = true
+	_streak_tween = create_tween()
+	_streak_tween.tween_property(_streak_panel, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_streak_tween.tween_interval(1.5)
+	_streak_tween.tween_property(_streak_panel, "modulate:a", 0.0, 0.35)
+	_streak_tween.tween_callback(func():
+		if is_instance_valid(_streak_panel):
+			_streak_panel.visible = false
 	)
 
 func update_dash(cd: float, max_cd: float, can_stomp: bool = false) -> void:
@@ -1842,6 +1900,165 @@ func _copy_run_card() -> void:
 	if is_instance_valid(copy_card_btn):
 		copy_card_btn.text = GameData.t("COPIED!", "ĐÃ SAO CHÉP!")
 
+const _CARD_GLYPHS := {
+	"A": [0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+	"B": [0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E],
+	"C": [0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E],
+	"D": [0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E],
+	"E": [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F],
+	"F": [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10],
+	"G": [0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F],
+	"H": [0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+	"I": [0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E],
+	"J": [0x07, 0x02, 0x02, 0x02, 0x12, 0x12, 0x0C],
+	"K": [0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11],
+	"L": [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F],
+	"M": [0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11],
+	"N": [0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11],
+	"O": [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+	"P": [0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10],
+	"Q": [0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D],
+	"R": [0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11],
+	"S": [0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E],
+	"T": [0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
+	"U": [0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+	"V": [0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04],
+	"W": [0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11],
+	"X": [0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11],
+	"Y": [0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04],
+	"Z": [0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F],
+	"0": [0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E],
+	"1": [0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E],
+	"2": [0x0E, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1F],
+	"3": [0x1E, 0x01, 0x01, 0x0E, 0x01, 0x01, 0x1E],
+	"4": [0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02],
+	"5": [0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E],
+	"6": [0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E],
+	"7": [0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08],
+	"8": [0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E],
+	"9": [0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C],
+	" ": [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+	"-": [0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00],
+	":": [0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x00],
+	"/": [0x01, 0x01, 0x02, 0x04, 0x08, 0x10, 0x10],
+	"+": [0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00],
+	".": [0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x06],
+	"#": [0x0A, 0x1F, 0x0A, 0x0A, 0x1F, 0x0A, 0x00],
+	"%": [0x19, 0x1A, 0x02, 0x04, 0x08, 0x0B, 0x13],
+	"(": [0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02],
+	")": [0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08],
+	"!": [0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04],
+	"|": [0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
+}
+
+func _draw_card_rect_outline(img: Image, x: int, y: int, w: int, h: int, t: int, col: Color) -> void:
+	img.fill_rect(Rect2i(x, y, w, t), col)
+	img.fill_rect(Rect2i(x, y + h - t, w, t), col)
+	img.fill_rect(Rect2i(x, y, t, h), col)
+	img.fill_rect(Rect2i(x + w - t, y, t, h), col)
+
+func _draw_card_text(img: Image, x: int, y: int, text_str: String, col: Color, px_scale: int = 2) -> void:
+	var upper := text_str.to_upper()
+	var cx := x
+	for idx in range(upper.length()):
+		var ch := upper[idx]
+		var rows: Array = _CARD_GLYPHS.get(ch, _CARD_GLYPHS[" "])
+		for r in range(7):
+			var bits := int(rows[r])
+			for c in range(5):
+				if (bits & (1 << (4 - c))) != 0:
+					img.fill_rect(Rect2i(cx + c * px_scale, y + r * px_scale, px_scale, px_scale), col)
+		cx += 6 * px_scale
+
+func _build_run_card_image() -> Image:
+	var w := 640
+	var h := 360
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var bg_col := Color("#0A0F17")
+	var panel_col := Color("#111827")
+	var accent := Color("#22C55E") if _last_end_victory else Color("#F59E0B")
+	var crimson := Color("#EF4444")
+	var cyan := Color("#38BDF8")
+	var text_col := Color("#F1F5F9")
+	var muted_col := Color("#94A3B8")
+
+	img.fill(bg_col)
+	_draw_card_rect_outline(img, 4, 4, w - 8, h - 8, 2, accent)
+	img.fill_rect(Rect2i(14, 14, w - 28, 48), panel_col)
+	img.fill_rect(Rect2i(14, 60, w - 28, 3), accent if _last_end_victory else crimson)
+
+	var status_word := "SURVIVED" if _last_end_victory else "OVERRUN"
+	_draw_card_text(img, 26, 28, "OUTBREAK REPORT - " + status_word, accent if _last_end_victory else crimson, 2)
+	var seed_txt := ("DAILY " + GameData.daily_seed_label) if GameData.is_daily_outbreak else ("SEED #" + str(GameData.run_seed))
+	var seed_x := maxi(360, w - 24 - seed_txt.length() * 12)
+	_draw_card_text(img, seed_x, 30, seed_txt, cyan, 2)
+
+	# Portrait frame
+	img.fill_rect(Rect2i(20, 78, 108, 108), panel_col)
+	_draw_card_rect_outline(img, 20, 78, 108, 108, 2, cyan)
+	var codec_tex := UITheme.get_codec_portrait(GameData.selected_operator)
+	if codec_tex:
+		var p_img := codec_tex.get_image()
+		if p_img:
+			var p_copy := p_img.duplicate() as Image
+			if p_copy.is_compressed():
+				p_copy.decompress()
+			p_copy.convert(Image.FORMAT_RGBA8)
+			p_copy.resize(100, 100, Image.INTERPOLATE_BILINEAR)
+			img.blit_rect(p_copy, Rect2i(0, 0, 100, 100), Vector2i(24, 82))
+
+	var op_name := str(GameData.get_operator_data().get("name", GameData.selected_operator.to_upper()))
+	var district_tag := "SECTOR 9 INDUSTRIAL" if GameData.selected_district == "industrial_yard" else "SECTOR 7 SUBURBS"
+	_draw_card_text(img, 144, 82, op_name, text_col, 2)
+	_draw_card_text(img, 144, 104, district_tag, muted_col, 2)
+
+	# Stats grid
+	img.fill_rect(Rect2i(144, 130, 474, 96), panel_col)
+	_draw_card_rect_outline(img, 144, 130, 474, 96, 1, Color("#334155"))
+	_draw_card_text(img, 158, 144, "WAVE: " + str(GameData.current_wave) + "   DAY: " + str(GameData.day_count), accent, 2)
+	_draw_card_text(img, 158, 170, "KILLS: " + str(GameData.run_kills), text_col, 2)
+	_draw_card_text(img, 384, 170, "BEST STREAK: " + str(GameData.best_kill_streak), cyan, 2)
+	_draw_card_text(img, 158, 196, "CAR ALARMS: " + str(GameData.car_alarms_triggered), muted_col, 2)
+	_draw_card_text(img, 384, 196, "BULLETS: " + str(GameData.bullets_fired), muted_col, 2)
+
+	# Active Synergy Perks section
+	img.fill_rect(Rect2i(20, 238, w - 40, 74), panel_col)
+	_draw_card_rect_outline(img, 20, 238, w - 40, 74, 1, Color("#4C1D95"))
+	_draw_card_text(img, 32, 248, "SYNERGY PERKS (" + str(GameData.active_perks.size()) + "):", Color("#C084FC"), 2)
+	if GameData.active_perks.is_empty():
+		_draw_card_text(img, 32, 276, "NONE EQUIPPED", muted_col, 2)
+	else:
+		var perk_names: PackedStringArray = []
+		var shown := mini(3, GameData.active_perks.size())
+		for i in range(shown):
+			var pid := str(GameData.active_perks[i])
+			var pdata := GameData.get_perk_data(pid)
+			perk_names.append(str(pdata.get("name_en", pid)).to_upper())
+		var perks_line := " | ".join(perk_names)
+		if perks_line.length() > 46:
+			perks_line = perks_line.substr(0, 43) + "..."
+		_draw_card_text(img, 32, 276, perks_line, text_col, 2)
+
+	# Footer bar
+	var mut_tag := "MUTATORS: " + str(GameData.active_mutators.size()) if not GameData.active_mutators.is_empty() else "STANDARD OUTBREAK"
+	_draw_card_text(img, 24, 326, "Z-SURVIVOR V1.8   " + mut_tag, muted_col, 2)
+	return img
+
+func _export_run_card_png() -> void:
+	var img := _build_run_card_image()
+	if img == null or img.is_empty():
+		return
+	img.save_png("user://last_run_card.png")
+	if OS.has_feature("web") and DisplayServer.get_name() != "headless" and Engine.has_singleton("JavaScriptBridge"):
+		var png_bytes: PackedByteArray = img.save_png_to_buffer()
+		var b64 := Marshalls.raw_to_base64(png_bytes)
+		var fname := "z-survivor-run-%s.png" % (GameData.daily_seed_label if GameData.is_daily_outbreak else str(GameData.run_seed))
+		var js := "try{var a=document.createElement('a');a.href='data:image/png;base64,'+%s;a.download=%s;document.body.appendChild(a);a.click();a.remove();}catch(e){}" % [JSON.stringify(b64), JSON.stringify(fname)]
+		JavaScriptBridge.eval(js)
+	SoundFX.play("click", 0.04, -4.0)
+	if is_instance_valid(save_card_png_btn):
+		save_card_png_btn.text = GameData.t("SAVED!", "ĐÃ LƯU!")
+
 func show_end_screen(victory: bool, can_second_wind: bool = false) -> void:
 	_last_end_victory = victory
 	GameData.touch_interact_held = false
@@ -1884,6 +2101,8 @@ func show_end_screen(victory: bool, can_second_wind: bool = false) -> void:
 		lobby_btn.text = GameData.t("EXTRACT — RETURN TO LOBBY", "GIẢI CỨU — VỀ SẢNH") if victory else GameData.t("MAIN LOBBY", "VỀ SẢNH")
 	if is_instance_valid(copy_card_btn):
 		copy_card_btn.text = GameData.t("COPY RUN CARD", "SAO CHÉP THẺ")
+	if is_instance_valid(save_card_png_btn):
+		save_card_png_btn.text = GameData.t("SAVE CARD PNG", "LƯU THẺ PNG")
 	if is_instance_valid(minimap_panel):
 		minimap_panel.visible = false
 	if is_instance_valid(touch_action_bar):

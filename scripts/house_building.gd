@@ -55,6 +55,7 @@ var _generator_light: PointLight2D = null
 var _generator_prompt: WorldInteractionPrompt = null
 var _generator_hum_cd: float = 0.0
 var _generator_vib_t: float = 0.0
+var _generator_emp_cd: float = 2.0
 
 func _ready() -> void:
 	add_to_group("houses")
@@ -1281,16 +1282,21 @@ func barricade_window(idx: int, consume_resources: bool = true) -> bool:
 	FloatingText.spawn(to_global(win["local_pos"]), GameData.t("BARRICADE BUILT", "ĐÃ DỰNG BARRICADE"), UITheme.AMBER, 14)
 	return true
 
-func damage_window(idx: int, amount: float, from_pos: Vector2 = Vector2.ZERO) -> void:
+func damage_window(idx: int, amount: float, from_pos: Vector2 = Vector2.ZERO, attacker: Node = null) -> void:
 	if idx < 0 or idx >= _windows.size():
 		return
 	var win: Dictionary = _windows[idx]
 	var barricade: Node = win.get("barricade")
 	if is_instance_valid(barricade) and barricade.has_method("take_damage"):
-		barricade.take_damage(amount)
+		barricade.take_damage(amount, attacker)
 		return
 	if str(win["state"]) != "closed":
 		return
+	if is_instance_valid(attacker) and GameData.has_perk("barricade_thorns") and not bool(attacker.get("is_dead")):
+		if attacker.has_method("apply_bleed"):
+			attacker.apply_bleed(4.0, 4.0)
+		if attacker.has_method("take_damage"):
+			attacker.take_damage(28.0, to_global(win["local_pos"]), false, 60.0)
 	win["hp"] = float(win["hp"]) - amount
 	if float(win["hp"]) <= 0.0:
 		win["hp"] = 0.0
@@ -1300,6 +1306,8 @@ func damage_window(idx: int, amount: float, from_pos: Vector2 = Vector2.ZERO) ->
 		SoundFX.play("glass_shatter", 0.10, -4.5)
 		var burst_dir := (win_pos - from_pos).normalized() if from_pos != Vector2.ZERO else Vector2(float(win["side"]), 0.0)
 		_spawn_glass_shards(win_pos, burst_dir)
+		if GameData.has_perk("shatter_shrapnel"):
+			_trigger_shatter_shrapnel(win_pos)
 		var arena := _get_arena_node()
 		if arena and arena.has_method("emit_noise"):
 			arena.emit_noise(win_pos, 420.0, 3)
@@ -1307,6 +1315,31 @@ func damage_window(idx: int, amount: float, from_pos: Vector2 = Vector2.ZERO) ->
 		if is_instance_valid(hud) and hud.has_method("add_sound_ripple"):
 			hud.add_sound_ripple(win_pos, UITheme.AMBER)
 		FloatingText.spawn(win_pos, GameData.t("GLASS SHATTERED!", "VỠ KÍNH!"), UITheme.CYAN, 13)
+
+func _trigger_shatter_shrapnel(origin: Vector2) -> void:
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if is_instance_valid(z) and not z.get("is_dead") and (z as Node2D).global_position.distance_to(origin) <= 115.0:
+			if z.has_method("apply_bleed"):
+				z.apply_bleed(4.0, 4.0)
+			if z.has_method("take_damage"):
+				z.take_damage(45.0, origin, true, 220.0)
+	var scene := get_tree().current_scene
+	if is_instance_valid(scene):
+		var ring := Polygon2D.new()
+		var rpts := PackedVector2Array()
+		for i in range(16):
+			rpts.append(Vector2.from_angle((TAU / 16.0) * float(i)) * 115.0)
+		ring.polygon = rpts
+		ring.color = Color(0.56, 0.88, 1.0, 0.48)
+		ring.global_position = origin
+		ring.scale = Vector2(0.2, 0.2)
+		ring.z_index = 6
+		scene.add_child(ring)
+		var rtw := ring.create_tween()
+		rtw.tween_property(ring, "scale", Vector2.ONE, 0.18)
+		rtw.parallel().tween_property(ring, "modulate:a", 0.0, 0.22)
+		rtw.tween_callback(ring.queue_free)
+	FloatingText.spawn(origin + Vector2(0, -24), GameData.t("RAZOR SHRAPNEL!", "MẢNH VỠ SẮC!"), UITheme.CYAN, 13)
 
 func _get_arena_node() -> Node:
 	var cur := get_tree().current_scene
@@ -1473,6 +1506,12 @@ func _update_safehouse_generator(delta: float, player: Node2D) -> void:
 			_generator_sprite.modulate = Color(1.12, 1.06, 0.96)
 		if is_instance_valid(_generator_light):
 			_generator_light.energy = 0.95 + 0.08 * sin(_generator_vib_t * 0.25)
+			_generator_light.texture_scale = 4.48 if GameData.has_perk("overclocked_gen") else 3.2
+		if GameData.has_perk("overclocked_gen"):
+			_generator_emp_cd -= delta
+			if _generator_emp_cd <= 0.0:
+				_generator_emp_cd = 2.0
+				_pulse_generator_emp()
 		if _player_inside and is_instance_valid(player):
 			if player.has_method("heal") and float(player.get("hp")) < float(player.get("max_hp")):
 				player.heal(1.8 * delta)
@@ -1569,12 +1608,43 @@ func get_inside_approach_point() -> Vector2:
 func is_door_passable() -> bool:
 	return door_open and not is_instance_valid(_barricade)
 
-func take_door_damage(amount: float) -> void:
+func _pulse_generator_emp() -> void:
+	var gp := get_generator_world_pos()
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if is_instance_valid(z) and not z.get("is_dead") and (z as Node2D).global_position.distance_to(gp) <= 240.0:
+			if z.has_method("apply_emp_slow"):
+				z.apply_emp_slow(2.2)
+	var scene := get_tree().current_scene
+	if is_instance_valid(scene):
+		var ring := Line2D.new()
+		ring.width = 3.5
+		ring.default_color = Color(0.22, 0.85, 0.98, 0.72)
+		ring.closed = true
+		var pts := PackedVector2Array()
+		for i in range(24):
+			pts.append(Vector2.from_angle((TAU / 24.0) * float(i)) * 240.0)
+		ring.points = pts
+		ring.global_position = gp
+		ring.scale = Vector2(0.15, 0.15)
+		ring.z_index = 4
+		scene.add_child(ring)
+		var tw := ring.create_tween()
+		tw.tween_property(ring, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.38)
+		tw.tween_callback(ring.queue_free)
+
+func take_door_damage(amount: float, attacker: Node = null) -> void:
 	if is_instance_valid(_barricade) and _barricade.has_method("take_damage"):
-		_barricade.take_damage(amount)
+		_barricade.take_damage(amount, attacker)
 		return
 	if door_open:
 		return
+	if is_instance_valid(attacker) and GameData.has_perk("barricade_thorns") and not bool(attacker.get("is_dead")):
+		if attacker.has_method("apply_bleed"):
+			attacker.apply_bleed(4.0, 4.0)
+		if attacker.has_method("take_damage"):
+			attacker.take_damage(28.0, get_door_center(), false, 60.0)
+		FloatingText.spawn(get_door_center() + Vector2(0, -24), GameData.t("THORNS!", "GAI NHỌN!"), UITheme.AMBER, 12)
 	door_hp -= amount
 	SoundFX.play("zombie_hit", 0.12, -5.0)
 	if is_instance_valid(_door_leaf):

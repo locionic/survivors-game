@@ -44,6 +44,13 @@ var camp_scrap_lbl: Label
 var camp_daily_badge_lbl: Label
 var camp_close_btn: Button
 var camp_upgrade_rows: Dictionary = {}
+var mutators_btn: Button
+var mutators_modal: Control
+var mutators_modal_title_lbl: Label
+var mutators_bonus_lbl: Label
+var mutators_hint_lbl: Label
+var mutators_close_btn: Button
+var mutators_rows: Dictionary = {}
 
 func _ready() -> void:
 	layer = 20
@@ -58,6 +65,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
 	var is_esc: bool = event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE)
+	if is_esc and is_instance_valid(mutators_modal) and mutators_modal.visible:
+		mutators_modal.visible = false
+		get_viewport().set_input_as_handled()
+		return
 	if is_esc and is_instance_valid(camp_modal) and camp_modal.visible:
 		camp_modal.visible = false
 		get_viewport().set_input_as_handled()
@@ -501,8 +512,8 @@ func _build_ui() -> void:
 	deploy_btn = Button.new()
 	deploy_btn.custom_minimum_size = Vector2(0, 44)
 	deploy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	deploy_btn.size_flags_stretch_ratio = 1.4
-	deploy_btn.add_theme_font_size_override("font_size", 19)
+	deploy_btn.size_flags_stretch_ratio = 1.25
+	deploy_btn.add_theme_font_size_override("font_size", 18)
 	UITheme.style_button(deploy_btn, UITheme.AMBER, Color("#B45309"), Color("#080B10"))
 	deploy_btn.pressed.connect(func():
 		SoundFX.play("click")
@@ -514,8 +525,8 @@ func _build_ui() -> void:
 
 	camp_upgrades_btn = Button.new()
 	camp_upgrades_btn.name = "CampUpgradesButton"
-	camp_upgrades_btn.custom_minimum_size = Vector2(185, 44)
-	camp_upgrades_btn.add_theme_font_size_override("font_size", 13)
+	camp_upgrades_btn.custom_minimum_size = Vector2(168, 44)
+	camp_upgrades_btn.add_theme_font_size_override("font_size", 12)
 	UITheme.style_button(camp_upgrades_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
 	camp_upgrades_btn.pressed.connect(func():
 		SoundFX.play("click")
@@ -523,10 +534,21 @@ func _build_ui() -> void:
 	)
 	cta_row.add_child(camp_upgrades_btn)
 
+	mutators_btn = Button.new()
+	mutators_btn.name = "MutatorsButton"
+	mutators_btn.custom_minimum_size = Vector2(138, 44)
+	mutators_btn.add_theme_font_size_override("font_size", 12)
+	UITheme.style_button(mutators_btn, Color("#1D132B"), Color("#C084FC"), Color("#E9D5FF"))
+	mutators_btn.pressed.connect(func():
+		SoundFX.play("click")
+		open_mutators_modal()
+	)
+	cta_row.add_child(mutators_btn)
+
 	daily_btn = Button.new()
-	daily_btn.custom_minimum_size = Vector2(260, 44)
+	daily_btn.custom_minimum_size = Vector2(215, 44)
 	daily_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	daily_btn.add_theme_font_size_override("font_size", 14)
+	daily_btn.add_theme_font_size_override("font_size", 12)
 	UITheme.style_button(daily_btn, UITheme.CARD_BG, UITheme.CYAN, UITheme.CYAN)
 	daily_btn.pressed.connect(func():
 		SoundFX.play("click")
@@ -545,6 +567,7 @@ func _build_ui() -> void:
 	build_stamp_lbl.size = Vector2(242, 12)
 	root.add_child(build_stamp_lbl)
 	_build_camp_modal()
+	_build_mutators_modal()
 
 func _build_camp_modal() -> void:
 	camp_modal = Control.new()
@@ -694,6 +717,140 @@ func open_camp_upgrades_modal() -> void:
 func close_camp_upgrades_modal() -> void:
 	if is_instance_valid(camp_modal):
 		camp_modal.visible = false
+
+func _build_mutators_modal() -> void:
+	mutators_modal = Control.new()
+	mutators_modal.name = "RunMutatorsModal"
+	mutators_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mutators_modal.visible = false
+	root.add_child(mutators_modal)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.02, 0.03, 0.05, 0.86)
+	mutators_modal.add_child(dim)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -360
+	panel.offset_right = 360
+	panel.offset_top = -195
+	panel.offset_bottom = 195
+	panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, Color("#C084FC"), 12, 2))
+	dim.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	panel.add_child(vb)
+
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 10)
+	vb.add_child(hdr)
+
+	mutators_modal_title_lbl = Label.new()
+	mutators_modal_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mutators_modal_title_lbl.add_theme_font_size_override("font_size", 18)
+	mutators_modal_title_lbl.add_theme_color_override("font_color", Color("#E9D5FF"))
+	if UITheme.bold_font():
+		mutators_modal_title_lbl.add_theme_font_override("font", UITheme.bold_font())
+	hdr.add_child(mutators_modal_title_lbl)
+
+	mutators_bonus_lbl = Label.new()
+	mutators_bonus_lbl.add_theme_font_size_override("font_size", 14)
+	mutators_bonus_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	if UITheme.bold_font():
+		mutators_bonus_lbl.add_theme_font_override("font", UITheme.bold_font())
+	hdr.add_child(mutators_bonus_lbl)
+
+	mutators_close_btn = Button.new()
+	mutators_close_btn.custom_minimum_size = Vector2(88, 30)
+	mutators_close_btn.add_theme_font_size_override("font_size", 13)
+	UITheme.style_button(mutators_close_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
+	mutators_close_btn.pressed.connect(func():
+		SoundFX.play("click")
+		close_mutators_modal()
+	)
+	hdr.add_child(mutators_close_btn)
+
+	mutators_hint_lbl = Label.new()
+	mutators_hint_lbl.add_theme_font_size_override("font_size", 11)
+	mutators_hint_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+	mutators_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(mutators_hint_lbl)
+
+	var list_vb := VBoxContainer.new()
+	list_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list_vb.add_theme_constant_override("separation", 6)
+	vb.add_child(list_vb)
+
+	for entry in GameData.RUN_MUTATORS:
+		var mid: String = str(entry["id"])
+		var card := PanelContainer.new()
+		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER))
+		list_vb.add_child(card)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		card.add_child(row)
+
+		var text_vb := VBoxContainer.new()
+		text_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		text_vb.add_theme_constant_override("separation", 2)
+		row.add_child(text_vb)
+
+		var name_lbl := Label.new()
+		name_lbl.add_theme_font_size_override("font_size", 14)
+		name_lbl.add_theme_color_override("font_color", UITheme.TEXT)
+		if UITheme.bold_font():
+			name_lbl.add_theme_font_override("font", UITheme.bold_font())
+		text_vb.add_child(name_lbl)
+
+		var desc_lbl := Label.new()
+		desc_lbl.add_theme_font_size_override("font_size", 11)
+		desc_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text_vb.add_child(desc_lbl)
+
+		var status_lbl := Label.new()
+		status_lbl.custom_minimum_size = Vector2(148, 0)
+		status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		status_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		status_lbl.add_theme_font_size_override("font_size", 11)
+		status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(status_lbl)
+
+		var toggle_btn := Button.new()
+		toggle_btn.custom_minimum_size = Vector2(110, 36)
+		toggle_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		toggle_btn.add_theme_font_size_override("font_size", 12)
+		var m_key := mid
+		toggle_btn.pressed.connect(func():
+			if GameData.toggle_mutator(m_key):
+				SoundFX.play("shop_buy")
+			else:
+				SoundFX.play("click")
+			_refresh()
+		)
+		row.add_child(toggle_btn)
+
+		mutators_rows[mid] = {
+			"card": card,
+			"name": name_lbl,
+			"desc": desc_lbl,
+			"status": status_lbl,
+			"toggle": toggle_btn
+		}
+
+func open_mutators_modal() -> void:
+	if is_instance_valid(mutators_modal):
+		mutators_modal.visible = true
+		_refresh()
+
+func close_mutators_modal() -> void:
+	if is_instance_valid(mutators_modal):
+		mutators_modal.visible = false
 
 func _on_locale_changed(_loc: String) -> void:
 	_refresh()
@@ -878,6 +1035,53 @@ func _refresh() -> void:
 		deploy_btn.text = GameData.t("PLAY NOW", "CHƠI NGAY")
 	if is_instance_valid(camp_upgrades_btn):
 		camp_upgrades_btn.text = GameData.t("CAMP UPGRADES (%d)", "NÂNG CẤP TRẠI (%d)") % GameData.meta_scrap
+	if is_instance_valid(mutators_btn):
+		mutators_btn.text = GameData.t("MUTATORS (%d/3)", "BIẾN THỂ (%d/3)") % GameData.active_mutators.size()
+	if is_instance_valid(mutators_modal_title_lbl):
+		mutators_modal_title_lbl.text = GameData.t("OUTBREAK RUN MUTATORS", "BIẾN THỂ ĐỢT DỊCH")
+	if is_instance_valid(mutators_bonus_lbl):
+		var bonus_pct := int(round((GameData.get_mutator_meta_scrap_mult() - 1.0) * 100.0))
+		mutators_bonus_lbl.text = GameData.t("META SCRAP: +%d%%", "PHẾ LIỆU TRẠI: +%d%%") % bonus_pct
+	if is_instance_valid(mutators_close_btn):
+		mutators_close_btn.text = GameData.t("CLOSE", "ĐÓNG")
+	if is_instance_valid(mutators_hint_lbl):
+		mutators_hint_lbl.text = GameData.t(
+			"Toggle unlocked chaos mutators for extra Meta Scrap and rule-breaking starts (disabled in Daily runs).",
+			"Bật các biến thể đã mở để nhận thêm Phế Liệu Trại và kỹ năng khởi đầu đặc biệt (tắt trong Dịch Hằng Ngày)."
+		)
+	for entry in GameData.RUN_MUTATORS:
+		var mid: String = str(entry["id"])
+		if not mutators_rows.has(mid):
+			continue
+		var m_ui: Dictionary = mutators_rows[mid]
+		var unlocked: bool = GameData.is_mutator_unlocked(mid)
+		var active: bool = GameData.has_mutator(mid)
+		(m_ui["name"] as Label).text = GameData.t(str(entry["name_en"]), str(entry["name_vi"]))
+		(m_ui["desc"] as Label).text = GameData.t(str(entry["desc_en"]), str(entry["desc_vi"]))
+		var st_lbl: Label = m_ui["status"]
+		var t_btn: Button = m_ui["toggle"]
+		var m_card: PanelContainer = m_ui["card"]
+		if not unlocked:
+			st_lbl.text = GameData.t(str(entry["unlock_hint_en"]), str(entry["unlock_hint_vi"]))
+			st_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+			t_btn.text = GameData.t("LOCKED", "KHÓA")
+			t_btn.disabled = true
+			UITheme.style_button(t_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.MUTED)
+			m_card.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER))
+		elif active:
+			st_lbl.text = GameData.t("ACTIVE", "ĐANG BẬT")
+			st_lbl.add_theme_color_override("font_color", Color("#E9D5FF"))
+			t_btn.text = GameData.t("ON", "BẬT")
+			t_btn.disabled = false
+			UITheme.style_button(t_btn, Color("#3B0764"), Color("#C084FC"), Color("#F3E8FF"))
+			m_card.add_theme_stylebox_override("panel", _make_compact_panel(Color("#1A1026"), Color("#C084FC")))
+		else:
+			st_lbl.text = GameData.t("UNLOCKED", "ĐÃ MỞ")
+			st_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+			t_btn.text = GameData.t("OFF", "TẮT")
+			t_btn.disabled = false
+			UITheme.style_button(t_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
+			m_card.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER))
 	if is_instance_valid(camp_modal_title_lbl):
 		camp_modal_title_lbl.text = GameData.t("SAFEHOUSE META-UPGRADES", "NÂNG CẤP NHÀ AN TOÀN")
 	if is_instance_valid(camp_scrap_lbl):

@@ -14,9 +14,10 @@ Z-Survivor: Outbreak is a 960x540 tactical zombie survival game built with Godot
 - **Safehouse Backup Generator:** start and refuel (`F`, 10 scrap) the Safehouse diesel generator to keep floodlights burning through Grid Blackouts, cut panic, heal HP/stamina, and auto-repair the Safehouse door—at the cost of diesel hum noise that draws nearby zombies.
 - **Extraction:** endure 10 waves, defeat boss threats, and hold the central LZ as the animated Vanguard Extraction Chopper descends through rotor wash—or choose Endless Mode to continue Wave 11+.
 - **Districts & Sectors:** Sector 7 — Suburbs (with North Transit Gate to Sector 4 — Rail Yard freight tracks & boxcars) and Sector 9 — Industrial Yard (tighter alleys, heavier horde pressure, Juggernaut boss).
-- **Dawn Dilemmas:** 11 rotating bilingual risk/reward choices appear without repeating within a run.
+- **Dawn Dilemmas & Synergy Perks:** 11 rotating bilingual Dawn Dilemmas plus 12 rule-breaking Synergy Perks (`ricochet_slugs`, `incendiary_rounds`, `shockwave_stomp`, `arc_alarm`, `corpse_detonation`, `barricade_thorns`, and more) offered in the Wave Shop and Supply Drafts.
+- **Destructible Vehicles, Kill Streaks & Boss Kill-Cam:** Damaging cars sets off alarms, leaks burning gas, and detonates vehicles in chain-reaction blasts; ejecting brass/shotgun shell casings, `3/5/8/12+` multi-kill streak callouts, and boss slow-mo execution cams punch up every fight.
 - **Special Threats:** Breachers smash doors and barricades, Screamers telegraph and emit noise spikes that pull nearby hordes, and Juggernauts charge and slam doors.
-- **Daily Seed:** run deterministic daily outbreaks or choose an unrestricted run seed.
+- **Daily Seed, Run Mutators & PNG Autopsy Cards:** Run deterministic daily outbreaks, toggle unlockable Run Mutators (`Mutant Strain`, `Volatile Streets`, `Overdrive Horde`) in the Lobby for bonus Meta Scrap, and download a `640×360` visual Outbreak Report PNG card after every run.
 
 ## Playable Cast & Art/Audio Pipeline
 

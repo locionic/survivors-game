@@ -51,7 +51,12 @@ var active_decoys: Array = []
 var rescued_survivor_ids: Array[String] = []
 var second_wind_used: bool = false
 var cam_recoil: Vector2 = Vector2.ZERO
+const MAX_SHELL_CASINGS: int = 36
 var _blood_decals: Array[Node2D] = []
+var _shell_casings: Array[ColorRect] = []
+var _kill_streak: int = 0
+var _kill_streak_timer: float = 0.0
+var _boss_kill_cam_active: bool = false
 var _streetlamp_lights: Array[PointLight2D] = []
 var _light_clock: float = 0.0
 var _houses: Array[HouseBuilding] = []
@@ -1174,9 +1179,17 @@ func _inside_any_house(pos: Vector2, pad: float = 0.0) -> bool:
 	return false
 
 func _clear_entities() -> void:
-	for grp in ["zombies", "bullets", "pickups", "crates", "airdrops", "barricades", "searchable_containers"]:
+	for grp in ["zombies", "bullets", "pickups", "crates", "airdrops", "barricades", "searchable_containers", "mutator_cars", "napalm_pools"]:
 		for n in get_tree().get_nodes_in_group(grp):
 			n.queue_free()
+	for shell in _shell_casings:
+		if is_instance_valid(shell):
+			shell.queue_free()
+	_shell_casings.clear()
+	_kill_streak = 0
+	_kill_streak_timer = 0.0
+	_boss_kill_cam_active = false
+	Engine.time_scale = 1.0
 	for survivor in get_tree().get_nodes_in_group("survivors"):
 		survivor.queue_free()
 	if is_instance_valid(player):
@@ -1280,8 +1293,44 @@ func _start_run() -> void:
 	boss_spawned_for_wave = 0
 	_init_onboarding()
 	_begin_wave(1)
+	if GameData.has_mutator("volatile_streets") and not GameData.is_daily_outbreak:
+		_spawn_mutator_vehicles()
+	if not _qa_visual_mode and DisplayServer.get_name() != "headless":
+		_spawn_opening_ambush()
 	if OS.has_feature("web") and _qa_visual_mode:
 		_apply_qa_visual_state()
+
+func _spawn_mutator_vehicles() -> void:
+	var car_tex: Texture2D = load("res://assets/textures/abandoned_car.png") if ResourceLoader.exists("res://assets/textures/abandoned_car.png") else null
+	if not car_tex:
+		return
+	for pos in [Vector2(-150.0, 48.0), Vector2(180.0, -76.0)]:
+		if not _blocks_any_house_entry(pos, Vector2(46.0, 26.0)):
+			var mcar := _spawn_landmark_vehicle(car_tex, pos, Vector2(82.0, 40.0), Vector2(1.06, 1.06), "MutatorCar", "sedan", randf_range(-0.2, 0.2))
+			mcar.add_to_group("mutator_cars")
+			_spawn_searchable_container("car", "CAR TRUNK", mcar.global_position + Vector2(38, 4), mcar)
+
+func _spawn_opening_ambush() -> void:
+	var ambush_offsets := [
+		Vector2(210.0, 12.0),
+		Vector2(235.0, -48.0),
+		Vector2(-205.0, 32.0),
+	]
+	for off in ambush_offsets:
+		var z: Zombie = ZOMBIE_SCENE.instantiate() as Zombie
+		z.global_position = player.global_position + off
+		z.setup("walker", 1, GameData.danger_level)
+		world_layer.add_child(z)
+		z.enter_investigate(player.global_position, 2, 10.0, false)
+	if is_instance_valid(hud) and hud.has_method("show_event_banner"):
+		hud.show_event_banner(
+			GameData.t(
+				"PERIMETER BREACHED — CLEAR THE STREET & REACH SAFEHOUSE",
+				"VÀNH ĐAI VỠ — DỌN ĐƯỜNG & VÀO NHÀ AN TOÀN"
+			),
+			UITheme.AMBER,
+			3.5
+		)
 
 func _apply_qa_visual_state() -> void:
 	var qa_state := str(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_state') || ''"))
@@ -1837,6 +1886,10 @@ func _process(delta: float) -> void:
 
 	# Sync virtual joystick
 	player.virtual_joy = hud.joy_vector
+	if _kill_streak_timer > 0.0:
+		_kill_streak_timer = maxf(0.0, _kill_streak_timer - delta)
+		if _kill_streak_timer <= 0.0:
+			_kill_streak = 0
 
 	# Camera follow + shake + directional recoil
 	shake_strength = maxf(0.0, shake_strength - 28.0 * delta)
@@ -1914,7 +1967,8 @@ func _process(delta: float) -> void:
 			if spawn_timer <= 0.0:
 				var noise_spawn_mult := 1.25 if GameData.noiseRating > 50.0 else 1.0
 				var endless_scale := 1.35 if GameData.endless_mode else 1.0
-				spawn_timer = maxf(0.14, (0.58 - float(GameData.current_wave) * 0.04) / (noise_spawn_mult * endless_scale))
+				var mut_scale := 1.35 if (GameData.has_mutator("horde_surge") and not GameData.is_daily_outbreak) else 1.0
+				spawn_timer = maxf(0.14, (0.58 - float(GameData.current_wave) * 0.04) / (noise_spawn_mult * endless_scale * mut_scale))
 				var batch := 2 + int(GameData.current_wave / 2)
 				if GameData.endless_mode:
 					batch += 1 + int(GameData.current_wave / 5)
@@ -2199,6 +2253,28 @@ func get_zombie_separation(position: Vector2, source: Node2D) -> Vector2:
 	return separation
 
 func _on_zombie_killed() -> void:
+	_kill_streak += 1
+	_kill_streak_timer = 2.2
+	if _kill_streak > GameData.best_kill_streak:
+		GameData.best_kill_streak = _kill_streak
+	var streak_title := ""
+	var bonus_scrap := 0
+	if _kill_streak == 3:
+		streak_title = GameData.t("TRIPLE KILL", "HẠ BA LIÊN TIẾP")
+		bonus_scrap = 5
+	elif _kill_streak == 5:
+		streak_title = GameData.t("MASSACRE x5", "TÀN SÁT x5")
+		bonus_scrap = 8
+	elif _kill_streak == 8:
+		streak_title = GameData.t("CARNAGE x8", "CUỒNG SÁT x8")
+		bonus_scrap = 12
+	elif _kill_streak >= 12 and (_kill_streak - 12) % 4 == 0:
+		streak_title = GameData.t("OUTBREAK BREAKER x%d", "PHÁ VÂY x%d") % _kill_streak
+		bonus_scrap = 15
+	if not streak_title.is_empty():
+		GameData.add_gold(bonus_scrap)
+		if is_instance_valid(hud) and hud.has_method("show_streak_callout"):
+			hud.show_streak_callout(streak_title, bonus_scrap)
 	while not _zombie_spawn_queue.is_empty() and _get_live_zombie_count() < MAX_ACTIVE_ZOMBIES:
 		var next_spawn: Dictionary = _zombie_spawn_queue.pop_front()
 		_spawn_zombie(str(next_spawn["kind"]), float(next_spawn["distance"]), true)
@@ -2723,7 +2799,122 @@ func spawn_impact_sparks(pos: Vector2, dir: Vector2, col: Color = Color("#FFD166
 		tw.parallel().tween_property(spark, "modulate:a", 0.0, 0.16)
 		tw.tween_callback(spark.queue_free)
 
+func spawn_shell_casing(pos: Vector2, eject_dir: Vector2, is_shotgun: bool = false) -> void:
+	if not is_instance_valid(props_layer):
+		return
+	var shell := ColorRect.new()
+	shell.size = Vector2(4.0, 2.0) if is_shotgun else Vector2(3.0, 2.0)
+	shell.color = Color("#EF4444") if is_shotgun else Color("#FACC15")
+	shell.position = pos
+	shell.z_index = -2
+	props_layer.add_child(shell)
+	_shell_casings.append(shell)
+	while _shell_casings.size() > MAX_SHELL_CASINGS:
+		var oldest := _shell_casings.pop_front() as ColorRect
+		if is_instance_valid(oldest):
+			oldest.queue_free()
+	var base := eject_dir.normalized() if eject_dir.length_squared() > 0.001 else Vector2.RIGHT
+	var side := base.rotated(PI * 0.5 * (1.0 if randf() > 0.5 else -1.0))
+	var hop_pos := pos + side * randf_range(12.0, 22.0) + Vector2(0.0, -6.0)
+	var land_pos := pos + side * randf_range(18.0, 32.0) + Vector2(randf_range(-4.0, 4.0), randf_range(2.0, 8.0))
+	var tw := shell.create_tween()
+	tw.tween_property(shell, "position", hop_pos, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(shell, "rotation", randf_range(-4.5, 4.5), 0.12)
+	tw.tween_property(shell, "position", land_pos, 0.14).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(6.0)
+	tw.tween_property(shell, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(func():
+		_shell_casings.erase(shell)
+		if is_instance_valid(shell):
+			shell.queue_free()
+	)
+
+func spawn_napalm_pools(center: Vector2, count: int = 3, duration: float = 4.5) -> void:
+	if not is_instance_valid(props_layer):
+		return
+	var ticks := maxi(1, int(round(duration / 0.5)))
+	for i in range(count):
+		var offset := Vector2.from_angle((TAU / float(maxi(1, count))) * float(i) + randf_range(-0.25, 0.25)) * randf_range(34.0, 56.0)
+		var pool := Node2D.new()
+		pool.add_to_group("napalm_pools")
+		pool.global_position = center + offset
+		pool.z_index = -3
+		var scorch := Polygon2D.new()
+		var spts := PackedVector2Array()
+		for si in range(14):
+			spts.append(Vector2.from_angle((TAU / 14.0) * float(si)) * 42.0)
+		scorch.polygon = spts
+		scorch.color = Color(0.18, 0.06, 0.03, 0.52)
+		pool.add_child(scorch)
+		var flames := CPUParticles2D.new()
+		flames.amount = 14
+		flames.lifetime = 0.45
+		flames.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+		flames.emission_sphere_radius = 28.0
+		flames.direction = Vector2.UP
+		flames.spread = 30.0
+		flames.gravity = Vector2(0, -35)
+		flames.initial_velocity_min = 10.0
+		flames.initial_velocity_max = 26.0
+		flames.scale_amount_min = 3.0
+		flames.scale_amount_max = 5.5
+		flames.color = Color("#FB923C")
+		pool.add_child(flames)
+		props_layer.add_child(pool)
+		for t_i in range(ticks):
+			var tm := get_tree().create_timer(0.5 * float(t_i + 1))
+			tm.timeout.connect(func():
+				if not is_instance_valid(pool):
+					return
+				for z in get_tree().get_nodes_in_group("zombies"):
+					if is_instance_valid(z) and not z.get("is_dead") and (z as Node2D).global_position.distance_to(pool.global_position) <= 46.0:
+						if z.has_method("apply_burn"):
+							z.apply_burn(3.0, 10.0)
+						if z.has_method("take_damage"):
+							z.take_damage(8.0, pool.global_position, false, 0.0)
+			)
+		var ftw := pool.create_tween()
+		ftw.tween_interval(duration)
+		ftw.tween_property(pool, "modulate:a", 0.0, 0.35)
+		ftw.tween_callback(pool.queue_free)
+
+func trigger_boss_kill_cam(boss_pos: Vector2) -> void:
+	if DisplayServer.get_name() == "headless" or get_tree().paused or _boss_kill_cam_active:
+		return
+	_boss_kill_cam_active = true
+	Engine.time_scale = 0.28
+	add_screen_shake(8.0)
+	if is_instance_valid(cam):
+		cam.zoom = Vector2(1.14, 1.14)
+		var ztw := cam.create_tween()
+		ztw.set_speed_scale(1.0 / 0.28)
+		ztw.tween_property(cam, "zoom", Vector2.ONE, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var flash := Polygon2D.new()
+	var fpts := PackedVector2Array()
+	for i in range(18):
+		fpts.append(Vector2.from_angle((TAU / 18.0) * float(i)) * 130.0)
+	flash.polygon = fpts
+	flash.color = Color(1.0, 0.98, 0.90, 0.72)
+	flash.global_position = boss_pos
+	flash.scale = Vector2(0.25, 0.25)
+	flash.z_index = 18
+	world_layer.add_child(flash)
+	var ftw := flash.create_tween()
+	ftw.set_speed_scale(1.0 / 0.28)
+	ftw.tween_property(flash, "scale", Vector2(1.4, 1.4), 0.35)
+	ftw.parallel().tween_property(flash, "modulate:a", 0.0, 0.35)
+	ftw.tween_callback(flash.queue_free)
+	var timer := get_tree().create_timer(0.55, true, false, true)
+	timer.timeout.connect(func():
+		Engine.time_scale = 1.0
+		_boss_kill_cam_active = false
+		if is_instance_valid(cam):
+			cam.zoom = Vector2.ONE
+	)
+
 func trigger_hitstop(duration: float = 0.028) -> void:
+	if DisplayServer.get_name() == "headless" or _boss_kill_cam_active:
+		return
 	if Engine.time_scale < 0.1:
 		return
 	var clamped_duration := clampf(duration, 0.020, 0.035)
@@ -2917,7 +3108,13 @@ func _start_endless_mode() -> void:
 	AdManager.notify_gameplay_start()
 	FloatingText.spawn(player.global_position + Vector2(0, -60), GameData.t("ENDLESS MODE — HOLD THE LINE", "CHẾ ĐỘ VÔ TẬN — GIỮ PHỐ"), UITheme.CRIMSON, 22)
 
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+	_boss_kill_cam_active = false
+
 func _on_victory() -> void:
+	Engine.time_scale = 1.0
+	_boss_kill_cam_active = false
 	_victory_pending = true
 	SoundFX.set_chopper_audio(false, 0.0)
 	GameData.run_cause_of_death = GameData.t(
@@ -2933,6 +3130,8 @@ func _on_victory() -> void:
 		lobby.story_modal.show_epilogue()
 
 func _return_to_lobby() -> void:
+	Engine.time_scale = 1.0
+	_boss_kill_cam_active = false
 	get_tree().paused = false
 	if GameData.is_run_active:
 		GameData.end_run(_victory_pending)

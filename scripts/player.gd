@@ -88,6 +88,7 @@ var _split_stance_textures: Dictionary = {}
 var _split_muzzle_offsets: Dictionary = {}
 var _split_leg_phase: float = 1.0
 var _split_draw_pop: float = 0.0
+var _adrenaline_timer: float = 0.0
 var _split_current_stance: String = ""
 
 const SPLIT_RIG_SCALE: Vector2 = Vector2(1.04, 1.04)
@@ -856,6 +857,7 @@ func _physics_process(delta: float) -> void:
 	invuln_timer = maxf(0.0, invuln_timer - delta)
 	dash_cd = maxf(0.0, dash_cd - delta)
 	_dry_fire_lock = maxf(0.0, _dry_fire_lock - delta)
+	_adrenaline_timer = maxf(0.0, _adrenaline_timer - delta)
 	_hp_regen_t += delta
 	if _hp_regen_t >= 1.0:
 		_hp_regen_t -= 1.0
@@ -908,7 +910,7 @@ func _physics_process(delta: float) -> void:
 		trigger_shove()
 
 	var grab_count := _get_grabbing_zombie_count()
-	var spd := base_speed * float(GameData.run_bonuses.get("speed_mult", 1.0))
+	var spd := base_speed * float(GameData.run_bonuses.get("speed_mult", 1.0)) * GameData.get_fever_speed_mult() * (1.25 if _adrenaline_timer > 0.0 else 1.0)
 	if grab_count > 0:
 		spd *= pow(0.55, mini(grab_count, 3))
 	elif sprinting:
@@ -1625,13 +1627,13 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 				arena.trigger_hitstop(0.030)
 	var barrel_tip := _get_weapon_muzzle_global_pos(wid, dir)
 	_spawn_muzzle_flash(barrel_tip, dir, wdata["bullet_color"])
-	if wid != "flamer" and wid != "rpg":
+	if wid != "flamer" and wid != "rpg" and wid != "crossbow":
 		var breech_pos := (weapon_rig.global_position if is_instance_valid(weapon_rig) else muzzle_pos) + dir * 4.0
-		_spawn_shell_casing(breech_pos, dir)
+		_spawn_shell_casing(breech_pos, dir, wid == "shotgun" or wid == "sawed_off")
 
 	var tier_mult := pow(1.45, float(slot["tier"] - 1))
 	var modifier_damage := 1.15 if modifier == "crit_boost" else 1.0
-	var dmg := float(wdata["damage"]) * tier_mult * float(GameData.run_bonuses.get("damage_mult", 1.0)) * float(GameData.run_bonuses.get("firearm_damage_mult", 1.0)) * modifier_damage
+	var dmg := float(wdata["damage"]) * tier_mult * float(GameData.run_bonuses.get("damage_mult", 1.0)) * float(GameData.run_bonuses.get("firearm_damage_mult", 1.0)) * GameData.get_fever_damage_mult() * modifier_damage
 	if wid == "flamer" or modifier == "incendiary":
 		dmg *= float(GameData.run_bonuses.get("fire_damage_mult", 1.0))
 	var pellets := int(wdata["pellets"]) + int(GameData.run_bonuses.get("extra_projectiles", 0))
@@ -1650,8 +1652,9 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 		b.pierce = int(wdata["pierce"]) + (2 if modifier == "piercing" else 0)
 		b.is_crit = is_crit
 		b.is_flame = wid == "flamer" or modifier == "incendiary"
+		b.is_incendiary = GameData.has_perk("incendiary_rounds")
 		b.is_flare = bool(wdata.get("is_flare", false))
-		b.bounces_left = int(wdata.get("ricochet_bounces", 0))
+		b.bounces_left = int(wdata.get("ricochet_bounces", 0)) + (1 if GameData.has_perk("ricochet_slugs") else 0)
 		b.chain_shock = modifier == "chain_shock"
 		b.explosion_radius = float(wdata["explosion_radius"])
 		b.lifesteal = lifesteal
@@ -1674,6 +1677,7 @@ func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, d
 		arena.add_screen_shake(2.0)
 	_play_melee_swing_anim()
 	_spawn_slash_arc(direction, radius, half_arc, Color(wdata.get("bullet_color", Color.WHITE)))
+	var melee_killed := false
 	for zombie in get_tree().get_nodes_in_group("zombies"):
 		if not is_instance_valid(zombie) or zombie.get("is_dead"):
 			continue
@@ -1681,12 +1685,15 @@ func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, d
 		if offset.length() > radius or absf(wrapf(offset.angle() - direction.angle(), -PI, PI)) > half_arc:
 			continue
 		var target_prone := bool(zombie.get("is_knocked_down"))
-		var damage := float(wdata["damage"]) * damage_mult * float(GameData.run_bonuses.get("damage_mult", 1.0)) * (1.45 if target_prone else 1.0)
+		var damage := float(wdata["damage"]) * damage_mult * float(GameData.run_bonuses.get("damage_mult", 1.0)) * GameData.get_fever_damage_mult() * (1.45 if target_prone else 1.0)
 		var is_crit := randf() < 0.12
 		var kb_force := 20.0 if target_prone else (340.0 if is_axe else (220.0 if str(wdata["id"]) == "machete" else 100.0))
 		if zombie.has_method("take_damage"):
 			zombie.take_damage(damage * (1.5 if is_crit else 1.0), global_position, is_crit, kb_force)
-			if not zombie.get("is_dead") and not target_prone and (is_axe or is_crit) and zombie.has_method("apply_knockdown"):
+			if zombie.get("is_dead"):
+				melee_killed = true
+			var fever_knock := GameData.has_perk("fever_mutation") and GameData.fever_level >= 50.0
+			if not zombie.get("is_dead") and not target_prone and (is_axe or is_crit or fever_knock) and zombie.has_method("apply_knockdown"):
 				zombie.apply_knockdown(global_position, 2.2)
 			_spawn_melee_hit_slash(zombie.global_position, direction)
 			if arena:
@@ -1699,6 +1706,9 @@ func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, d
 						arena.add_camera_recoil(direction * (6.0 if is_crit else 3.5))
 					if arena.has_method("add_screen_shake") and is_crit:
 						arena.add_screen_shake(2.6)
+	if melee_killed and GameData.has_perk("adrenaline_reload"):
+		refill_active_magazine(0.5)
+		trigger_adrenaline_surge(2.5)
 	for barricade in get_tree().get_nodes_in_group("barricades"):
 		if is_instance_valid(barricade) and barricade.global_position.distance_to(global_position) <= radius and barricade.has_method("take_damage"):
 			barricade.take_damage(float(wdata["damage"]) * damage_mult)
@@ -1827,10 +1837,14 @@ func _spawn_muzzle_flash(pos: Vector2, dir: Vector2, col: Color) -> void:
 		stw.parallel().tween_property(spark, "modulate:a", 0.0, 0.09)
 		stw.tween_callback(spark.queue_free)
 
-func _spawn_shell_casing(pos: Vector2, dir: Vector2) -> void:
+func _spawn_shell_casing(pos: Vector2, dir: Vector2, is_shotgun: bool = false) -> void:
+	var arena := get_tree().current_scene
+	if arena and arena.has_method("spawn_shell_casing"):
+		arena.spawn_shell_casing(pos, dir, is_shotgun)
+		return
 	var shell := ColorRect.new()
-	shell.size = Vector2(4, 2)
-	shell.color = Color("#FBBF24")
+	shell.size = Vector2(4 if is_shotgun else 3, 2)
+	shell.color = Color("#EF4444") if is_shotgun else Color("#FACC15")
 	shell.global_position = pos
 	shell.z_index = z_index + 2
 	get_tree().current_scene.add_child(shell)
@@ -1840,6 +1854,21 @@ func _spawn_shell_casing(pos: Vector2, dir: Vector2) -> void:
 	tw.parallel().tween_property(shell, "rotation", randf_range(-4.0, 4.0), 0.24)
 	tw.parallel().tween_property(shell, "modulate:a", 0.0, 0.28)
 	tw.tween_callback(shell.queue_free)
+
+func refill_active_magazine(fraction: float = 0.5) -> void:
+	for s_idx in [selected_weapon_slot, 1]:
+		if s_idx >= 0 and s_idx < _gun_slots.size():
+			var slot: Dictionary = _gun_slots[s_idx]
+			if not bool(slot.get("is_melee", true)) and int(slot.get("mag_size", 0)) > 0:
+				var mag_sz := int(slot["mag_size"])
+				var add_amt := maxi(1, int(ceil(float(mag_sz) * fraction)))
+				slot["ammo"] = mini(mag_sz, int(slot.get("ammo", 0)) + add_amt)
+				_emit_survival_state()
+				return
+
+func trigger_adrenaline_surge(duration: float = 2.5) -> void:
+	_adrenaline_timer = maxf(_adrenaline_timer, duration)
+	FloatingText.spawn(global_position + Vector2(0, -34), GameData.t("COMBAT SURGE!", "XUNG KÍCH!"), UITheme.CYAN, 13)
 
 func _get_grabbing_zombie_count() -> int:
 	var count := 0
@@ -1899,17 +1928,20 @@ func trigger_shove() -> void:
 func _perform_stomp(target: Zombie) -> void:
 	var is_swat := GameData.selected_operator == "swat"
 	var base_dmg := 58.0 if is_swat else 42.0
-	var dmg := base_dmg * float(GameData.run_bonuses.get("damage_mult", 1.0))
+	var dmg := base_dmg * float(GameData.run_bonuses.get("damage_mult", 1.0)) * GameData.get_fever_damage_mult()
 	var is_crit := target.hp <= target.max_hp * 0.55
 	if is_crit:
 		dmg *= 1.5
 	_stomp_anim_t = 0.18
 	_squash_scale = Vector2(1.18, 0.80)
 	_lunge_offset = (target.global_position - global_position).limit_length(5.0)
+	var stomp_pos := target.global_position
+	var was_alive := not target.is_dead
 	if target.has_method("take_stomp_damage"):
 		target.take_stomp_damage(dmg, global_position, is_crit)
 	elif target.has_method("take_damage"):
 		target.take_damage(dmg, global_position, is_crit, 0.0)
+	var stomp_killed := was_alive and (not is_instance_valid(target) or target.is_dead)
 	SoundFX.play("stomp", 0.08, -2.5)
 	var arena := get_tree().current_scene
 	if arena:
@@ -1917,8 +1949,54 @@ func _perform_stomp(target: Zombie) -> void:
 			arena.trigger_hitstop(0.036)
 		if arena.has_method("add_screen_shake"):
 			arena.add_screen_shake(2.4)
-	_spawn_stomp_ring(target.global_position)
-	FloatingText.spawn(target.global_position + Vector2(0, -28), GameData.t("STOMP!", "GIẪM!"), UITheme.AMBER, 14)
+	_spawn_stomp_ring(stomp_pos)
+	if GameData.has_perk("shockwave_stomp"):
+		var wave_dmg := 22.0 * float(GameData.run_bonuses.get("damage_mult", 1.0)) * GameData.get_fever_damage_mult()
+		for other in get_tree().get_nodes_in_group("zombies"):
+			if other == target or not is_instance_valid(other) or other.get("is_dead"):
+				continue
+			if (other as Node2D).global_position.distance_to(stomp_pos) <= 130.0:
+				if other.has_method("take_damage"):
+					other.take_damage(wave_dmg, stomp_pos, false, 180.0)
+					if other.get("is_dead"):
+						stomp_killed = true
+				if not other.get("is_dead") and other.has_method("apply_knockdown"):
+					other.apply_knockdown(stomp_pos, 2.2)
+		_spawn_shockwave_ring(stomp_pos, 130.0, Color(0.98, 0.72, 0.22, 0.75))
+		if arena and arena.has_method("add_screen_shake"):
+			arena.add_screen_shake(3.5)
+	if stomp_killed:
+		if GameData.has_perk("executioner_boot"):
+			heal(8.0)
+			restore_stamina(25.0)
+			panic_level = maxf(0.0, panic_level * 0.5)
+			emit_signal("panic_changed", panic_level, _heartbeat_pulse)
+			FloatingText.spawn(global_position + Vector2(0, -44), GameData.t("VAMPIRIC STOMP!", "ỦNG HÚT HUYẾT!"), UITheme.GREEN, 13)
+		if GameData.has_perk("adrenaline_reload"):
+			refill_active_magazine(0.5)
+			trigger_adrenaline_surge(2.5)
+	FloatingText.spawn(stomp_pos + Vector2(0, -28), GameData.t("STOMP!", "GIẪM!"), UITheme.AMBER, 14)
+
+func _spawn_shockwave_ring(pos: Vector2, max_radius: float, col: Color) -> void:
+	var scene := get_tree().current_scene
+	if not scene:
+		return
+	var ring := Line2D.new()
+	ring.width = 4.0
+	ring.default_color = col
+	ring.closed = true
+	var pts := PackedVector2Array()
+	for i in range(20):
+		pts.append(Vector2.from_angle((TAU / 20.0) * float(i)) * max_radius)
+	ring.points = pts
+	ring.global_position = pos
+	ring.scale = Vector2(0.18, 0.18)
+	ring.z_index = maxi(1, z_index)
+	scene.add_child(ring)
+	var tw := ring.create_tween()
+	tw.tween_property(ring, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.24)
+	tw.tween_callback(ring.queue_free)
 
 func _spawn_stomp_ring(pos: Vector2) -> void:
 	var scene := get_tree().current_scene

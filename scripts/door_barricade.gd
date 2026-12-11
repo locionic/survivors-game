@@ -118,10 +118,16 @@ func _sync_damage_stage() -> void:
 		_planks[1].visible = ratio > 0.33
 		_planks[2].visible = ratio > 0.0
 
-func take_damage(amount: float) -> void:
+func take_damage(amount: float, attacker: Node = null) -> void:
 	if hp <= 0.0:
 		return
 	hp -= amount
+	if is_instance_valid(attacker) and GameData.has_perk("barricade_thorns") and not bool(attacker.get("is_dead")):
+		if attacker.has_method("apply_bleed"):
+			attacker.apply_bleed(4.0, 4.0)
+		if attacker.has_method("take_damage"):
+			attacker.take_damage(28.0, global_position, false, 60.0)
+		FloatingText.spawn(global_position + Vector2(0, -24), GameData.t("THORNS!", "GAI NHỌN!"), UITheme.AMBER, 12)
 	if is_instance_valid(_hp_bar):
 		_hp_bar.value = maxf(0.0, hp)
 		_hp_bar.visible = true
@@ -142,6 +148,14 @@ func take_damage(amount: float) -> void:
 		if arena and arena.has_method("spawn_wood_splinters"):
 			arena.spawn_wood_splinters(global_position, Vector2.DOWN, 14)
 		SoundFX.play("barricade_smash", 0.10, -5.0)
+		if GameData.has_perk("shatter_shrapnel"):
+			for z in get_tree().get_nodes_in_group("zombies"):
+				if is_instance_valid(z) and not z.get("is_dead") and (z as Node2D).global_position.distance_to(global_position) <= 115.0:
+					if z.has_method("apply_bleed"):
+						z.apply_bleed(4.0, 4.0)
+					if z.has_method("take_damage"):
+						z.take_damage(45.0, global_position, true, 220.0)
+			FloatingText.spawn(global_position + Vector2(0, -28), GameData.t("RAZOR SHRAPNEL!", "MẢNH VỠ SẮC!"), UITheme.CYAN, 13)
 		emit_signal("destroyed")
 		queue_free()
 

@@ -9,6 +9,13 @@ var alarm_active: bool = false
 var alarm_triggered_once: bool = false
 var alarm_timer: float = 0.0
 var lure_radius: float = 420.0
+var hp: float = 120.0
+var max_hp: float = 120.0
+var is_burning: bool = false
+var is_destroyed: bool = false
+var _burn_fuse: float = 2.2
+var _burn_fx_t: float = 0.0
+var _arc_cd: float = 1.2
 var _pulse_t: float = 0.0
 var _beep_t: float = 0.0
 var _noise_pulse_t: float = 0.0
@@ -72,7 +79,7 @@ func _ready() -> void:
 		_headlights.append(hl)
 
 func trigger_alarm() -> void:
-	if alarm_active or alarm_triggered_once:
+	if alarm_active or alarm_triggered_once or is_destroyed:
 		return
 	alarm_triggered_once = true
 	alarm_active = true
@@ -80,6 +87,7 @@ func trigger_alarm() -> void:
 	_pulse_t = 0.0
 	_beep_t = 0.0
 	_noise_pulse_t = 0.0
+	_arc_cd = 1.2
 	add_to_group("decoys")
 	GameData.car_alarms_triggered += 1
 	GameData.add_noise(35.0)
@@ -90,9 +98,178 @@ func trigger_alarm() -> void:
 	FloatingText.spawn(global_position + Vector2(0, -32), GameData.t("CAR ALARM!", "CÒI XE BÁO ĐỘNG!"), UITheme.CRIMSON, 15)
 	queue_redraw()
 
+func take_damage(amount: float, _from_pos: Vector2 = Vector2.ZERO) -> void:
+	if is_destroyed or amount <= 0.0:
+		return
+	hp = maxf(0.0, hp - amount)
+	if not alarm_active and not alarm_triggered_once:
+		trigger_alarm()
+	if hp <= 0.0 and amount >= 100.0:
+		_explode_vehicle()
+		return
+	for child in get_children():
+		if child is Sprite2D:
+			var sp := child as Sprite2D
+			sp.modulate = Color(1.7, 1.3, 1.0)
+			var tw := create_tween()
+			tw.tween_property(sp, "modulate", Color(0.24, 0.22, 0.22) if is_destroyed else Color.WHITE, 0.09)
+	if (hp <= max_hp * 0.40 or hp <= 0.0) and not is_burning:
+		is_burning = true
+		_burn_fuse = 2.2
+		FloatingText.spawn(global_position + Vector2(0, -44), GameData.t("GAS TANK LEAKING!", "RÒ RỈ BÌNH XĂNG!"), UITheme.AMBER, 15)
+
+func _fire_tesla_arcs() -> void:
+	var targets: Array[Zombie] = []
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if not is_instance_valid(z) or z.get("is_dead"):
+			continue
+		if (z as Node2D).global_position.distance_to(global_position) <= 155.0:
+			targets.append(z as Zombie)
+	targets.sort_custom(func(a: Zombie, b: Zombie) -> bool:
+		return a.global_position.distance_squared_to(global_position) < b.global_position.distance_squared_to(global_position)
+	)
+	var parent_scene := get_tree().current_scene if get_tree() else null
+	for i in range(mini(3, targets.size())):
+		var zb := targets[i]
+		if zb.has_method("take_damage"):
+			zb.take_damage(26.0, global_position, false, 60.0)
+		if not zb.is_dead and zb.has_method("apply_shove"):
+			zb.apply_shove(global_position, 0.8)
+		if is_instance_valid(parent_scene):
+			var arc := Line2D.new()
+			arc.width = 2.8
+			arc.default_color = Color("#38BDF8")
+			arc.z_index = 8
+			var mid := (global_position + zb.global_position) * 0.5 + Vector2(randf_range(-16.0, 16.0), randf_range(-16.0, 16.0))
+			arc.points = PackedVector2Array([global_position, mid, zb.global_position])
+			parent_scene.add_child(arc)
+			var tw := arc.create_tween()
+			tw.tween_property(arc, "modulate:a", 0.0, 0.15)
+			tw.tween_callback(arc.queue_free)
+	if not targets.is_empty():
+		SoundFX.play("hit", 0.08, -7.0, 1.6)
+
+func _explode_vehicle() -> void:
+	if is_destroyed:
+		return
+	is_destroyed = true
+	is_burning = false
+	alarm_active = false
+	alarm_timer = 0.0
+	remove_from_group("decoys")
+	for hl in _headlights:
+		if is_instance_valid(hl):
+			hl.visible = false
+	for child in get_children():
+		if child is Sprite2D:
+			(child as Sprite2D).modulate = Color(0.24, 0.22, 0.22)
+	for c in get_tree().get_nodes_in_group("searchable_containers"):
+		if is_instance_valid(c) and c.get("linked_vehicle") == self:
+			c.set("_searched", true)
+			if is_instance_valid(c.get("_prompt")):
+				c.get("_prompt").visible = false
+			if c.has_method("_apply_searched_visual"):
+				c._apply_searched_visual()
+	SoundFX.play("explosion", 0.10, -1.0)
+	var arena := get_tree().current_scene if get_tree() else null
+	if is_instance_valid(arena):
+		if arena.has_method("emit_noise"):
+			arena.emit_noise(global_position, 960.0, 4)
+		if arena.has_method("add_screen_shake"):
+			arena.add_screen_shake(9.0)
+		if arena.has_method("trigger_hitstop"):
+			arena.trigger_hitstop(0.045)
+		if GameData.has_perk("chain_barrel") and arena.has_method("spawn_napalm_pools"):
+			arena.spawn_napalm_pools(global_position, 3, 4.5)
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if not is_instance_valid(z) or z.get("is_dead"):
+			continue
+		if (z as Node2D).global_position.distance_to(global_position) <= 190.0:
+			if z.has_method("take_damage"):
+				z.take_damage(145.0, global_position, true, 240.0)
+			if not z.get("is_dead") and z.has_method("apply_knockdown"):
+				z.apply_knockdown(global_position, 2.5)
+	for cr in get_tree().get_nodes_in_group("crates"):
+		if is_instance_valid(cr) and cr.global_position.distance_to(global_position) <= 180.0 and cr.has_method("take_damage"):
+			cr.take_damage(120.0)
+	for other_car in get_tree().get_nodes_in_group("cars"):
+		if other_car != self and is_instance_valid(other_car) and not bool(other_car.get("is_destroyed")):
+			if (other_car as Node2D).global_position.distance_to(global_position) <= 180.0 and other_car.has_method("take_damage"):
+				other_car.take_damage(140.0, global_position)
+	var scene := get_tree().current_scene if get_tree() else null
+	if is_instance_valid(scene):
+		var scorch := Polygon2D.new()
+		scorch.add_to_group("napalm_pools")
+		var spts := PackedVector2Array()
+		for i in range(16):
+			spts.append(Vector2.from_angle((TAU / 16.0) * float(i)) * randf_range(58.0, 74.0))
+		scorch.polygon = spts
+		scorch.color = Color(0.08, 0.07, 0.06, 0.58)
+		scorch.global_position = global_position
+		scorch.z_index = -5
+		scene.add_child(scorch)
+		var ring := Polygon2D.new()
+		var rpts := PackedVector2Array()
+		for i in range(20):
+			rpts.append(Vector2.from_angle((TAU / 20.0) * float(i)) * 190.0)
+		ring.polygon = rpts
+		ring.color = Color(0.98, 0.45, 0.14, 0.55)
+		ring.global_position = global_position
+		ring.scale = Vector2(0.18, 0.18)
+		ring.z_index = 6
+		scene.add_child(ring)
+		var rtw := ring.create_tween()
+		rtw.tween_property(ring, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		rtw.parallel().tween_property(ring, "modulate:a", 0.0, 0.25)
+		rtw.tween_callback(ring.queue_free)
+		var fx := CPUParticles2D.new()
+		fx.emitting = true
+		fx.one_shot = true
+		fx.explosiveness = 1.0
+		fx.amount = 28
+		fx.lifetime = 0.5
+		fx.spread = 180.0
+		fx.initial_velocity_min = 80.0
+		fx.initial_velocity_max = 210.0
+		fx.scale_amount_min = 4.0
+		fx.scale_amount_max = 10.0
+		fx.color = Color("#FB923C")
+		fx.global_position = global_position
+		scene.add_child(fx)
+		get_tree().create_timer(0.6).timeout.connect(fx.queue_free)
+	FloatingText.spawn(global_position + Vector2(0, -48), GameData.t("VEHICLE DETONATED!", "XE PHÁT NỔ!"), UITheme.CRIMSON, 16)
+	queue_redraw()
+
 func _process(delta: float) -> void:
+	if is_destroyed:
+		return
+	if is_burning:
+		_burn_fuse -= delta
+		_burn_fx_t -= delta
+		if _burn_fx_t <= 0.0:
+			_burn_fx_t = 0.14
+			var scene := get_tree().current_scene if get_tree() else null
+			if is_instance_valid(scene):
+				var ember := ColorRect.new()
+				ember.size = Vector2(5.0, 5.0)
+				ember.color = Color("#FB923C") if randf() > 0.35 else Color("#374151")
+				ember.global_position = global_position + Vector2(randf_range(-18.0, 18.0), randf_range(-10.0, 6.0))
+				ember.z_index = 5
+				scene.add_child(ember)
+				var etw := ember.create_tween()
+				etw.tween_property(ember, "global_position:y", ember.global_position.y - randf_range(16.0, 28.0), 0.35)
+				etw.parallel().tween_property(ember, "modulate:a", 0.0, 0.35)
+				etw.tween_callback(ember.queue_free)
+		if _burn_fuse <= 0.0:
+			_explode_vehicle()
+			return
 	if not alarm_active:
 		return
+	if GameData.has_perk("arc_alarm"):
+		_arc_cd -= delta
+		if _arc_cd <= 0.0:
+			_arc_cd = 1.2
+			_fire_tesla_arcs()
 	alarm_timer -= delta
 	_pulse_t += delta
 	_beep_t -= delta

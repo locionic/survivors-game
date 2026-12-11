@@ -8,6 +8,13 @@ GODOT_BIN="${GODOT:-$(command -v godot || echo "$HOME/.local/bin/godot")}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="$REPO_ROOT/build/web"
 
+if [ -f "$REPO_ROOT/.env" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . "$REPO_ROOT/.env"
+  set +a
+fi
+
 if [ -z "${BUTLER_API_KEY:-}" ]; then
   if [ -n "${1:-}" ]; then
     export BUTLER_API_KEY="$1"

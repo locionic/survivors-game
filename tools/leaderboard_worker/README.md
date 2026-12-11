@@ -2,7 +2,15 @@
 
 Zero-cost global Top-50 Daily Outbreak leaderboard backed by Cloudflare Workers + KV.
 
-## Deploy
+## Deploy (One-Command)
+
+```bash
+./tools/leaderboard_worker/deploy.sh
+```
+
+This logs into Cloudflare (if needed), creates `LEADERBOARD_KV`, patches `wrangler.toml`, deploys the Worker, saves `LEADERBOARD_URL` to `.env`, pushes the updated Web build to itch.io, and repacks `build/z_survivor_outbreak_{web,crazygames,poki}.zip`.
+
+Or manually:
 
 ```bash
 cd tools/leaderboard_worker

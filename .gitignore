@@ -12,3 +12,4 @@ tools/ai_dev/out/
 assets/packs/
 __pycache__/
 *.pyc
+node_modules/

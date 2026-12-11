@@ -931,23 +931,27 @@ func _physics_process(delta: float) -> void:
 		if _step_noise_t <= 0.0:
 			var arena_node := get_tree().current_scene
 			var move_noise_mult := float(GameData.run_bonuses.get("move_noise_mult", 1.0))
+			var indoors_now := _is_player_indoors()
 			if sprinting:
 				var sprint_mult := 0.5 if GameData.selected_operator == "scout" else 1.0
-				_step_noise_t = 0.25
+				_step_noise_t = 0.24
 				GameData.add_noise(1.2 * move_noise_mult * sprint_mult)
 				if arena_node and arena_node.has_method("emit_noise"):
 					arena_node.emit_noise(global_position, 190.0 * move_noise_mult * sprint_mult, 1 if GameData.selected_operator == "scout" else 2)
 				_spawn_noise_ring(46.0 * move_noise_mult * sprint_mult, Color(1.0, 0.76, 0.32, 0.36))
+				SoundFX.play_player_step(true, false, indoors_now)
 			elif is_stealthing():
-				_step_noise_t = 0.44
+				_step_noise_t = 0.46
 				if arena_node and arena_node.has_method("emit_noise"):
 					arena_node.emit_noise(global_position, 45.0 * move_noise_mult, 0)
+				SoundFX.play_player_step(false, true, indoors_now)
 			else:
-				_step_noise_t = 0.33
+				_step_noise_t = 0.34
 				if arena_node and arena_node.has_method("emit_noise"):
 					arena_node.emit_noise(global_position, 130.0 * move_noise_mult, 1)
+				SoundFX.play_player_step(false, false, indoors_now)
 	else:
-		_step_noise_t = 0.08
+		_step_noise_t = 0.06
 
 	for i in range(_noise_rings.size() - 1, -1, -1):
 		_noise_rings[i]["age"] = float(_noise_rings[i]["age"]) + delta
@@ -1093,6 +1097,15 @@ func set_crouching(active: bool) -> void:
 	var hud := get_tree().get_first_node_in_group("game_hud")
 	if is_instance_valid(hud) and hud.has_method("update_noise"):
 		hud.update_noise(GameData.noiseRating, is_stealthing())
+
+func _is_player_indoors() -> bool:
+	var tree := get_tree()
+	if tree == null:
+		return false
+	for h in tree.get_nodes_in_group("houses"):
+		if is_instance_valid(h) and h.has_method("is_player_inside") and h.is_player_inside():
+			return true
+	return false
 
 func _is_inside_active_safehouse_workbench() -> bool:
 	for h in get_tree().get_nodes_in_group("houses"):
@@ -1678,6 +1691,9 @@ func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, d
 	_play_melee_swing_anim()
 	_spawn_slash_arc(direction, radius, half_arc, Color(wdata.get("bullet_color", Color.WHITE)))
 	var melee_killed := false
+	var hit_zombie_count := 0
+	var hit_crit := false
+	var hit_surface_count := 0
 	for zombie in get_tree().get_nodes_in_group("zombies"):
 		if not is_instance_valid(zombie) or zombie.get("is_dead"):
 			continue
@@ -1689,6 +1705,9 @@ func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, d
 		var is_crit := randf() < 0.12
 		var kb_force := 20.0 if target_prone else (340.0 if is_axe else (220.0 if str(wdata["id"]) == "machete" else 100.0))
 		if zombie.has_method("take_damage"):
+			hit_zombie_count += 1
+			if is_crit:
+				hit_crit = true
 			zombie.take_damage(damage * (1.5 if is_crit else 1.0), global_position, is_crit, kb_force)
 			if zombie.get("is_dead"):
 				melee_killed = true
@@ -1711,6 +1730,7 @@ func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, d
 		trigger_adrenaline_surge(2.5)
 	for barricade in get_tree().get_nodes_in_group("barricades"):
 		if is_instance_valid(barricade) and barricade.global_position.distance_to(global_position) <= radius and barricade.has_method("take_damage"):
+			hit_surface_count += 1
 			barricade.take_damage(float(wdata["damage"]) * damage_mult)
 			if arena and arena.has_method("spawn_wood_splinters"):
 				arena.spawn_wood_splinters(barricade.global_position, direction, 5)
@@ -1727,12 +1747,22 @@ func _swing_melee(wdata: Dictionary, _muzzle_pos: Vector2, direction: Vector2, d
 			if house.has_method("get_window_approach_points"):
 				var winfo: Dictionary = house.get_window_approach_points(win_idx)
 				if not bool(winfo.get("barricaded", false)) and str(winfo.get("state", "")) == "broken" and house.has_method("clear_window_glass"):
+					hit_surface_count += 1
 					house.clear_window_glass(win_idx)
 					continue
 			if house.has_method("damage_window"):
+				hit_surface_count += 1
 				house.damage_window(win_idx, float(wdata["damage"]) * damage_mult, global_position)
-	var melee_pitch := 0.78 if is_axe else (1.18 if str(wdata.get("id", "")) == "knife" else (0.94 if str(wdata.get("id", "")) == "machete" else 1.04))
-	SoundFX.play("melee_swing", 0.08, -6.5, melee_pitch)
+	var wid_str := str(wdata.get("id", ""))
+	var melee_pitch := 0.78 if is_axe else (1.18 if wid_str == "knife" else (0.94 if wid_str == "machete" else 1.04))
+	SoundFX.play("melee_swing", 0.08, -7.0 if hit_zombie_count > 0 else -5.5, melee_pitch)
+	if hit_zombie_count > 0:
+		var hit_pitch := 0.78 if is_axe else (1.22 if wid_str == "knife" else (1.08 if wid_str == "machete" else 0.96))
+		if hit_crit:
+			hit_pitch *= 1.12
+		SoundFX.play("hit", 0.08, -2.5 if (is_axe or hit_crit) else -4.0, hit_pitch)
+	elif hit_surface_count > 0:
+		SoundFX.play("barricade_smash", 0.10, -7.0, 1.24 if is_axe else 1.38)
 
 func _play_melee_swing_anim() -> void:
 	_melee_swing_dir = -_melee_swing_dir

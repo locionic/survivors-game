@@ -209,10 +209,12 @@ func _on_body_entered(body: Node2D) -> void:
 
 	if body is StaticBody2D:
 		if bounces_left > 0:
+			SoundFX.play_wall_impact(true)
 			_apply_ricochet_bounce(-direction)
 			if bounces_left < 0:
 				queue_free()
 			return
+		SoundFX.play_wall_impact(false)
 		var arena_hit := get_tree().current_scene
 		if arena_hit and arena_hit.has_method("spawn_impact_sparks"):
 			arena_hit.spawn_impact_sparks(global_position, direction, Color("#FDE68A"), 4)
@@ -233,6 +235,8 @@ func _on_body_entered(body: Node2D) -> void:
 			queue_free()
 			return
 		body.take_damage(damage, global_position, is_crit, knockback_force)
+		if not is_flame:
+			SoundFX.play("hit", 0.10, -4.5 if is_crit else -6.5, 1.14 if is_crit else 1.0)
 		if is_flame and body.has_method("apply_burn"):
 			body.apply_burn(3.0, maxf(10.0, damage * 0.55))
 		elif is_incendiary and body.has_method("apply_burn"):

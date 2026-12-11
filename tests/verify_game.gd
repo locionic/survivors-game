@@ -2137,6 +2137,22 @@ func _ready() -> void:
 	GameData.last_daily_rank = -1
 	GameData.save_game()
 
+	# Verify zombie spawns stay strictly inside playable arena perimeter & footstep/hit audio streams exist
+	assert(SoundFX._player_step_stream != null and SoundFX._impact_ping_stream != null, "SoundFX must build player step and impact ping streams")
+	SoundFX.play_player_step(true, false, false)
+	SoundFX.play_wall_impact(true)
+	var saved_p_pos: Vector2 = arena.player.global_position
+	for edge_pos in [Vector2(1745.0, 810.0), Vector2(-1745.0, -990.0), Vector2(0.0, 820.0), Vector2(0.0, -1000.0)]:
+		arena.player.global_position = edge_pos
+		for _si in range(6):
+			arena._spawn_zombie("walker", 560.0)
+	var playable_bounds := Rect2(Vector2(-1780.0, -1030.0), Vector2(3560.0, 1860.0))
+	for z_node in get_tree().get_nodes_in_group("zombies"):
+		if is_instance_valid(z_node):
+			var zp: Vector2 = (z_node as Node2D).global_position
+			assert(playable_bounds.has_point(zp), "Zombie spawned outside playable arena perimeter: %s" % str(zp))
+	arena.player.global_position = saved_p_pos
+
 	GameData.end_run(false)
 
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")

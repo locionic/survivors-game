@@ -61,6 +61,43 @@ def main() -> None:
         for text in required_text:
             assert text in html, f"{portal} output missing {text}"
 
+    # Verify GODOT_CONFIG.mainPack stays plain "index.pck" (no ?v= query suffix in virtual FS path)
+    import json, re, tempfile
+    from pathlib import Path
+    import prepare_web_build
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        html_file = tmp_path / "index.html"
+        pck_file = tmp_path / "index.pck"
+        pck_file.write_bytes(b"GDPC" + b"\x00" * 64)
+        html_file.write_text(
+            '<!doctype html><html><head><title>G</title></head><body>'
+            '<script src="index.js"></script>'
+            '<script>const GODOT_CONFIG = {"executable":"index","fileSizes":{"index.pck":10},"mainPack":"index.pck"};</script>'
+            '</body></html>',
+            encoding="utf-8",
+        )
+        orig_html, orig_pck = prepare_web_build.HTML_PATH, prepare_web_build.PCK_PATH
+        try:
+            prepare_web_build.HTML_PATH = html_file
+            prepare_web_build.PCK_PATH = pck_file
+            import sys
+            old_argv = sys.argv
+            sys.argv = ["prepare_web_build.py", "--portal", "itch"]
+            try:
+                assert prepare_web_build.main() == 0
+            finally:
+                sys.argv = old_argv
+        finally:
+            prepare_web_build.HTML_PATH, prepare_web_build.PCK_PATH = orig_html, orig_pck
+        out_html = html_file.read_text(encoding="utf-8")
+        m = re.search(r"const GODOT_CONFIG\s*=\s*(\{.*?\});", out_html)
+        assert m, "GODOT_CONFIG missing after prepare_web_build"
+        cfg = json.loads(m.group(1))
+        assert cfg["mainPack"] == "index.pck", f"Expected mainPack='index.pck', got {cfg['mainPack']}"
+        assert cfg["fileSizes"]["index.pck"] == pck_file.stat().st_size
+
     print("Portal packaging checks passed for itch, crazygames, and poki.")
 
 

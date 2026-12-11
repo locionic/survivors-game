@@ -52,6 +52,7 @@ var rescued_survivor_ids: Array[String] = []
 var second_wind_used: bool = false
 var cam_recoil: Vector2 = Vector2.ZERO
 const MAX_SHELL_CASINGS: int = 36
+const ARENA_PLAYABLE_RECT: Rect2 = Rect2(Vector2(-1756.0, -1006.0), Vector2(3512.0, 1812.0))
 var _blood_decals: Array[Node2D] = []
 var _shell_casings: Array[ColorRect] = []
 var _kill_streak: int = 0
@@ -1318,7 +1319,7 @@ func _spawn_opening_ambush() -> void:
 	]
 	for off in ambush_offsets:
 		var z: Zombie = ZOMBIE_SCENE.instantiate() as Zombie
-		z.global_position = player.global_position + off
+		z.global_position = _resolve_valid_spawn_pos(player.global_position + off, player.global_position, off.length())
 		z.setup("walker", 1, GameData.danger_level)
 		world_layer.add_child(z)
 		z.enter_investigate(player.global_position, 2, 10.0, false)
@@ -1434,10 +1435,42 @@ func _apply_qa_visual_state() -> void:
 
 func _spawn_demo_zombie(kind: String, pos: Vector2) -> Zombie:
 	var z := ZOMBIE_SCENE.instantiate() as Zombie
-	z.global_position = pos
+	z.global_position = clamp_to_playable_arena(pos)
 	z.setup(kind, maxi(1, GameData.current_wave), GameData.danger_level)
 	world_layer.add_child(z)
 	return z
+
+func clamp_to_playable_arena(pos: Vector2, margin: float = 0.0) -> Vector2:
+	var r := ARENA_PLAYABLE_RECT.grow(-margin)
+	return Vector2(
+		clampf(pos.x, r.position.x, r.end.x),
+		clampf(pos.y, r.position.y, r.end.y)
+	)
+
+func _resolve_valid_spawn_pos(desired_pos: Vector2, origin_pos: Vector2, dist: float) -> Vector2:
+	var r := ARENA_PLAYABLE_RECT
+	var delta := desired_pos - origin_pos
+	var adjusted := desired_pos
+	if adjusted.x < r.position.x or adjusted.x > r.end.x:
+		adjusted.x = origin_pos.x - delta.x
+	if adjusted.y < r.position.y or adjusted.y > r.end.y:
+		adjusted.y = origin_pos.y - delta.y
+	adjusted = clamp_to_playable_arena(adjusted)
+	if not _inside_any_house(adjusted, 20.0):
+		return adjusted
+	var base_angle := (adjusted - origin_pos).angle() if adjusted.distance_squared_to(origin_pos) > 1.0 else 0.0
+	for step_i in range(1, 13):
+		var try_ang := base_angle + (TAU / 12.0) * float(step_i)
+		var cand := origin_pos + Vector2.from_angle(try_ang) * maxf(180.0, dist)
+		var c_delta := cand - origin_pos
+		if cand.x < r.position.x or cand.x > r.end.x:
+			cand.x = origin_pos.x - c_delta.x
+		if cand.y < r.position.y or cand.y > r.end.y:
+			cand.y = origin_pos.y - c_delta.y
+		cand = clamp_to_playable_arena(cand)
+		if not _inside_any_house(cand, 20.0):
+			return cand
+	return adjusted
 
 func _begin_wave(wave_num: int, announce_survival: bool = false, survived_wave: int = 0) -> void:
 	GameData.current_wave = wave_num
@@ -2720,7 +2753,8 @@ func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0, from_que
 	var z: Zombie = ZOMBIE_SCENE.instantiate()
 	var angle := randf() * TAU
 	var dist := forced_dist if forced_dist > 0.0 else randf_range(440.0, 600.0)
-	z.global_position = player.global_position + Vector2.from_angle(angle) * dist
+	var raw_pos := player.global_position + Vector2.from_angle(angle) * dist
+	z.global_position = _resolve_valid_spawn_pos(raw_pos, player.global_position, dist)
 	z.setup(kind, GameData.current_wave, GameData.danger_level)
 	world_layer.add_child(z)
 	if (phase == "horde" or phase == "clear" or _extraction_active or is_boss_kind) and z.has_method("set_horde_sector_alert"):

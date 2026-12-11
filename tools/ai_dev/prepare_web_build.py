@@ -90,11 +90,11 @@ def main() -> int:
     config_start = match.end()
     config, config_end = json.JSONDecoder().raw_decode(html, config_start)
     pck_size = PCK_PATH.stat().st_size
-    pck_versioned = f"index.pck?v={short_sha}"
-    config["mainPack"] = pck_versioned
+    # Keep mainPack as plain "index.pck" so Emscripten's virtual FS path matches
+    # Godot's --main-pack lookup on itch.zone; window.fetch appends ?build=... for HTTP cache-busting.
+    config["mainPack"] = "index.pck"
     file_sizes = config.setdefault("fileSizes", {})
     file_sizes["index.pck"] = pck_size
-    file_sizes[pck_versioned] = pck_size
     wasm_path = WEB_DIR / "index.wasm"
     if wasm_path.is_file():
         file_sizes["index.wasm"] = wasm_path.stat().st_size

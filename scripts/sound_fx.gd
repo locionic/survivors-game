@@ -20,6 +20,8 @@ var _active_bgm_key: String = ""
 var _bgm_fade_tween: Tween = null
 var _last_cue_msec: Dictionary = {}
 var _heartbeat_stream: AudioStreamWAV = null
+var _player_step_stream: AudioStreamWAV = null
+var _impact_ping_stream: AudioStreamWAV = null
 var _rain_target_db: float = -24.0
 var _chopper_active: bool = false
 var _chopper_target_db: float = -30.0
@@ -228,6 +230,8 @@ func _ready() -> void:
 			_bgm_player.play()
 	if DisplayServer.get_name() != "headless":
 		_heartbeat_stream = _build_heartbeat_stream()
+	_player_step_stream = _build_player_step_stream()
+	_impact_ping_stream = _build_impact_ping_stream()
 
 func _volume_to_offset_db(vol: float) -> float:
 	var v := clampf(vol, 0.0, 1.0)
@@ -331,6 +335,101 @@ func _build_heartbeat_stream() -> AudioStreamWAV:
 	wav.data = data
 	return wav
 
+func _build_player_step_stream() -> AudioStreamWAV:
+	var sample_rate := 22050
+	var duration := 0.085
+	var total_samples := int(sample_rate * duration)
+	var data := PackedByteArray()
+	data.resize(total_samples * 2)
+	var phase := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 40771
+	for i in range(total_samples):
+		var t := float(i) / float(sample_rate)
+		var thud_freq := lerpf(155.0, 58.0, clampf(t / duration, 0.0, 1.0))
+		phase += TAU * thud_freq / float(sample_rate)
+		var env := clampf(t / 0.004, 0.0, 1.0) * exp(-t * 42.0)
+		var grit_env := clampf(t / 0.003, 0.0, 1.0) * exp(-t * 55.0)
+		var wave := sin(phase) * 0.68 + rng.randf_range(-1.0, 1.0) * 0.32 * (grit_env / maxf(0.001, env))
+		var s := clampi(int(round(wave * env * 26000.0)), -32767, 32767)
+		data[i * 2] = s & 0xFF
+		data[i * 2 + 1] = (s >> 8) & 0xFF
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.data = data
+	return wav
+
+func _build_impact_ping_stream() -> AudioStreamWAV:
+	var sample_rate := 22050
+	var duration := 0.075
+	var total_samples := int(sample_rate * duration)
+	var data := PackedByteArray()
+	data.resize(total_samples * 2)
+	var p1 := 0.0
+	var p2 := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 91823
+	for i in range(total_samples):
+		var t := float(i) / float(sample_rate)
+		p1 += TAU * lerpf(1920.0, 980.0, clampf(t / duration, 0.0, 1.0)) / float(sample_rate)
+		p2 += TAU * 2890.0 / float(sample_rate)
+		var env := clampf(t / 0.002, 0.0, 1.0) * exp(-t * 56.0)
+		var wave := (sin(p1) * 0.55 + sin(p2) * 0.30 + rng.randf_range(-0.35, 0.35))
+		var s := clampi(int(round(wave * env * 22000.0)), -32767, 32767)
+		data[i * 2] = s & 0xFF
+		data[i * 2 + 1] = (s >> 8) & 0xFF
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.data = data
+	return wav
+
+func play_player_step(is_sprinting: bool, is_stealth: bool = false, indoors: bool = false) -> void:
+	if is_muted or sfx_volume <= 0.005 or DisplayServer.get_name() == "headless" or _player_step_stream == null:
+		return
+	var now_ms := Time.get_ticks_msec()
+	var min_gap := 150 if is_sprinting else 230
+	if now_ms - int(_last_cue_msec.get("player_step", -1000)) < min_gap:
+		return
+	_last_cue_msec["player_step"] = now_ms
+	var base_db := -22.5 if is_stealth else (-8.0 if is_sprinting else -14.0)
+	var pitch_base := (0.90 if indoors else 1.02) + (0.08 if is_sprinting else (-0.08 if is_stealth else 0.0))
+	var target_player: AudioStreamPlayer = _acquire_pool_player()
+	if target_player:
+		target_player.stream = _player_step_stream
+		target_player.pitch_scale = clampf(pitch_base + randf_range(-0.07, 0.07), 0.65, 1.45)
+		target_player.volume_db = _scaled_sfx_db(base_db)
+		target_player.play()
+
+func play_wall_impact(is_ricochet: bool = false) -> void:
+	if is_muted or sfx_volume <= 0.005 or DisplayServer.get_name() == "headless" or _impact_ping_stream == null:
+		return
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - int(_last_cue_msec.get("wall_impact", -1000)) < 45:
+		return
+	_last_cue_msec["wall_impact"] = now_ms
+	var target_player: AudioStreamPlayer = _acquire_pool_player()
+	if target_player:
+		target_player.stream = _impact_ping_stream
+		target_player.pitch_scale = clampf((1.22 if is_ricochet else 0.86) + randf_range(-0.10, 0.10), 0.55, 1.65)
+		target_player.volume_db = _scaled_sfx_db(-8.5 if is_ricochet else -11.5)
+		target_player.play()
+
+func _acquire_pool_player() -> AudioStreamPlayer:
+	for p in _pool:
+		if not p.playing:
+			return p
+	if not _pool.is_empty():
+		var fallback := _pool[0]
+		_pool.remove_at(0)
+		_pool.append(fallback)
+		fallback.stop()
+		return fallback
+	return null
+
 func play_heartbeat(intensity: float, is_dub: bool = false) -> void:
 	if is_muted or sfx_volume <= 0.005 or DisplayServer.get_name() == "headless" or intensity < 0.25 or _heartbeat_stream == null:
 		return
@@ -353,6 +452,10 @@ func play(cue: String, pitch_jitter: float = 0.08, vol_db: float = -4.0, base_pi
 		if now_ms - int(_last_cue_msec.get(cue, -1000)) < 350:
 			return
 		_last_cue_msec[cue] = now_ms
+	elif cue == "hit" or cue == "zombie_hit":
+		if now_ms - int(_last_cue_msec.get("hit_impact", -1000)) < 35:
+			return
+		_last_cue_msec["hit_impact"] = now_ms
 	var stream: AudioStream = null
 	if _sfx_variants.has(cue):
 		var variants: Array = _sfx_variants[cue]
@@ -364,13 +467,12 @@ func play(cue: String, pitch_jitter: float = 0.08, vol_db: float = -4.0, base_pi
 		return
 	var jitter := maxf(0.08, pitch_jitter) if pitch_jitter > 0.0 else 0.08
 	var pitch_center := base_pitch if base_pitch > 0.0 else float(SFX_BASE_PITCH.get(cue, 1.0))
-	for p in _pool:
-		if not p.playing:
-			p.stream = stream
-			p.pitch_scale = clampf(pitch_center + randf_range(-jitter, jitter), 0.45, 1.75)
-			p.volume_db = _scaled_sfx_db(vol_db)
-			p.play()
-			return
+	var p := _acquire_pool_player()
+	if p:
+		p.stream = stream
+		p.pitch_scale = clampf(pitch_center + randf_range(-jitter, jitter), 0.45, 1.75)
+		p.volume_db = _scaled_sfx_db(vol_db)
+		p.play()
 
 func play_thunder() -> void:
 	if is_muted or sfx_volume <= 0.005 or DisplayServer.get_name() == "headless":
@@ -489,3 +591,5 @@ func _exit_tree() -> void:
 	_sfx_variants.clear()
 	_bgm_streams.clear()
 	_heartbeat_stream = null
+	_player_step_stream = null
+	_impact_ping_stream = null

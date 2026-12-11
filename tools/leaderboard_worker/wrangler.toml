@@ -1,0 +1,13 @@
+name = "z-survivor-leaderboard"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGINS = "*"
+
+# Create KV namespace with:
+#   npx wrangler kv namespace create LEADERBOARD_KV
+# Then paste the returned id below:
+[[kv_namespaces]]
+binding = "LEADERBOARD_KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"

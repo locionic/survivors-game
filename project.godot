@@ -16,6 +16,7 @@ GameData="*res://scripts/game_data.gd"
 SoundFX="*res://scripts/sound_fx.gd"
 FloatingText="*res://scripts/floating_text.gd"
 AdManager="*res://scripts/ad_manager.gd"
+LeaderboardClient="*res://scripts/leaderboard_client.gd"
 
 [gui]
 

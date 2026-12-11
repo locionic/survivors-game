@@ -108,11 +108,12 @@ func _ready() -> void:
 	var stamp_rect: Rect2 = arena.lobby.build_stamp_lbl.get_global_rect()
 	var lang_rect: Rect2 = arena.lobby.lang_btn.get_global_rect()
 	var story_rect: Rect2 = arena.lobby.story_btn.get_global_rect()
+	var ranks_rect: Rect2 = arena.lobby.ranks_btn.get_global_rect()
 	var armory_rect: Rect2 = arena.lobby.armory_panel.get_global_rect()
 	var daily_rect: Rect2 = arena.lobby.daily_btn.get_global_rect()
 	assert(stamp_rect.end.y <= 540.0, "Build stamp must stay inside 960x540 bounds (end.y=%.1f)" % stamp_rect.end.y)
-	assert(not stamp_rect.intersects(lang_rect) and not stamp_rect.intersects(story_rect) and not stamp_rect.intersects(armory_rect) and not stamp_rect.intersects(daily_rect), "Build stamp must not overlap EN/VI, STORY, Armory panel, or Daily Outbreak button")
-	assert(lang_rect.end.y + 8.0 <= armory_rect.position.y and story_rect.end.y + 8.0 <= armory_rect.position.y, "Top-right buttons must have >=8px clearance above Permanent Armory panel")
+	assert(not stamp_rect.intersects(lang_rect) and not stamp_rect.intersects(story_rect) and not stamp_rect.intersects(ranks_rect) and not stamp_rect.intersects(armory_rect) and not stamp_rect.intersects(daily_rect), "Build stamp must not overlap EN/VI, STORY, TOP 50, Armory panel, or Daily Outbreak button")
+	assert(lang_rect.end.y + 8.0 <= armory_rect.position.y and story_rect.end.y + 8.0 <= armory_rect.position.y and ranks_rect.end.y + 8.0 <= armory_rect.position.y, "Top-right buttons must have >=8px clearance above Permanent Armory panel")
 	assert(arena.lobby.op_portrait.texture != null and arena.lobby.op_portrait.size.x >= 80.0, "Operator preview portrait should render at >=80px")
 	assert(arena.lobby.subtitle_lbl.get_global_rect().end.x <= 960.0, "Survival subtitle should fit the viewport")
 	assert(arena.lobby.best_lbl.get_global_rect().end.x <= 960.0 and arena.lobby.gold_lbl.get_global_rect().end.x <= 960.0, "Survival header stats should fit the viewport")
@@ -2094,6 +2095,47 @@ func _ready() -> void:
 	GameData.best_kill_streak = saved_v18_streak
 	GameData.fever_level = saved_v18_fever
 	GameData.active_perks.clear()
+
+	# v1.9 Global + Local Daily Outbreak Top-50 Leaderboard
+	var saved_callsign: String = GameData.player_callsign
+	var saved_client_id: String = GameData.leaderboard_client_id
+	var saved_local_daily: Dictionary = GameData.local_daily_scores.duplicate(true)
+	assert(is_instance_valid(arena.lobby.ranks_btn) and is_instance_valid(arena.lobby.leaderboard_modal), "Lobby must expose TOP 50 button and DailyLeaderboardModal")
+	var clean_cs := GameData.set_player_callsign("  ghost_vn!@# ")
+	assert(clean_cs == "GHOST_VN" and GameData.player_callsign == "GHOST_VN", "Callsign sanitizer must strip invalid chars and uppercase")
+	var today_lbl := str(GameData.get_utc_daily_seed_info()["label"])
+	GameData.local_daily_scores.clear()
+	GameData.record_local_daily_score({
+		"client_id": "rival_top_01",
+		"callsign": "VANGUARD_ACE",
+		"operator": "swat",
+		"district": "sector_7",
+		"score": 2500,
+		"wave": 8,
+		"kills": 95,
+		"streak": 12,
+		"victory": false,
+		"date": today_lbl,
+	})
+	GameData.configure_run_seed(true)
+	GameData.start_new_run()
+	GameData.run_kills = 40
+	GameData.run_time = 120.0
+	GameData.current_wave = 5
+	GameData.end_run(false)
+	assert(GameData.last_daily_rank == 2, "Daily run scoring 1200 pts behind 2500 pts must place Rank #2 (got %d)" % GameData.last_daily_rank)
+	var lb_node := get_node_or_null("/root/LeaderboardClient")
+	assert(lb_node != null and lb_node.get_merged_entries(today_lbl).size() == 2, "LeaderboardClient must merge and sort daily entries")
+	arena.lobby.open_leaderboard_modal()
+	assert(arena.lobby.leaderboard_modal.visible and arena.lobby.lb_rows_vb.get_child_count() == 2, "DailyLeaderboardModal must render ranked rows")
+	arena.lobby.close_leaderboard_modal()
+	assert(not arena.lobby.leaderboard_modal.visible, "close_leaderboard_modal must hide DailyLeaderboardModal")
+	GameData.is_daily_outbreak = false
+	GameData.player_callsign = saved_callsign
+	GameData.leaderboard_client_id = saved_client_id
+	GameData.local_daily_scores = saved_local_daily
+	GameData.last_daily_rank = -1
+	GameData.save_game()
 
 	GameData.end_run(false)
 

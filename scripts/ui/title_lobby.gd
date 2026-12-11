@@ -16,6 +16,7 @@ var gold_lbl: Label
 var best_lbl: Label
 var lang_btn: Button
 var story_btn: Button
+var ranks_btn: Button
 var deploy_btn: Button
 var daily_btn: Button
 var story_modal: StoryModal
@@ -51,6 +52,18 @@ var mutators_bonus_lbl: Label
 var mutators_hint_lbl: Label
 var mutators_close_btn: Button
 var mutators_rows: Dictionary = {}
+var leaderboard_modal: Control
+var lb_title_lbl: Label
+var lb_status_lbl: Label
+var lb_callsign_lbl: Label
+var lb_callsign_input: LineEdit
+var lb_save_callsign_btn: Button
+var lb_play_daily_btn: Button
+var lb_close_btn: Button
+var lb_header_lbl: Label
+var lb_rows_vb: VBoxContainer
+var lb_empty_lbl: Label
+var lb_last_is_online: bool = false
 
 func _ready() -> void:
 	layer = 20
@@ -58,6 +71,9 @@ func _ready() -> void:
 	GameData.locale_changed.connect(_on_locale_changed)
 	GameData.gold_updated.connect(func(_t, _r): _refresh())
 	GameData.meta_scrap_updated.connect(func(_s): _refresh())
+	var lb := get_node_or_null("/root/LeaderboardClient")
+	if lb and lb.has_signal("leaderboard_updated"):
+		lb.leaderboard_updated.connect(_on_leaderboard_updated)
 	_refresh()
 	AdManager.notify_loading_finished()
 
@@ -65,6 +81,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
 	var is_esc: bool = event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE)
+	if is_esc and is_instance_valid(leaderboard_modal) and leaderboard_modal.visible:
+		leaderboard_modal.visible = false
+		get_viewport().set_input_as_handled()
+		return
 	if is_esc and is_instance_valid(mutators_modal) and mutators_modal.visible:
 		mutators_modal.visible = false
 		get_viewport().set_input_as_handled()
@@ -150,7 +170,7 @@ func _build_ui() -> void:
 	top.add_child(lang_btn)
 
 	story_btn = Button.new()
-	story_btn.custom_minimum_size = Vector2(84, 32)
+	story_btn.custom_minimum_size = Vector2(82, 32)
 	story_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UITheme.style_button(story_btn, UITheme.CARD_BG, UITheme.AMBER, UITheme.AMBER)
 	story_btn.pressed.connect(func():
@@ -158,6 +178,17 @@ func _build_ui() -> void:
 			story_modal.show_intro()
 	)
 	top.add_child(story_btn)
+
+	ranks_btn = Button.new()
+	ranks_btn.name = "LeaderboardButton"
+	ranks_btn.custom_minimum_size = Vector2(82, 32)
+	ranks_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UITheme.style_button(ranks_btn, Color("#0E2230"), UITheme.CYAN, UITheme.CYAN)
+	ranks_btn.pressed.connect(func():
+		SoundFX.play("click")
+		open_leaderboard_modal()
+	)
+	top.add_child(ranks_btn)
 
 	# Main 2-Column Body
 	var body := HBoxContainer.new()
@@ -568,6 +599,7 @@ func _build_ui() -> void:
 	root.add_child(build_stamp_lbl)
 	_build_camp_modal()
 	_build_mutators_modal()
+	_build_leaderboard_modal()
 
 func _build_camp_modal() -> void:
 	camp_modal = Control.new()
@@ -852,6 +884,233 @@ func close_mutators_modal() -> void:
 	if is_instance_valid(mutators_modal):
 		mutators_modal.visible = false
 
+func _build_leaderboard_modal() -> void:
+	leaderboard_modal = Control.new()
+	leaderboard_modal.name = "DailyLeaderboardModal"
+	leaderboard_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
+	leaderboard_modal.visible = false
+	root.add_child(leaderboard_modal)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.02, 0.03, 0.05, 0.88)
+	leaderboard_modal.add_child(dim)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -380
+	panel.offset_right = 380
+	panel.offset_top = -215
+	panel.offset_bottom = 215
+	panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.CYAN, 12, 2))
+	dim.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	panel.add_child(vb)
+
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 10)
+	vb.add_child(hdr)
+
+	lb_title_lbl = Label.new()
+	lb_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lb_title_lbl.add_theme_font_size_override("font_size", 18)
+	lb_title_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+	if UITheme.bold_font():
+		lb_title_lbl.add_theme_font_override("font", UITheme.bold_font())
+	hdr.add_child(lb_title_lbl)
+
+	lb_status_lbl = Label.new()
+	lb_status_lbl.add_theme_font_size_override("font_size", 12)
+	lb_status_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	if UITheme.bold_font():
+		lb_status_lbl.add_theme_font_override("font", UITheme.bold_font())
+	hdr.add_child(lb_status_lbl)
+
+	lb_close_btn = Button.new()
+	lb_close_btn.custom_minimum_size = Vector2(88, 30)
+	lb_close_btn.add_theme_font_size_override("font_size", 13)
+	UITheme.style_button(lb_close_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
+	lb_close_btn.pressed.connect(func():
+		SoundFX.play("click")
+		close_leaderboard_modal()
+	)
+	hdr.add_child(lb_close_btn)
+
+	# Callsign Editor + Quick Daily Launch Bar
+	var profile_bar := HBoxContainer.new()
+	profile_bar.add_theme_constant_override("separation", 8)
+	vb.add_child(profile_bar)
+
+	lb_callsign_lbl = Label.new()
+	lb_callsign_lbl.add_theme_font_size_override("font_size", 12)
+	lb_callsign_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+	profile_bar.add_child(lb_callsign_lbl)
+
+	lb_callsign_input = LineEdit.new()
+	lb_callsign_input.custom_minimum_size = Vector2(180, 32)
+	lb_callsign_input.max_length = 16
+	lb_callsign_input.placeholder_text = "SURVIVOR-1000"
+	lb_callsign_input.text = GameData.player_callsign
+	profile_bar.add_child(lb_callsign_input)
+
+	lb_save_callsign_btn = Button.new()
+	lb_save_callsign_btn.custom_minimum_size = Vector2(96, 32)
+	lb_save_callsign_btn.add_theme_font_size_override("font_size", 12)
+	UITheme.style_button(lb_save_callsign_btn, UITheme.CARD_BG, UITheme.CYAN, UITheme.CYAN)
+	lb_save_callsign_btn.pressed.connect(func():
+		var saved_cs := GameData.set_player_callsign(lb_callsign_input.text)
+		lb_callsign_input.text = saved_cs
+		SoundFX.play("shop_buy")
+		var lb := get_node_or_null("/root/LeaderboardClient")
+		if lb and lb.has_method("fetch_daily_leaderboard"):
+			lb.fetch_daily_leaderboard()
+	)
+	profile_bar.add_child(lb_save_callsign_btn)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	profile_bar.add_child(spacer)
+
+	lb_play_daily_btn = Button.new()
+	lb_play_daily_btn.custom_minimum_size = Vector2(170, 32)
+	lb_play_daily_btn.add_theme_font_size_override("font_size", 12)
+	UITheme.style_button(lb_play_daily_btn, UITheme.GREEN, Color("#15803D"), Color("#052E16"))
+	lb_play_daily_btn.pressed.connect(func():
+		SoundFX.play("click")
+		close_leaderboard_modal()
+		GameData.configure_run_seed(true)
+		visible = false
+		emit_signal("start_requested")
+	)
+	profile_bar.add_child(lb_play_daily_btn)
+
+	# Column header
+	lb_header_lbl = Label.new()
+	lb_header_lbl.add_theme_font_size_override("font_size", 11)
+	lb_header_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	if UITheme.bold_font():
+		lb_header_lbl.add_theme_font_override("font", UITheme.bold_font())
+	vb.add_child(lb_header_lbl)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(scroll)
+
+	lb_rows_vb = VBoxContainer.new()
+	lb_rows_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lb_rows_vb.add_theme_constant_override("separation", 4)
+	scroll.add_child(lb_rows_vb)
+
+	lb_empty_lbl = Label.new()
+	lb_empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lb_empty_lbl.add_theme_font_size_override("font_size", 13)
+	lb_empty_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+	vb.add_child(lb_empty_lbl)
+
+func open_leaderboard_modal() -> void:
+	if not is_instance_valid(leaderboard_modal):
+		return
+	GameData.ensure_player_identity()
+	if is_instance_valid(lb_callsign_input):
+		lb_callsign_input.text = GameData.player_callsign
+	leaderboard_modal.visible = true
+	_refresh()
+	var lb := get_node_or_null("/root/LeaderboardClient")
+	if lb and lb.has_method("fetch_daily_leaderboard"):
+		lb.fetch_daily_leaderboard()
+	else:
+		var today := str(GameData.get_utc_daily_seed_info()["label"])
+		var local_entries: Array = GameData.local_daily_scores.get(today, [])
+		_render_leaderboard_rows(today, local_entries, false, -1)
+
+func close_leaderboard_modal() -> void:
+	if is_instance_valid(leaderboard_modal):
+		leaderboard_modal.visible = false
+
+func _on_leaderboard_updated(date_label: String, entries: Array, is_online: bool, player_rank: int) -> void:
+	lb_last_is_online = is_online
+	_render_leaderboard_rows(date_label, entries, is_online, player_rank)
+
+func _render_leaderboard_rows(date_label: String, entries: Array, is_online: bool, player_rank: int) -> void:
+	if not is_instance_valid(lb_rows_vb):
+		return
+	for ch in lb_rows_vb.get_children():
+		lb_rows_vb.remove_child(ch)
+		ch.queue_free()
+	if is_instance_valid(lb_title_lbl):
+		lb_title_lbl.text = GameData.t("DAILY OUTBREAK TOP 50 — %s" % date_label, "BXH DỊCH HẰNG NGÀY TOP 50 — %s" % date_label)
+	if is_instance_valid(lb_status_lbl):
+		var mode_txt := GameData.t("GLOBAL LIVE", "TRỰC TUYẾN") if is_online else GameData.t("LOCAL BOARD", "BẢNG CỤC BỘ")
+		if player_rank > 0:
+			lb_status_lbl.text = "%s  •  #%d" % [mode_txt, player_rank]
+		else:
+			lb_status_lbl.text = mode_txt
+		lb_status_lbl.add_theme_color_override("font_color", UITheme.GREEN if is_online else UITheme.CYAN)
+	if is_instance_valid(lb_empty_lbl):
+		lb_empty_lbl.visible = entries.is_empty()
+		lb_empty_lbl.text = GameData.t(
+			"No Daily Outbreak runs recorded yet for %s. Play Daily Outbreak to claim Rank #1!" % date_label,
+			"Chưa có lượt Dịch Hằng Ngày nào cho %s. Hãy chơi ngay để chiếm Hạng #1!" % date_label
+		)
+	for i in range(entries.size()):
+		var item: Dictionary = entries[i]
+		var is_self := str(item.get("client_id", "")) == GameData.leaderboard_client_id
+		var row_panel := PanelContainer.new()
+		row_panel.add_theme_stylebox_override(
+			"panel",
+			_make_compact_panel(Color("#1A2433") if is_self else UITheme.CARD_BG, UITheme.AMBER if is_self else UITheme.BORDER)
+		)
+		lb_rows_vb.add_child(row_panel)
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 8)
+		row_panel.add_child(hb)
+
+		var rank_lbl := Label.new()
+		rank_lbl.custom_minimum_size = Vector2(44, 0)
+		rank_lbl.text = "#%d" % (i + 1)
+		UITheme.apply_label(rank_lbl, true, 12, UITheme.AMBER if i < 3 or is_self else UITheme.MUTED)
+		hb.add_child(rank_lbl)
+
+		var cs_lbl := Label.new()
+		cs_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cs_lbl.text = str(item.get("callsign", "SURVIVOR")) + (" (YOU)" if is_self else "")
+		UITheme.apply_label(cs_lbl, is_self, 12, UITheme.TEXT if is_self else Color("#E2E8F0"))
+		hb.add_child(cs_lbl)
+
+		var op_lbl := Label.new()
+		op_lbl.custom_minimum_size = Vector2(64, 0)
+		op_lbl.text = str(item.get("operator", "swat")).to_upper()
+		UITheme.apply_label(op_lbl, false, 11, UITheme.CYAN)
+		hb.add_child(op_lbl)
+
+		var dist_lbl := Label.new()
+		dist_lbl.custom_minimum_size = Vector2(88, 0)
+		dist_lbl.text = "SEC-9" if str(item.get("district", "")) == "industrial_yard" else "SEC-7"
+		UITheme.apply_label(dist_lbl, false, 11, UITheme.MUTED)
+		hb.add_child(dist_lbl)
+
+		var wave_lbl := Label.new()
+		wave_lbl.custom_minimum_size = Vector2(68, 0)
+		var cleared := bool(item.get("victory", false))
+		wave_lbl.text = ("WIN W%d" % int(item.get("wave", 1))) if cleared else ("WAVE %d" % int(item.get("wave", 1)))
+		UITheme.apply_label(wave_lbl, cleared, 11, UITheme.GREEN if cleared else UITheme.TEXT)
+		hb.add_child(wave_lbl)
+
+		var kills_lbl := Label.new()
+		kills_lbl.custom_minimum_size = Vector2(72, 0)
+		kills_lbl.text = "%d KILLS" % int(item.get("kills", 0))
+		UITheme.apply_label(kills_lbl, false, 11, UITheme.MUTED)
+		hb.add_child(kills_lbl)
+
+		var score_lbl := Label.new()
+		score_lbl.custom_minimum_size = Vector2(84, 0)
+		score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		score_lbl.text = "%d PTS" % int(item.get("score", 0))
+		UITheme.apply_label(score_lbl, true, 12, UITheme.AMBER)
+		hb.add_child(score_lbl)
+
 func _on_locale_changed(_loc: String) -> void:
 	_refresh()
 
@@ -905,6 +1164,21 @@ func _refresh() -> void:
 	lang_btn.text = "EN / VI" if GameData.locale == "en" else "VI / EN"
 	if story_btn:
 		story_btn.text = GameData.t("STORY", "CỐT TRUYỆN")
+	if is_instance_valid(ranks_btn):
+		ranks_btn.text = GameData.t("TOP 50", "BXH 50")
+	if is_instance_valid(lb_callsign_lbl):
+		lb_callsign_lbl.text = GameData.t("CALLSIGN:", "BIỆT DANH:")
+	if is_instance_valid(lb_save_callsign_btn):
+		lb_save_callsign_btn.text = GameData.t("SAVE", "LƯU")
+	if is_instance_valid(lb_play_daily_btn):
+		lb_play_daily_btn.text = GameData.t("PLAY DAILY RUN", "CHƠI DỊCH NGÀY")
+	if is_instance_valid(lb_close_btn):
+		lb_close_btn.text = GameData.t("CLOSE", "ĐÓNG")
+	if is_instance_valid(lb_header_lbl):
+		lb_header_lbl.text = GameData.t(
+			"   RANK      CALLSIGN                                            OP         SECTOR      RESULT      KILLS          SCORE",
+			"   HẠNG      BIỆT DANH                                          ĐN         KHU VỰC     KẾT QUẢ     HẠ GỤC         ĐIỂM"
+		)
 
 	op_header_lbl.text = GameData.t("SELECT OPERATOR", "CHỌN ĐẶC NHIỆM")
 	meta_header_lbl.text = GameData.t("PERMANENT ARMORY UPGRADES", "NÂNG CẤP VĨNH VIỄN")

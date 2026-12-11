@@ -2068,7 +2068,10 @@ func show_end_screen(victory: bool, can_second_wind: bool = false) -> void:
 	end_overlay.visible = true
 	if is_instance_valid(end_seed_lbl):
 		if GameData.is_daily_outbreak:
-			end_seed_lbl.text = GameData.t("DAILY SEED • %s" % GameData.daily_seed_label, "MÃ NGÀY • %s" % GameData.daily_seed_label)
+			var rank_suffix := ""
+			if GameData.last_daily_rank > 0:
+				rank_suffix = GameData.t("  •  DAILY RANK #%d" % GameData.last_daily_rank, "  •  HẠNG NGÀY #%d" % GameData.last_daily_rank)
+			end_seed_lbl.text = GameData.t("DAILY SEED • %s" % GameData.daily_seed_label, "MÃ NGÀY • %s" % GameData.daily_seed_label) + rank_suffix
 		else:
 			end_seed_lbl.text = GameData.t("OUTBREAK REPORT • SEED #%d" % GameData.run_seed, "BÁO CÁO DỊCH BỆNH • MÃ #%d" % GameData.run_seed)
 	end_title_lbl.text = GameData.t("OUTBREAK REPORT — SURVIVED", "BÁO CÁO — SỐNG SÓT") if victory else GameData.t("OUTBREAK REPORT", "BÁO CÁO DỊCH BỆNH")

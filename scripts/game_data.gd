@@ -24,6 +24,10 @@ const MAX_WAVES: int = 10
 var locale: String = "en" # "en" default, "vi" optional
 var bgm_volume: float = 0.80
 var sfx_volume: float = 0.90
+var player_callsign: String = ""
+var leaderboard_client_id: String = ""
+var local_daily_scores: Dictionary = {}
+var last_daily_rank: int = -1
 var total_gold: int = 100
 var meta_scrap: int = 0
 var last_banked_meta_scrap: int = 0
@@ -819,6 +823,98 @@ const RUN_MUTATORS: Array[Dictionary] = [
 
 func _ready() -> void:
 	load_save()
+	ensure_player_identity()
+
+func sanitize_callsign(raw: String) -> String:
+	var upper := raw.strip_edges().to_upper()
+	var out := ""
+	for i in range(upper.length()):
+		var code := upper.unicode_at(i)
+		var is_alpha := code >= 65 and code <= 90
+		var is_num := code >= 48 and code <= 57
+		if is_alpha or is_num or code == 95 or code == 45:
+			out += upper[i]
+			if out.length() >= 16:
+				break
+	return out if out.length() >= 2 else "SURVIVOR"
+
+func ensure_player_identity() -> void:
+	var changed := false
+	if leaderboard_client_id.length() < 8:
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		leaderboard_client_id = "%08x%08x" % [rng.randi(), rng.randi()]
+		changed = true
+	if player_callsign.strip_edges().length() < 2:
+		var rng2 := RandomNumberGenerator.new()
+		rng2.randomize()
+		player_callsign = "SURVIVOR-%04d" % (rng2.randi_range(1000, 9999))
+		changed = true
+	else:
+		var clean := sanitize_callsign(player_callsign)
+		if clean != player_callsign:
+			player_callsign = clean
+			changed = true
+	if changed:
+		save_game()
+
+func set_player_callsign(new_callsign: String) -> String:
+	ensure_player_identity()
+	player_callsign = sanitize_callsign(new_callsign)
+	save_game()
+	return player_callsign
+
+func compute_run_score(victory: bool) -> int:
+	return run_kills * 15 + int(run_time) * 5 + (500 if victory else 0)
+
+func record_local_daily_score(entry: Dictionary) -> int:
+	ensure_player_identity()
+	var date_key := str(entry.get("date", get_utc_daily_seed_info()["label"]))
+	var list: Array = []
+	var existing_raw: Variant = local_daily_scores.get(date_key, [])
+	if existing_raw is Array:
+		for item in existing_raw:
+			if item is Dictionary:
+				list.append(item.duplicate())
+	var cid := str(entry.get("client_id", leaderboard_client_id))
+	var found_idx := -1
+	for i in range(list.size()):
+		if str((list[i] as Dictionary).get("client_id", "")) == cid:
+			found_idx = i
+			break
+	if found_idx >= 0:
+		var prev: Dictionary = list[found_idx]
+		if int(entry.get("score", 0)) > int(prev.get("score", 0)) or (int(entry.get("score", 0)) == int(prev.get("score", 0)) and int(entry.get("wave", 0)) > int(prev.get("wave", 0))):
+			list[found_idx] = entry.duplicate()
+		else:
+			prev["callsign"] = str(entry.get("callsign", prev.get("callsign", player_callsign)))
+			list[found_idx] = prev
+	else:
+		list.append(entry.duplicate())
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var sa := int(a.get("score", 0))
+		var sb := int(b.get("score", 0))
+		if sa != sb:
+			return sa > sb
+		var wa := int(a.get("wave", 0))
+		var wb := int(b.get("wave", 0))
+		if wa != wb:
+			return wa > wb
+		return int(a.get("kills", 0)) > int(b.get("kills", 0))
+	)
+	if list.size() > 50:
+		list.resize(50)
+	local_daily_scores[date_key] = list
+	var date_keys := local_daily_scores.keys()
+	date_keys.sort()
+	while date_keys.size() > 14:
+		local_daily_scores.erase(date_keys[0])
+		date_keys.remove_at(0)
+	save_game()
+	for i in range(list.size()):
+		if str((list[i] as Dictionary).get("client_id", "")) == cid:
+			return i + 1
+	return -1
 
 func t(en_text: String, vi_text: String) -> String:
 	return vi_text if locale == "vi" else en_text
@@ -1020,7 +1116,7 @@ func end_run(victory: bool) -> void:
 	var raw_meta := maxi(0, int(round(float(run_gold) * 0.25))) + (50 if victory else 0)
 	last_banked_meta_scrap = int(round(float(raw_meta) * get_mutator_meta_scrap_mult()))
 	meta_scrap += last_banked_meta_scrap
-	var score := run_kills * 15 + int(run_time) * 5 + (500 if victory else 0)
+	var score := compute_run_score(victory)
 	if score > high_score:
 		high_score = score
 	if current_wave > best_wave:
@@ -1028,6 +1124,25 @@ func end_run(victory: bool) -> void:
 	var district_wave: int = int(best_wave_by_district.get(selected_district, 0))
 	if current_wave > district_wave:
 		best_wave_by_district[selected_district] = current_wave
+	last_daily_rank = -1
+	if is_daily_outbreak:
+		var lb := get_node_or_null("/root/LeaderboardClient")
+		if lb and lb.has_method("record_and_submit_daily_run"):
+			last_daily_rank = int(lb.record_and_submit_daily_run(victory, score))
+		else:
+			ensure_player_identity()
+			last_daily_rank = record_local_daily_score({
+				"client_id": leaderboard_client_id,
+				"callsign": player_callsign,
+				"operator": selected_operator,
+				"district": selected_district,
+				"score": score,
+				"wave": current_wave,
+				"kills": run_kills,
+				"streak": best_kill_streak,
+				"victory": victory,
+				"date": daily_seed_label,
+			})
 	save_game()
 	emit_signal("gold_updated", total_gold, run_gold)
 	emit_signal("meta_scrap_updated", meta_scrap)
@@ -1688,6 +1803,9 @@ func save_game() -> void:
 	cfg.set_value("meta", "locale", locale)
 	cfg.set_value("audio", "bgm_volume", bgm_volume)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
+	cfg.set_value("profile", "player_callsign", player_callsign)
+	cfg.set_value("profile", "leaderboard_client_id", leaderboard_client_id)
+	cfg.set_value("profile", "local_daily_scores", local_daily_scores)
 	cfg.set_value("meta", "total_gold", total_gold)
 	cfg.set_value("meta", "meta_scrap", meta_scrap)
 	cfg.set_value("meta", "high_score", high_score)
@@ -1720,6 +1838,9 @@ func save_game() -> void:
 			"locale": locale,
 			"bgm_volume": bgm_volume,
 			"sfx_volume": sfx_volume,
+			"player_callsign": player_callsign,
+			"leaderboard_client_id": leaderboard_client_id,
+			"local_daily_scores": local_daily_scores,
 			"total_gold": total_gold,
 			"meta_scrap": meta_scrap,
 			"high_score": high_score,
@@ -1758,6 +1879,10 @@ func load_save() -> void:
 					locale = str(saved.get("locale", "en"))
 					bgm_volume = clampf(float(saved.get("bgm_volume", 0.80)), 0.0, 1.0)
 					sfx_volume = clampf(float(saved.get("sfx_volume", 0.90)), 0.0, 1.0)
+					player_callsign = str(saved.get("player_callsign", ""))
+					leaderboard_client_id = str(saved.get("leaderboard_client_id", ""))
+					var saved_web_daily: Variant = saved.get("local_daily_scores", {})
+					local_daily_scores = saved_web_daily if saved_web_daily is Dictionary else {}
 					total_gold = int(saved.get("total_gold", 100))
 					meta_scrap = maxi(0, int(saved.get("meta_scrap", 0)))
 					high_score = int(saved.get("high_score", 0))
@@ -1811,6 +1936,10 @@ func load_save() -> void:
 	locale = str(cfg.get_value("meta", "locale", "en"))
 	bgm_volume = clampf(float(cfg.get_value("audio", "bgm_volume", 0.80)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.90)), 0.0, 1.0)
+	player_callsign = str(cfg.get_value("profile", "player_callsign", ""))
+	leaderboard_client_id = str(cfg.get_value("profile", "leaderboard_client_id", ""))
+	var saved_daily_cfg: Variant = cfg.get_value("profile", "local_daily_scores", {})
+	local_daily_scores = saved_daily_cfg if saved_daily_cfg is Dictionary else {}
 	total_gold = int(cfg.get_value("meta", "total_gold", 100))
 	meta_scrap = maxi(0, int(cfg.get_value("meta", "meta_scrap", 0)))
 	high_score = int(cfg.get_value("meta", "high_score", 0))

@@ -17,7 +17,7 @@ Z-Survivor: Outbreak is a 960x540 tactical zombie survival game built with Godot
 - **Dawn Dilemmas & Synergy Perks:** 11 rotating bilingual Dawn Dilemmas plus 12 rule-breaking Synergy Perks (`ricochet_slugs`, `incendiary_rounds`, `shockwave_stomp`, `arc_alarm`, `corpse_detonation`, `barricade_thorns`, and more) offered in the Wave Shop and Supply Drafts.
 - **Destructible Vehicles, Kill Streaks & Boss Kill-Cam:** Damaging cars sets off alarms, leaks burning gas, and detonates vehicles in chain-reaction blasts; ejecting brass/shotgun shell casings, `3/5/8/12+` multi-kill streak callouts, and boss slow-mo execution cams punch up every fight.
 - **Special Threats:** Breachers smash doors and barricades, Screamers telegraph and emit noise spikes that pull nearby hordes, and Juggernauts charge and slam doors.
-- **Daily Seed, Run Mutators & PNG Autopsy Cards:** Run deterministic daily outbreaks, toggle unlockable Run Mutators (`Mutant Strain`, `Volatile Streets`, `Overdrive Horde`) in the Lobby for bonus Meta Scrap, and download a `640×360` visual Outbreak Report PNG card after every run.
+- **Daily Seed, Top-50 Leaderboard, Run Mutators & PNG Autopsy Cards:** Run deterministic daily outbreaks with a global + local Top-50 Daily Leaderboard and custom callsigns, toggle unlockable Run Mutators (`Mutant Strain`, `Volatile Streets`, `Overdrive Horde`) in the Lobby for bonus Meta Scrap, and download a `640×360` visual Outbreak Report PNG card after every run.
 
 ## Playable Cast & Art/Audio Pipeline
 
@@ -81,6 +81,7 @@ The executable verification scene is [tests/verify_game.gd](tests/verify_game.gd
 - CrazyGames and Poki SDK hooks are optional; itch.io and local web builds use the same no-SDK fallback.
 - Browser tab blur / visibility changes auto-pause active runs and mute background audio; BGM & SFX volume sliders persist across sessions.
 - Meta progression uses `user://z_survivor_save.cfg`, mirrored to `localStorage` in Web builds.
+- Global Daily Outbreak Top-50 leaderboard backend (`Cloudflare Worker + KV`) lives in `tools/leaderboard_worker/` (pass `LEADERBOARD_URL=...` to `prepare_web_build.py`; falls back cleanly to local rankings when offline).
 - Storefront trailer, looping GIFs, covers, and copy live in `build/storefront/` (`python3 tools/ai_dev/capture_marketing.py`).
 
 ## Verification

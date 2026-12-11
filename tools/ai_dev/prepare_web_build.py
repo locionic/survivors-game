@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 from datetime import datetime, timezone
@@ -114,6 +115,7 @@ def main() -> int:
 
     stamp_json = json.dumps(stamp)
     cache_key_json = json.dumps(cache_key)
+    lb_url_json = json.dumps(os.environ.get("LEADERBOARD_URL", "").strip())
     cache_bootstrap = f"""<!-- SURVIVOR_BUILD_BOOTSTRAP_START -->
 <script>
 window.SURVIVOR_BUILD_STAMP = {stamp_json};
@@ -121,6 +123,7 @@ window.SURVIVOR_BUILD_STAMP = {stamp_json};
   const buildKey = {cache_key_json};
   const originalFetch = window.fetch.bind(window);
   window.Z_SURVIVOR_PORTAL_READY = true;
+  window.Z_SURVIVOR_LEADERBOARD_URL = window.Z_SURVIVOR_LEADERBOARD_URL || {lb_url_json};
   window.__zSurvivorBlurRequested = false;
   document.addEventListener("visibilitychange", function () {{
     if (document.hidden) window.__zSurvivorBlurRequested = true;

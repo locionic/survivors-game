@@ -74,9 +74,10 @@ The executable verification scene is [tests/verify_game.gd](tests/verify_game.gd
 
 `dev_verify.sh` imports assets, runs CI, exports the Web build, synchronizes PCK metadata, and captures Playwright screenshots.
 
-## itch.io / Web Portals
+## itch.io / Desktop & Web Portals
 
-- Deploy target: `locionic/survivorquest:html5`
+- Web deploy target: `locionic/survivorquest:html5` (`./scripts/deploy_itch.sh`)
+- Desktop deploy targets: `locionic/survivorquest:linux` & `locionic/survivorquest:windows` (`./scripts/deploy_desktop.sh`)
 - Override with `ITCH_TARGET=owner/channel ./scripts/deploy_itch.sh`
 - CrazyGames and Poki SDK hooks are optional; itch.io and local web builds use the same no-SDK fallback.
 - Browser tab blur / visibility changes auto-pause active runs and mute background audio; BGM & SFX volume sliders persist across sessions.

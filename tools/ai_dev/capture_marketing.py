@@ -282,28 +282,28 @@ def main() -> int:
             "01_car_alarm",
             "qa_visual=1&qa_state=demo_alarm",
             "gif_01_car_alarm.gif",
-            "LOOT VEHICLES — OR TRIGGER THE ALARM",
+            "TESLA ALARMS & CHAIN-REACTION CAR BOMBS",
             act_alarm,
         ),
         (
             "02_window_stomp",
             "qa_visual=1&qa_state=demo_window_stomp",
             "gif_02_window_stomp.gif",
-            "VAULT WINDOWS • SHOVE & STOMP FINISHERS",
+            "SEISMIC SHOCKWAVE STOMPS & FINISHERS",
             act_window_stomp,
         ),
         (
             "03_blackout_generator",
             "qa_night=1&qa_visual=1&qa_state=demo_blackout_gen",
             "gif_03_blackout_generator.gif",
-            "SURVIVE GRID BLACKOUTS • FUEL THE GENERATOR",
+            "EMP GENERATOR OVERDRIVE IN BLACKOUTS",
             act_blackout_gen,
         ),
         (
             "04_extraction_chopper",
             "qa_night=1&qa_visual=1&qa_state=demo_extraction",
             "gif_04_extraction_chopper.gif",
-            "HOLD THE LZ FOR VANGUARD EXTRACTION",
+            "VOLATILE BLOOD CHAINS & LZ EXTRACTION",
             act_extraction,
         ),
     ]
@@ -351,7 +351,7 @@ def main() -> int:
             _make_title_slate(
                 outro_png,
                 "Z-SURVIVOR: OUTBREAK",
-                "4 OPERATORS  •  12 WEAPONS  •  ENDLESS MODE",
+                "12 SYNERGY PERKS  •  4 OPERATORS  •  ENDLESS MODE",
                 cta="PLAY FREE IN BROWSER  —  ITCH.IO / WEB",
             )
             _still_to_mp4(outro_png, outro_mp4, dur=4.5)

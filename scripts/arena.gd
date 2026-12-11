@@ -1357,19 +1357,25 @@ func _apply_qa_visual_state() -> void:
 			dawn_modal.open_dilemma({"day": 2, "food_before": 4, "food_consumed": 1, "food_left": 3, "starving": false})
 		"demo_alarm":
 			player.set_god_mode(true)
+			GameData.grant_perk("arc_alarm")
+			GameData.grant_perk("chain_barrel")
 			player.select_weapon_slot(1)
 			hud.set_active_weapon_slot(1)
 			var cruiser := props_layer.get_node_or_null("PoliceWreckedCruiser") as CarAlarm
 			if is_instance_valid(cruiser):
+				cruiser.hp = 64.0
 				player.global_position = cruiser.global_position + Vector2(-78.0, 56.0)
 				cam.global_position = player.global_position
 				cruiser.trigger_alarm()
-				for i in range(6):
-					var ang := deg_to_rad(float(i) * 55.0 - 20.0)
-					var zpos := cruiser.global_position + Vector2(cos(ang), sin(ang)) * randf_range(135.0, 210.0)
+				for i in range(8):
+					var ang := deg_to_rad(float(i) * 45.0 - 15.0)
+					var zpos := cruiser.global_position + Vector2(cos(ang), sin(ang)) * randf_range(105.0, 170.0)
 					_spawn_demo_zombie("runner" if i % 2 == 0 else "walker", zpos)
 		"demo_window_stomp":
 			player.set_god_mode(true)
+			GameData.grant_perk("shockwave_stomp")
+			GameData.grant_perk("executioner_boot")
+			GameData.grant_perk("adrenaline_reload")
 			for h in _houses:
 				if is_instance_valid(h) and h.is_safehouse():
 					var winfo: Dictionary = h.get_window_approach_points(0)
@@ -1382,11 +1388,20 @@ func _apply_qa_visual_state() -> void:
 						for i in range(2):
 							var z := _spawn_demo_zombie("runner", winfo["outside"] + Vector2(-18.0 - float(i) * 38.0, float(i) * 14.0))
 							z.enter_chase(player.global_position, false)
+						for j in range(4):
+							var w_off := Vector2(34.0 + float(j % 2) * 34.0, -34.0 + float(j) * 22.0)
+							var wz := _spawn_demo_zombie("walker", winfo["inside"] + w_off)
+							wz.enter_chase(player.global_position, false)
 					break
 		"demo_blackout_gen":
 			player.set_god_mode(true)
+			GameData.grant_perk("overclocked_gen")
+			GameData.grant_perk("incendiary_rounds")
+			GameData.grant_perk("barricade_thorns")
 			GameData.time_of_day = 21.5
 			_begin_horde_phase()
+			player.select_weapon_slot(1)
+			hud.set_active_weapon_slot(1)
 			for h in _houses:
 				if is_instance_valid(h) and h.is_safehouse():
 					h._player_inside = true
@@ -1395,12 +1410,15 @@ func _apply_qa_visual_state() -> void:
 					trigger_grid_blackout(24.0)
 					h.generator_fuel = 85.0
 					h.set_generator_running(true)
-					for i in range(4):
-						var z := _spawn_demo_zombie("breacher" if i == 0 else "walker", h.get_outside_approach_point() + Vector2(float(i - 1) * 34.0, 32.0))
+					for i in range(5):
+						var z := _spawn_demo_zombie("breacher" if i == 0 else "walker", h.get_outside_approach_point() + Vector2(float(i - 2) * 30.0, 28.0))
 						z.enter_chase(player.global_position, false)
 					break
 		"demo_extraction":
 			player.set_god_mode(true)
+			GameData.grant_perk("incendiary_rounds")
+			GameData.grant_perk("corpse_detonation")
+			GameData.grant_perk("ricochet_slugs")
 			GameData.time_of_day = 22.0
 			GameData.current_wave = GameData.MAX_WAVES
 			player.select_weapon_slot(1)
@@ -1409,9 +1427,9 @@ func _apply_qa_visual_state() -> void:
 			cam.global_position = Vector2(0.0, 48.0)
 			_start_extraction_lz()
 			_extraction_timer = 7.2
-			for i in range(5):
-				var ang := deg_to_rad(float(i) * 72.0 + 15.0)
-				var z := _spawn_demo_zombie("runner" if i % 2 == 0 else "walker", Vector2(0.0, 60.0) + Vector2(cos(ang), sin(ang)) * 185.0)
+			for i in range(7):
+				var ang := deg_to_rad(float(i) * 51.0 + 10.0)
+				var z := _spawn_demo_zombie("runner" if i % 2 == 0 else "walker", Vector2(0.0, 60.0) + Vector2(cos(ang), sin(ang)) * randf_range(145.0, 195.0))
 				z.enter_chase(player.global_position, false)
 
 func _spawn_demo_zombie(kind: String, pos: Vector2) -> Zombie:

@@ -76,7 +76,7 @@ audio_hd_image = (
     )
 )
 
-# Category: "combat" | "legacy" | "foley"
+# Category: "combat" | "legacy" | "foley" | "reward"
 AUDIO_SPECS: List[Dict[str, Any]] = [
     # ------------------------------------------------------------------
     # 1. Upgraded 44.1 kHz Combat & World SFX (replacing 16 kHz AudioLDM2)
@@ -451,6 +451,64 @@ AUDIO_SPECS: List[Dict[str, Any]] = [
         "peak_cap_db": -1.5,
         "seed": 3312,
     },
+    # ------------------------------------------------------------------
+    # 4. Final 5 Legacy Reward / Stinger WAV Replacements (44.1 kHz PCM)
+    # ------------------------------------------------------------------
+    {
+        "cat": "reward",
+        "rel_path": "coin.wav",
+        "prompt": "Crisp metallic scrap bolts and gear clinking cleanly into a tactical pouch, short dry pickup foley",
+        "gen_sec": 2,
+        "max_sec": 0.22,
+        "channels": 1,
+        "target_mean_db": -16.5,
+        "peak_cap_db": -1.5,
+        "seed": 3401,
+    },
+    {
+        "cat": "reward",
+        "rel_path": "gem.wav",
+        "prompt": "Bright clean glass vial medical supply pickup chime with subtle metallic click, crisp dry studio foley",
+        "gen_sec": 2,
+        "max_sec": 0.30,
+        "channels": 1,
+        "target_mean_db": -16.5,
+        "peak_cap_db": -1.5,
+        "seed": 3402,
+    },
+    {
+        "cat": "reward",
+        "rel_path": "level_up.wav",
+        "prompt": "Punchy gritty tactical synthesizer and metallic latch rank-up confirmation chord, uplifting dark sci-fi UI cue",
+        "gen_sec": 2,
+        "max_sec": 0.75,
+        "channels": 1,
+        "target_mean_db": -16.0,
+        "peak_cap_db": -1.2,
+        "seed": 3403,
+    },
+    {
+        "cat": "reward",
+        "rel_path": "powerup.wav",
+        "prompt": "Short pressurized adrenaline injector hiss followed by crisp rising electronic charge surge, tight sci-fi sound effect",
+        "gen_sec": 2,
+        "max_sec": 0.65,
+        "channels": 1,
+        "target_mean_db": -16.5,
+        "peak_cap_db": -1.5,
+        "seed": 3404,
+    },
+    {
+        "cat": "reward",
+        "rel_path": "fanfare.wav",
+        "prompt": "Triumphant gritty military brass and synthesizer extraction victory stinger chord resolving cleanly",
+        "gen_sec": 3,
+        "max_sec": 1.85,
+        "channels": 1,
+        "target_mean_db": -16.0,
+        "peak_cap_db": -1.2,
+        "seed": 3405,
+    },
 ]
 
 
@@ -574,7 +632,7 @@ def generate_hd_audio_batch(specs: List[Dict[str, Any]]) -> Dict[str, Any]:
                     mean_db = float(line.split("mean_volume:")[1].replace("dB", "").strip())
                 except ValueError:
                     pass
-        gain = max(-10.0, min(14.0, target_mean_db - mean_db))
+        gain = max(-10.0, min(24.0, target_mean_db - mean_db))
         limit_lin = 10.0 ** (peak_cap_db / 20.0)
         af = f"highpass=f=35,volume={gain:.2f}dB,alimiter=limit={limit_lin:.4f}:attack=2:release=35:level=disabled"
         cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(raw_wav), "-af", af, "-ar", "44100", "-ac", str(channels)]
@@ -674,7 +732,7 @@ def main(only: str = "all") -> None:
 
     selected = [s for s in AUDIO_SPECS if only == "all" or s["cat"] == only]
     if not selected:
-        raise SystemExit(f"No specs matched --only={only} (expected all, combat, legacy, or foley)")
+        raise SystemExit(f"No specs matched --only={only} (expected all, combat, legacy, foley, or reward)")
 
     print(f"Dispatching {len(selected)} 44.1 kHz foley clips to Modal L4 GPU ({MODEL_ID})...")
     res = generate_hd_audio_batch.remote(selected)

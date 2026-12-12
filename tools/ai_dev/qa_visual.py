@@ -36,6 +36,10 @@ QA_SCREENS: List[Tuple[str, str]] = [
     ("05_wave_shop", "Wave Shop / Crafting modal open"),
     ("06_dawn_dilemma", "Dawn Dilemma modal open"),
 ]
+SECTOR9_SCREEN: Tuple[str, str] = (
+    "07_sector9_industrial",
+    "Sector 9 Industrial Yard day street (Warehouse/Depot/Power Station caution pads, industrial dumpsters, zero Sector 7 Clinic/Diner/Police leak)",
+)
 
 
 class _QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -697,8 +701,8 @@ def _run_dry_run() -> int:
     return 0
 
 
-def _capture_web_6screens() -> Tuple[Dict[str, Path], List[str]]:
-    """Capture all 6 exact 960x540 game states via headless Chromium + Playwright."""
+def _capture_web_6screens(include_sector9: bool = False) -> Tuple[Dict[str, Path], List[str]]:
+    """Capture 6 core 960x540 game states (plus optional Sector 9 Industrial Yard) via Playwright."""
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
@@ -707,7 +711,8 @@ def _capture_web_6screens() -> Tuple[Dict[str, Path], List[str]]:
     QA_SCREENS_DIR.mkdir(parents=True, exist_ok=True)
     web_dir = REPO_ROOT / "build" / "web"
     errors: List[str] = []
-    paths: Dict[str, Path] = {sid: QA_SCREENS_DIR / f"{sid}.png" for sid, _ in QA_SCREENS}
+    active_screens = QA_SCREENS + ([SECTOR9_SCREEN] if include_sector9 else [])
+    paths: Dict[str, Path] = {sid: QA_SCREENS_DIR / f"{sid}.png" for sid, _ in active_screens}
     server, port = _start_web_server(web_dir)
 
     try:
@@ -788,6 +793,16 @@ def _capture_web_6screens() -> Tuple[Dict[str, Path], List[str]]:
             snap(cdp, paths["06_dawn_dilemma"])
             page.close()
 
+            # 7. Optional 07_sector9_industrial
+            if include_sector9:
+                page, cdp = open_qa_page("qa_visual=1&qa_district=industrial_yard")
+                page.mouse.click(340, 492)
+                page.wait_for_timeout(1200)
+                page.mouse.move(740, 290)
+                page.wait_for_timeout(300)
+                snap(cdp, paths["07_sector9_industrial"])
+                page.close()
+
             browser.close()
     finally:
         server.shutdown()
@@ -837,15 +852,17 @@ def main() -> int:
         help="Vision critic backend: auto (Tailscale -> Modal Qwen2.5-VL -> local), modal, or tailscale.",
     )
     parser.add_argument("--model", type=str, default="gemini-4-neon-medium", help="free-gemini-api model for tailscale critique.")
+    parser.add_argument("--include-sector9", action="store_true", help="Also capture and audit 07_sector9_industrial.png (Sector 9 Industrial Yard).")
     parser.add_argument("--dry-run", action="store_true", help="Create synthetic 6-screen artifacts without browser or API.")
     args = parser.parse_args()
     if args.dry_run:
         return _run_dry_run()
 
     QA_SCREENS_DIR.mkdir(parents=True, exist_ok=True)
+    active_screens = QA_SCREENS + ([SECTOR9_SCREEN] if args.include_sector9 else [])
     browser_errors: List[str] = []
     if args.skip_capture:
-        captures = {sid: QA_SCREENS_DIR / f"{sid}.png" for sid, _ in QA_SCREENS}
+        captures = {sid: QA_SCREENS_DIR / f"{sid}.png" for sid, _ in active_screens}
         missing = [sid for sid, p in captures.items() if not p.is_file()]
         if missing:
             print(f"[qa_visual] --skip-capture missing PNGs: {missing}", file=sys.stderr)
@@ -856,27 +873,27 @@ def main() -> int:
         except Exception as exc:
             print(f"[qa_visual] Web export preparation failed: {exc}", file=sys.stderr)
             return 2
-        captures, browser_errors = _capture_web_6screens()
+        captures, browser_errors = _capture_web_6screens(include_sector9=args.include_sector9)
 
     overview = _make_overview_6up(captures, QA_SCREENS_DIR / "overview_6up.png")
     results: List[Dict[str, Any]] = []
     if args.skip_qa:
-        for screen_id, _ in QA_SCREENS:
+        for screen_id, _ in active_screens:
             results.append(_local_screen_fallback(screen_id, captures[screen_id], "skip-qa"))
     else:
         has_tailscale = bool(os.environ.get("TAILSCALE_AI_HOST", "").strip())
         use_modal = args.critic == "modal" or (args.critic == "auto" and not has_tailscale)
         modal_map: Optional[Dict[str, Dict[str, Any]]] = None
         if use_modal:
-            modal_map = _critique_screens_modal(captures, QA_SCREENS)
+            modal_map = _critique_screens_modal(captures, active_screens)
         if modal_map is not None:
-            for screen_id, _ in QA_SCREENS:
+            for screen_id, _ in active_screens:
                 if screen_id in modal_map:
                     results.append(modal_map[screen_id])
                 else:
                     results.append(_local_screen_fallback(screen_id, captures[screen_id], "modal-missing"))
         else:
-            for screen_id, desc in QA_SCREENS:
+            for screen_id, desc in active_screens:
                 if args.critic == "modal":
                     results.append(_local_screen_fallback(screen_id, captures[screen_id], "modal-unavailable"))
                 else:
@@ -884,7 +901,7 @@ def main() -> int:
                     results.append(_critique_screen(screen_id, desc, captures[screen_id], model=args.model))
 
     report_md = _write_qa_report_md(results, overview, browser_errors, QA_SCREENS_DIR)
-    print(f"[qa_visual] Saved 6 screens, {overview}, and {report_md}")
+    print(f"[qa_visual] Saved {len(active_screens)} screens, {overview}, and {report_md}")
     if browser_errors:
         print("[qa_visual] Browser errors detected:", file=sys.stderr)
         for err in browser_errors:

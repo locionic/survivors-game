@@ -49,6 +49,8 @@ var _chopper_wash_t: float = 0.0
 var _lz_pad_tag: Label = null
 var _transit_gate_node: Node2D = null
 var _transit_gate_beacon: Polygon2D = null
+var _sector7_landmarks_node: Node2D = null
+var _sector9_landmarks_node: Node2D = null
 var active_decoys: Array = []
 var rescued_survivor_ids: Array[String] = []
 var second_wind_used: bool = false
@@ -251,6 +253,7 @@ func _rebuild_district_layout() -> void:
 	_spawn_street_debris()
 	_spawn_burning_barrels()
 	_build_puddle_glints()
+	_sync_district_landmarks()
 
 func _build_street_background() -> void:
 	# Gritty dusk survival atmosphere (bright enough for crisp sprite readability)
@@ -528,7 +531,7 @@ func _try_spawn_road_dash(pos: Vector2, lz_center: Vector2, crosswalk_centers: A
 	dash.z_index = -8
 	world_layer.add_child(dash)
 
-func _spawn_solid_street_prop(tex: Texture2D, prop_pos: Vector2, col_size: Vector2, prop_scale: Vector2 = Vector2.ONE, prop_name: String = "StreetProp", rot: float = 0.0) -> StaticBody2D:
+func _spawn_solid_street_prop(tex: Texture2D, prop_pos: Vector2, col_size: Vector2, prop_scale: Vector2 = Vector2.ONE, prop_name: String = "StreetProp", rot: float = 0.0, parent_node: Node = null) -> StaticBody2D:
 	var body := StaticBody2D.new()
 	body.name = prop_name
 	body.position = prop_pos
@@ -551,7 +554,8 @@ func _spawn_solid_street_prop(tex: Texture2D, prop_pos: Vector2, col_size: Vecto
 	sp.rotation = rot
 	sp.z_index = -4
 	body.add_child(sp)
-	props_layer.add_child(body)
+	var target_parent: Node = parent_node if parent_node != null else props_layer
+	target_parent.add_child(body)
 	return body
 
 func _spawn_sector_landmarks() -> void:
@@ -635,8 +639,16 @@ func _spawn_sector_landmarks() -> void:
 			if not _inside_any_house(sb_pos, 26.0):
 				_spawn_solid_street_prop(sandbag_tex, sb_pos, Vector2(56.0, 18.0), Vector2.ONE, "SandbagWall")
 
-	# District exterior landmarks
-	# 1. Safehouse rescue pad + sandbags
+	# District-specific exterior landmarks
+	_sector7_landmarks_node = Node2D.new()
+	_sector7_landmarks_node.name = "Sector7Landmarks"
+	props_layer.add_child(_sector7_landmarks_node)
+
+	_sector9_landmarks_node = Node2D.new()
+	_sector9_landmarks_node.name = "Sector9Landmarks"
+	props_layer.add_child(_sector9_landmarks_node)
+
+	# 1. Safehouse rescue pad (shared across both districts)
 	var sh_pad_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/pad_safehouse.png")
 	if sh_pad_tex:
 		var sh_pad_sp := Sprite2D.new()
@@ -655,7 +667,7 @@ func _spawn_sector_landmarks() -> void:
 		sh_pad.z_index = -7
 		props_layer.add_child(sh_pad)
 
-	# 2. Clinic triage red-cross mat + parked wrecked ambulance outside entrance
+	# 2. Clinic triage red-cross mat + parked wrecked ambulance outside entrance (Sector 7 only)
 	var clinic_pad_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/pad_clinic_triage.png")
 	if clinic_pad_tex:
 		var clinic_pad_sp := Sprite2D.new()
@@ -665,7 +677,7 @@ func _spawn_sector_landmarks() -> void:
 		clinic_pad_sp.position = Vector2(380, -240) + Vector2(-58, 126)
 		clinic_pad_sp.modulate = Color(1.0, 1.0, 1.0, 0.94)
 		clinic_pad_sp.z_index = -6
-		props_layer.add_child(clinic_pad_sp)
+		_sector7_landmarks_node.add_child(clinic_pad_sp)
 	else:
 		var clinic_mat := Node2D.new()
 		clinic_mat.position = Vector2(380, -240) + Vector2(-58, 126)
@@ -681,12 +693,12 @@ func _spawn_sector_landmarks() -> void:
 			cr.size = cross_def[1]
 			cr.color = Color(0.86, 0.16, 0.16, 0.65)
 			clinic_mat.add_child(cr)
-		props_layer.add_child(clinic_mat)
+		_sector7_landmarks_node.add_child(clinic_mat)
 	var amb_landmark_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/wrecked_ambulance.png")
 	if amb_landmark_tex and not _inside_any_house(Vector2(598.0, -48.0), 36.0):
-		_spawn_landmark_vehicle(amb_landmark_tex, Vector2(598.0, -48.0), Vector2(92.0, 44.0), Vector2(1.04, 1.04), "ClinicWreckedAmbulance", "ambulance", -0.14)
+		_spawn_landmark_vehicle(amb_landmark_tex, Vector2(598.0, -48.0), Vector2(92.0, 44.0), Vector2(1.04, 1.04), "ClinicWreckedAmbulance", "ambulance", -0.14, _sector7_landmarks_node)
 
-	# 3. Diner patio booth outside Diner
+	# 3. Diner patio booth outside Diner (Sector 7 only)
 	var patio_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/prop_diner_booth.png")
 	if patio_tex:
 		var diner_patio := Sprite2D.new()
@@ -696,7 +708,7 @@ func _spawn_sector_landmarks() -> void:
 		diner_patio.position = Vector2(-360, 310) + Vector2(64, -132)
 		diner_patio.scale = Vector2(0.85, 0.85)
 		diner_patio.z_index = -5
-		props_layer.add_child(diner_patio)
+		_sector7_landmarks_node.add_child(diner_patio)
 	else:
 		var diner_table := Node2D.new()
 		diner_table.position = Vector2(-360, 310) + Vector2(64, -126)
@@ -711,9 +723,9 @@ func _spawn_sector_landmarks() -> void:
 		cloth.size = Vector2(28, 14)
 		cloth.color = Color("#DC2626", 0.55)
 		diner_table.add_child(cloth)
-		props_layer.add_child(diner_table)
+		_sector7_landmarks_node.add_child(diner_table)
 
-	# 4. Hardware loading bay caution pad + alley dumpster
+	# 4. Hardware loading bay caution pad (Sector 7 only) + shared alley dumpsters
 	var hw_pad_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/pad_hardware_caution.png")
 	if hw_pad_tex:
 		var hw_pad_sp := Sprite2D.new()
@@ -723,21 +735,21 @@ func _spawn_sector_landmarks() -> void:
 		hw_pad_sp.position = Vector2(390, 320) + Vector2(-50, -119)
 		hw_pad_sp.modulate = Color(1.0, 1.0, 1.0, 0.92)
 		hw_pad_sp.z_index = -7
-		props_layer.add_child(hw_pad_sp)
+		_sector7_landmarks_node.add_child(hw_pad_sp)
 	else:
 		var hw_pad := ColorRect.new()
 		hw_pad.position = Vector2(390, 320) + Vector2(-86, -130)
 		hw_pad.size = Vector2(72, 22)
 		hw_pad.color = Color(0.92, 0.68, 0.12, 0.22)
 		hw_pad.z_index = -7
-		props_layer.add_child(hw_pad)
+		_sector7_landmarks_node.add_child(hw_pad)
 	var alley_dump_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/dumpster.png")
 	if alley_dump_tex:
 		for d_pos in [Vector2(-536.0, 240.0), Vector2(564.0, 248.0)]:
 			if not _inside_any_house(d_pos, 18.0):
 				_spawn_solid_street_prop(alley_dump_tex, d_pos, Vector2(54.0, 28.0), Vector2.ONE, "AlleyDumpster")
 
-	# 5. Police Post patrol beacon strip + wrecked police cruiser
+	# 5. Police Post patrol beacon strip + wrecked police cruiser (Sector 7 only)
 	var pd_strip_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/pad_police_beacon.png")
 	if pd_strip_tex:
 		var pd_strip_sp := Sprite2D.new()
@@ -757,7 +769,7 @@ func _spawn_sector_landmarks() -> void:
 			gsp.modulate = glow_def[1]
 			gsp.z_index = -1
 			pd_strip_sp.add_child(gsp)
-		props_layer.add_child(pd_strip_sp)
+		_sector7_landmarks_node.add_child(pd_strip_sp)
 	else:
 		var pd_strip := Node2D.new()
 		pd_strip.position = Vector2(0, -560) + Vector2(0, 126)
@@ -768,10 +780,34 @@ func _spawn_sector_landmarks() -> void:
 			b_rect.size = Vector2(10, 6)
 			b_rect.color = b_def[1]
 			pd_strip.add_child(b_rect)
-		props_layer.add_child(pd_strip)
+		_sector7_landmarks_node.add_child(pd_strip)
 	var pd_cruiser_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/wrecked_police_cruiser.png")
 	if pd_cruiser_tex and not _inside_any_house(Vector2(-128.0, -398.0), 18.0):
-		_spawn_landmark_vehicle(pd_cruiser_tex, Vector2(-128.0, -398.0), Vector2(86.0, 42.0), Vector2(1.06, 1.06), "PoliceWreckedCruiser", "police", 0.18)
+		_spawn_landmark_vehicle(pd_cruiser_tex, Vector2(-128.0, -398.0), Vector2(86.0, 42.0), Vector2(1.06, 1.06), "PoliceWreckedCruiser", "police", 0.18, _sector7_landmarks_node)
+
+	# 6. Sector 9 (Industrial Yard) dedicated caution pads, dumpsters & security barriers
+	if hw_pad_tex:
+		for s9_pad in [
+			["WarehouseCautionPad", Vector2(350.0, -260.0) + Vector2(-40.0, 128.0)],
+			["DepotCautionPad", Vector2(-350.0, 300.0) + Vector2(40.0, -124.0)],
+			["PowerStationCautionPad", Vector2(360.0, 310.0) + Vector2(-36.0, -122.0)],
+		]:
+			var pad_sp := Sprite2D.new()
+			pad_sp.name = str(s9_pad[0])
+			pad_sp.texture = hw_pad_tex
+			pad_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			pad_sp.position = s9_pad[1]
+			pad_sp.modulate = Color(1.0, 1.0, 1.0, 0.92)
+			pad_sp.z_index = -7
+			_sector9_landmarks_node.add_child(pad_sp)
+	if alley_dump_tex:
+		var dump_idx := 0
+		for ind_dpos in [Vector2(555.0, -220.0), Vector2(-555.0, 290.0), Vector2(540.0, 290.0)]:
+			_spawn_solid_street_prop(alley_dump_tex, ind_dpos, Vector2(54.0, 28.0), Vector2.ONE, "IndustrialDumpster_%d" % dump_idx, 0.0, _sector9_landmarks_node)
+			dump_idx += 1
+	if barrier_tex:
+		for ind_bpos in [Vector2(265.0, -88.0), Vector2(435.0, -88.0), Vector2(275.0, 468.0), Vector2(445.0, 468.0)]:
+			_spawn_solid_street_prop(barrier_tex, ind_bpos, Vector2(58.0, 18.0), Vector2.ONE, "JerseyBarrier", 0.0, _sector9_landmarks_node)
 
 	# Sector 4 Rail Yard overlay (tiled weathered steel tracks, bumper stops & freight boxcars)
 	var rail_yard_node := Node2D.new()
@@ -876,6 +912,7 @@ func _spawn_sector_landmarks() -> void:
 	gate_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 	_transit_gate_node.add_child(gate_lbl)
 	props_layer.add_child(_transit_gate_node)
+	_sync_district_landmarks()
 
 func _spawn_street_debris() -> void:
 	for old_d in get_tree().get_nodes_in_group("street_debris"):
@@ -1395,6 +1432,30 @@ func _clear_entities() -> void:
 	_zombie_spawn_queue.clear()
 	_zombie_spatial_cells.clear()
 
+func _set_container_collision_active(container: Node2D, active: bool) -> void:
+	if not is_instance_valid(container):
+		return
+	container.visible = active
+	for child in container.get_children():
+		if child is StaticBody2D:
+			var body := child as StaticBody2D
+			if not body.has_meta("orig_collision_layer"):
+				body.set_meta("orig_collision_layer", body.collision_layer)
+			var orig_layer: int = int(body.get_meta("orig_collision_layer"))
+			body.collision_layer = orig_layer if active else 0
+			body.process_mode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
+
+func _sync_district_landmarks() -> void:
+	var is_industrial: bool = (GameData.selected_district == "industrial_yard")
+	_set_container_collision_active(_sector7_landmarks_node, not is_industrial)
+	_set_container_collision_active(_sector9_landmarks_node, is_industrial)
+	var district := GameData.get_district_data()
+	var street_road := world_layer.get_node_or_null("StreetRoad") as Sprite2D
+	if is_instance_valid(street_road):
+		street_road.modulate = Color(str(district["road_tint"]))
+	if is_instance_valid(_canvas_modulate):
+		_canvas_modulate.color = Color(0.46, 0.52, 0.64) if not is_industrial else Color(0.44, 0.48, 0.56)
+
 func _set_sector4_active(active: bool) -> void:
 	var rail_tracks := props_layer.get_node_or_null("Sector4RailTracks")
 	if is_instance_valid(rail_tracks):
@@ -1410,6 +1471,10 @@ func _start_run() -> void:
 	AdManager.notify_gameplay_start()
 	if is_instance_valid(hud):
 		hud.set_pause_menu_visible(false)
+	if OS.has_feature("web"):
+		var qa_dist := str(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_district') || ''"))
+		if qa_dist in ["industrial_yard", "sector_7"]:
+			GameData.selected_district = qa_dist
 	_clear_entities()
 	_rebuild_district_layout()
 	GameData.start_new_run()
@@ -1451,7 +1516,7 @@ func _start_run() -> void:
 		var container_name := _container_name_for_theme(str(hd["theme"]))
 		_spawn_searchable_container(str(hd["theme"]), container_name, hd["pos"] + Vector2(35, -20))
 	for car in get_tree().get_nodes_in_group("cars"):
-		if is_instance_valid(car):
+		if is_instance_valid(car) and car.process_mode != Node.PROCESS_MODE_DISABLED:
 			var trunk_theme: String = car.get_trunk_theme() if car.has_method("get_trunk_theme") else "car"
 			var trunk_name: String = car.get_trunk_name() if car.has_method("get_trunk_name") else "CAR TRUNK"
 			_spawn_searchable_container(trunk_theme, trunk_name, car.global_position + Vector2(38, 4), car)
@@ -1550,7 +1615,7 @@ func _apply_qa_visual_state() -> void:
 			GameData.grant_perk("chain_barrel")
 			player.select_weapon_slot(1)
 			hud.set_active_weapon_slot(1)
-			var cruiser := props_layer.get_node_or_null("PoliceWreckedCruiser") as CarAlarm
+			var cruiser := props_layer.find_child("PoliceWreckedCruiser", true, false) as CarAlarm
 			if is_instance_valid(cruiser):
 				cruiser.hp = 64.0
 				player.global_position = cruiser.global_position + Vector2(-78.0, 56.0)
@@ -1952,7 +2017,7 @@ func _container_name_for_theme(theme: String) -> String:
 		_:
 			return "SUPPLY CRATE"
 
-func _spawn_landmark_vehicle(tex: Texture2D, pos: Vector2, box_size: Vector2, sp_scale: Vector2, node_name: String, vehicle_kind: String, rot_rad: float = 0.0) -> CarAlarm:
+func _spawn_landmark_vehicle(tex: Texture2D, pos: Vector2, box_size: Vector2, sp_scale: Vector2, node_name: String, vehicle_kind: String, rot_rad: float = 0.0, parent_node: Node = null) -> CarAlarm:
 	var car := CarAlarm.new()
 	car.name = node_name
 	car.position = pos
@@ -1973,7 +2038,8 @@ func _spawn_landmark_vehicle(tex: Texture2D, pos: Vector2, box_size: Vector2, sp
 	sp.rotation = rot_rad
 	sp.z_index = -4
 	car.add_child(sp)
-	props_layer.add_child(car)
+	var target_parent: Node = parent_node if parent_node != null else props_layer
+	target_parent.add_child(car)
 	return car
 
 func _spawn_searchable_container(theme: String, container_name: String, spawn_position: Vector2, linked_vehicle: Node = null) -> void:

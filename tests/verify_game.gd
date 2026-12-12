@@ -687,6 +687,7 @@ func _ready() -> void:
 	assert(not AdManager._gameplay_active, "Closing an epilogue must not restart gameplay")
 
 	# Verify Endless Mode and district best-wave persistence.
+	var saved_endless_district := GameData.selected_district
 	GameData.selected_district = "industrial_yard"
 	GameData.current_wave = 10
 	GameData.endless_mode = false
@@ -698,6 +699,7 @@ func _ready() -> void:
 	GameData.best_wave_by_district[GameData.selected_district] = 10
 	assert(int(GameData.best_wave_by_district["industrial_yard"]) == 10, "Industrial Yard best wave should persist per district")
 	assert(GameData.best_wave_by_district.has("sector_7"), "Sector 7 best wave should also be tracked")
+	GameData.selected_district = saved_endless_district
 
 	# Verify all six Safehouse crafting recipes and resource deltas.
 	GameData.run_gold = 100
@@ -1832,8 +1834,8 @@ func _ready() -> void:
 		assert(npc_sf.get_frame_texture("walk_left", 0) != npc_sf.get_frame_texture("walk_right", 0), "NPC %s must have distinct directional frames (not 1-dir strip)" % npc_id)
 
 	# v1.4 Lootable Vehicles + Crouch-Reducible Car Alarm Gamble
-	var landmark_amb := arena.props_layer.get_node_or_null("ClinicWreckedAmbulance") as CarAlarm
-	var landmark_pd := arena.props_layer.get_node_or_null("PoliceWreckedCruiser") as CarAlarm
+	var landmark_amb := arena.props_layer.find_child("ClinicWreckedAmbulance", true, false) as CarAlarm
+	var landmark_pd := arena.props_layer.find_child("PoliceWreckedCruiser", true, false) as CarAlarm
 	assert(is_instance_valid(landmark_amb) and landmark_amb.vehicle_kind == "ambulance", "Clinic ambulance must be a lootable CarAlarm(ambulance)")
 	assert(is_instance_valid(landmark_pd) and landmark_pd.vehicle_kind == "police", "Police cruiser must be a lootable CarAlarm(police)")
 	assert(landmark_pd.get_alarm_risk(true) < landmark_pd.get_alarm_risk(false), "Crouching must reduce car alarm risk when prying trunk")
@@ -2251,6 +2253,37 @@ func _ready() -> void:
 				assert((sd as Sprite2D).texture is CanvasTexture and ((sd as Sprite2D).texture as CanvasTexture).normal_texture != null, "Tar patch must bind CanvasTexture normal map")
 				tar_count += 1
 	assert(puddle_count >= 5 and tar_count >= 5, "Expected >=5 wet puddles and >=5 tar patches in street_debris (got %d/%d)" % [puddle_count, tar_count])
+
+	# Verify Modal Pipeline #6 decals/clinic floor normals, 5 reward audio WAVs & Sector 9 landmark isolation
+	for p6_pair in [
+		["res://assets/textures/env/floor_clinic_tile.png", "res://assets/textures/normals/env/floor_clinic_tile_n.png"],
+		["res://assets/textures/env/decal_oil_stain.png", "res://assets/textures/normals/env/decal_oil_stain_n.png"],
+		["res://assets/textures/env/decal_trash_scatter.png", "res://assets/textures/normals/env/decal_trash_scatter_n.png"],
+		["res://assets/textures/env/decal_street_foliage.png", "res://assets/textures/normals/env/decal_street_foliage_n.png"],
+		["res://assets/textures/env/asphalt_crack.png", "res://assets/textures/normals/env/asphalt_crack_n.png"],
+	]:
+		assert(ResourceLoader.exists(p6_pair[0]) and ResourceLoader.exists(p6_pair[1]), "Missing Modal Pipeline #6 surface/normal pair: %s" % p6_pair[0])
+		var lit_ct := UITheme.load_lit_texture(p6_pair[0])
+		assert(lit_ct is CanvasTexture and (lit_ct as CanvasTexture).normal_texture != null, "UITheme.load_lit_texture must wrap %s in CanvasTexture with normal map" % p6_pair[0])
+
+	for rw_key in ["coin", "gem", "level_up", "powerup", "fanfare"]:
+		assert(ResourceLoader.exists("res://assets/audio/%s.wav" % rw_key) and SoundFX._sfx.has(rw_key) and SoundFX._sfx[rw_key] is AudioStream, "Reward audio cue missing: %s" % rw_key)
+
+	var saved_district := GameData.selected_district
+	GameData.selected_district = "industrial_yard"
+	arena._rebuild_district_layout()
+	assert(is_instance_valid(arena._sector9_landmarks_node) and arena._sector9_landmarks_node.visible, "Sector 9 landmarks container must be visible in industrial_yard")
+	assert(is_instance_valid(arena._sector7_landmarks_node) and not arena._sector7_landmarks_node.visible, "Sector 7 landmarks container must be hidden in industrial_yard")
+	for hidden_s7_veh in ["ClinicWreckedAmbulance", "PoliceWreckedCruiser"]:
+		var hv := arena._sector7_landmarks_node.get_node_or_null(hidden_s7_veh) as StaticBody2D
+		assert(is_instance_valid(hv) and hv.collision_layer == 0, "Hidden Sector 7 vehicle %s must have collision_layer == 0 in industrial_yard" % hidden_s7_veh)
+	for s9_pad_name in ["WarehouseCautionPad", "DepotCautionPad", "PowerStationCautionPad"]:
+		assert(arena._sector9_landmarks_node.get_node_or_null(s9_pad_name) != null, "Sector 9 caution pad missing: %s" % s9_pad_name)
+	GameData.selected_district = saved_district
+	arena._rebuild_district_layout()
+	assert(arena._sector7_landmarks_node.visible and not arena._sector9_landmarks_node.visible, "Restoring Sector 7 must re-show Sector 7 landmarks and hide Sector 9 landmarks")
+	var restored_amb := arena._sector7_landmarks_node.get_node_or_null("ClinicWreckedAmbulance") as StaticBody2D
+	assert(is_instance_valid(restored_amb) and restored_amb.collision_layer != 0, "Restored Sector 7 ClinicWreckedAmbulance must recover collision_layer")
 
 	GameData.end_run(false)
 

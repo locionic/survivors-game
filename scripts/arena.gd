@@ -889,6 +889,8 @@ func _spawn_street_debris() -> void:
 	var rubble_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_rubble_pile.png")
 	var foliage_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_street_foliage.png")
 	var trash_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_trash_scatter.png")
+	var puddle_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_wet_puddle.png")
+	var tar_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_tar_patch.png")
 
 	# 1. Curbside foliage, rubble, and grime hugging building perimeters for organic color pop
 	var idx_corner := 0
@@ -987,6 +989,46 @@ func _spawn_street_debris() -> void:
 			sp.z_index = z_val
 			sp.add_to_group("street_debris")
 			props_layer.add_child(sp)
+
+	# 3. Curated rain-slicked wet puddles and bitumen tar patches along open avenues & streetlamps
+	if puddle_tex or tar_tex:
+		var lz_center := Vector2(0.0, 60.0)
+		var surface_spots: Array[Vector2] = [
+			Vector2(-210.0, -135.0), Vector2(205.0, -125.0),
+			Vector2(-295.0, 195.0), Vector2(185.0, 185.0),
+			Vector2(-320.0, 62.0), Vector2(315.0, 56.0),
+			Vector2(-590.0, 26.0), Vector2(590.0, -22.0),
+			Vector2(38.0, -330.0), Vector2(-46.0, 325.0),
+			Vector2(-585.0, -595.0), Vector2(585.0, -590.0),
+			Vector2(-585.0, 595.0), Vector2(585.0, 595.0),
+			Vector2(32.0, -595.0), Vector2(-32.0, 595.0),
+			Vector2(-440.0, 62.0), Vector2(440.0, 62.0),
+		]
+		var placed_surfaces := 0
+		for si in range(surface_spots.size()):
+			if placed_surfaces >= 16:
+				break
+			var spos: Vector2 = surface_spots[si]
+			if _inside_any_house(spos, 26.0) or spos.distance_to(lz_center) < 110.0:
+				continue
+			var use_puddle: bool = (si % 2 == 0 and puddle_tex != null) or tar_tex == null
+			var stex: Texture2D = puddle_tex if use_puddle else tar_tex
+			if not stex:
+				continue
+			var ssp := Sprite2D.new()
+			ssp.name = ("StreetWetPuddle_%d" if use_puddle else "StreetTarPatch_%d") % placed_surfaces
+			ssp.texture = stex
+			ssp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			ssp.position = spos
+			ssp.flip_h = (si % 3 == 1)
+			var h := absf(sin(spos.x * 0.11 + spos.y * 0.17))
+			var sc := lerpf(0.92, 1.16, h)
+			ssp.scale = Vector2(sc, sc)
+			ssp.modulate = Color(1.0, 1.0, 1.0, lerpf(0.78, 0.88, h))
+			ssp.z_index = -8
+			ssp.add_to_group("street_debris")
+			props_layer.add_child(ssp)
+			placed_surfaces += 1
 
 func _spawn_burning_barrels() -> void:
 	var barrel_sf_path := "res://assets/textures/custom/burning_barrel_spriteframes.tres"

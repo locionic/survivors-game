@@ -65,6 +65,7 @@ func _build_ui() -> void:
 
 	# Header
 	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
 	vb.add_child(top)
 
 	title_lbl = Label.new()
@@ -75,17 +76,36 @@ func _build_ui() -> void:
 		title_lbl.add_theme_font_override("font", UITheme.bold_font())
 	top.add_child(title_lbl)
 
+	var scrap_pill := PanelContainer.new()
+	scrap_pill.name = "ShopScrapPill"
+	scrap_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var scrap_sb := StyleBoxFlat.new()
+	scrap_sb.bg_color = Color("#231A0B")
+	scrap_sb.border_color = Color("#B45309")
+	scrap_sb.set_border_width_all(1)
+	scrap_sb.set_corner_radius_all(4)
+	scrap_sb.content_margin_left = 10
+	scrap_sb.content_margin_right = 10
+	scrap_sb.content_margin_top = 4
+	scrap_sb.content_margin_bottom = 4
+	scrap_pill.add_theme_stylebox_override("panel", scrap_sb)
+	top.add_child(scrap_pill)
+
 	gold_lbl = Label.new()
-	gold_lbl.add_theme_font_size_override("font_size", 16)
+	gold_lbl.add_theme_font_size_override("font_size", 15)
 	gold_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 	if UITheme.bold_font():
 		gold_lbl.add_theme_font_override("font", UITheme.bold_font())
-	top.add_child(gold_lbl)
+	scrap_pill.add_child(gold_lbl)
 
 	reroll_btn = Button.new()
 	reroll_btn.custom_minimum_size = Vector2(158, 38)
 	reroll_btn.add_theme_font_size_override("font_size", 13)
-	UITheme.style_button(reroll_btn, UITheme.CARD_BG, UITheme.CYAN, UITheme.CYAN)
+	UITheme.style_button(reroll_btn, Color("#102A3A"), UITheme.CYAN, UITheme.CYAN)
+	for state in ["normal", "hover", "pressed"]:
+		var r_sb := reroll_btn.get_theme_stylebox(state) as StyleBoxFlat
+		if r_sb:
+			r_sb.set_border_width_all(2)
 	reroll_btn.pressed.connect(_on_reroll)
 	top.add_child(reroll_btn)
 

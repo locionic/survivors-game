@@ -207,7 +207,7 @@ func _build_ui() -> void:
 	var left_panel := PanelContainer.new()
 	left_panel.name = "LobbyOperatorPanel"
 	left_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_panel.add_theme_stylebox_override("panel", _make_lobby_panel())
+	left_panel.add_theme_stylebox_override("panel", _make_lobby_panel(UITheme.PANEL_BG, Color("#335470")))
 	body.add_child(left_panel)
 
 	var left_vb := VBoxContainer.new()
@@ -394,7 +394,7 @@ func _build_ui() -> void:
 	armory_panel = PanelContainer.new()
 	armory_panel.name = "LobbyArmoryPanel"
 	armory_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	armory_panel.add_theme_stylebox_override("panel", _make_lobby_panel())
+	armory_panel.add_theme_stylebox_override("panel", _make_lobby_panel(Color(0.06, 0.085, 0.125, 0.92), Color("#6B532A")))
 	body.add_child(armory_panel)
 
 	var right_vb := VBoxContainer.new()
@@ -587,7 +587,11 @@ func _build_ui() -> void:
 	daily_btn.custom_minimum_size = Vector2(215, 44)
 	daily_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	daily_btn.add_theme_font_size_override("font_size", 12)
-	UITheme.style_button(daily_btn, UITheme.CARD_BG, UITheme.CYAN, UITheme.CYAN)
+	UITheme.style_button(daily_btn, Color("#0F3547"), UITheme.CYAN, Color("#E0F2FE"))
+	for state in ["normal", "hover", "pressed"]:
+		var d_sb := daily_btn.get_theme_stylebox(state) as StyleBoxFlat
+		if d_sb:
+			d_sb.set_border_width_all(2)
 	daily_btn.pressed.connect(func():
 		SoundFX.play("click")
 		GameData.configure_run_seed(true)
@@ -1121,9 +1125,9 @@ func _render_leaderboard_rows(date_label: String, entries: Array, is_online: boo
 func _on_locale_changed(_loc: String) -> void:
 	_refresh()
 
-func _make_lobby_panel() -> StyleBoxFlat:
+func _make_lobby_panel(bg: Color = UITheme.PANEL_BG, border: Color = UITheme.BORDER) -> StyleBoxFlat:
 	## Translucent main lobby container allowing quarantine street art to show behind crisp 1px borders.
-	var sb := UITheme.make_panel(UITheme.PANEL_BG, UITheme.BORDER, 6, 1)
+	var sb := UITheme.make_panel(bg, border, 6, 1)
 	sb.content_margin_top = 8
 	sb.content_margin_bottom = 8
 	return sb

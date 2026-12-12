@@ -1419,12 +1419,19 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 		var edge_pos := center + dir * t
 		edge_pos.x = clampf(edge_pos.x, min_x, max_x)
 		edge_pos.y = clampf(edge_pos.y, min_y, max_y)
-		# Keep off-screen arrows outside top-left HUD safe box (x < 250, y < 145)
-		if edge_pos.x < 250.0 and edge_pos.y < 145.0:
+		# Keep off-screen arrows outside top-left HUD safe box
+		var tl_safe_y := 162.0
+		if is_instance_valid(rescue_panel) and rescue_panel.visible:
+			tl_safe_y = maxf(tl_safe_y, rescue_panel.get_global_rect().end.y + 18.0)
+		if is_instance_valid(onboarding_panel) and onboarding_panel.visible:
+			tl_safe_y = maxf(tl_safe_y, onboarding_panel.get_global_rect().end.y + 12.0)
+		if edge_pos.x < 252.0 and edge_pos.y < tl_safe_y:
 			if absf(dir.x) >= absf(dir.y):
-				edge_pos = Vector2(min_x, 152.0)
+				edge_pos = Vector2(min_x, tl_safe_y + 12.0)
 			else:
-				edge_pos = Vector2(258.0, min_y)
+				edge_pos = Vector2(274.0, min_y)
+		elif edge_pos.x >= 252.0 and edge_pos.x < 274.0 and edge_pos.y < tl_safe_y and is_instance_valid(rescue_panel) and rescue_panel.visible:
+			edge_pos.x = 274.0
 		# Keep off-screen arrows clear of top-center Survival Clock (x=295..585, y < 88)
 		if edge_pos.x >= 295.0 and edge_pos.x <= 585.0 and edge_pos.y < 88.0:
 			edge_pos.x = 278.0 if edge_pos.x < 440.0 else 602.0
@@ -1455,7 +1462,7 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 			var current_position: Vector2 = positions[current_index]
 			var previous_position: Vector2 = positions[previous_index]
 			if side in ["left", "right"]:
-				current_position.y = clampf(maxf(current_position.y, previous_position.y + 26.0), min_y, max_y)
+				current_position.y = clampf(maxf(current_position.y, previous_position.y + 38.0), min_y, max_y)
 			else:
 				current_position.x = clampf(maxf(current_position.x, previous_position.x + 110.0), min_x, max_x)
 			positions[current_index] = current_position

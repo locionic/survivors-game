@@ -189,7 +189,7 @@ func _build_ui() -> void:
 	btn_a = Button.new()
 	btn_a.custom_minimum_size = Vector2(0, 46)
 	btn_a.add_theme_font_size_override("font_size", 14)
-	UITheme.style_button(btn_a, Color("#3B2810"), Color("#F59E0B"), Color("#FEF3C7"))
+	UITheme.style_button(btn_a, Color("#543410"), Color("#FBBF24"), Color("#FFFBEB"))
 	var sb_a := btn_a.get_theme_stylebox("normal") as StyleBoxFlat
 	if sb_a:
 		sb_a.set_border_width_all(2)

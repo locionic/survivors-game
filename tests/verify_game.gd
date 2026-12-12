@@ -435,17 +435,31 @@ func _ready() -> void:
 	assert(not game_hud.timer_lbl.visible, "Redundant second clock underneath header banner should be hidden")
 	assert(not ("NIGHT" in game_hud.planks_lbl.text), "Resource row must not repeat NIGHT label")
 
+	var prev_rescue_vis := game_hud.rescue_panel.visible
+	game_hud.rescue_panel.visible = true
+	await get_tree().process_frame
 	game_hud.update_nav_markers([
-		{"dir": Vector2(-0.8, -0.6).normalized(), "color": UITheme.AMBER, "label": "RESCUE: ASH", "kind": "rescue"},
+		{"dir": Vector2(-1.0, -0.35), "color": UITheme.AMBER, "label": "RESCUE: DR. VANCE", "dist_m": 22, "kind": "rescue"},
+		{"dir": Vector2(-0.68, -0.73).normalized(), "color": UITheme.CYAN, "label": "SAFEHOUSE", "dist_m": 18, "kind": "safehouse"},
 		{"dir": Vector2(0.0, -1.0), "color": UITheme.AMBER, "label": "RESCUE: ASH", "kind": "rescue"},
 		{"dir": Vector2(-0.7, -0.7).normalized(), "color": UITheme.AMBER, "label": "RESCUE: KURO", "kind": "rescue"},
 		{"dir": Vector2(-0.9, 0.4).normalized(), "color": UITheme.AMBER, "label": "RESCUE: DR. VANCE", "kind": "rescue"}
 	])
 	var nav_pts: Array[Vector2] = game_hud._get_nav_marker_positions(Vector2(960, 540))
+	var rescue_rect: Rect2 = game_hud.rescue_panel.get_global_rect()
+	var tl_pill_w := 140.0
+	var tl_edge := nav_pts[0]
+	var tl_pill_rect := Rect2(Vector2(clampf(tl_edge.x - tl_pill_w * 0.5, 8.0, 960.0 - tl_pill_w - 8.0), tl_edge.y + 10.0), Vector2(tl_pill_w, 16.0))
+	assert(not tl_pill_rect.intersects(rescue_rect), "Top-left rescue nav pill (%s) must not intersect rescue_panel (%s)" % [str(tl_pill_rect), str(rescue_rect)])
+	var sh_pill_w := 104.0
+	var sh_edge := nav_pts[1]
+	var sh_pill_rect := Rect2(Vector2(clampf(sh_edge.x - sh_pill_w * 0.5, 8.0, 960.0 - sh_pill_w - 8.0), sh_edge.y + 10.0), Vector2(sh_pill_w, 16.0))
+	assert(not sh_pill_rect.intersects(rescue_rect), "Top-clamped Safehouse pill (%s) must not intersect rescue_panel (%s)" % [str(sh_pill_rect), str(rescue_rect)])
 	for pt in nav_pts:
-		assert(not (pt.x < 250.0 and pt.y < 145.0), "Rescue arrow must stay outside top-left HUD safe box")
+		assert(not (pt.x < 252.0 and pt.y < 162.0), "Rescue arrow must stay outside top-left HUD safe box")
 		assert(not (pt.x >= 295.0 and pt.x <= 585.0 and pt.y < 88.0), "Rescue arrow must stay clear of top-center Survival Clock")
 		assert(pt.y <= hud_heal_rect.position.y - 16.0, "Rescue arrow must stay >=16px above bottom loadout bar")
+	game_hud.rescue_panel.visible = prev_rescue_vis
 
 	arena.hud.update_survival_state(false, 0, 12, 100.0)
 	assert(arena.hud.reload_hint_lbl.visible, "[R] RELOAD cue must show when mag==0 and reserve>0")
@@ -2215,6 +2229,28 @@ func _ready() -> void:
 	assert(SoundFX._pick_variant("wall_impact") != null and SoundFX._pick_variant("ricochet") != null, "Wall impact & ricochet variant picker should return loaded OGG streams")
 	SoundFX.play_player_step(false, false, true)
 	SoundFX.play_wall_impact(false)
+
+	# Verify Modal Pipeline #5 surfaces, wet puddles, tar patches, and normal maps
+	for surf_pair in [
+		["res://assets/textures/env/floor_wood_pixel.png", "res://assets/textures/normals/env/floor_wood_pixel_n.png"],
+		["res://assets/textures/house_roof_pixel.png", "res://assets/textures/normals/house_roof_pixel_n.png"],
+		["res://assets/textures/env/decal_wet_puddle.png", "res://assets/textures/normals/env/decal_wet_puddle_n.png"],
+		["res://assets/textures/env/decal_tar_patch.png", "res://assets/textures/normals/env/decal_tar_patch_n.png"],
+		["res://assets/textures/env/decal_rubble_pile.png", "res://assets/textures/normals/env/decal_rubble_pile_n.png"],
+	]:
+		assert(ResourceLoader.exists(surf_pair[0]) and ResourceLoader.exists(surf_pair[1]), "Missing Modal Pipeline #5 surface/normal pair: %s" % surf_pair[0])
+	var puddle_count := 0
+	var tar_count := 0
+	for sd in get_tree().get_nodes_in_group("street_debris"):
+		if sd is Sprite2D:
+			var sname := String((sd as Node).name)
+			if sname.begins_with("StreetWetPuddle_"):
+				assert((sd as Sprite2D).texture is CanvasTexture and ((sd as Sprite2D).texture as CanvasTexture).normal_texture != null, "Wet puddle must bind CanvasTexture normal map")
+				puddle_count += 1
+			elif sname.begins_with("StreetTarPatch_"):
+				assert((sd as Sprite2D).texture is CanvasTexture and ((sd as Sprite2D).texture as CanvasTexture).normal_texture != null, "Tar patch must bind CanvasTexture normal map")
+				tar_count += 1
+	assert(puddle_count >= 5 and tar_count >= 5, "Expected >=5 wet puddles and >=5 tar patches in street_debris (got %d/%d)" % [puddle_count, tar_count])
 
 	GameData.end_run(false)
 

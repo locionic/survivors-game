@@ -731,16 +731,18 @@ func _add_doorway_highlight(house_half_height: float) -> void:
 	_interior_plaque_node.modulate.a = 0.90
 	add_child(_interior_plaque_node)
 
+	var plaque_w := 118.0
+	var plaque_x := minf(22.0, house_size.x * 0.5 - plaque_w - 14.0)
 	var plaque := ColorRect.new()
-	plaque.position = Vector2(-68.0, house_half_height - 34.0)
-	plaque.size = Vector2(136.0, 24.0)
+	plaque.position = Vector2(plaque_x, house_half_height - 34.0)
+	plaque.size = Vector2(plaque_w, 24.0)
 	plaque.color = Color(0.025, 0.04, 0.06, 0.56)
 	plaque.z_index = -4
 	_interior_plaque_node.add_child(plaque)
 
 	_interior_title_label = Label.new()
 	_interior_title_label.position = plaque.position + Vector2(3.0, 1.0)
-	_interior_title_label.size = Vector2(130.0, 11.0)
+	_interior_title_label.size = Vector2(plaque_w - 6.0, 11.0)
 	_interior_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_interior_title_label.add_theme_font_size_override("font_size", 9)
 	_interior_title_label.add_theme_color_override("font_color", Color("#F8FAFC"))
@@ -751,7 +753,7 @@ func _add_doorway_highlight(house_half_height: float) -> void:
 
 	_interior_hint_label = Label.new()
 	_interior_hint_label.position = plaque.position + Vector2(3.0, 12.0)
-	_interior_hint_label.size = Vector2(130.0, 10.0)
+	_interior_hint_label.size = Vector2(plaque_w - 6.0, 10.0)
 	_interior_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_interior_hint_label.add_theme_font_size_override("font_size", 8)
 	var accent := _house_accent_color()

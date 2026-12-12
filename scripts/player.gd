@@ -75,6 +75,7 @@ var _dir_switch_hold: float = 0.0
 var _facing_dir_str: String = "down"
 var _step_noise_t: float = 0.0
 var _noise_rings: Array[Dictionary] = []
+var _noise_ring_tex: Texture2D = null
 var _base_sprite_modulate: Color = Color.WHITE
 var _last_facing_left: bool = false
 var _current_hop: float = 0.0
@@ -154,6 +155,7 @@ func _attach_flashlight() -> void:
 	_personal_light = PointLight2D.new()
 	_personal_light.position = Vector2(0.0, -14.0)
 	_personal_light.energy = 0.36
+	_personal_light.height = 56.0
 	_personal_light.color = Color("#FDE68A")
 	_personal_light.texture = UITheme.radial_light_texture()
 	_personal_light.texture_scale = 1.85
@@ -162,6 +164,7 @@ func _attach_flashlight() -> void:
 	_flashlight = PointLight2D.new()
 	_flashlight.position = Vector2(0.0, -14.0)
 	_flashlight.energy = 0.66
+	_flashlight.height = 44.0
 	_flashlight.color = Color("#FFF4CF")
 	_flashlight.texture = UITheme.cone_light_texture()
 	_flashlight.texture_scale = 3.90
@@ -971,13 +974,18 @@ func _physics_process(delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	if _noise_ring_tex == null and ResourceLoader.exists("res://assets/textures/fx/fx_noise_ring.png"):
+		_noise_ring_tex = load("res://assets/textures/fx/fx_noise_ring.png") as Texture2D
 	for ring in _noise_rings:
 		var progress := clampf(float(ring["age"]) / maxf(0.01, float(ring["duration"])), 0.0, 1.0)
 		var r := lerpf(10.0, float(ring["max_radius"]), progress)
 		var col: Color = ring["color"]
 		col.a *= (1.0 - progress)
 		var center: Vector2 = ring["world_pos"] - global_position + Vector2(0.0, 12.0)
-		draw_arc(center, r, 0.0, TAU, 28, col, 1.5)
+		if _noise_ring_tex != null:
+			draw_texture_rect(_noise_ring_tex, Rect2(center - Vector2(r, r), Vector2(r * 2.0, r * 2.0)), false, col)
+		else:
+			draw_arc(center, r, 0.0, TAU, 28, col, 1.5)
 	var firearm := _firearm_slot()
 	if not firearm.is_empty() and float(firearm.get("reload_timer", 0.0)) > 0.0:
 		var total_rt := maxf(0.1, float(firearm.get("reload_time", 1.0)))
@@ -1843,6 +1851,7 @@ func _spawn_muzzle_flash(pos: Vector2, dir: Vector2, col: Color) -> void:
 	var flash_light := PointLight2D.new()
 	flash_light.texture = UITheme.radial_light_texture()
 	flash_light.texture_scale = 1.9
+	flash_light.height = 40.0
 	flash_light.color = Color("#FFF3D6").lerp(col, 0.20)
 	flash_light.energy = 0.38
 	flash_light.blend_mode = Light2D.BLEND_MODE_ADD

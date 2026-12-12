@@ -60,7 +60,7 @@ func _ready() -> void:
 	for st in [1, 2, 3]:
 		var tex_path := "res://assets/textures/env/barricade_stage_%d.png" % st
 		if ResourceLoader.exists(tex_path):
-			_stage_textures[st] = load(tex_path) as Texture2D
+			_stage_textures[st] = UITheme.load_lit_texture(tex_path)
 
 	if _stage_textures.has(3):
 		_sprite = Sprite2D.new()

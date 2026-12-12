@@ -26,6 +26,7 @@ static var _reg_font: Font = null
 static var _radial_light: Texture2D = null
 static var _cone_light: Texture2D = null
 static var _codec_portraits: Dictionary = {}
+static var _lit_textures: Dictionary = {}
 
 static func resolve_codec_portrait_id(speaker_or_id: String) -> String:
 	var key := speaker_or_id.strip_edges().to_lower()
@@ -57,6 +58,46 @@ static func get_codec_portrait(speaker_or_id: String) -> Texture2D:
 		_codec_portraits[pid] = tex
 		return tex
 	return null
+
+static func resolve_normal_map_path(diffuse_path: String) -> String:
+	const PREFIX := "res://assets/textures/"
+	if not diffuse_path.begins_with(PREFIX) or not diffuse_path.ends_with(".png"):
+		return ""
+	var rel := diffuse_path.substr(PREFIX.length())
+	var stem := rel.substr(0, rel.length() - 4)
+	return "res://assets/textures/normals/%s_n.png" % stem
+
+static func load_lit_texture(diffuse_path: String, repeat_enabled: bool = false) -> Texture2D:
+	var cache_key := "%s|%d" % [diffuse_path, 1 if repeat_enabled else 0]
+	if _lit_textures.has(cache_key):
+		return _lit_textures[cache_key] as Texture2D
+	if not ResourceLoader.exists(diffuse_path):
+		return null
+	var diff_tex := load(diffuse_path) as Texture2D
+	if diff_tex == null:
+		return null
+	var normal_path := resolve_normal_map_path(diffuse_path)
+	if normal_path.is_empty() or not ResourceLoader.exists(normal_path):
+		_lit_textures[cache_key] = diff_tex
+		return diff_tex
+	var norm_tex := load(normal_path) as Texture2D
+	if norm_tex == null:
+		_lit_textures[cache_key] = diff_tex
+		return diff_tex
+	var ct := CanvasTexture.new()
+	ct.diffuse_texture = diff_tex
+	ct.normal_texture = norm_tex
+	ct.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ct.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED if repeat_enabled else CanvasItem.TEXTURE_REPEAT_DISABLED
+	_lit_textures[cache_key] = ct
+	return ct
+
+static func diffuse_resource_path(tex: Texture2D) -> String:
+	if tex == null:
+		return ""
+	if tex is CanvasTexture and (tex as CanvasTexture).diffuse_texture != null:
+		return (tex as CanvasTexture).diffuse_texture.resource_path
+	return tex.resource_path
 
 static func bold_font() -> Font:
 	if _bold_font == null and ResourceLoader.exists("res://assets/fonts/BeVietnamPro-Bold.ttf"):

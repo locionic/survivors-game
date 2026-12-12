@@ -21,46 +21,95 @@ var _hit_ids: Dictionary = {}
 var _age: float = 0.0
 var _trail: Line2D = null
 var _flare_detonated: bool = false
+var _using_pixel_sprite: bool = false
+
+static var _fx_textures: Dictionary = {}
 
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
+
+static func _get_fx_texture(key: String, path: String) -> Texture2D:
+	if _fx_textures.has(key):
+		return _fx_textures[key] as Texture2D
+	if ResourceLoader.exists(path):
+		var tex := load(path) as Texture2D
+		_fx_textures[key] = tex
+		return tex
+	return null
 
 func _ready() -> void:
 	add_to_group("bullets")
 	z_index = 6
 	body_entered.connect(_on_body_entered)
 
-	# Build visible glowing tracer trail so every shot is unmistakable
+	# Crisp pixel-aligned tracer trail
 	_trail = Line2D.new()
 	_trail.top_level = true
 	_trail.z_index = 5
-	_trail.width = 7.0 if explosion_radius > 0.0 else (10.0 if is_flame else 3.6)
+	_trail.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_trail.width = 5.0 if explosion_radius > 0.0 else (6.5 if is_flame else (3.0 if is_crit else 2.2))
 	var width_curve := Curve.new()
-	width_curve.add_point(Vector2(0.0, 0.15))
+	width_curve.add_point(Vector2(0.0, 0.20))
 	width_curve.add_point(Vector2(1.0, 1.0))
 	_trail.width_curve = width_curve
 	var trail_col := Color("#FB923C") if (is_incendiary and not is_flame) else bullet_color
 	var grad := Gradient.new()
-	grad.colors = PackedColorArray([Color(trail_col.r, trail_col.g, trail_col.b, 0.0), trail_col])
+	grad.colors = PackedColorArray([Color(trail_col.r, trail_col.g, trail_col.b, 0.0), Color(trail_col.r, trail_col.g, trail_col.b, 0.85)])
 	grad.offsets = PackedFloat32Array([0.0, 1.0])
 	_trail.gradient = grad
 	_trail.add_point(global_position)
 	_trail.add_point(global_position)
 	add_child(_trail)
 
-	if sprite:
-		sprite.visible = false
+	_setup_pixel_projectile_sprite()
 	if is_flare:
 		add_to_group("flare_lights")
 		var f_light := PointLight2D.new()
 		f_light.color = Color("#FB7185")
 		f_light.energy = 0.85
+		f_light.height = 36.0
 		f_light.texture = UITheme.radial_light_texture()
 		f_light.texture_scale = 2.4
 		add_child(f_light)
-	queue_redraw()
+	if not _using_pixel_sprite:
+		queue_redraw()
 	get_tree().create_timer(2.4 if bounces_left > 0 else 1.8).timeout.connect(queue_free)
 
+func _setup_pixel_projectile_sprite() -> void:
+	if not is_instance_valid(sprite):
+		return
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var tex: Texture2D = null
+	if explosion_radius > 0.0:
+		tex = _get_fx_texture("rocket", "res://assets/textures/fx/proj_rocket.png")
+		sprite.modulate = Color.WHITE
+		sprite.scale = Vector2(1.05, 1.05)
+	elif is_flame:
+		tex = _get_fx_texture("flame", "res://assets/textures/fx/proj_flame.png")
+		sprite.modulate = Color(1.0, 0.94, 0.86, 0.92)
+		sprite.scale = Vector2(0.7, 0.7)
+	elif is_flare:
+		tex = _get_fx_texture("flare", "res://assets/textures/fx/proj_flare.png")
+		sprite.modulate = Color.WHITE
+		sprite.scale = Vector2(1.05, 1.05)
+	elif bounces_left > 0 or bullet_color == Color("#38BDF8"):
+		tex = _get_fx_texture("sawblade", "res://assets/textures/fx/proj_sawblade.png")
+		sprite.modulate = Color.WHITE
+		sprite.scale = Vector2(1.0, 1.0)
+	else:
+		tex = _get_fx_texture("tracer", "res://assets/textures/fx/proj_tracer.png")
+		sprite.modulate = bullet_color.lightened(0.32)
+		sprite.scale = Vector2(1.25, 1.15) if is_crit else Vector2(1.0, 0.95)
+	if tex != null:
+		sprite.texture = tex
+		sprite.visible = true
+		_using_pixel_sprite = true
+	else:
+		sprite.visible = false
+		_using_pixel_sprite = false
+
 func _draw() -> void:
+	if _using_pixel_sprite:
+		return
 	if explosion_radius > 0.0:
 		# RPG Rocket warhead + exhaust glow
 		draw_circle(Vector2(-8, 0), 6.0, Color(1.0, 0.45, 0.1, 0.85))
@@ -138,19 +187,32 @@ func _physics_process(delta: float) -> void:
 				queue_free()
 				return
 	global_position = next_position
-	if bounces_left > 0:
-		queue_redraw()
+	if bounces_left > 0 or bullet_color == Color("#38BDF8"):
+		if _using_pixel_sprite and is_instance_valid(sprite):
+			sprite.rotation = _age * 22.0
+		else:
+			queue_redraw()
 	if is_instance_valid(_trail):
 		_trail.add_point(global_position)
 		if _trail.get_point_count() > 6:
 			_trail.remove_point(0)
 	if is_flare:
-		queue_redraw()
+		if _using_pixel_sprite and is_instance_valid(sprite):
+			var fp := 0.95 + 0.18 * sin(_age * 24.0)
+			sprite.scale = Vector2(fp, fp)
+		else:
+			queue_redraw()
 		if _age >= 0.85:
 			_detonate_flare()
 			queue_free()
 	elif is_flame:
-		queue_redraw()
+		if _using_pixel_sprite and is_instance_valid(sprite):
+			var fs := lerpf(0.65, 1.45, clampf(_age * 2.2, 0.0, 1.0))
+			sprite.scale = Vector2(fs, fs)
+			sprite.rotation = _age * 6.0
+			sprite.modulate.a = clampf(1.0 - _age * 1.5, 0.15, 0.95)
+		else:
+			queue_redraw()
 		if _age > 0.65:
 			queue_free()
 
@@ -307,6 +369,7 @@ func _detonate_flare() -> void:
 		var glow := PointLight2D.new()
 		glow.color = Color("#FB7185")
 		glow.energy = 0.9
+		glow.height = 28.0
 		glow.texture = UITheme.radial_light_texture()
 		glow.texture_scale = 2.8
 		flare_pool.add_child(glow)
@@ -346,18 +409,34 @@ func _explode() -> void:
 		if arena.has_method("add_screen_shake"):
 			arena.add_screen_shake(7.5)
 
-	# Lightweight Polygon2D shockwave ring (zero runtime Image/Texture allocation)
-	var ring := Polygon2D.new()
-	var pts := PackedVector2Array()
-	for i in range(20):
-		pts.append(Vector2.from_angle((TAU / 20.0) * float(i)) * explosion_radius)
-	ring.polygon = pts
-	ring.color = Color(1.0, 0.45, 0.15, 0.65)
-	ring.global_position = global_position
-	ring.scale = Vector2(0.2, 0.2)
-	ring.z_index = 10
-	get_tree().current_scene.add_child(ring)
-	var tw := ring.create_tween()
-	tw.tween_property(ring, "scale", Vector2(1.0, 1.0), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.25)
-	tw.tween_callback(ring.queue_free)
+	# Pixel-art expanding shockwave ring (falls back to Polygon2D if missing)
+	var ring_tex := _get_fx_texture("noise_ring", "res://assets/textures/fx/fx_noise_ring.png")
+	if ring_tex != null:
+		var ring_sp := Sprite2D.new()
+		ring_sp.texture = ring_tex
+		ring_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ring_sp.modulate = Color(1.0, 0.56, 0.20, 0.88)
+		ring_sp.global_position = global_position
+		var target_scale := (explosion_radius * 2.0) / maxf(1.0, float(ring_tex.get_width()))
+		ring_sp.scale = Vector2(target_scale * 0.2, target_scale * 0.2)
+		ring_sp.z_index = 10
+		get_tree().current_scene.add_child(ring_sp)
+		var tw := ring_sp.create_tween()
+		tw.tween_property(ring_sp, "scale", Vector2(target_scale, target_scale), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(ring_sp, "modulate:a", 0.0, 0.25)
+		tw.tween_callback(ring_sp.queue_free)
+	else:
+		var ring := Polygon2D.new()
+		var pts := PackedVector2Array()
+		for i in range(20):
+			pts.append(Vector2.from_angle((TAU / 20.0) * float(i)) * explosion_radius)
+		ring.polygon = pts
+		ring.color = Color(1.0, 0.45, 0.15, 0.65)
+		ring.global_position = global_position
+		ring.scale = Vector2(0.2, 0.2)
+		ring.z_index = 10
+		get_tree().current_scene.add_child(ring)
+		var tw := ring.create_tween()
+		tw.tween_property(ring, "scale", Vector2(1.0, 1.0), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.25)
+		tw.tween_callback(ring.queue_free)

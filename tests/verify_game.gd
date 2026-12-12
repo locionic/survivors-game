@@ -1876,7 +1876,7 @@ func _ready() -> void:
 	for h in arena._houses:
 		if is_instance_valid(h) and h.house_label == "CLINIC":
 			var fsp := h.get_node_or_null("InteriorFloor") as Sprite2D
-			clinic_floor_ok = is_instance_valid(fsp) and fsp.texture != null and fsp.texture.resource_path.ends_with("floor_clinic_tile.png")
+			clinic_floor_ok = is_instance_valid(fsp) and UITheme.diffuse_resource_path(fsp.texture).ends_with("floor_clinic_tile.png")
 	assert(clinic_floor_ok, "Clinic interior must use floor_clinic_tile.png")
 
 	# v1.7 Safehouse Backup Generator Loop + Animated Extraction Chopper
@@ -2152,6 +2152,32 @@ func _ready() -> void:
 			var zp: Vector2 = (z_node as Node2D).global_position
 			assert(playable_bounds.has_point(zp), "Zombie spawned outside playable arena perimeter: %s" % str(zp))
 	arena.player.global_position = saved_p_pos
+
+	# Verify Phase 2 street-detail & color-pop polish assets (pads, decals, neon signs, pixel bullets & noise ring)
+	for pad_name in ["SafehouseRescuePad", "ClinicTriagePad", "HardwareCautionPad", "PoliceBeaconStrip", "TransitGatePillar"]:
+		assert(arena.props_layer.find_child(pad_name, true, false) is Sprite2D, "Phase 2 landmark should render pixel-art Sprite2D: %s" % pad_name)
+	assert(get_tree().get_nodes_in_group("street_debris").size() >= 25, "Phase 2 weathered street decals should populate the street")
+	assert(arena._houses[0].find_child("BuildingNeonSign", true, false) is Sprite2D, "Houses should mount pixel-art BuildingNeonSign accents")
+	var px_bullet: Bullet = load("res://scenes/bullet.tscn").instantiate() as Bullet
+	px_bullet.direction = Vector2.RIGHT
+	px_bullet.bullet_color = Color("#FACC15")
+	arena.add_child(px_bullet)
+	assert(px_bullet._using_pixel_sprite and is_instance_valid(px_bullet.sprite) and px_bullet.sprite.visible and px_bullet.sprite.texture != null, "Bullet should render crisp pixel projectile sprite")
+	px_bullet.queue_free()
+	assert(ResourceLoader.exists("res://assets/textures/fx/fx_noise_ring.png"), "Pixel acoustic noise ring texture should exist")
+
+	# Verify Modal GPU 2D normal maps & CanvasTexture + PointLight2D.height dynamic lighting
+	var street_road := arena.world_layer.get_node_or_null("StreetRoad") as Sprite2D
+	assert(is_instance_valid(street_road) and street_road.texture is CanvasTexture, "StreetRoad should use CanvasTexture for 2D normal-mapped lighting")
+	var road_ct := street_road.texture as CanvasTexture
+	assert(road_ct.diffuse_texture != null and road_ct.normal_texture != null, "StreetRoad CanvasTexture must bind both diffuse and normal textures")
+	assert(road_ct.texture_repeat == CanvasItem.TEXTURE_REPEAT_ENABLED, "StreetRoad CanvasTexture must enable repeat tiling")
+	var roof_sp := arena._houses[0].find_child("RoofSurface", true, false) as Sprite2D
+	assert(is_instance_valid(roof_sp) and roof_sp.texture is CanvasTexture and (roof_sp.texture as CanvasTexture).normal_texture != null, "Building RoofSurface should bind CanvasTexture normal map")
+	var sw_sp := arena._houses[0].find_child("Sidewalk", true, false) as Sprite2D
+	assert(is_instance_valid(sw_sp) and sw_sp.texture is CanvasTexture and (sw_sp.texture as CanvasTexture).normal_texture != null, "Building Sidewalk should bind CanvasTexture normal map")
+	assert(is_instance_valid(arena.player._flashlight) and arena.player._flashlight.height > 0.0, "Player flashlight must define PointLight2D.height for 2D normal shading")
+	assert(not arena._streetlamp_lights.is_empty() and arena._streetlamp_lights[0].height > 0.0, "Streetlamps must define PointLight2D.height for 2D normal shading")
 
 	GameData.end_run(false)
 

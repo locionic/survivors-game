@@ -27,13 +27,13 @@ func _ready() -> void:
 	if sprite:
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		if is_airdrop and ResourceLoader.exists("res://assets/textures/airdrop_crate.png"):
-			sprite.texture = load("res://assets/textures/airdrop_crate.png")
+			sprite.texture = UITheme.load_lit_texture("res://assets/textures/airdrop_crate.png")
 			sprite.scale = Vector2(0.75, 0.75)
 		elif is_barrel and ResourceLoader.exists("res://assets/textures/explosive_barrel.png"):
-			sprite.texture = load("res://assets/textures/explosive_barrel.png")
+			sprite.texture = UITheme.load_lit_texture("res://assets/textures/explosive_barrel.png")
 			sprite.scale = Vector2(0.65, 0.65)
 		elif ResourceLoader.exists("res://assets/textures/loot_crate.png"):
-			sprite.texture = load("res://assets/textures/loot_crate.png")
+			sprite.texture = UITheme.load_lit_texture("res://assets/textures/loot_crate.png")
 			sprite.scale = Vector2(0.65, 0.65)
 	if is_barrel:
 		add_to_group("explosive_barrels")
@@ -45,6 +45,7 @@ func _attach_flare_beacon() -> void:
 	flare_light.name = "FlareBeaconLight"
 	flare_light.color = Color("#FB7185")
 	flare_light.energy = 0.85
+	flare_light.height = 36.0
 	flare_light.texture = UITheme.radial_light_texture()
 	flare_light.texture_scale = 2.8
 	add_child(flare_light)

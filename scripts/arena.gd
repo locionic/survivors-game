@@ -248,6 +248,7 @@ func _rebuild_district_layout() -> void:
 	if is_instance_valid(_lz_pad_tag):
 		_lz_pad_tag.text = GameData.get_district_lz_label()
 	_spawn_random_street_props()
+	_spawn_street_debris()
 	_spawn_burning_barrels()
 	_build_puddle_glints()
 
@@ -258,10 +259,11 @@ func _build_street_background() -> void:
 	_canvas_modulate.color = Color(0.46, 0.52, 0.64) if GameData.selected_district == "sector_7" else Color(0.44, 0.48, 0.56)
 	add_child(_canvas_modulate)
 
-	# Asphalt road base (AI-generated seamless wet asphalt tile)
+	# Asphalt road base (AI-generated seamless wet asphalt tile with 2D normal map)
 	if ResourceLoader.exists("res://assets/textures/street_tile.png"):
 		var road_sp := Sprite2D.new()
-		road_sp.texture = load("res://assets/textures/street_tile.png")
+		road_sp.name = "StreetRoad"
+		road_sp.texture = UITheme.load_lit_texture("res://assets/textures/street_tile.png", true)
 		road_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		road_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		road_sp.region_enabled = true
@@ -406,11 +408,11 @@ func _spawn_random_street_props() -> void:
 			if old_prop.get_parent():
 				old_prop.get_parent().remove_child(old_prop)
 			old_prop.queue_free()
-	var car_tex: Texture2D = load("res://assets/textures/abandoned_car.png") if ResourceLoader.exists("res://assets/textures/abandoned_car.png") else null
-	var cruiser_tex: Texture2D = load("res://assets/textures/env/wrecked_police_cruiser.png") if ResourceLoader.exists("res://assets/textures/env/wrecked_police_cruiser.png") else null
-	var ambulance_tex: Texture2D = load("res://assets/textures/env/wrecked_ambulance.png") if ResourceLoader.exists("res://assets/textures/env/wrecked_ambulance.png") else null
-	var dumpster_tex: Texture2D = load("res://assets/textures/env/dumpster.png") if ResourceLoader.exists("res://assets/textures/env/dumpster.png") else null
-	var vend_tex: Texture2D = load("res://assets/textures/supply_vending.png") if ResourceLoader.exists("res://assets/textures/supply_vending.png") else null
+	var car_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/abandoned_car.png")
+	var cruiser_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/wrecked_police_cruiser.png")
+	var ambulance_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/wrecked_ambulance.png")
+	var dumpster_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/dumpster.png")
+	var vend_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/supply_vending.png")
 	for i in range(18):
 		var prop_pos := Vector2.ZERO
 		for _try in range(16):
@@ -471,7 +473,7 @@ func _spawn_random_street_props() -> void:
 
 func _spawn_road_markings() -> void:
 	## Places weathered 16-bit crosswalk decals and iron manhole covers at road intersections.
-	var cw_tex: Texture2D = load("res://assets/textures/env/road_crosswalk.png") if ResourceLoader.exists("res://assets/textures/env/road_crosswalk.png") else null
+	var cw_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/road_crosswalk.png")
 	if cw_tex:
 		var crosswalk_defs := [
 			[Vector2(0.0, -76.0), 0.0],
@@ -496,7 +498,7 @@ func _spawn_road_markings() -> void:
 			sp.modulate = Color(0.95, 0.94, 0.88, 0.82)
 			sp.z_index = -8
 			world_layer.add_child(sp)
-	var mh_tex: Texture2D = load("res://assets/textures/env/manhole_cover.png") if ResourceLoader.exists("res://assets/textures/env/manhole_cover.png") else null
+	var mh_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/manhole_cover.png")
 	if mh_tex:
 		for mpos in [
 			Vector2(-78.0, -148.0), Vector2(92.0, 224.0), Vector2(-240.0, 64.0),
@@ -550,7 +552,7 @@ func _spawn_sector_landmarks() -> void:
 	if ResourceLoader.exists(lz_tex_path):
 		var lz_sp := Sprite2D.new()
 		lz_sp.name = "HelipadSprite"
-		lz_sp.texture = load(lz_tex_path)
+		lz_sp.texture = UITheme.load_lit_texture(lz_tex_path)
 		lz_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		lz_sp.modulate = Color(1.0, 1.0, 1.0, 0.88)
 		lz_pad.add_child(lz_sp)
@@ -583,7 +585,7 @@ func _spawn_sector_landmarks() -> void:
 	props_layer.add_child(lz_pad)
 
 	# Concrete quarantine jersey barriers flanking Police Post, Safehouse & North Gate approaches
-	var barrier_tex: Texture2D = load("res://assets/textures/env/jersey_barrier.png") if ResourceLoader.exists("res://assets/textures/env/jersey_barrier.png") else null
+	var barrier_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/jersey_barrier.png")
 	for barrier_pos in [Vector2(-108, -420), Vector2(108, -420), Vector2(-190, -130), Vector2(-88, -720), Vector2(88, -720)]:
 		if _inside_any_house(barrier_pos, 18.0):
 			continue
@@ -615,7 +617,7 @@ func _spawn_sector_landmarks() -> void:
 			props_layer.add_child(jb)
 
 	# Defensive sandbag walls around Safehouse & Clinic approaches
-	var sandbag_tex: Texture2D = load("res://assets/textures/env/sandbag_wall.png") if ResourceLoader.exists("res://assets/textures/env/sandbag_wall.png") else null
+	var sandbag_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/sandbag_wall.png")
 	if sandbag_tex:
 		for sb_pos in [Vector2(-436.0, -92.0), Vector2(-248.0, -92.0), Vector2(268.0, -64.0)]:
 			if not _inside_any_house(sb_pos, 26.0):
@@ -623,35 +625,57 @@ func _spawn_sector_landmarks() -> void:
 
 	# District exterior landmarks
 	# 1. Safehouse rescue pad + sandbags
-	var sh_pad := ColorRect.new()
-	sh_pad.position = Vector2(-340, -260) + Vector2(-92, 4)
-	sh_pad.size = Vector2(74, 42)
-	sh_pad.color = Color(0.13, 0.55, 0.28, 0.20)
-	sh_pad.z_index = -7
-	props_layer.add_child(sh_pad)
+	var sh_pad_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/pad_safehouse.png")
+	if sh_pad_tex:
+		var sh_pad_sp := Sprite2D.new()
+		sh_pad_sp.name = "SafehouseRescuePad"
+		sh_pad_sp.texture = sh_pad_tex
+		sh_pad_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		sh_pad_sp.position = Vector2(-340, -260) + Vector2(-55, 25)
+		sh_pad_sp.modulate = Color(1.0, 1.0, 1.0, 0.92)
+		sh_pad_sp.z_index = -7
+		props_layer.add_child(sh_pad_sp)
+	else:
+		var sh_pad := ColorRect.new()
+		sh_pad.position = Vector2(-340, -260) + Vector2(-92, 4)
+		sh_pad.size = Vector2(74, 42)
+		sh_pad.color = Color(0.13, 0.55, 0.28, 0.20)
+		sh_pad.z_index = -7
+		props_layer.add_child(sh_pad)
 
 	# 2. Clinic triage red-cross mat + parked wrecked ambulance outside entrance
-	var clinic_mat := Node2D.new()
-	clinic_mat.position = Vector2(380, -240) + Vector2(-58, 126)
-	clinic_mat.z_index = -6
-	var mat_bg := ColorRect.new()
-	mat_bg.position = Vector2(-24, -14)
-	mat_bg.size = Vector2(48, 28)
-	mat_bg.color = Color(0.85, 0.90, 0.94, 0.25)
-	clinic_mat.add_child(mat_bg)
-	for cross_def in [[Vector2(-3, -9), Vector2(6, 18)], [Vector2(-9, -3), Vector2(18, 6)]]:
-		var cr := ColorRect.new()
-		cr.position = cross_def[0]
-		cr.size = cross_def[1]
-		cr.color = Color(0.86, 0.16, 0.16, 0.65)
-		clinic_mat.add_child(cr)
-	props_layer.add_child(clinic_mat)
-	var amb_landmark_tex: Texture2D = load("res://assets/textures/env/wrecked_ambulance.png") if ResourceLoader.exists("res://assets/textures/env/wrecked_ambulance.png") else null
+	var clinic_pad_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/pad_clinic_triage.png")
+	if clinic_pad_tex:
+		var clinic_pad_sp := Sprite2D.new()
+		clinic_pad_sp.name = "ClinicTriagePad"
+		clinic_pad_sp.texture = clinic_pad_tex
+		clinic_pad_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		clinic_pad_sp.position = Vector2(380, -240) + Vector2(-58, 126)
+		clinic_pad_sp.modulate = Color(1.0, 1.0, 1.0, 0.94)
+		clinic_pad_sp.z_index = -6
+		props_layer.add_child(clinic_pad_sp)
+	else:
+		var clinic_mat := Node2D.new()
+		clinic_mat.position = Vector2(380, -240) + Vector2(-58, 126)
+		clinic_mat.z_index = -6
+		var mat_bg := ColorRect.new()
+		mat_bg.position = Vector2(-24, -14)
+		mat_bg.size = Vector2(48, 28)
+		mat_bg.color = Color(0.85, 0.90, 0.94, 0.25)
+		clinic_mat.add_child(mat_bg)
+		for cross_def in [[Vector2(-3, -9), Vector2(6, 18)], [Vector2(-9, -3), Vector2(18, 6)]]:
+			var cr := ColorRect.new()
+			cr.position = cross_def[0]
+			cr.size = cross_def[1]
+			cr.color = Color(0.86, 0.16, 0.16, 0.65)
+			clinic_mat.add_child(cr)
+		props_layer.add_child(clinic_mat)
+	var amb_landmark_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/wrecked_ambulance.png")
 	if amb_landmark_tex and not _inside_any_house(Vector2(598.0, -48.0), 36.0):
 		_spawn_landmark_vehicle(amb_landmark_tex, Vector2(598.0, -48.0), Vector2(92.0, 44.0), Vector2(1.04, 1.04), "ClinicWreckedAmbulance", "ambulance", -0.14)
 
 	# 3. Diner patio booth outside Diner
-	var patio_tex: Texture2D = load("res://assets/textures/env/prop_diner_booth.png") if ResourceLoader.exists("res://assets/textures/env/prop_diner_booth.png") else null
+	var patio_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/prop_diner_booth.png")
 	if patio_tex:
 		var diner_patio := Sprite2D.new()
 		diner_patio.name = "DinerPatioBooth"
@@ -678,30 +702,62 @@ func _spawn_sector_landmarks() -> void:
 		props_layer.add_child(diner_table)
 
 	# 4. Hardware loading bay caution pad + alley dumpster
-	var hw_pad := ColorRect.new()
-	hw_pad.position = Vector2(390, 320) + Vector2(-86, -130)
-	hw_pad.size = Vector2(72, 22)
-	hw_pad.color = Color(0.92, 0.68, 0.12, 0.22)
-	hw_pad.z_index = -7
-	props_layer.add_child(hw_pad)
-	var alley_dump_tex: Texture2D = load("res://assets/textures/env/dumpster.png") if ResourceLoader.exists("res://assets/textures/env/dumpster.png") else null
+	var hw_pad_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/pad_hardware_caution.png")
+	if hw_pad_tex:
+		var hw_pad_sp := Sprite2D.new()
+		hw_pad_sp.name = "HardwareCautionPad"
+		hw_pad_sp.texture = hw_pad_tex
+		hw_pad_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		hw_pad_sp.position = Vector2(390, 320) + Vector2(-50, -119)
+		hw_pad_sp.modulate = Color(1.0, 1.0, 1.0, 0.92)
+		hw_pad_sp.z_index = -7
+		props_layer.add_child(hw_pad_sp)
+	else:
+		var hw_pad := ColorRect.new()
+		hw_pad.position = Vector2(390, 320) + Vector2(-86, -130)
+		hw_pad.size = Vector2(72, 22)
+		hw_pad.color = Color(0.92, 0.68, 0.12, 0.22)
+		hw_pad.z_index = -7
+		props_layer.add_child(hw_pad)
+	var alley_dump_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/dumpster.png")
 	if alley_dump_tex:
 		for d_pos in [Vector2(-536.0, 240.0), Vector2(564.0, 248.0)]:
 			if not _inside_any_house(d_pos, 18.0):
 				_spawn_solid_street_prop(alley_dump_tex, d_pos, Vector2(54.0, 28.0), Vector2.ONE, "AlleyDumpster")
 
 	# 5. Police Post patrol beacon strip + wrecked police cruiser
-	var pd_strip := Node2D.new()
-	pd_strip.position = Vector2(0, -560) + Vector2(0, 126)
-	pd_strip.z_index = -5
-	for b_def in [[Vector2(-24, -4), Color("#2563EB")], [Vector2(14, -4), Color("#DC2626")]]:
-		var b_rect := ColorRect.new()
-		b_rect.position = b_def[0]
-		b_rect.size = Vector2(10, 6)
-		b_rect.color = b_def[1]
-		pd_strip.add_child(b_rect)
-	props_layer.add_child(pd_strip)
-	var pd_cruiser_tex: Texture2D = load("res://assets/textures/env/wrecked_police_cruiser.png") if ResourceLoader.exists("res://assets/textures/env/wrecked_police_cruiser.png") else null
+	var pd_strip_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/pad_police_beacon.png")
+	if pd_strip_tex:
+		var pd_strip_sp := Sprite2D.new()
+		pd_strip_sp.name = "PoliceBeaconStrip"
+		pd_strip_sp.texture = pd_strip_tex
+		pd_strip_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		pd_strip_sp.position = Vector2(0, -560) + Vector2(0, 126)
+		pd_strip_sp.z_index = -5
+		var pd_add_mat := CanvasItemMaterial.new()
+		pd_add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		for glow_def in [[Vector2(-20.0, 0.0), Color(0.22, 0.56, 1.0, 0.28)], [Vector2(20.0, 0.0), Color(1.0, 0.24, 0.30, 0.28)]]:
+			var gsp := Sprite2D.new()
+			gsp.texture = UITheme.radial_light_texture()
+			gsp.material = pd_add_mat
+			gsp.position = glow_def[0]
+			gsp.scale = Vector2(0.32, 0.24)
+			gsp.modulate = glow_def[1]
+			gsp.z_index = -1
+			pd_strip_sp.add_child(gsp)
+		props_layer.add_child(pd_strip_sp)
+	else:
+		var pd_strip := Node2D.new()
+		pd_strip.position = Vector2(0, -560) + Vector2(0, 126)
+		pd_strip.z_index = -5
+		for b_def in [[Vector2(-24, -4), Color("#2563EB")], [Vector2(14, -4), Color("#DC2626")]]:
+			var b_rect := ColorRect.new()
+			b_rect.position = b_def[0]
+			b_rect.size = Vector2(10, 6)
+			b_rect.color = b_def[1]
+			pd_strip.add_child(b_rect)
+		props_layer.add_child(pd_strip)
+	var pd_cruiser_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/wrecked_police_cruiser.png")
 	if pd_cruiser_tex and not _inside_any_house(Vector2(-128.0, -398.0), 18.0):
 		_spawn_landmark_vehicle(pd_cruiser_tex, Vector2(-128.0, -398.0), Vector2(86.0, 42.0), Vector2(1.06, 1.06), "PoliceWreckedCruiser", "police", 0.18)
 
@@ -711,9 +767,9 @@ func _spawn_sector_landmarks() -> void:
 	rail_yard_node.z_index = -7
 	var s4_active := (GameData.selected_sector == "sector4")
 	rail_yard_node.visible = s4_active
-	var rail_tex: Texture2D = load("res://assets/textures/env/rail_track_tile.png") if ResourceLoader.exists("res://assets/textures/env/rail_track_tile.png") else null
-	var buf_tex: Texture2D = load("res://assets/textures/env/rail_buffer_stop.png") if ResourceLoader.exists("res://assets/textures/env/rail_buffer_stop.png") else null
-	var boxcar_tex: Texture2D = load("res://assets/textures/env/rail_boxcar.png") if ResourceLoader.exists("res://assets/textures/env/rail_boxcar.png") else null
+	var rail_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/rail_track_tile.png", true)
+	var buf_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/rail_buffer_stop.png")
+	var boxcar_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/rail_boxcar.png")
 	for track_y in [-38.0, 152.0]:
 		if rail_tex:
 			var track_sp := Sprite2D.new()
@@ -772,12 +828,25 @@ func _spawn_sector_landmarks() -> void:
 	_transit_gate_node = Node2D.new()
 	_transit_gate_node.position = Vector2(0, -760)
 	_transit_gate_node.z_index = -3
-	for gx in [-72.0, 52.0]:
-		var pillar := ColorRect.new()
-		pillar.position = Vector2(gx, -16.0)
-		pillar.size = Vector2(20.0, 32.0)
-		pillar.color = Color("#475569")
-		_transit_gate_node.add_child(pillar)
+	var gate_pillar_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/transit_gate_pillar.png")
+	for gx in [-62.0, 62.0]:
+		if gate_pillar_tex:
+			var p_sh := UITheme.make_ground_shadow(Vector2(14.0, 6.0), 10.0, 0.42)
+			p_sh.position = Vector2(gx, 14.0)
+			p_sh.z_index = -1
+			_transit_gate_node.add_child(p_sh)
+			var p_sp := Sprite2D.new()
+			p_sp.name = "TransitGatePillar"
+			p_sp.texture = gate_pillar_tex
+			p_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			p_sp.position = Vector2(gx, 0.0)
+			_transit_gate_node.add_child(p_sp)
+		else:
+			var pillar := ColorRect.new()
+			pillar.position = Vector2(gx - 10.0, -16.0)
+			pillar.size = Vector2(20.0, 32.0)
+			pillar.color = Color("#475569")
+			_transit_gate_node.add_child(pillar)
 	_transit_gate_beacon = Polygon2D.new()
 	var g_pts := PackedVector2Array()
 	for i in range(20):
@@ -797,54 +866,115 @@ func _spawn_sector_landmarks() -> void:
 	props_layer.add_child(_transit_gate_node)
 
 func _spawn_street_debris() -> void:
+	for old_d in get_tree().get_nodes_in_group("street_debris"):
+		if is_instance_valid(old_d):
+			if old_d.get_parent():
+				old_d.get_parent().remove_child(old_d)
+			old_d.queue_free()
 	var industrial := GameData.selected_district == "industrial_yard"
-	var crack_tex: Texture2D = load("res://assets/textures/env/asphalt_crack.png") if ResourceLoader.exists("res://assets/textures/env/asphalt_crack.png") else null
-	var colors := (
-		[Color("#77756A", 0.46), Color("#8A7258", 0.40), Color("#56616A", 0.48), Color("#9C947E", 0.34)]
-		if not industrial else
-		[Color("#6F7A7F", 0.52), Color("#9A6A4A", 0.42), Color("#4F5A62", 0.56), Color("#A6A18F", 0.38)]
-	)
-	for i in range(26 if not industrial else 36):
+	var crack_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/asphalt_crack.png")
+	var oil_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_oil_stain.png")
+	var rubble_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_rubble_pile.png")
+	var foliage_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_street_foliage.png")
+	var trash_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_trash_scatter.png")
+
+	# 1. Curbside foliage, rubble, and grime hugging building perimeters for organic color pop
+	var idx_corner := 0
+	for hd in _house_defs:
+		var hpos: Vector2 = hd["pos"]
+		var hhalf: Vector2 = hd["size"] * 0.5
+		var corner_offsets := [
+			Vector2(-hhalf.x - 24.0, -hhalf.y - 20.0),
+			Vector2(hhalf.x + 24.0, -hhalf.y - 18.0),
+			Vector2(-hhalf.x - 26.0, hhalf.y + 18.0),
+			Vector2(hhalf.x + 26.0, hhalf.y + 18.0),
+		]
+		for ci in range(corner_offsets.size()):
+			var cpos: Vector2 = hpos + corner_offsets[ci]
+			if _inside_any_house(cpos, 10.0):
+				continue
+			var pick_tex: Texture2D = null
+			var pick_name := "StreetDecal"
+			if (ci + idx_corner) % 3 == 0 and foliage_tex:
+				pick_tex = foliage_tex
+				pick_name = "StreetFoliage_%d_%d" % [idx_corner, ci]
+			elif (ci + idx_corner) % 3 == 1 and rubble_tex:
+				pick_tex = rubble_tex
+				pick_name = "StreetRubble_%d_%d" % [idx_corner, ci]
+			elif trash_tex:
+				pick_tex = trash_tex
+				pick_name = "StreetTrash_%d_%d" % [idx_corner, ci]
+			if pick_tex:
+				var dsp := Sprite2D.new()
+				dsp.name = pick_name
+				dsp.texture = pick_tex
+				dsp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				dsp.position = cpos
+				dsp.flip_h = ((ci + idx_corner) % 2 == 1)
+				dsp.modulate = Color(1.0, 1.0, 1.0, 0.90)
+				dsp.z_index = -6
+				dsp.add_to_group("street_debris")
+				props_layer.add_child(dsp)
+		idx_corner += 1
+
+	# 2. Mid-street weathered cracks, oil slicks, rubble, weeds & trash scatter
+	var total_decals := 42 if not industrial else 52
+	for i in range(total_decals):
 		var debris_pos := Vector2.ZERO
 		for _try in range(12):
-			var candidate := Vector2.from_angle(randf() * TAU) * randf_range(220.0, 1450.0)
-			if not _inside_any_house(candidate, 72.0):
+			var candidate := Vector2.from_angle(randf() * TAU) * randf_range(160.0, 1450.0)
+			if not _inside_any_house(candidate, 46.0):
 				debris_pos = candidate
 				break
 		if debris_pos == Vector2.ZERO:
 			continue
-		if crack_tex and i % 3 != 0:
-			var crack_sp := Sprite2D.new()
-			crack_sp.name = "AsphaltCrack_%d" % i
-			crack_sp.texture = crack_tex
-			crack_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-			crack_sp.position = debris_pos
-			crack_sp.rotation = float(randi() % 4) * (PI * 0.5)
-			var sc := randf_range(0.85, 1.35)
-			crack_sp.scale = Vector2(sc, sc)
-			crack_sp.modulate = Color(1.0, 1.0, 1.0, 0.78)
-			crack_sp.z_index = -8
-			props_layer.add_child(crack_sp)
-			continue
-		var cluster := Node2D.new()
-		cluster.position = debris_pos
-		cluster.rotation = randf() * TAU
-		cluster.z_index = -4
-		props_layer.add_child(cluster)
-		for piece_index in range(3):
-			var piece := Polygon2D.new()
-			var size := randf_range(3.0, 8.0)
-			piece.polygon = PackedVector2Array([
-				Vector2(-size, -size * 0.35),
-				Vector2(size * 0.55, -size),
-				Vector2(size, size * 0.2),
-				Vector2(-size * 0.35, size * 0.8)
-			])
-			piece.position = Vector2(randf_range(-10.0, 10.0), randf_range(-7.0, 7.0))
-			piece.rotation = randf() * TAU
-			piece.color = colors[randi() % colors.size()]
-			piece.z_index = -4
-			cluster.add_child(piece)
+		var tex: Texture2D = null
+		var dname := "StreetDecal_%d" % i
+		var z_val := -8
+		var alpha := 0.86
+		var bucket := i % 6
+		if bucket in [0, 1] and crack_tex:
+			tex = crack_tex
+			dname = "AsphaltCrack_%d" % i
+			alpha = 0.78
+		elif bucket == 2 and oil_tex:
+			tex = oil_tex
+			dname = "StreetOilStain_%d" % i
+			alpha = 0.82
+		elif bucket == 3 and rubble_tex:
+			tex = rubble_tex
+			dname = "StreetRubble_%d" % i
+			z_val = -6
+			alpha = 0.92
+		elif bucket == 4 and foliage_tex:
+			tex = foliage_tex
+			dname = "StreetFoliage_%d" % i
+			z_val = -6
+			alpha = 0.92
+		elif trash_tex:
+			tex = trash_tex
+			dname = "StreetTrash_%d" % i
+			z_val = -7
+			alpha = 0.88
+		elif crack_tex:
+			tex = crack_tex
+			dname = "AsphaltCrack_%d" % i
+		if tex:
+			var sp := Sprite2D.new()
+			sp.name = dname
+			sp.texture = tex
+			sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			sp.position = debris_pos
+			if tex == crack_tex or tex == oil_tex:
+				sp.rotation = float(randi() % 4) * (PI * 0.5)
+			else:
+				sp.flip_h = (randi() % 2 == 1)
+			var sc := randf_range(0.90, 1.25)
+			sp.scale = Vector2(sc, sc)
+			sp.modulate = Color(1.0, 1.0, 1.0, alpha)
+			sp.z_index = z_val
+			sp.add_to_group("street_debris")
+			props_layer.add_child(sp)
 
 func _spawn_burning_barrels() -> void:
 	var barrel_sf_path := "res://assets/textures/custom/burning_barrel_spriteframes.tres"
@@ -886,6 +1016,7 @@ func _spawn_burning_barrels() -> void:
 		glow.texture_scale = 2.4
 		glow.color = Color("#FF7A18")
 		glow.energy = 0.38
+		glow.height = 48.0
 		glow.blend_mode = Light2D.BLEND_MODE_ADD
 		glow.range_z_min = -20
 		glow.range_z_max = 250
@@ -1133,7 +1264,7 @@ func _on_touch_interact_pressed() -> void:
 			return
 
 func _add_streetlamps() -> void:
-	var lamp_tex: Texture2D = load("res://assets/textures/env/streetlamp.png") if ResourceLoader.exists("res://assets/textures/env/streetlamp.png") else null
+	var lamp_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/streetlamp.png")
 	var positions := [
 		Vector2(-640, -640), Vector2(0, -640), Vector2(640, -640),
 		Vector2(-640, 0), Vector2(640, 0),
@@ -1146,6 +1277,7 @@ func _add_streetlamps() -> void:
 		light.texture = UITheme.radial_light_texture()
 		light.color = Color("#FFC672")
 		light.energy = 0.68
+		light.height = 96.0
 		light.texture_scale = 2.05
 		light.position = lamp_pos
 		world_layer.add_child(light)
@@ -2406,7 +2538,7 @@ func _spawn_extraction_chopper() -> void:
 	if ResourceLoader.exists(hull_path):
 		var hull_sp := Sprite2D.new()
 		hull_sp.name = "ChopperHull"
-		hull_sp.texture = load(hull_path) as Texture2D
+		hull_sp.texture = UITheme.load_lit_texture(hull_path)
 		hull_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		hull_sp.z_index = 1
 		_chopper_node.add_child(hull_sp)
@@ -2421,7 +2553,7 @@ func _spawn_extraction_chopper() -> void:
 	if ResourceLoader.exists(rotor_path):
 		_chopper_rotor = Sprite2D.new()
 		_chopper_rotor.name = "ChopperRotor"
-		_chopper_rotor.texture = load(rotor_path) as Texture2D
+		_chopper_rotor.texture = UITheme.load_lit_texture(rotor_path)
 		_chopper_rotor.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		_chopper_rotor.position = Vector2(-10.0, -14.0)
 		_chopper_rotor.z_index = 2
@@ -2432,6 +2564,7 @@ func _spawn_extraction_chopper() -> void:
 	spotlight.texture = UITheme.radial_light_texture()
 	spotlight.color = Color("#FEF08A")
 	spotlight.energy = 0.92
+	spotlight.height = 120.0
 	spotlight.texture_scale = 2.6
 	spotlight.position = Vector2(-56.0, 14.0)
 	_chopper_node.add_child(spotlight)

@@ -56,6 +56,8 @@ var _generator_prompt: WorldInteractionPrompt = null
 var _generator_hum_cd: float = 0.0
 var _generator_vib_t: float = 0.0
 var _generator_emp_cd: float = 2.0
+var _neon_glow_sprite: Sprite2D = null
+var _neon_clock: float = 0.0
 
 func _ready() -> void:
 	add_to_group("houses")
@@ -80,7 +82,7 @@ func _build_house() -> void:
 	if ResourceLoader.exists(sidewalk_tex_path):
 		var sidewalk_sp := Sprite2D.new()
 		sidewalk_sp.name = "Sidewalk"
-		sidewalk_sp.texture = load(sidewalk_tex_path)
+		sidewalk_sp.texture = UITheme.load_lit_texture(sidewalk_tex_path, true)
 		sidewalk_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		sidewalk_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		sidewalk_sp.region_enabled = true
@@ -127,7 +129,7 @@ func _build_house() -> void:
 	if ResourceLoader.exists(floor_tex_path):
 		var floor_sp := Sprite2D.new()
 		floor_sp.name = "InteriorFloor"
-		floor_sp.texture = load(floor_tex_path)
+		floor_sp.texture = UITheme.load_lit_texture(floor_tex_path, true)
 		floor_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		floor_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		floor_sp.region_enabled = true
@@ -160,6 +162,7 @@ func _build_house() -> void:
 	interior_light.texture = UITheme.radial_light_texture()
 	interior_light.color = Color("#FFB454") if is_safehouse() else _house_accent_color()
 	interior_light.energy = 0.52 if is_safehouse() else 0.62
+	interior_light.height = 76.0
 	interior_light.texture_scale = 2.1 if is_safehouse() else 1.9
 	interior_light.z_index = -2
 	add_child(interior_light)
@@ -212,7 +215,8 @@ func _build_house() -> void:
 	var roof_tex_path := "res://assets/textures/house_roof_pixel.png" if ResourceLoader.exists("res://assets/textures/house_roof_pixel.png") else "res://assets/textures/house_roof.webp"
 	if ResourceLoader.exists(roof_tex_path):
 		var roof_sp := Sprite2D.new()
-		roof_sp.texture = load(roof_tex_path)
+		roof_sp.name = "RoofSurface"
+		roof_sp.texture = UITheme.load_lit_texture(roof_tex_path, true)
 		roof_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		roof_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		roof_sp.region_enabled = true
@@ -307,7 +311,7 @@ func _add_roof_architecture(hw: float, hh: float, door_w: float) -> void:
 	if ResourceLoader.exists("res://assets/textures/env/roof_hvac.png"):
 		var hvac_sp := Sprite2D.new()
 		hvac_sp.name = "RoofHVAC"
-		hvac_sp.texture = load("res://assets/textures/env/roof_hvac.png") as Texture2D
+		hvac_sp.texture = UITheme.load_lit_texture("res://assets/textures/env/roof_hvac.png")
 		hvac_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		hvac_sp.position = Vector2(-hw + 44.0, -hh + 36.0)
 		_roof_node.add_child(hvac_sp)
@@ -346,7 +350,7 @@ func _add_roof_architecture(hw: float, hh: float, door_w: float) -> void:
 	if ResourceLoader.exists("res://assets/textures/env/roof_skylight.png"):
 		var sky_sp := Sprite2D.new()
 		sky_sp.name = "RoofSkylight"
-		sky_sp.texture = load("res://assets/textures/env/roof_skylight.png") as Texture2D
+		sky_sp.texture = UITheme.load_lit_texture("res://assets/textures/env/roof_skylight.png")
 		sky_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		sky_sp.position = Vector2(hw - 48.0, -hh + 36.0)
 		_roof_node.add_child(sky_sp)
@@ -374,7 +378,7 @@ func _add_roof_architecture(hw: float, hh: float, door_w: float) -> void:
 	if ResourceLoader.exists("res://assets/textures/env/roof_vent.png"):
 		var vent_sp := Sprite2D.new()
 		vent_sp.name = "RoofVent"
-		vent_sp.texture = load("res://assets/textures/env/roof_vent.png") as Texture2D
+		vent_sp.texture = UITheme.load_lit_texture("res://assets/textures/env/roof_vent.png")
 		vent_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		vent_sp.position = Vector2(hw - 34.0, hh - 38.0)
 		_roof_node.add_child(vent_sp)
@@ -397,7 +401,7 @@ func _add_roof_architecture(hw: float, hh: float, door_w: float) -> void:
 	if ResourceLoader.exists("res://assets/textures/env/door_awning.png"):
 		var awning_sp := Sprite2D.new()
 		awning_sp.name = "DoorAwning"
-		awning_sp.texture = load("res://assets/textures/env/door_awning.png") as Texture2D
+		awning_sp.texture = UITheme.load_lit_texture("res://assets/textures/env/door_awning.png")
 		awning_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		awning_sp.position = Vector2(0.0, hh + 3.0)
 		awning_sp.modulate = _house_accent_color().lightened(0.08)
@@ -408,6 +412,52 @@ func _add_roof_architecture(hw: float, hh: float, door_w: float) -> void:
 		awning.size = Vector2(door_w + 16.0, 10.0)
 		awning.color = _house_accent_color().darkened(0.35)
 		_roof_node.add_child(awning)
+
+	_add_neon_signage(hh)
+
+func _add_neon_signage(hh: float) -> void:
+	var theme_key := _resolved_theme()
+	var sign_path := "res://assets/textures/env/sign_neon_industrial.png"
+	var glow_col := Color("#F59E0B")
+	match theme_key:
+		"clinic":
+			sign_path = "res://assets/textures/env/sign_neon_clinic.png"
+			glow_col = Color("#4ADE80")
+		"diner":
+			sign_path = "res://assets/textures/env/sign_neon_diner.png"
+			glow_col = Color("#FB7185")
+		"hardware":
+			sign_path = "res://assets/textures/env/sign_neon_hardware.png"
+			glow_col = Color("#38BDF8")
+		"police":
+			sign_path = "res://assets/textures/env/sign_neon_police.png"
+			glow_col = Color("#60A5FA")
+		"safehouse":
+			sign_path = "res://assets/textures/env/sign_neon_safehouse.png"
+			glow_col = Color("#FBBF24")
+	if not ResourceLoader.exists(sign_path):
+		return
+	var sign_pos := Vector2(0.0, hh - 9.0)
+	var add_mat := CanvasItemMaterial.new()
+	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	var glow_sp := Sprite2D.new()
+	glow_sp.name = "BuildingNeonGlow"
+	glow_sp.texture = UITheme.radial_light_texture()
+	glow_sp.material = add_mat
+	glow_sp.position = sign_pos + Vector2(0.0, 2.0)
+	glow_sp.scale = Vector2(0.68, 0.30)
+	glow_sp.modulate = Color(glow_col.r, glow_col.g, glow_col.b, 0.24)
+	glow_sp.z_index = 2
+	_roof_node.add_child(glow_sp)
+	_neon_glow_sprite = glow_sp
+
+	var sign_sp := Sprite2D.new()
+	sign_sp.name = "BuildingNeonSign"
+	sign_sp.texture = load(sign_path) as Texture2D
+	sign_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sign_sp.position = sign_pos
+	sign_sp.z_index = 3
+	_roof_node.add_child(sign_sp)
 
 func _add_front_facade(hw: float, hh: float, side_w: float, door_w: float) -> void:
 	## 3/4 top-down exterior front wall facade sitting below the roof eaves (hh + 6).
@@ -520,7 +570,7 @@ func _add_workbench() -> void:
 		station.add_child(bench_sh)
 		var bench_sp := Sprite2D.new()
 		bench_sp.name = "WorkbenchSprite"
-		bench_sp.texture = load(bench_tex_path)
+		bench_sp.texture = UITheme.load_lit_texture(bench_tex_path)
 		bench_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		bench_sp.z_index = 1
 		station.add_child(bench_sp)
@@ -541,6 +591,7 @@ func _add_workbench() -> void:
 	light.texture = UITheme.radial_light_texture()
 	light.color = Color("#FFB454")
 	light.energy = 0.55
+	light.height = 64.0
 	light.texture_scale = 2.3
 	station.add_child(light)
 
@@ -548,6 +599,7 @@ func _add_workbench() -> void:
 	lantern_glow.texture = UITheme.radial_light_texture()
 	lantern_glow.color = Color("#F59E0B")
 	lantern_glow.energy = 0.8
+	lantern_glow.height = 42.0
 	lantern_glow.texture_scale = 0.65
 	lantern_glow.position = Vector2(7, -11)
 	station.add_child(lantern_glow)
@@ -656,6 +708,7 @@ func _add_doorway_highlight(house_half_height: float) -> void:
 		threshold_light.texture = UITheme.radial_light_texture()
 		threshold_light.color = _house_accent_color()
 		threshold_light.energy = 0.45
+		threshold_light.height = 56.0
 		threshold_light.texture_scale = 0.8
 		threshold_light.position = Vector2(0.0, house_half_height - 16.0)
 		threshold_light.z_index = -1
@@ -677,7 +730,7 @@ func _resolved_theme() -> String:
 func _add_sprite_prop(tex_path: String, prop_center: Vector2, prop_scale: Vector2 = Vector2.ONE, z: int = -3, prop_name: String = "") -> Sprite2D:
 	if not ResourceLoader.exists(tex_path):
 		return null
-	var tex := load(tex_path) as Texture2D
+	var tex := UITheme.load_lit_texture(tex_path)
 	if tex == null:
 		return null
 	var sz := tex.get_size() * prop_scale
@@ -708,6 +761,7 @@ func _add_thematic_props(hw: float, hh: float) -> void:
 			_generator_light.texture = UITheme.radial_light_texture()
 			_generator_light.color = Color("#FFCA62")
 			_generator_light.energy = 0.0
+			_generator_light.height = 88.0
 			_generator_light.texture_scale = 3.2
 			_generator_light.position = _generator_position
 			_generator_light.z_index = -1
@@ -730,6 +784,7 @@ func _add_thematic_props(hw: float, hh: float) -> void:
 			cabinet_light.texture = UITheme.radial_light_texture()
 			cabinet_light.color = Color("#4ADE80")
 			cabinet_light.energy = 0.52
+			cabinet_light.height = 46.0
 			cabinet_light.texture_scale = 0.7
 			cabinet_light.position = Vector2(hw - 42, -hh + 52)
 			add_child(cabinet_light)
@@ -749,6 +804,7 @@ func _add_thematic_props(hw: float, hh: float) -> void:
 			neon.texture = UITheme.radial_light_texture()
 			neon.color = Color("#FB7185")
 			neon.energy = 0.58
+			neon.height = 54.0
 			neon.texture_scale = 1.0
 			neon.position = Vector2(0, -hh + 30)
 			add_child(neon)
@@ -770,6 +826,7 @@ func _add_thematic_props(hw: float, hh: float) -> void:
 			gen_glow.texture = UITheme.radial_light_texture()
 			gen_glow.color = Color("#38BDF8")
 			gen_glow.energy = 0.55
+			gen_glow.height = 60.0
 			gen_glow.texture_scale = 1.1
 			gen_glow.position = Vector2(0.0, -hh + 48.0)
 			add_child(gen_glow)
@@ -893,7 +950,7 @@ func _add_interactive_door(center: Vector2, door_w: float, wall_t: float) -> voi
 	if ResourceLoader.exists("res://assets/textures/env/door_leaf.png"):
 		var leaf_sp := Sprite2D.new()
 		leaf_sp.name = "DoorLeafSprite"
-		leaf_sp.texture = load("res://assets/textures/env/door_leaf.png") as Texture2D
+		leaf_sp.texture = UITheme.load_lit_texture("res://assets/textures/env/door_leaf.png")
 		leaf_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		leaf_sp.centered = false
 		leaf_sp.position = Vector2(0.0, -7.0)
@@ -1115,7 +1172,7 @@ func _add_interactive_window(center: Vector2, side: float, win_h: float, wall_t:
 		for st_key in ["closed", "open", "broken", "cleared"]:
 			var tp := "res://assets/textures/env/win_%s.png" % st_key
 			if ResourceLoader.exists(tp):
-				_window_textures[st_key] = load(tp) as Texture2D
+				_window_textures[st_key] = UITheme.load_lit_texture(tp)
 
 	var win_sprite: Sprite2D = null
 	if _window_textures.has("closed"):
@@ -1417,6 +1474,10 @@ func get_window_approach_points(idx: int) -> Dictionary:
 	}
 
 func _process(delta: float) -> void:
+	_neon_clock += delta
+	if is_instance_valid(_neon_glow_sprite):
+		var pulse := 0.20 + 0.06 * sin(_neon_clock * 3.4 + position.x * 0.02)
+		_neon_glow_sprite.modulate.a = pulse
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	if _roof_node:
 		var peeking_window := false

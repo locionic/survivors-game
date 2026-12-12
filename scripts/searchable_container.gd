@@ -45,7 +45,7 @@ func _build_visual() -> void:
 	if ResourceLoader.exists(closed_path):
 		_sprite = Sprite2D.new()
 		_sprite.name = "ContainerSprite"
-		_sprite.texture = load(closed_path) as Texture2D
+		_sprite.texture = UITheme.load_lit_texture(closed_path)
 		_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		_sprite.z_index = 1
 		add_child(_sprite)
@@ -81,7 +81,7 @@ func _apply_searched_visual() -> void:
 	var open_path := "res://assets/textures/env/container_%s_open.png" % _sprite_key()
 	if is_instance_valid(_sprite):
 		if ResourceLoader.exists(open_path):
-			_sprite.texture = load(open_path) as Texture2D
+			_sprite.texture = UITheme.load_lit_texture(open_path)
 		_sprite.modulate = Color(0.74, 0.76, 0.80, 0.92)
 	elif is_instance_valid(_fallback_lid):
 		_fallback_lid.position.y -= 5.0

@@ -257,9 +257,9 @@ func _build_ui() -> void:
 	portrait_badge.custom_minimum_size = Vector2(86, 86)
 	portrait_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var badge_sb := StyleBoxFlat.new()
-	badge_sb.bg_color = Color("#202835")
-	badge_sb.border_color = Color("#3B4961")
-	badge_sb.set_border_width_all(1)
+	badge_sb.bg_color = Color("#263345")
+	badge_sb.border_color = UITheme.CYAN
+	badge_sb.set_border_width_all(2)
 	badge_sb.set_corner_radius_all(8)
 	badge_sb.set_content_margin_all(2)
 	portrait_badge.add_theme_stylebox_override("panel", badge_sb)
@@ -274,7 +274,7 @@ func _build_ui() -> void:
 	portrait_glow.texture = UITheme.radial_light_texture()
 	portrait_glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait_glow.stretch_mode = TextureRect.STRETCH_SCALE
-	portrait_glow.modulate = Color(0.55, 0.72, 0.92, 0.36)
+	portrait_glow.modulate = Color(0.62, 0.82, 1.0, 0.52)
 	portrait_stack.add_child(portrait_glow)
 
 	op_portrait = TextureRect.new()

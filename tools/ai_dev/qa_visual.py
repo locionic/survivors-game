@@ -8,8 +8,11 @@ import base64
 import functools
 import http.server
 import json
+import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -560,6 +563,47 @@ def _critique_screen(
         return _local_screen_fallback(screen_id, png_path, str(exc)[:120])
 
 
+def _critique_screens_modal(
+    captures: Dict[str, Path],
+    screens: List[Tuple[str, str]] = QA_SCREENS,
+) -> Optional[Dict[str, Dict[str, Any]]]:
+    """Batch-critique captured screenshots on Modal GPU using Qwen2.5-VL."""
+    modal_bin = shutil.which("modal")
+    modal_script = SCRIPT_DIR / "modal_vlm_qa.py"
+    if not modal_bin or not modal_script.is_file():
+        return None
+    manifest = [
+        {"screen_id": sid, "desc": desc, "path": str(captures[sid])}
+        for sid, desc in screens
+        if sid in captures and captures[sid].is_file()
+    ]
+    if not manifest:
+        return None
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        manifest_path = tmp / "manifest.json"
+        out_path = tmp / "modal_vlm_results.json"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        cmd = [
+            modal_bin,
+            "run",
+            str(modal_script),
+            "--manifest-json",
+            str(manifest_path),
+            "--out-json",
+            str(out_path),
+        ]
+        print(f"[qa_visual] Running Modal Qwen2.5-VL batch critic on {len(manifest)} screens...")
+        proc = subprocess.run(cmd, cwd=str(REPO_ROOT), check=False)
+        if proc.returncode != 0 or not out_path.is_file():
+            print(f"[qa_visual] Modal VLM critic failed (exit={proc.returncode}); falling back.", file=sys.stderr)
+            return None
+        parsed = json.loads(out_path.read_text(encoding="utf-8"))
+        if not isinstance(parsed, list):
+            return None
+        return {str(row.get("screen", "")): row for row in parsed if isinstance(row, dict)}
+
+
 def _write_qa_report_md(
     results: List[Dict[str, Any]],
     overview_path: Path,
@@ -598,6 +642,11 @@ def _write_qa_report_md(
         else:
             lines.append("- None detected")
         lines.append("")
+        if r.get("visual_strengths"):
+            lines.append("**Visual Strengths:**")
+            for item in r["visual_strengths"]:
+                lines.append(f"- {item}")
+            lines.append("")
         lines.append("**Top 3 Fixes:**")
         if r["top_3_fixes"]:
             for item in r["top_3_fixes"]:
@@ -752,28 +801,26 @@ def _capture_web_6screens() -> Tuple[Dict[str, Path], List[str]]:
 
 
 def _prepare_web_export(skip_export: bool) -> None:
+    web_dir = REPO_ROOT / "build" / "web"
+    html_path = web_dir / "index.html"
+    pck_path = web_dir / "index.pck"
     if not skip_export:
         subprocess.run(["godot", "--headless", "--path", str(REPO_ROOT), "--import"], check=True)
-        web_html = REPO_ROOT / "build" / "web" / "index.html"
         templates_dir = Path.home() / ".local" / "share" / "godot" / "export_templates" / "4.3.stable"
         has_tpl = (templates_dir / "web_nothreads_release.zip").is_file() or (
             templates_dir / "web_nothreads.zip"
         ).is_file()
-        if has_tpl or not web_html.is_file():
+        if has_tpl or not html_path.is_file():
             subprocess.run(["bash", str(REPO_ROOT / "export_web.sh")], cwd=str(REPO_ROOT), check=True)
         else:
-            pck_path = REPO_ROOT / "build" / "web" / "index.pck"
             subprocess.run(
                 ["godot", "--headless", "--path", str(REPO_ROOT), "--export-pack", "Web", str(pck_path)],
                 check=True,
             )
-    subprocess.run(
-        ["python3", str(REPO_ROOT / "tools" / "ai_dev" / "prepare_web_build.py")],
-        check=True,
-    )
-    web_dir = REPO_ROOT / "build" / "web"
-    html_path = web_dir / "index.html"
-    pck_path = web_dir / "index.pck"
+        subprocess.run(
+            ["python3", str(REPO_ROOT / "tools" / "ai_dev" / "prepare_web_build.py")],
+            check=True,
+        )
     if not html_path.is_file() or not pck_path.is_file():
         raise FileNotFoundError("Web HTML/PCK export is missing")
 
@@ -781,29 +828,60 @@ def _prepare_web_export(skip_export: bool) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Capture 6 game states at 960x540 and run Visual QA audit.")
     parser.add_argument("--skip-export", action="store_true", help="Reuse build/web.")
+    parser.add_argument("--skip-capture", action="store_true", help="Reuse existing PNGs in tools/ai_dev/out/qa_screens/.")
     parser.add_argument("--skip-qa", action="store_true", help="Capture 6 screens + overview without vision API calls.")
-    parser.add_argument("--model", type=str, default="gemini-4-neon-medium", help="free-gemini-api model for critique.")
+    parser.add_argument(
+        "--critic",
+        choices=("auto", "modal", "tailscale"),
+        default="auto",
+        help="Vision critic backend: auto (Tailscale -> Modal Qwen2.5-VL -> local), modal, or tailscale.",
+    )
+    parser.add_argument("--model", type=str, default="gemini-4-neon-medium", help="free-gemini-api model for tailscale critique.")
     parser.add_argument("--dry-run", action="store_true", help="Create synthetic 6-screen artifacts without browser or API.")
     args = parser.parse_args()
     if args.dry_run:
         return _run_dry_run()
 
     QA_SCREENS_DIR.mkdir(parents=True, exist_ok=True)
-    try:
-        _prepare_web_export(args.skip_export)
-    except Exception as exc:
-        print(f"[qa_visual] Web export preparation failed: {exc}", file=sys.stderr)
-        return 2
+    browser_errors: List[str] = []
+    if args.skip_capture:
+        captures = {sid: QA_SCREENS_DIR / f"{sid}.png" for sid, _ in QA_SCREENS}
+        missing = [sid for sid, p in captures.items() if not p.is_file()]
+        if missing:
+            print(f"[qa_visual] --skip-capture missing PNGs: {missing}", file=sys.stderr)
+            return 2
+    else:
+        try:
+            _prepare_web_export(args.skip_export)
+        except Exception as exc:
+            print(f"[qa_visual] Web export preparation failed: {exc}", file=sys.stderr)
+            return 2
+        captures, browser_errors = _capture_web_6screens()
 
-    captures, browser_errors = _capture_web_6screens()
     overview = _make_overview_6up(captures, QA_SCREENS_DIR / "overview_6up.png")
     results: List[Dict[str, Any]] = []
-    for screen_id, desc in QA_SCREENS:
-        if args.skip_qa:
+    if args.skip_qa:
+        for screen_id, _ in QA_SCREENS:
             results.append(_local_screen_fallback(screen_id, captures[screen_id], "skip-qa"))
+    else:
+        has_tailscale = bool(os.environ.get("TAILSCALE_AI_HOST", "").strip())
+        use_modal = args.critic == "modal" or (args.critic == "auto" and not has_tailscale)
+        modal_map: Optional[Dict[str, Dict[str, Any]]] = None
+        if use_modal:
+            modal_map = _critique_screens_modal(captures, QA_SCREENS)
+        if modal_map is not None:
+            for screen_id, _ in QA_SCREENS:
+                if screen_id in modal_map:
+                    results.append(modal_map[screen_id])
+                else:
+                    results.append(_local_screen_fallback(screen_id, captures[screen_id], "modal-missing"))
         else:
-            print(f"[qa_visual] Critiquing {screen_id} with {args.model}...")
-            results.append(_critique_screen(screen_id, desc, captures[screen_id], model=args.model))
+            for screen_id, desc in QA_SCREENS:
+                if args.critic == "modal":
+                    results.append(_local_screen_fallback(screen_id, captures[screen_id], "modal-unavailable"))
+                else:
+                    print(f"[qa_visual] Critiquing {screen_id} with {args.model}...")
+                    results.append(_critique_screen(screen_id, desc, captures[screen_id], model=args.model))
 
     report_md = _write_qa_report_md(results, overview, browser_errors, QA_SCREENS_DIR)
     print(f"[qa_visual] Saved 6 screens, {overview}, and {report_md}")

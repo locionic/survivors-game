@@ -593,6 +593,41 @@ func _on_next_wave() -> void:
 	if not mid_wave:
 		emit_signal("wave_continue")
 
+func _make_framed_icon(tex: Texture2D, accent: Color, box_size: Vector2) -> PanelContainer:
+	var frame := PanelContainer.new()
+	frame.name = "IconFrame"
+	frame.custom_minimum_size = box_size
+	frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#0B111A")
+	sb.border_color = Color(accent.r, accent.g, accent.b, 0.72)
+	sb.set_border_width_all(1)
+	sb.border_width_bottom = 2
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(3)
+	frame.add_theme_stylebox_override("panel", sb)
+
+	var stack := Control.new()
+	stack.custom_minimum_size = box_size - Vector2(6.0, 6.0)
+	frame.add_child(stack)
+
+	var glow := TextureRect.new()
+	glow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	glow.texture = UITheme.radial_light_texture()
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.stretch_mode = TextureRect.STRETCH_SCALE
+	glow.modulate = Color(accent.r, accent.g, accent.b, 0.28)
+	stack.add_child(glow)
+
+	var icon := TextureRect.new()
+	icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+	icon.texture = tex
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	stack.add_child(icon)
+	return frame
+
 func _refresh() -> void:
 	title_lbl.text = GameData.t("SAFEHOUSE WORKBENCH — WAVE %d", "BÀN CHẾ TẠO — ĐỢT %d") % GameData.current_wave
 	gold_lbl.text = GameData.t("SCRAP: %d", "PHẾ LIỆU: %d") % GameData.run_gold
@@ -626,13 +661,8 @@ func _refresh() -> void:
 		if has_w:
 			var wid: String = GameData.equipped_weapons[i]["id"]
 			var wdata: Dictionary = GameData.WEAPONS[wid]
-			var icon := TextureRect.new()
-			icon.custom_minimum_size = Vector2(36, 30)
-			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			icon.texture = load(wdata["texture"]) if ResourceLoader.exists(wdata["texture"]) else null
-			svb.add_child(icon)
+			var w_tex: Texture2D = load(wdata["texture"]) if ResourceLoader.exists(wdata["texture"]) else null
+			svb.add_child(_make_framed_icon(w_tex, bcol, Vector2(46, 36)))
 			var lbl := Label.new()
 			lbl.text = "%s T%d" % [GameData.t(wdata["name_en"], wdata["name_vi"]), tier]
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -727,14 +757,12 @@ func _refresh() -> void:
 		desc_lbl.add_theme_color_override("font_color", UITheme.MUTED)
 		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		var offer_icon := TextureRect.new()
-		offer_icon.custom_minimum_size = Vector2(48, 44)
-		offer_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		offer_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var offer_tex: Texture2D = null
+		var is_synergy := false
 
 		if offer["type"] == "weapon":
 			var w: Dictionary = GameData.WEAPONS[offer["id"]]
-			offer_icon.texture = load(w["texture"]) if ResourceLoader.exists(w["texture"]) else null
+			offer_tex = load(w["texture"]) if ResourceLoader.exists(w["texture"]) else null
 			name_lbl.text = "%s (T%d)" % [GameData.t(w["name_en"], w["name_vi"]), tier]
 			name_lbl.add_theme_color_override("font_color", rarity_color)
 			var rof := 1.0 / maxf(0.05, float(w["cooldown"]))
@@ -742,13 +770,14 @@ func _refresh() -> void:
 				int(w["damage"]) * int(w["pellets"]), rof, int(w["pierce"])
 			]
 		elif offer["type"] == "perk":
+			is_synergy = true
 			var perk: Dictionary = offer["data"]
 			var p_icon := _perk_icon_path(perk)
-			offer_icon.texture = load(p_icon) if ResourceLoader.exists(p_icon) else null
-			rarity_lbl.text = GameData.t("SYNERGY • %s" % str(perk.get("tag", "PERK")), "HIỆP LỰC • %s" % str(perk.get("tag", "KỸ NĂNG")))
-			rarity_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+			offer_tex = load(p_icon) if ResourceLoader.exists(p_icon) else null
+			rarity_lbl.text = "✦ " + GameData.t("SYNERGY • %s" % str(perk.get("tag", "PERK")), "HIỆP LỰC • %s" % str(perk.get("tag", "KỸ NĂNG")))
+			rarity_lbl.add_theme_color_override("font_color", Color("#FDE047"))
 			name_lbl.text = GameData.t(str(perk["name_en"]), str(perk["name_vi"]))
-			name_lbl.add_theme_color_override("font_color", Color("#C084FC"))
+			name_lbl.add_theme_color_override("font_color", Color("#D8B4FE"))
 			desc_lbl.text = GameData.t(str(perk["desc_en"]), str(perk["desc_vi"]))
 		elif offer["type"] == "bim":
 			var b: Dictionary = GameData.BIMS[offer["id"]]
@@ -758,14 +787,29 @@ func _refresh() -> void:
 		else:
 			var item: Dictionary = offer["data"]
 			var icon_path := _gear_icon_path(item)
-			offer_icon.texture = load(icon_path) if ResourceLoader.exists(icon_path) else null
+			offer_tex = load(icon_path) if ResourceLoader.exists(icon_path) else null
 			name_lbl.text = GameData.t(item["name_en"], item["name_vi"])
 			name_lbl.add_theme_color_override("font_color", rarity_color)
 			desc_lbl.text = GameData.t(item["desc_en"], item["desc_vi"])
 
-		offer_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		cvb.add_child(offer_icon)
-		cvb.add_child(rarity_lbl)
+		cvb.add_child(_make_framed_icon(offer_tex, rarity_color, Vector2(60, 50)))
+		if is_synergy:
+			var tag_pill := PanelContainer.new()
+			tag_pill.name = "SynergyTagPill"
+			var pill_sb := StyleBoxFlat.new()
+			pill_sb.bg_color = Color("#2E1065", 0.85)
+			pill_sb.border_color = Color("#A855F7")
+			pill_sb.set_border_width_all(1)
+			pill_sb.set_corner_radius_all(4)
+			pill_sb.content_margin_left = 6
+			pill_sb.content_margin_right = 6
+			pill_sb.content_margin_top = 1
+			pill_sb.content_margin_bottom = 1
+			tag_pill.add_theme_stylebox_override("panel", pill_sb)
+			tag_pill.add_child(rarity_lbl)
+			cvb.add_child(tag_pill)
+		else:
+			cvb.add_child(rarity_lbl)
 		cvb.add_child(name_lbl)
 		cvb.add_child(desc_lbl)
 

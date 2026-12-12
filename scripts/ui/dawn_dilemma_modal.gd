@@ -151,16 +151,16 @@ func _unhandled_input(event: InputEvent) -> void:
 func _build_ui() -> void:
 	var dim := ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.015, 0.024, 0.04, 0.84)
+	dim.color = Color(0.01, 0.016, 0.028, 0.88)
 	add_child(dim)
 
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -330
-	panel.offset_right = 330
-	panel.offset_top = -170
-	panel.offset_bottom = 170
-	panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 1))
+	panel.offset_left = -336
+	panel.offset_right = 336
+	panel.offset_top = -176
+	panel.offset_bottom = 176
+	panel.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.055, 0.075, 0.11, 0.97), UITheme.AMBER, 8, 2))
 	dim.add_child(panel)
 
 	var vb := VBoxContainer.new()
@@ -169,7 +169,7 @@ func _build_ui() -> void:
 
 	title_lbl = Label.new()
 	title_lbl.add_theme_font_size_override("font_size", 18)
-	title_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	title_lbl.add_theme_color_override("font_color", Color("#FCD34D"))
 	if UITheme.bold_font():
 		title_lbl.add_theme_font_override("font", UITheme.bold_font())
 	vb.add_child(title_lbl)
@@ -183,18 +183,26 @@ func _build_ui() -> void:
 	body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body_lbl.add_theme_font_size_override("font_size", 14)
-	body_lbl.add_theme_color_override("font_color", UITheme.TEXT)
+	body_lbl.add_theme_color_override("font_color", Color("#F1F5F9"))
 	vb.add_child(body_lbl)
 
 	btn_a = Button.new()
-	btn_a.custom_minimum_size = Vector2(0, 44)
-	UITheme.style_button(btn_a, UITheme.CARD_BG, UITheme.AMBER, UITheme.TEXT)
+	btn_a.custom_minimum_size = Vector2(0, 46)
+	btn_a.add_theme_font_size_override("font_size", 14)
+	UITheme.style_button(btn_a, Color("#3B2810"), Color("#F59E0B"), Color("#FEF3C7"))
+	var sb_a := btn_a.get_theme_stylebox("normal") as StyleBoxFlat
+	if sb_a:
+		sb_a.set_border_width_all(2)
 	btn_a.pressed.connect(func(): _choose(true))
 	vb.add_child(btn_a)
 
 	btn_b = Button.new()
-	btn_b.custom_minimum_size = Vector2(0, 44)
-	UITheme.style_button(btn_b, UITheme.CARD_BG, UITheme.BORDER, UITheme.MUTED)
+	btn_b.custom_minimum_size = Vector2(0, 46)
+	btn_b.add_theme_font_size_override("font_size", 14)
+	UITheme.style_button(btn_b, Color("#14293D"), Color("#38BDF8"), Color("#F8FAFC"))
+	var sb_b := btn_b.get_theme_stylebox("normal") as StyleBoxFlat
+	if sb_b:
+		sb_b.set_border_width_all(2)
 	btn_b.pressed.connect(func(): _choose(false))
 	vb.add_child(btn_b)
 
@@ -229,8 +237,8 @@ func open_dilemma(ration_report: Dictionary) -> void:
 			"Chuông chu vi có thể chỉ ra tuyến tiếp tế, nhưng tiếng thử sẽ vang khắp %s." % district_name
 		)
 	body_lbl.text = body_text
-	btn_a.text = GameData.t(d["a_en"], d["a_vi"])
-	btn_b.text = GameData.t(d["b_en"], d["b_vi"])
+	btn_a.text = "▸ " + GameData.t(d["a_en"], d["a_vi"])
+	btn_b.text = "◈ " + GameData.t(d["b_en"], d["b_vi"])
 	visible = true
 	get_tree().paused = true
 	AdManager.notify_gameplay_stop()

@@ -221,11 +221,15 @@ func _build_ui() -> void:
 	hp_bar.custom_minimum_size = Vector2(200, 20)
 	hp_bar.show_percentage = false
 	var hp_fill := StyleBoxFlat.new()
-	hp_fill.bg_color = UITheme.CRIMSON
+	hp_fill.bg_color = Color("#DC2626")
+	hp_fill.border_color = Color("#FCA5A5", 0.58)
+	hp_fill.border_width_top = 1
 	hp_fill.set_corner_radius_all(5)
 	hp_bar.add_theme_stylebox_override("fill", hp_fill)
 	var bar_bg := StyleBoxFlat.new()
-	bar_bg.bg_color = Color("#111827")
+	bar_bg.bg_color = Color("#1A0D10")
+	bar_bg.border_color = Color("#7F1D1D")
+	bar_bg.set_border_width_all(1)
 	bar_bg.set_corner_radius_all(5)
 	hp_bar.add_theme_stylebox_override("background", bar_bg)
 	bars_vb.add_child(hp_bar)
@@ -235,6 +239,9 @@ func _build_ui() -> void:
 	hp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hp_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hp_lbl.add_theme_font_size_override("font_size", 12)
+	hp_lbl.add_theme_color_override("font_color", Color("#FFF7F7"))
+	hp_lbl.add_theme_color_override("font_outline_color", Color("#080B10"))
+	hp_lbl.add_theme_constant_override("outline_size", 3)
 	if UITheme.bold_font():
 		hp_lbl.add_theme_font_override("font", UITheme.bold_font())
 	hp_bar.add_child(hp_lbl)
@@ -246,7 +253,9 @@ func _build_ui() -> void:
 	stamina_lbl.text = GameData.t("STAMINA", "THỂ LỰC")
 	stamina_lbl.custom_minimum_size = Vector2(58, 0)
 	stamina_lbl.add_theme_font_size_override("font_size", 10)
-	stamina_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+	stamina_lbl.add_theme_color_override("font_color", Color("#FDE047"))
+	if UITheme.bold_font():
+		stamina_lbl.add_theme_font_override("font", UITheme.bold_font())
 	stamina_hb.add_child(stamina_lbl)
 	stamina_bar = ProgressBar.new()
 	stamina_bar.custom_minimum_size = Vector2(0, 9)
@@ -255,14 +264,16 @@ func _build_ui() -> void:
 	stamina_bar.value = 100.0
 	stamina_bar.show_percentage = false
 	var stamina_fill := StyleBoxFlat.new()
-	stamina_fill.bg_color = UITheme.CYAN
-	stamina_fill.set_corner_radius_all(4)
+	stamina_fill.bg_color = Color("#FACC15")
+	stamina_fill.border_color = Color("#FEF9C3", 0.65)
+	stamina_fill.border_width_top = 1
+	stamina_fill.set_corner_radius_all(3)
 	stamina_bar.add_theme_stylebox_override("fill", stamina_fill)
 	var stamina_track := StyleBoxFlat.new()
-	stamina_track.bg_color = Color("#0B111B")
-	stamina_track.border_color = Color("#64748B")
+	stamina_track.bg_color = Color("#141208")
+	stamina_track.border_color = Color("#A16207")
 	stamina_track.set_border_width_all(1)
-	stamina_track.set_corner_radius_all(4)
+	stamina_track.set_corner_radius_all(3)
 	stamina_bar.add_theme_stylebox_override("background", stamina_track)
 	stamina_hb.add_child(stamina_bar)
 
@@ -1546,7 +1557,7 @@ func update_stamina(cur: float, max_value: float) -> void:
 	stamina_bar.value = cur
 	var style := stamina_bar.get_theme_stylebox("fill") as StyleBoxFlat
 	if style:
-		style.bg_color = UITheme.AMBER if cur < 25.0 else UITheme.CYAN
+		style.bg_color = Color("#F97316") if cur < 25.0 else Color("#FACC15")
 
 func update_survival_state(bleeding: bool, ammo: int, reserve: int, durability: float) -> void:
 	var has_fever := GameData.fever_level > 0.0

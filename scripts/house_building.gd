@@ -70,10 +70,10 @@ func _build_house() -> void:
 
 	var building_shadow := ColorRect.new()
 	building_shadow.name = "BuildingDropShadow"
-	building_shadow.position = Vector2(-hw - 16.0, -hh - 10.0)
-	building_shadow.size = house_size + Vector2(32.0, 24.0)
-	building_shadow.color = Color(0.015, 0.02, 0.03, 0.52)
-	building_shadow.z_index = -10
+	building_shadow.position = Vector2(-hw - 6.0, -hh - 2.0)
+	building_shadow.size = house_size + Vector2(30.0, 32.0)
+	building_shadow.color = Color(0.02, 0.03, 0.05, 0.44)
+	building_shadow.z_index = -9
 	add_child(building_shadow)
 
 	var sidewalk_tex_path := "res://assets/textures/env/sidewalk_tile.png"
@@ -84,30 +84,30 @@ func _build_house() -> void:
 		sidewalk_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		sidewalk_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		sidewalk_sp.region_enabled = true
-		sidewalk_sp.region_rect = Rect2(0, 0, house_size.x + 20.0, house_size.y + 20.0)
-		sidewalk_sp.modulate = Color(0.86, 0.89, 0.92, 1.0)
+		sidewalk_sp.region_rect = Rect2(0, 0, house_size.x + 32.0, house_size.y + 32.0)
+		sidewalk_sp.modulate = Color(0.96, 0.98, 1.0, 1.0)
 		sidewalk_sp.z_index = -8
 		add_child(sidewalk_sp)
 	else:
 		var sidewalk := ColorRect.new()
 		sidewalk.name = "Sidewalk"
-		sidewalk.position = Vector2(-hw - 9.0, -hh - 9.0)
-		sidewalk.size = house_size + Vector2(18.0, 18.0)
-		sidewalk.color = Color("#3A4142")
+		sidewalk.position = Vector2(-hw - 16.0, -hh - 16.0)
+		sidewalk.size = house_size + Vector2(32.0, 32.0)
+		sidewalk.color = Color("#4A5357")
 		sidewalk.z_index = -8
 		add_child(sidewalk)
 
 	var curb := Line2D.new()
 	curb.name = "ConcreteCurb"
 	curb.points = PackedVector2Array([
-		Vector2(-hw - 8.0, -hh - 8.0),
-		Vector2(hw + 8.0, -hh - 8.0),
-		Vector2(hw + 8.0, hh + 8.0),
-		Vector2(-hw - 8.0, hh + 8.0),
-		Vector2(-hw - 8.0, -hh - 8.0)
+		Vector2(-hw - 15.0, -hh - 15.0),
+		Vector2(hw + 15.0, -hh - 15.0),
+		Vector2(hw + 15.0, hh + 15.0),
+		Vector2(-hw - 15.0, hh + 15.0),
+		Vector2(-hw - 15.0, -hh - 15.0)
 	])
-	curb.width = 4.0
-	curb.default_color = Color("#737B78", 0.68)
+	curb.width = 3.0
+	curb.default_color = Color("#8C969C", 0.72)
 	curb.z_index = -7
 	add_child(curb)
 
@@ -271,15 +271,15 @@ func _add_roof_architecture(hw: float, hh: float, door_w: float) -> void:
 	var lower_slope := ColorRect.new()
 	lower_slope.position = Vector2(-hw - 6, 0)
 	lower_slope.size = Vector2(hw * 2.0 + 12, hh + 6)
-	lower_slope.color = Color(0.03, 0.04, 0.06, 0.24)
+	lower_slope.color = Color(0.03, 0.04, 0.06, 0.18)
 	_roof_node.add_child(lower_slope)
 
 	# Eaves border + inner bevel
 	var eaves_outer := ReferenceRect.new()
 	eaves_outer.position = Vector2(-hw - 6, -hh - 6)
 	eaves_outer.size = Vector2(hw * 2.0 + 12, hh * 2.0 + 12)
-	eaves_outer.border_color = Color("#12161C")
-	eaves_outer.border_width = 3.0
+	eaves_outer.border_color = Color("#1B212A", 0.85)
+	eaves_outer.border_width = 2.0
 	eaves_outer.editor_only = false
 	_roof_node.add_child(eaves_outer)
 
@@ -415,51 +415,74 @@ func _add_front_facade(hw: float, hh: float, side_w: float, door_w: float) -> vo
 	facade.z_index = 4
 	add_child(facade)
 
-	# Concrete entry step outside doorway
+	# Concrete entry step outside doorway with top bevel lip
 	var step := ColorRect.new()
 	step.position = Vector2(-door_w * 0.5 - 4.0, hh + 20.0)
 	step.size = Vector2(door_w + 8.0, 9.0)
-	step.color = Color("#64748B", 0.88)
+	step.color = Color("#717D8E", 0.92)
 	facade.add_child(step)
+	var step_hi := ColorRect.new()
+	step_hi.position = Vector2(-door_w * 0.5 - 4.0, hh + 20.0)
+	step_hi.size = Vector2(door_w + 8.0, 2.0)
+	step_hi.color = Color("#A8B4C4", 0.55)
+	facade.add_child(step_hi)
 
 	# Doorway jambs & recessed threshold
 	for jx in [-door_w * 0.5 - 4.0, door_w * 0.5]:
 		var jamb := ColorRect.new()
 		jamb.position = Vector2(jx, hh + 4.0)
 		jamb.size = Vector2(4.0, 17.0)
-		jamb.color = Color("#452E1E")
+		jamb.color = Color("#543A28")
 		facade.add_child(jamb)
 
-	# Left & Right front wall faces + boarded windows visible below roof eaves
+	# Left & Right front wall faces + horizontal masonry courses + boarded windows
 	for side_dir in [-1.0, 1.0]:
 		var cx: float = side_dir * (door_w * 0.5 + side_w * 0.5)
 		var wall_face := ColorRect.new()
 		wall_face.position = Vector2(cx - side_w * 0.5, hh + 4.0)
 		wall_face.size = Vector2(side_w, 16.0)
-		wall_face.color = Color("#3A3532")
+		wall_face.color = Color("#484441")
 		facade.add_child(wall_face)
+
+		var eaves_shadow := ColorRect.new()
+		eaves_shadow.position = Vector2(cx - side_w * 0.5, hh + 4.0)
+		eaves_shadow.size = Vector2(side_w, 3.0)
+		eaves_shadow.color = Color(0.06, 0.08, 0.11, 0.45)
+		facade.add_child(eaves_shadow)
+
+		for course_y in [hh + 9.0, hh + 14.0]:
+			var course_line := ColorRect.new()
+			course_line.position = Vector2(cx - side_w * 0.5, course_y)
+			course_line.size = Vector2(side_w, 1.0)
+			course_line.color = Color(0.14, 0.15, 0.18, 0.42)
+			facade.add_child(course_line)
 
 		var trim := ColorRect.new()
 		trim.position = Vector2(cx - side_w * 0.5, hh + 17.0)
 		trim.size = Vector2(side_w, 3.0)
-		trim.color = Color("#1F242B")
+		trim.color = Color("#262D36")
 		facade.add_child(trim)
 
 		if side_w >= 54.0:
 			var win_bg := ColorRect.new()
-			win_bg.position = Vector2(cx - 16.0, hh + 7.0)
-			win_bg.size = Vector2(32.0, 9.0)
-			win_bg.color = Color("#0F172A")
+			win_bg.position = Vector2(cx - 17.0, hh + 6.0)
+			win_bg.size = Vector2(34.0, 11.0)
+			win_bg.color = Color("#161D29")
 			facade.add_child(win_bg)
 			var win_glass := ColorRect.new()
-			win_glass.position = Vector2(cx - 14.0, hh + 8.0)
-			win_glass.size = Vector2(28.0, 6.0)
-			win_glass.color = Color("#1E3A5F", 0.78)
+			win_glass.position = Vector2(cx - 15.0, hh + 8.0)
+			win_glass.size = Vector2(30.0, 6.0)
+			win_glass.color = Color("#2A4D75", 0.85)
 			facade.add_child(win_glass)
+			var win_sill := ColorRect.new()
+			win_sill.position = Vector2(cx - 18.0, hh + 15.0)
+			win_sill.size = Vector2(36.0, 2.0)
+			win_sill.color = Color("#7A8492", 0.78)
+			facade.add_child(win_sill)
 			var plank := ColorRect.new()
 			plank.position = Vector2(cx - 15.0, hh + 10.0)
 			plank.size = Vector2(30.0, 3.0)
-			plank.color = Color("#8B5A2B")
+			plank.color = Color("#9B6B3B")
 			facade.add_child(plank)
 
 func _add_roof_cracks(hw: float, hh: float) -> void:

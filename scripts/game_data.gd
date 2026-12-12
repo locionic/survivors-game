@@ -264,15 +264,15 @@ const DISTRICTS: Dictionary = {
 		"threat_badge_en": "STANDARD THREAT",
 		"threat_badge_vi": "NGUY HIỂM TIÊU CHUẨN",
 		"palette": "#343842",
-		"road_tint": "#969CAB",
+		"road_tint": "#B8C0CC",
 		"loot_bias": {"scrap": 1.0, "planks": 1.0, "barrels": 3},
 		"threat_pressure": 1.0,
 		"houses": [
-			{"pos": [ -340, -260 ], "size": [280, 220], "label_en": "SAFEHOUSE", "label_vi": "NHÀ AN TOÀN", "hint_en": "WORKBENCH & SCRAP", "hint_vi": "BÀN SỬA & PHẾ LIỆU", "theme": "safehouse", "roof": "#2B2523"},
-			{"pos": [380, -240], "size": [260, 200], "label_en": "CLINIC", "label_vi": "PHÒNG KHÁM", "hint_en": "MEDKITS & STIMS", "hint_vi": "TÚI CỨU THƯƠNG & HỒI SỨC", "theme": "clinic", "roof": "#242B30"},
-			{"pos": [-360, 310], "size": [270, 210], "label_en": "DINER", "label_vi": "QUÁN ĂN", "hint_en": "FOOD & SPEED", "hint_vi": "THỨC ĂN & TỐC ĐỘ", "theme": "diner", "roof": "#302522"},
-			{"pos": [390, 320], "size": [290, 220], "label_en": "HARDWARE", "label_vi": "PHÂN PHỐI CƠ KHÍ", "hint_en": "BOMBS & HEAVY", "hint_vi": "BOM & VŨ KHÍ NẶNG", "theme": "hardware", "roof": "#25282C"},
-			{"pos": [0, -560], "size": [310, 220], "label_en": "POLICE POST", "label_vi": "ĐỒN CẢNH SÁT", "hint_en": "GUNS & ARMOR", "hint_vi": "SÚNG & GIÁP", "theme": "police", "roof": "#1E2430"}
+			{"pos": [ -340, -260 ], "size": [280, 220], "label_en": "SAFEHOUSE", "label_vi": "NHÀ AN TOÀN", "hint_en": "WORKBENCH & SCRAP", "hint_vi": "BÀN SỬA & PHẾ LIỆU", "theme": "safehouse", "roof": "#3D3532"},
+			{"pos": [380, -240], "size": [260, 200], "label_en": "CLINIC", "label_vi": "PHÒNG KHÁM", "hint_en": "MEDKITS & STIMS", "hint_vi": "TÚI CỨU THƯƠNG & HỒI SỨC", "theme": "clinic", "roof": "#323C44"},
+			{"pos": [-360, 310], "size": [270, 210], "label_en": "DINER", "label_vi": "QUÁN ĂN", "hint_en": "FOOD & SPEED", "hint_vi": "THỨC ĂN & TỐC ĐỘ", "theme": "diner", "roof": "#42332F"},
+			{"pos": [390, 320], "size": [290, 220], "label_en": "HARDWARE", "label_vi": "PHÂN PHỐI CƠ KHÍ", "hint_en": "BOMBS & HEAVY", "hint_vi": "BOM & VŨ KHÍ NẶNG", "theme": "hardware", "roof": "#363B42"},
+			{"pos": [0, -560], "size": [310, 220], "label_en": "POLICE POST", "label_vi": "ĐỒN CẢNH SÁT", "hint_en": "GUNS & ARMOR", "hint_vi": "SÚNG & GIÁP", "theme": "police", "roof": "#2C3546"}
 		],
 		"barrel_spots": [[-320, 95], [245, 135], [-65, 295]]
 	},
@@ -287,14 +287,14 @@ const DISTRICTS: Dictionary = {
 		"threat_badge_en": "HEAVY THREAT",
 		"threat_badge_vi": "NGUY HIỂM CỰC ĐỘ",
 		"palette": "#252A2F",
-		"road_tint": "#7C8791",
+		"road_tint": "#9BA6B2",
 		"loot_bias": {"scrap": 1.35, "planks": 1.5, "barrels": 6},
 		"threat_pressure": 1.35,
 		"houses": [
-			{"pos": [-330, -250], "size": [300, 220], "label_en": "SAFEHOUSE", "label_vi": "NHÀ AN TOÀN", "hint_en": "WORKBENCH & SCRAP", "hint_vi": "BÀN SỬA & PHẾ LIỆU", "theme": "safehouse", "roof": "#312923"},
-			{"pos": [350, -260], "size": [330, 230], "label_en": "WAREHOUSE", "label_vi": "KHO HÀNG", "hint_en": "SCRAP & PLANKS", "hint_vi": "PHẾ LIỆU & VÁN GỖ", "theme": "warehouse", "roof": "#30343A"},
-			{"pos": [-350, 300], "size": [300, 220], "label_en": "HARDWARE DEPOT", "label_vi": "KHO CƠ KHÍ", "hint_en": "BIMs & EXPLOSIVES", "hint_vi": "BIM & CHẤT NỔ", "theme": "hardware", "roof": "#3A3026"},
-			{"pos": [360, 310], "size": [270, 210], "label_en": "POWER STATION", "label_vi": "TRẠM ĐIỆN", "hint_en": "GENERATORS & AMMO", "hint_vi": "MÁY PHÁT & ĐẠN", "theme": "power", "roof": "#26333A"}
+			{"pos": [-330, -250], "size": [300, 220], "label_en": "SAFEHOUSE", "label_vi": "NHÀ AN TOÀN", "hint_en": "WORKBENCH & SCRAP", "hint_vi": "BÀN SỬA & PHẾ LIỆU", "theme": "safehouse", "roof": "#423830"},
+			{"pos": [350, -260], "size": [330, 230], "label_en": "WAREHOUSE", "label_vi": "KHO HÀNG", "hint_en": "SCRAP & PLANKS", "hint_vi": "PHẾ LIỆU & VÁN GỖ", "theme": "warehouse", "roof": "#40464E"},
+			{"pos": [-350, 300], "size": [300, 220], "label_en": "HARDWARE DEPOT", "label_vi": "KHO CƠ KHÍ", "hint_en": "BIMs & EXPLOSIVES", "hint_vi": "BIM & CHẤT NỔ", "theme": "hardware", "roof": "#4B3F33"},
+			{"pos": [360, 310], "size": [270, 210], "label_en": "POWER STATION", "label_vi": "TRẠM ĐIỆN", "hint_en": "GENERATORS & AMMO", "hint_vi": "MÁY PHÁT & ĐẠN", "theme": "power", "roof": "#33444D"}
 		],
 		"barrel_spots": [[-260, 20], [210, -90], [-55, 240], [420, 80], [-430, 380], [40, -380]]
 	}

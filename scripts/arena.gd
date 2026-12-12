@@ -17,6 +17,8 @@ const SIGHT_CONE_RANGE_NIGHT: float = 260.0
 const SIGHT_CONE_HALF_ANGLE_RAD: float = 0.663225 # 38 deg
 const BARREL_LIGHT_RADIUS: float = 160.0
 const VISION_WALL_MASK: int = 16
+const BASE_CAM_ZOOM: Vector2 = Vector2(1.12, 1.12)
+const KILL_CAM_ZOOM: Vector2 = Vector2(1.26, 1.26)
 
 var world_layer: Node2D
 var props_layer: Node2D
@@ -115,7 +117,7 @@ func _ready() -> void:
 	world_layer.add_child(props_layer)
 
 	cam = Camera2D.new()
-	cam.zoom = Vector2(1.0, 1.0)
+	cam.zoom = BASE_CAM_ZOOM
 	add_child(cam)
 
 	_build_street_background()
@@ -253,7 +255,7 @@ func _build_street_background() -> void:
 	# Gritty dusk survival atmosphere (bright enough for crisp sprite readability)
 	_canvas_modulate = CanvasModulate.new()
 	var district := GameData.get_district_data()
-	_canvas_modulate.color = Color(0.28, 0.32, 0.42) if GameData.selected_district == "sector_7" else Color(0.31, 0.34, 0.38)
+	_canvas_modulate.color = Color(0.46, 0.52, 0.64) if GameData.selected_district == "sector_7" else Color(0.44, 0.48, 0.56)
 	add_child(_canvas_modulate)
 
 	# Asphalt road base (AI-generated seamless wet asphalt tile)
@@ -283,7 +285,7 @@ func _build_street_background() -> void:
 			var dash := ColorRect.new()
 			dash.position = Vector2(x - 2.0, float(y))
 			dash.size = Vector2(4.0, 34.0)
-			dash.color = Color("#B5A87A", 0.15)
+			dash.color = Color("#D4C58E", 0.30)
 			dash.z_index = -8
 			world_layer.add_child(dash)
 	for y in range(-1280, 1281, 640):
@@ -293,7 +295,7 @@ func _build_street_background() -> void:
 			var dash := ColorRect.new()
 			dash.position = Vector2(float(x), y - 2.0)
 			dash.size = Vector2(34.0, 4.0)
-			dash.color = Color("#B5A87A", 0.15)
+			dash.color = Color("#D4C58E", 0.30)
 			dash.z_index = -8
 			world_layer.add_child(dash)
 
@@ -1077,7 +1079,7 @@ void fragment() {
 	}
 	float dither = (fract(sin(dot(pixel, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 1.5 / 255.0;
 	float darkness = clamp(fog_max_alpha * (1.0 - clamp(visible, 0.0, 1.0)) + dither, 0.0, 1.0);
-	COLOR = vec4(vec3(0.032, 0.048, 0.082), darkness);
+	COLOR = vec4(vec3(0.042, 0.060, 0.102), darkness);
 }
 """
 	_fog_material = ShaderMaterial.new()
@@ -1142,9 +1144,9 @@ func _add_streetlamps() -> void:
 			continue
 		var light := PointLight2D.new()
 		light.texture = UITheme.radial_light_texture()
-		light.color = Color("#FFD18A")
-		light.energy = 0.46
-		light.texture_scale = 1.7
+		light.color = Color("#FFC672")
+		light.energy = 0.68
+		light.texture_scale = 2.05
 		light.position = lamp_pos
 		world_layer.add_child(light)
 		_streetlamp_lights.append(light)
@@ -1705,14 +1707,14 @@ func _end_grid_blackout() -> void:
 	if was_active:
 		_set_phase_environment(phase == "horde" or GameData.is_night_time())
 	else:
-		var target_energy := 0.52 if (phase == "horde" or GameData.is_night_time()) else 0.55
+		var target_energy := 0.72 if (phase == "horde" or GameData.is_night_time()) else 0.58
 		for i in range(_streetlamp_lights.size()):
 			if is_instance_valid(_streetlamp_lights[i]):
 				_streetlamp_lights[i].energy = target_energy
 
 func _set_phase_environment(horde_night: bool) -> void:
 	if _canvas_modulate:
-		var target := Color(0.36, 0.44, 0.59) if (horde_night or GameData.is_night_time()) else Color(0.96, 0.94, 0.89)
+		var target := Color(0.46, 0.54, 0.70) if (horde_night or GameData.is_night_time()) else Color(1.06, 1.04, 0.99)
 		var transition := create_tween()
 		transition.tween_property(_canvas_modulate, "color", target, 1.0)
 	if _rain_particles:
@@ -1728,7 +1730,7 @@ func _set_phase_environment(horde_night: bool) -> void:
 			_rain_particles.color = Color(0.72, 0.82, 0.96, 0.32 if horde_night else 0.20)
 	for i in range(_streetlamp_lights.size()):
 		if is_instance_valid(_streetlamp_lights[i]):
-			_streetlamp_lights[i].energy = 0.52 if horde_night else 0.55
+			_streetlamp_lights[i].energy = 0.72 if horde_night else 0.58
 
 func _spawn_crates_and_barrels(count: int) -> void:
 	var existing := get_tree().get_nodes_in_group("explosive_barrels").size()
@@ -1932,7 +1934,7 @@ func _process(delta: float) -> void:
 			if _blackout_active:
 				_streetlamp_lights[i].energy = 0.0
 			else:
-				var lamp_base := 0.50 if phase == "horde" or phase == "clear" else 0.55
+				var lamp_base := 0.72 if phase == "horde" or phase == "clear" else 0.58
 				_streetlamp_lights[i].energy = lamp_base + 0.04 * sin(_light_clock * (5.0 + float(i) * 0.4) + float(i))
 
 	# Sync virtual joystick
@@ -1972,7 +1974,7 @@ func _process(delta: float) -> void:
 		if DisplayServer.get_name() != "headless" and not dawn_modal.visible:
 			dawn_modal.open_dilemma(report)
 	if is_instance_valid(_canvas_modulate):
-		var target_mod := Color(0.24, 0.31, 0.44) if _blackout_active else (Color(0.36, 0.44, 0.59) if is_night else Color(1.18, 1.16, 1.10))
+		var target_mod := Color(0.30, 0.38, 0.52) if _blackout_active else (Color(0.46, 0.54, 0.70) if is_night else Color(1.06, 1.04, 0.99))
 		_canvas_modulate.color = _canvas_modulate.color.lerp(target_mod, clampf(1.5 * delta, 0.0, 1.0))
 
 	hud.update_clock(GameData.day_count, GameData.time_of_day, is_night)
@@ -2155,7 +2157,7 @@ func _update_fog_and_visibility(delta: float) -> void:
 		lz_pad.modulate.a = 0.0 if (is_night and not _extraction_active) else 1.0
 	var dusk_fog := 0.0
 	if is_night:
-		dusk_fog = 0.94 if _blackout_active else 0.84
+		dusk_fog = 0.90 if _blackout_active else 0.78
 	elif GameData.time_of_day >= 17.0:
 		dusk_fog = lerpf(0.0, 0.45, clampf((GameData.time_of_day - 17.0) / 2.0, 0.0, 1.0))
 	if _blackout_active and dusk_fog < 0.94:
@@ -2937,10 +2939,10 @@ func trigger_boss_kill_cam(boss_pos: Vector2) -> void:
 	Engine.time_scale = 0.28
 	add_screen_shake(8.0)
 	if is_instance_valid(cam):
-		cam.zoom = Vector2(1.14, 1.14)
+		cam.zoom = KILL_CAM_ZOOM
 		var ztw := cam.create_tween()
 		ztw.set_speed_scale(1.0 / 0.28)
-		ztw.tween_property(cam, "zoom", Vector2.ONE, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ztw.tween_property(cam, "zoom", BASE_CAM_ZOOM, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	var flash := Polygon2D.new()
 	var fpts := PackedVector2Array()
 	for i in range(18):
@@ -2961,7 +2963,7 @@ func trigger_boss_kill_cam(boss_pos: Vector2) -> void:
 		Engine.time_scale = 1.0
 		_boss_kill_cam_active = false
 		if is_instance_valid(cam):
-			cam.zoom = Vector2.ONE
+			cam.zoom = BASE_CAM_ZOOM
 	)
 
 func trigger_hitstop(duration: float = 0.028) -> void:

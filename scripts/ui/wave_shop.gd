@@ -376,7 +376,7 @@ func _build_draft_cards() -> void:
 		card.add_child(content)
 		if is_perk_card:
 			var badge := Label.new()
-			badge.text = GameData.t("★ SYNERGY • %s" % str(choice["data"].get("tag", "PERK")), "★ HIỆP LỰC • %s" % str(choice["data"].get("tag", "KỸ NĂNG")))
+			badge.text = GameData.t("SYNERGY • %s" % str(choice["data"].get("tag", "PERK")), "HIỆP LỰC • %s" % str(choice["data"].get("tag", "KỸ NĂNG")))
 			badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			badge.add_theme_font_size_override("font_size", 11)
 			badge.add_theme_color_override("font_color", UITheme.AMBER)
@@ -774,7 +774,7 @@ func _refresh() -> void:
 			var perk: Dictionary = offer["data"]
 			var p_icon := _perk_icon_path(perk)
 			offer_tex = load(p_icon) if ResourceLoader.exists(p_icon) else null
-			rarity_lbl.text = "✦ " + GameData.t("SYNERGY • %s" % str(perk.get("tag", "PERK")), "HIỆP LỰC • %s" % str(perk.get("tag", "KỸ NĂNG")))
+			rarity_lbl.text = GameData.t("SYNERGY • %s" % str(perk.get("tag", "PERK")), "HIỆP LỰC • %s" % str(perk.get("tag", "KỸ NĂNG")))
 			rarity_lbl.add_theme_color_override("font_color", Color("#FDE047"))
 			name_lbl.text = GameData.t(str(perk["name_en"]), str(perk["name_vi"]))
 			name_lbl.add_theme_color_override("font_color", Color("#D8B4FE"))

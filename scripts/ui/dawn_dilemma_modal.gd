@@ -158,13 +158,13 @@ func _build_ui() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.offset_left = -336
 	panel.offset_right = 336
-	panel.offset_top = -176
-	panel.offset_bottom = 176
+	panel.offset_top = -148
+	panel.offset_bottom = 148
 	panel.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.055, 0.075, 0.11, 0.97), UITheme.AMBER, 8, 2))
 	dim.add_child(panel)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
+	vb.add_theme_constant_override("separation", 10)
 	panel.add_child(vb)
 
 	title_lbl = Label.new()
@@ -199,7 +199,7 @@ func _build_ui() -> void:
 	btn_b = Button.new()
 	btn_b.custom_minimum_size = Vector2(0, 46)
 	btn_b.add_theme_font_size_override("font_size", 14)
-	UITheme.style_button(btn_b, Color("#14293D"), Color("#38BDF8"), Color("#F8FAFC"))
+	UITheme.style_button(btn_b, Color("#1C3650"), Color("#60A5FA"), Color("#F8FAFC"))
 	var sb_b := btn_b.get_theme_stylebox("normal") as StyleBoxFlat
 	if sb_b:
 		sb_b.set_border_width_all(2)
@@ -223,11 +223,21 @@ func open_dilemma(ration_report: Dictionary) -> void:
 	var starved := int(ration_report.get("starved", 0))
 	var consumed := int(ration_report.get("consumed", 0))
 	var surv := int(ration_report.get("survivors", 1))
+	var surv_word := "SURVIVOR" if surv == 1 else "SURVIVORS"
 	if starved > 0:
 		ration_lbl.text = GameData.t("DAWN RATIONS: %d/%d FED • HUNGER: -%d MAX HP!", "KHẨU PHẦN SÁNG: %d/%d NO • ĐÓI: -%d MÁU TỐI ĐA!") % [consumed, surv, starved * 10]
 		ration_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
+	elif consumed == 0:
+		ration_lbl.text = GameData.t(
+			"DAWN RATIONS: 0 FOOD USED (%d %s FED)" % [surv, surv_word],
+			"KHẨU PHẦN SÁNG: 0 THỨC ĂN (%d NGƯỜI ĐÃ ĂN)" % [surv]
+		)
+		ration_lbl.add_theme_color_override("font_color", UITheme.GREEN)
 	else:
-		ration_lbl.text = GameData.t("DAWN RATIONS: -%d FOOD (%d SURVIVORS FED)", "KHẨU PHẦN SÁNG: -%d THỨC ĂN (%d NGƯỜI ĐÃ ĂN)") % [consumed, surv]
+		ration_lbl.text = GameData.t(
+			"DAWN RATIONS: -%d FOOD (%d %s FED)" % [consumed, surv, surv_word],
+			"KHẨU PHẦN SÁNG: -%d THỨC ĂN (%d NGƯỜI ĐÃ ĂN)" % [consumed, surv]
+		)
 		ration_lbl.add_theme_color_override("font_color", UITheme.GREEN)
 	var body_text := GameData.t(d["body_en"], d["body_vi"])
 	if str(d.get("id", "")) == "alarm_test":
@@ -237,8 +247,8 @@ func open_dilemma(ration_report: Dictionary) -> void:
 			"Chuông chu vi có thể chỉ ra tuyến tiếp tế, nhưng tiếng thử sẽ vang khắp %s." % district_name
 		)
 	body_lbl.text = body_text
-	btn_a.text = "▸ " + GameData.t(d["a_en"], d["a_vi"])
-	btn_b.text = "◈ " + GameData.t(d["b_en"], d["b_vi"])
+	btn_a.text = "> " + GameData.t(d["a_en"], d["a_vi"])
+	btn_b.text = "> " + GameData.t(d["b_en"], d["b_vi"])
 	visible = true
 	get_tree().paused = true
 	AdManager.notify_gameplay_stop()

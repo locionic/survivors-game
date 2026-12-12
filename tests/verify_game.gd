@@ -112,18 +112,19 @@ func _ready() -> void:
 	var armory_rect: Rect2 = arena.lobby.armory_panel.get_global_rect()
 	var daily_rect: Rect2 = arena.lobby.daily_btn.get_global_rect()
 	assert(stamp_rect.end.y <= 540.0, "Build stamp must stay inside 960x540 bounds (end.y=%.1f)" % stamp_rect.end.y)
+	assert(ranks_rect.end.x <= 944.0 and ranks_rect.size.x >= 68.0, "Lobby TOP 50 button must fit within x<=944 and >=68px wide in EN (rect=%s)" % str(ranks_rect))
 	assert(not stamp_rect.intersects(lang_rect) and not stamp_rect.intersects(story_rect) and not stamp_rect.intersects(ranks_rect) and not stamp_rect.intersects(armory_rect) and not stamp_rect.intersects(daily_rect), "Build stamp must not overlap EN/VI, STORY, TOP 50, Armory panel, or Daily Outbreak button")
 	assert(lang_rect.end.y + 8.0 <= armory_rect.position.y and story_rect.end.y + 8.0 <= armory_rect.position.y and ranks_rect.end.y + 8.0 <= armory_rect.position.y, "Top-right buttons must have >=8px clearance above Permanent Armory panel")
 	assert(arena.lobby.op_portrait.texture != null and arena.lobby.op_portrait.size.x >= 80.0, "Operator preview portrait should render at >=80px")
 	assert(arena.lobby.subtitle_lbl.get_global_rect().end.x <= 960.0, "Survival subtitle should fit the viewport")
 	assert(arena.lobby.best_lbl.get_global_rect().end.x <= 960.0 and arena.lobby.gold_lbl.get_global_rect().end.x <= 960.0, "Survival header stats should fit the viewport")
-	assert(arena.lobby.best_lbl.text.contains("BEST NIGHT:") and arena.lobby.best_lbl.text.contains("RESCUED:"), "Lobby header should show survival stats")
+	assert(arena.lobby.best_lbl.text.contains("BEST:") and arena.lobby.best_lbl.text.contains("SAVED:"), "Lobby header should show survival stats")
 	assert(arena.lobby.gold_lbl.text.begins_with("SCRAP:"), "Lobby currency should be labeled Scrap")
 	assert(arena.lobby.meta_buttons.has("ammo_scavenge") and arena.lobby.meta_buttons.has("stamina"), "Armory should replace arcade upgrades with ammo and stamina")
 	assert(not arena.lobby.meta_buttons.has("magnet") and not arena.lobby.meta_buttons.has("damage"), "Arcade armory upgrades should be removed")
 	assert(arena.lobby.npc_tabs.size() == 3, "Lobby should offer all three survival field objectives")
 	assert(arena.lobby.district_buttons.size() == 2, "Lobby should offer both district maps")
-	assert(arena.lobby.district_summary_lbl.text.length() > 0, "Lobby should show the active district summary")
+	assert(arena.lobby.district_summary_lbl.text.contains("BEST\u00A0WAVE"), "Lobby district summary should use non-breaking space in BEST WAVE")
 	assert(arena.lobby.npc_claim_btn.disabled, "Incomplete field objective should not be claimable")
 	assert(GameData.CAMP_NPCS[0]["goal"] == 12 and GameData.CAMP_NPCS[0]["reward_badge_3_en"] == "+1 Bandage", "Radio objective should reward container searching supplies")
 	assert(GameData.CAMP_NPCS[1]["goal"] == 3 and GameData.CAMP_NPCS[2]["goal"] == 6, "Broadcast and shelter objectives should track rescues and barricades")
@@ -192,8 +193,13 @@ func _ready() -> void:
 	assert(GameData.selected_operator == "scout", "Operator button click should persist selected_operator via GameData.save_game()")
 	GameData.locale = "vi"
 	arena.lobby._refresh()
+	await get_tree().process_frame
+	var vi_ranks_rect: Rect2 = arena.lobby.ranks_btn.get_global_rect()
+	var vi_stamp_rect: Rect2 = arena.lobby.build_stamp_lbl.get_global_rect()
+	assert(vi_ranks_rect.end.x <= 944.0 and vi_ranks_rect.size.x >= 68.0 and not vi_stamp_rect.intersects(vi_ranks_rect), "Lobby BXH 50 button must fit within x<=944 without overlapping build stamp in VI (rect=%s)" % str(vi_ranks_rect))
+	assert(arena.lobby.district_summary_lbl.text.contains("ĐỢT\u00A0TỐT\u00A0NHẤT"), "Lobby district summary should use non-breaking spaces in VI")
 	assert(arena.lobby.subtitle_lbl.text.contains("LỤC SOÁT"), "Lobby survival copy should localize to Vietnamese")
-	assert(arena.lobby.best_lbl.text.contains("ĐÊM CAO NHẤT:") and arena.lobby.gold_lbl.text.begins_with("PHẾ LIỆU:"), "Survival header stats should localize to Vietnamese")
+	assert(arena.lobby.best_lbl.text.contains("CAO NHẤT:") and arena.lobby.best_lbl.text.contains("CỨU:") and arena.lobby.gold_lbl.text.begins_with("PHẾ LIỆU:"), "Survival header stats should localize to Vietnamese")
 	assert(arena.lobby.meta_buttons["ammo_scavenge"]["title"].text == "Đạn Lục Soát +15%", "Survival upgrades should localize to Vietnamese")
 	arena.lobby.selected_npc_idx = 0
 	arena.lobby._refresh()
@@ -1056,7 +1062,7 @@ func _ready() -> void:
 	GameData.locale = "en"
 	game_hud._refresh_onboarding_labels()
 	arena._complete_onboarding_step(0)
-	assert(arena._onboarding_steps_done[0] and "✓" in game_hud._onboarding_step_labels[0].text, "Completing onboarding step should mark checkmark")
+	assert(arena._onboarding_steps_done[0] and "[OK] " in game_hud._onboarding_step_labels[0].text, "Completing onboarding step should mark [OK] without tofu glyph")
 	arena._complete_onboarding_step(1)
 	arena._complete_onboarding_step(2)
 	assert(not arena._onboarding_active, "Completing all 3 steps should finish onboarding")
@@ -1279,8 +1285,11 @@ func _ready() -> void:
 	var esc_ev := InputEventKey.new()
 	esc_ev.keycode = KEY_ESCAPE
 	esc_ev.pressed = true
-	arena.dawn_modal.open_dilemma({"day": 2, "food_before": 4, "food_consumed": 1, "food_left": 3, "starving": false})
+	arena.dawn_modal.open_dilemma({"survivors": 1, "consumed": 0, "starved": 0})
 	assert(arena.dawn_modal.visible and get_tree().paused, "Dawn modal should pause when open")
+	assert(arena.dawn_modal.ration_lbl.text == "DAWN RATIONS: 0 FOOD USED (1 SURVIVOR FED)", "Dawn rations must omit -0 and use singular SURVIVOR (got: %s)" % arena.dawn_modal.ration_lbl.text)
+	for bad_glyph in ["▸", "◈", "★", "✦"]:
+		assert(not arena.dawn_modal.btn_a.text.contains(bad_glyph) and not arena.dawn_modal.btn_b.text.contains(bad_glyph), "Dawn dilemma buttons must not contain unsupported glyph %s" % bad_glyph)
 	arena.dawn_modal._unhandled_input(esc_ev)
 	assert(not arena.dawn_modal.visible and not get_tree().paused, "Esc should close Dawn modal and resume")
 	arena.player.is_crouching = true
@@ -1372,7 +1381,10 @@ func _ready() -> void:
 		var env_tex := load(env_path) as Texture2D
 		assert(env_tex != null and env_tex.get_size().x >= 32.0, "Environment texture should load cleanly: %s" % env_path)
 	assert(arena.world_layer.find_child("RoadCrosswalk", true, false) is Sprite2D, "Crosswalk decal sprites should spawn on street grid")
+	assert(arena.world_layer.find_child("RoadLaneDash", true, false) is ColorRect, "Weathered lane dashes should spawn on open avenues")
 	assert(arena.world_layer.find_child("ManholeCover", true, false) is Sprite2D, "Manhole cover sprites should spawn on street grid")
+	assert(arena._houses[0].find_child("WorkbenchMat", true, false) is Panel, "Safehouse workbench should include dark mat underlay")
+	assert(arena._houses[0].find_child("InteriorPlaque", true, false) is Node2D, "Houses should mount InteriorPlaque wrapper for doorway fade")
 	assert(arena.props_layer.find_child("HelipadSprite", true, false) is Sprite2D, "Central LZ pad should render pixel-art HelipadSprite")
 	assert(arena.props_layer.find_child("JerseyBarrier", true, false) != null, "Concrete jersey barriers should spawn")
 	assert(arena.props_layer.find_child("SandbagWall", true, false) != null, "Sandbag defensive walls should spawn")

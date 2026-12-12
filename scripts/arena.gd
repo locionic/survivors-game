@@ -279,28 +279,6 @@ func _build_street_background() -> void:
 		road.z_index = -10
 		world_layer.add_child(road)
 
-	# Dashed road lane lines (skipping intersection center so seams don't cross the LZ)
-	for x in range(-1280, 1281, 640):
-		for y in range(-1740, 1741, 128):
-			if absf(float(x)) < 10.0 and absf(float(y)) < 180.0:
-				continue
-			var dash := ColorRect.new()
-			dash.position = Vector2(x - 2.0, float(y))
-			dash.size = Vector2(4.0, 34.0)
-			dash.color = Color("#D4C58E", 0.30)
-			dash.z_index = -8
-			world_layer.add_child(dash)
-	for y in range(-1280, 1281, 640):
-		for x in range(-1740, 1741, 128):
-			if absf(float(y)) < 10.0 and absf(float(x)) < 180.0:
-				continue
-			var dash := ColorRect.new()
-			dash.position = Vector2(float(x), y - 2.0)
-			dash.size = Vector2(34.0, 4.0)
-			dash.color = Color("#D4C58E", 0.30)
-			dash.z_index = -8
-			world_layer.add_child(dash)
-
 	_spawn_road_markings()
 	_add_streetlamps()
 
@@ -472,23 +450,25 @@ func _spawn_random_street_props() -> void:
 		props_layer.add_child(sp)
 
 func _spawn_road_markings() -> void:
-	## Places weathered 16-bit crosswalk decals and iron manhole covers at road intersections.
+	## Places weathered 16-bit crosswalk decals, dashed center-line lane markings, and iron manhole covers.
 	var cw_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/road_crosswalk.png")
-	if cw_tex:
-		var crosswalk_defs := [
-			[Vector2(0.0, -76.0), 0.0],
-			[Vector2(0.0, 196.0), 0.0],
-			[Vector2(-136.0, 60.0), PI * 0.5],
-			[Vector2(136.0, 60.0), PI * 0.5],
-			[Vector2(0.0, -640.0 + 78.0), 0.0],
-			[Vector2(0.0, 640.0 - 78.0), 0.0],
-			[Vector2(-640.0, 0.0), PI * 0.5],
-			[Vector2(640.0, 0.0), PI * 0.5],
-		]
-		for cw in crosswalk_defs:
-			var cpos: Vector2 = cw[0]
-			if _inside_any_house(cpos, 26.0):
-				continue
+	var crosswalk_centers: Array[Vector2] = []
+	var crosswalk_defs := [
+		[Vector2(0.0, -76.0), 0.0],
+		[Vector2(0.0, 196.0), 0.0],
+		[Vector2(-136.0, 60.0), PI * 0.5],
+		[Vector2(136.0, 60.0), PI * 0.5],
+		[Vector2(0.0, -640.0 + 78.0), 0.0],
+		[Vector2(0.0, 640.0 - 78.0), 0.0],
+		[Vector2(-640.0, 0.0), PI * 0.5],
+		[Vector2(640.0, 0.0), PI * 0.5],
+	]
+	for cw in crosswalk_defs:
+		var cpos: Vector2 = cw[0]
+		if _inside_any_house(cpos, 26.0):
+			continue
+		crosswalk_centers.append(cpos)
+		if cw_tex:
 			var sp := Sprite2D.new()
 			sp.name = "RoadCrosswalk"
 			sp.texture = cw_tex
@@ -498,6 +478,14 @@ func _spawn_road_markings() -> void:
 			sp.modulate = Color(0.95, 0.94, 0.88, 0.82)
 			sp.z_index = -8
 			world_layer.add_child(sp)
+	var lz_center := Vector2(0.0, 60.0)
+	# North-South weathered center-line dashes (x = 0.0)
+	for y in range(-1120, 1121, 68):
+		_try_spawn_road_dash(Vector2(0.0, float(y)), lz_center, crosswalk_centers, true)
+	# East-West weathered center-line dashes (y = 60.0, -640.0, 640.0)
+	for road_y in [60.0, -640.0, 640.0]:
+		for x in range(-1120, 1121, 68):
+			_try_spawn_road_dash(Vector2(float(x), road_y), lz_center, crosswalk_centers, false)
 	var mh_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/manhole_cover.png")
 	if mh_tex:
 		for mpos in [
@@ -515,6 +503,30 @@ func _spawn_road_markings() -> void:
 			mh.modulate = Color(0.92, 0.94, 0.96, 0.90)
 			mh.z_index = -8
 			world_layer.add_child(mh)
+
+func _try_spawn_road_dash(pos: Vector2, lz_center: Vector2, crosswalk_centers: Array[Vector2], is_vertical: bool) -> void:
+	## Spawns one weathered center-line road dash if clear of houses, LZ, intersections, and crosswalks.
+	if _inside_any_house(pos, 24.0) or pos.distance_to(lz_center) < 112.0:
+		return
+	if is_vertical:
+		if absf(pos.y - 60.0) < 96.0 or absf(absf(pos.y) - 640.0) < 96.0:
+			return
+	elif absf(pos.x) < 96.0:
+		return
+	for cw_pos in crosswalk_centers:
+		if pos.distance_to(cw_pos) < 44.0:
+			return
+	var seed_val := (pos.x * 0.137 + pos.y * 0.293) if is_vertical else (pos.x * 0.193 + pos.y * 0.117)
+	var h := absf(sin(seed_val))
+	var dash_len := 26.0 + 6.0 * h
+	var dash := ColorRect.new()
+	dash.name = "RoadLaneDash"
+	dash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dash.size = Vector2(4.0, dash_len) if is_vertical else Vector2(dash_len, 4.0)
+	dash.position = pos - dash.size * 0.5
+	dash.color = Color("#C4A04A", lerpf(0.26, 0.44, h))
+	dash.z_index = -8
+	world_layer.add_child(dash)
 
 func _spawn_solid_street_prop(tex: Texture2D, prop_pos: Vector2, col_size: Vector2, prop_scale: Vector2 = Vector2.ONE, prop_name: String = "StreetProp", rot: float = 0.0) -> StaticBody2D:
 	var body := StaticBody2D.new()

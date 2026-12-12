@@ -32,6 +32,7 @@ var _door_prompt: WorldInteractionPrompt
 var _bench_prompt: WorldInteractionPrompt
 var _title_label: Label
 var _hint_label: Label
+var _interior_plaque_node: Node2D
 var _interior_title_label: Label
 var _interior_hint_label: Label
 var _barricade: StaticBody2D
@@ -604,6 +605,20 @@ func _add_workbench() -> void:
 
 	var bench_tex_path := "res://assets/textures/env/prop_workbench.png"
 	if ResourceLoader.exists(bench_tex_path):
+		var workmat := Panel.new()
+		workmat.name = "WorkbenchMat"
+		workmat.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		workmat.position = Vector2(-34.0, -15.0)
+		workmat.size = Vector2(68.0, 34.0)
+		workmat.z_as_relative = false
+		workmat.z_index = -5
+		var mat_sb := StyleBoxFlat.new()
+		mat_sb.bg_color = Color("#1A1715", 0.85)
+		mat_sb.border_color = Color("#78350F", 0.65)
+		mat_sb.set_border_width_all(1)
+		mat_sb.set_corner_radius_all(2)
+		workmat.add_theme_stylebox_override("panel", mat_sb)
+		station.add_child(workmat)
 		var bench_sh := UITheme.make_ground_shadow(Vector2(30.0, 9.0), 12.0, 0.42)
 		bench_sh.position = Vector2(0.0, 14.0)
 		station.add_child(bench_sh)
@@ -629,7 +644,7 @@ func _add_workbench() -> void:
 	var light := PointLight2D.new()
 	light.texture = UITheme.radial_light_texture()
 	light.color = Color("#FFB454")
-	light.energy = 0.55
+	light.energy = 0.72
 	light.height = 64.0
 	light.texture_scale = 2.3
 	station.add_child(light)
@@ -711,35 +726,40 @@ func _add_doorway_highlight(house_half_height: float) -> void:
 	highlight.z_index = -3
 	add_child(highlight)
 
+	_interior_plaque_node = Node2D.new()
+	_interior_plaque_node.name = "InteriorPlaque"
+	_interior_plaque_node.modulate.a = 0.90
+	add_child(_interior_plaque_node)
+
 	var plaque := ColorRect.new()
-	plaque.position = Vector2(-72.0, house_half_height - 58.0)
-	plaque.size = Vector2(144.0, 30.0)
-	plaque.color = Color(0.025, 0.04, 0.06, 0.78)
-	plaque.z_index = -2
-	add_child(plaque)
+	plaque.position = Vector2(-68.0, house_half_height - 34.0)
+	plaque.size = Vector2(136.0, 24.0)
+	plaque.color = Color(0.025, 0.04, 0.06, 0.56)
+	plaque.z_index = -4
+	_interior_plaque_node.add_child(plaque)
 
 	_interior_title_label = Label.new()
-	_interior_title_label.position = plaque.position + Vector2(3.0, 2.0)
-	_interior_title_label.size = Vector2(138.0, 13.0)
+	_interior_title_label.position = plaque.position + Vector2(3.0, 1.0)
+	_interior_title_label.size = Vector2(130.0, 11.0)
 	_interior_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_interior_title_label.add_theme_font_size_override("font_size", 10)
+	_interior_title_label.add_theme_font_size_override("font_size", 9)
 	_interior_title_label.add_theme_color_override("font_color", Color("#F8FAFC"))
 	_interior_title_label.add_theme_color_override("font_outline_color", Color("#080B10"))
 	_interior_title_label.add_theme_constant_override("outline_size", 3)
-	_interior_title_label.z_index = -1
-	add_child(_interior_title_label)
+	_interior_title_label.z_index = -3
+	_interior_plaque_node.add_child(_interior_title_label)
 
 	_interior_hint_label = Label.new()
-	_interior_hint_label.position = plaque.position + Vector2(3.0, 15.0)
-	_interior_hint_label.size = Vector2(138.0, 12.0)
+	_interior_hint_label.position = plaque.position + Vector2(3.0, 12.0)
+	_interior_hint_label.size = Vector2(130.0, 10.0)
 	_interior_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_interior_hint_label.add_theme_font_size_override("font_size", 9)
+	_interior_hint_label.add_theme_font_size_override("font_size", 8)
 	var accent := _house_accent_color()
 	_interior_hint_label.add_theme_color_override("font_color", accent.lightened(0.22))
 	_interior_hint_label.add_theme_color_override("font_outline_color", Color("#080B10"))
 	_interior_hint_label.add_theme_constant_override("outline_size", 3)
-	_interior_hint_label.z_index = -1
-	add_child(_interior_hint_label)
+	_interior_hint_label.z_index = -3
+	_interior_plaque_node.add_child(_interior_hint_label)
 
 	if house_label != "POLICE POST":
 		var threshold_light := PointLight2D.new()
@@ -1543,6 +1563,9 @@ func _process(delta: float) -> void:
 		var target_a := 0.06 if revealed else 1.0
 		_roof_alpha = lerpf(_roof_alpha, target_a, clampf(10.0 * delta, 0.0, 1.0))
 		_roof_node.modulate.a = _roof_alpha
+	if is_instance_valid(_interior_plaque_node):
+		var target_plaque_a := 0.28 if _player_inside else 0.90
+		_interior_plaque_node.modulate.a = lerpf(_interior_plaque_node.modulate.a, target_plaque_a, clampf(10.0 * delta, 0.0, 1.0))
 	_update_world_label_visibility()
 
 	if not is_instance_valid(player):

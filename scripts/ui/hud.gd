@@ -231,6 +231,9 @@ func _build_ui() -> void:
 	bar_bg.border_color = Color("#7F1D1D")
 	bar_bg.set_border_width_all(1)
 	bar_bg.set_corner_radius_all(5)
+	bar_bg.shadow_color = Color(0, 0, 0, 0.55)
+	bar_bg.shadow_size = 3
+	bar_bg.shadow_offset = Vector2(0, 2)
 	hp_bar.add_theme_stylebox_override("background", bar_bg)
 	bars_vb.add_child(hp_bar)
 
@@ -253,7 +256,7 @@ func _build_ui() -> void:
 	stamina_lbl.text = GameData.t("STAMINA", "THỂ LỰC")
 	stamina_lbl.custom_minimum_size = Vector2(58, 0)
 	stamina_lbl.add_theme_font_size_override("font_size", 10)
-	stamina_lbl.add_theme_color_override("font_color", Color("#FDE047"))
+	stamina_lbl.add_theme_color_override("font_color", Color("#6EE7B7"))
 	if UITheme.bold_font():
 		stamina_lbl.add_theme_font_override("font", UITheme.bold_font())
 	stamina_hb.add_child(stamina_lbl)
@@ -264,16 +267,19 @@ func _build_ui() -> void:
 	stamina_bar.value = 100.0
 	stamina_bar.show_percentage = false
 	var stamina_fill := StyleBoxFlat.new()
-	stamina_fill.bg_color = Color("#FACC15")
-	stamina_fill.border_color = Color("#FEF9C3", 0.65)
+	stamina_fill.bg_color = Color("#34D399")
+	stamina_fill.border_color = Color("#A7F3D0", 0.70)
 	stamina_fill.border_width_top = 1
 	stamina_fill.set_corner_radius_all(3)
 	stamina_bar.add_theme_stylebox_override("fill", stamina_fill)
 	var stamina_track := StyleBoxFlat.new()
-	stamina_track.bg_color = Color("#141208")
-	stamina_track.border_color = Color("#A16207")
+	stamina_track.bg_color = Color("#071712")
+	stamina_track.border_color = Color("#059669")
 	stamina_track.set_border_width_all(1)
 	stamina_track.set_corner_radius_all(3)
+	stamina_track.shadow_color = Color(0, 0, 0, 0.55)
+	stamina_track.shadow_size = 3
+	stamina_track.shadow_offset = Vector2(0, 2)
 	stamina_bar.add_theme_stylebox_override("background", stamina_track)
 	stamina_hb.add_child(stamina_bar)
 
@@ -1540,10 +1546,10 @@ func _refresh_onboarding_labels() -> void:
 		if not is_instance_valid(lbl) or not is_instance_valid(pill):
 			continue
 		if _onboarding_done[i]:
-			lbl.text = "✓ " + texts[i]
+			lbl.text = "[OK] " + texts[i]
 			lbl.add_theme_color_override("font_color", UITheme.GREEN)
 		elif i == active_idx:
-			lbl.text = "▸ " + texts[i]
+			lbl.text = "> " + texts[i]
 			lbl.add_theme_color_override("font_color", UITheme.AMBER)
 		else:
 			lbl.text = texts[i]
@@ -1557,7 +1563,7 @@ func update_stamina(cur: float, max_value: float) -> void:
 	stamina_bar.value = cur
 	var style := stamina_bar.get_theme_stylebox("fill") as StyleBoxFlat
 	if style:
-		style.bg_color = Color("#F97316") if cur < 25.0 else Color("#FACC15")
+		style.bg_color = Color("#F59E0B") if cur < 25.0 else Color("#34D399")
 
 func update_survival_state(bleeding: bool, ammo: int, reserve: int, durability: float) -> void:
 	var has_fever := GameData.fever_level > 0.0

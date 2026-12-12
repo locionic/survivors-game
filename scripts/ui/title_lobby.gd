@@ -126,7 +126,7 @@ func _build_ui() -> void:
 
 	# Top Bar
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 12)
+	top.add_theme_constant_override("separation", 6)
 	vbox.add_child(top)
 
 	var title_box := VBoxContainer.new()
@@ -134,25 +134,25 @@ func _build_ui() -> void:
 	top.add_child(title_box)
 
 	title_lbl = Label.new()
-	title_lbl.add_theme_font_size_override("font_size", 30)
+	title_lbl.add_theme_font_size_override("font_size", 26)
 	title_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 	if UITheme.bold_font():
 		title_lbl.add_theme_font_override("font", UITheme.bold_font())
 	title_box.add_child(title_lbl)
 
 	subtitle_lbl = Label.new()
-	UITheme.apply_label(subtitle_lbl, false, 12, UITheme.MUTED)
+	UITheme.apply_label(subtitle_lbl, false, 11, UITheme.MUTED)
 	title_box.add_child(subtitle_lbl)
 
 	best_lbl = Label.new()
-	best_lbl.add_theme_font_size_override("font_size", 12)
+	best_lbl.add_theme_font_size_override("font_size", 11)
 	best_lbl.add_theme_color_override("font_color", UITheme.CYAN)
 	best_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	best_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	top.add_child(best_lbl)
 
 	gold_lbl = Label.new()
-	gold_lbl.add_theme_font_size_override("font_size", 15)
+	gold_lbl.add_theme_font_size_override("font_size", 14)
 	gold_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 	if UITheme.bold_font():
 		gold_lbl.add_theme_font_override("font", UITheme.bold_font())
@@ -160,7 +160,7 @@ func _build_ui() -> void:
 	top.add_child(gold_lbl)
 
 	lang_btn = Button.new()
-	lang_btn.custom_minimum_size = Vector2(84, 32)
+	lang_btn.custom_minimum_size = Vector2(68, 32)
 	lang_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UITheme.style_button(lang_btn, UITheme.CARD_BG, UITheme.CYAN, UITheme.CYAN)
 	lang_btn.pressed.connect(func():
@@ -170,7 +170,7 @@ func _build_ui() -> void:
 	top.add_child(lang_btn)
 
 	story_btn = Button.new()
-	story_btn.custom_minimum_size = Vector2(82, 32)
+	story_btn.custom_minimum_size = Vector2(72, 32)
 	story_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UITheme.style_button(story_btn, UITheme.CARD_BG, UITheme.AMBER, UITheme.AMBER)
 	story_btn.pressed.connect(func():
@@ -181,7 +181,7 @@ func _build_ui() -> void:
 
 	ranks_btn = Button.new()
 	ranks_btn.name = "LeaderboardButton"
-	ranks_btn.custom_minimum_size = Vector2(82, 32)
+	ranks_btn.custom_minimum_size = Vector2(74, 32)
 	ranks_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UITheme.style_button(ranks_btn, Color("#0E2230"), UITheme.CYAN, UITheme.CYAN)
 	ranks_btn.pressed.connect(func():
@@ -189,6 +189,13 @@ func _build_ui() -> void:
 		open_leaderboard_modal()
 	)
 	top.add_child(ranks_btn)
+	for top_btn in [lang_btn, story_btn, ranks_btn]:
+		top_btn.add_theme_font_size_override("font_size", 12)
+		for state in ["normal", "hover", "pressed", "disabled"]:
+			var sb := top_btn.get_theme_stylebox(state) as StyleBoxFlat
+			if sb:
+				sb.content_margin_left = 8
+				sb.content_margin_right = 8
 
 	# Main 2-Column Body
 	var body := HBoxContainer.new()
@@ -1131,7 +1138,7 @@ func _make_compact_panel(bg: Color, border: Color) -> StyleBoxFlat:
 	return panel
 
 func _style_meta_card(button: Button) -> void:
-	var normal := UITheme.make_btn(UITheme.CARD_BG, UITheme.BORDER, 4)
+	var normal := UITheme.make_btn(Color("#162030"), Color("#384C66"), 4)
 	normal.border_width_bottom = 1
 	normal.content_margin_left = 8
 	normal.content_margin_right = 8
@@ -1147,7 +1154,7 @@ func _style_meta_card(button: Button) -> void:
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", hover)
 	button.add_theme_stylebox_override("disabled", normal)
-	button.add_theme_color_override("font_disabled_color", UITheme.MUTED)
+	button.add_theme_color_override("font_disabled_color", Color("#94A3B8"))
 
 func _refresh() -> void:
 	title_lbl.text = "Z-SURVIVOR: OUTBREAK"
@@ -1157,8 +1164,8 @@ func _refresh() -> void:
 		"1 CẬN CHIẾN + 1 SÚNG • LỤC SOÁT ĐỂ SINH TỒN • TRỤ 10 ĐÊM"
 	)
 	best_lbl.text = GameData.t(
-		"BEST NIGHT: %d | RESCUED: %d",
-		"ĐÊM CAO NHẤT: %d | ĐÃ CỨU: %d"
+		"BEST: %d | SAVED: %d",
+		"CAO NHẤT: %d | CỨU: %d"
 	) % [GameData.best_wave, GameData.total_survivors_rescued]
 	gold_lbl.text = GameData.t("SCRAP: %d", "PHẾ LIỆU: %d") % GameData.total_gold
 	lang_btn.text = "EN / VI" if GameData.locale == "en" else "VI / EN"
@@ -1210,10 +1217,10 @@ func _refresh() -> void:
 	if is_instance_valid(district_summary_lbl):
 		var district: Dictionary = GameData.get_district_data()
 		var best_wave: int = int(GameData.best_wave_by_district.get(GameData.selected_district, 0))
-		district_summary_lbl.text = "%s  •  %s  •  %s" % [
+		district_summary_lbl.text = "%s • %s • %s" % [
 			GameData.t(district["summary_en"], district["summary_vi"]),
 			GameData.t(district["loot_badge_en"], district["loot_badge_vi"]),
-			GameData.t("BEST WAVE %d", "ĐỢT TỐT NHẤT %d") % best_wave
+			GameData.t("BEST\u00A0WAVE\u00A0%d", "ĐỢT\u00A0TỐT\u00A0NHẤT\u00A0%d") % best_wave
 		]
 	deploy_btn.text = GameData.t("DEPLOY TO QUARANTINE ZONE", "TRIỂN KHAI CHIẾN ĐẤU")
 
@@ -1302,7 +1309,7 @@ func _refresh() -> void:
 		var cost_label: Label = meta_card["cost"]
 		cost_label.text = GameData.t("MAX", "TỐI ĐA") if lv >= 5 else GameData.t("%d SCRAP", "%d PHẾ") % cost
 		m_btn.disabled = lv >= 5 or GameData.total_gold < cost
-		cost_label.add_theme_color_override("font_color", UITheme.AMBER if not m_btn.disabled else UITheme.MUTED)
+		cost_label.add_theme_color_override("font_color", UITheme.AMBER if not m_btn.disabled else Color("#94A3B8"))
 		_style_meta_card(m_btn)
 
 	if is_instance_valid(deploy_btn):

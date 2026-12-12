@@ -19,6 +19,7 @@ var _bgm_streams: Dictionary = {}
 var _active_bgm_key: String = ""
 var _bgm_fade_tween: Tween = null
 var _last_cue_msec: Dictionary = {}
+var _last_variant_idx: Dictionary = {}
 var _heartbeat_stream: AudioStreamWAV = null
 var _player_step_stream: AudioStreamWAV = null
 var _impact_ping_stream: AudioStreamWAV = null
@@ -149,6 +150,26 @@ const SFX_VARIANT_PATHS: Dictionary = {
 		"res://assets/audio/pack/zombie_movement/zombie_footstep_shuffle_02.ogg",
 		"res://assets/audio/pack/zombie_movement/zombie_footstep_shuffle_03.ogg",
 		"res://assets/audio/pack/zombie_movement/zombie_footstep_shuffle_04.ogg"
+	],
+	"step_asphalt": [
+		"res://assets/audio/pack/foley/step_asphalt_01.ogg",
+		"res://assets/audio/pack/foley/step_asphalt_02.ogg",
+		"res://assets/audio/pack/foley/step_asphalt_03.ogg",
+		"res://assets/audio/pack/foley/step_asphalt_04.ogg"
+	],
+	"step_indoor": [
+		"res://assets/audio/pack/foley/step_indoor_01.ogg",
+		"res://assets/audio/pack/foley/step_indoor_02.ogg",
+		"res://assets/audio/pack/foley/step_indoor_03.ogg",
+		"res://assets/audio/pack/foley/step_indoor_04.ogg"
+	],
+	"wall_impact": [
+		"res://assets/audio/pack/foley/wall_impact_01.ogg",
+		"res://assets/audio/pack/foley/wall_impact_02.ogg"
+	],
+	"ricochet": [
+		"res://assets/audio/pack/foley/ricochet_01.ogg",
+		"res://assets/audio/pack/foley/ricochet_02.ogg"
 	]
 }
 
@@ -387,25 +408,53 @@ func _build_impact_ping_stream() -> AudioStreamWAV:
 	wav.data = data
 	return wav
 
+func _pick_variant(cue: String) -> AudioStream:
+	if not _sfx_variants.has(cue):
+		return null
+	var variants: Array = _sfx_variants[cue]
+	var n := variants.size()
+	if n == 0:
+		return null
+	if n == 1:
+		return variants[0] as AudioStream
+	var last_i := int(_last_variant_idx.get(cue, -1))
+	var idx := randi() % n
+	if idx == last_i:
+		idx = (idx + 1 + (randi() % (n - 1))) % n
+	_last_variant_idx[cue] = idx
+	return variants[idx] as AudioStream
+
 func play_player_step(is_sprinting: bool, is_stealth: bool = false, indoors: bool = false) -> void:
-	if is_muted or sfx_volume <= 0.005 or DisplayServer.get_name() == "headless" or _player_step_stream == null:
+	if is_muted or sfx_volume <= 0.005 or DisplayServer.get_name() == "headless":
+		return
+	var step_cue := "step_indoor" if indoors else "step_asphalt"
+	var stream: AudioStream = _pick_variant(step_cue)
+	if stream == null:
+		stream = _player_step_stream
+	if stream == null:
 		return
 	var now_ms := Time.get_ticks_msec()
 	var min_gap := 150 if is_sprinting else 230
 	if now_ms - int(_last_cue_msec.get("player_step", -1000)) < min_gap:
 		return
 	_last_cue_msec["player_step"] = now_ms
-	var base_db := -22.5 if is_stealth else (-8.0 if is_sprinting else -14.0)
-	var pitch_base := (0.90 if indoors else 1.02) + (0.08 if is_sprinting else (-0.08 if is_stealth else 0.0))
+	var base_db := -21.5 if is_stealth else (-8.5 if is_sprinting else -13.5)
+	var pitch_base := (0.97 if indoors else 1.02) + (0.06 if is_sprinting else (-0.07 if is_stealth else 0.0))
 	var target_player: AudioStreamPlayer = _acquire_pool_player()
 	if target_player:
-		target_player.stream = _player_step_stream
-		target_player.pitch_scale = clampf(pitch_base + randf_range(-0.07, 0.07), 0.65, 1.45)
+		target_player.stream = stream
+		target_player.pitch_scale = clampf(pitch_base + randf_range(-0.07, 0.07), 0.70, 1.40)
 		target_player.volume_db = _scaled_sfx_db(base_db)
 		target_player.play()
 
 func play_wall_impact(is_ricochet: bool = false) -> void:
-	if is_muted or sfx_volume <= 0.005 or DisplayServer.get_name() == "headless" or _impact_ping_stream == null:
+	if is_muted or sfx_volume <= 0.005 or DisplayServer.get_name() == "headless":
+		return
+	var impact_cue := "ricochet" if is_ricochet else "wall_impact"
+	var stream: AudioStream = _pick_variant(impact_cue)
+	if stream == null:
+		stream = _impact_ping_stream
+	if stream == null:
 		return
 	var now_ms := Time.get_ticks_msec()
 	if now_ms - int(_last_cue_msec.get("wall_impact", -1000)) < 45:
@@ -413,9 +462,9 @@ func play_wall_impact(is_ricochet: bool = false) -> void:
 	_last_cue_msec["wall_impact"] = now_ms
 	var target_player: AudioStreamPlayer = _acquire_pool_player()
 	if target_player:
-		target_player.stream = _impact_ping_stream
-		target_player.pitch_scale = clampf((1.22 if is_ricochet else 0.86) + randf_range(-0.10, 0.10), 0.55, 1.65)
-		target_player.volume_db = _scaled_sfx_db(-8.5 if is_ricochet else -11.5)
+		target_player.stream = stream
+		target_player.pitch_scale = clampf((1.08 if is_ricochet else 0.96) + randf_range(-0.08, 0.08), 0.65, 1.45)
+		target_player.volume_db = _scaled_sfx_db(-7.5 if is_ricochet else -10.0)
 		target_player.play()
 
 func _acquire_pool_player() -> AudioStreamPlayer:

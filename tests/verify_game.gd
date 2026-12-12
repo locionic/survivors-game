@@ -2194,6 +2194,16 @@ func _ready() -> void:
 		assert(is_instance_valid(fstep) and fstep.texture is CanvasTexture, "%s should render normal-mapped FacadeEntryStep" % h.house_label)
 		assert(is_instance_valid(wcap) and wcap.texture is CanvasTexture, "%s should render normal-mapped WallCap" % h.house_label)
 
+	# Verify Modal Pipeline #3 44.1 kHz neural foley footstep & wall-impact variant pools
+	assert(SoundFX._sfx_variants.has("step_asphalt") and (SoundFX._sfx_variants["step_asphalt"] as Array).size() == 4, "SoundFX must load 4 outdoor asphalt footstep foley variants")
+	assert(SoundFX._sfx_variants.has("step_indoor") and (SoundFX._sfx_variants["step_indoor"] as Array).size() == 4, "SoundFX must load 4 indoor footstep foley variants")
+	assert(SoundFX._sfx_variants.has("wall_impact") and (SoundFX._sfx_variants["wall_impact"] as Array).size() == 2, "SoundFX must load 2 wall impact foley variants")
+	assert(SoundFX._sfx_variants.has("ricochet") and (SoundFX._sfx_variants["ricochet"] as Array).size() == 2, "SoundFX must load 2 ricochet foley variants")
+	assert(SoundFX._pick_variant("step_asphalt") != null and SoundFX._pick_variant("step_indoor") != null, "Footstep variant picker should return loaded OGG streams")
+	assert(SoundFX._pick_variant("wall_impact") != null and SoundFX._pick_variant("ricochet") != null, "Wall impact & ricochet variant picker should return loaded OGG streams")
+	SoundFX.play_player_step(false, false, true)
+	SoundFX.play_wall_impact(false)
+
 	GameData.end_run(false)
 
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")

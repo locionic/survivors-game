@@ -459,81 +459,120 @@ func _add_neon_signage(hh: float) -> void:
 	sign_sp.z_index = 3
 	_roof_node.add_child(sign_sp)
 
+func _facade_texture_path() -> String:
+	match _resolved_theme():
+		"safehouse": return "res://assets/textures/env/facade_safehouse.png"
+		"clinic": return "res://assets/textures/env/facade_clinic.png"
+		"diner": return "res://assets/textures/env/facade_diner.png"
+		"hardware": return "res://assets/textures/env/facade_hardware.png"
+		"police": return "res://assets/textures/env/facade_police.png"
+		_: return "res://assets/textures/env/facade_industrial.png"
+
 func _add_front_facade(hw: float, hh: float, side_w: float, door_w: float) -> void:
-	## 3/4 top-down exterior front wall facade sitting below the roof eaves (hh + 6).
+	## 3/4 top-down exterior front wall facade sitting below the roof eaves (hh + 2..22).
 	var facade := Node2D.new()
+	facade.name = "FrontFacade"
 	facade.z_index = 4
 	add_child(facade)
 
-	# Concrete entry step outside doorway with top bevel lip
-	var step := ColorRect.new()
-	step.position = Vector2(-door_w * 0.5 - 4.0, hh + 20.0)
-	step.size = Vector2(door_w + 8.0, 9.0)
-	step.color = Color("#717D8E", 0.92)
-	facade.add_child(step)
-	var step_hi := ColorRect.new()
-	step_hi.position = Vector2(-door_w * 0.5 - 4.0, hh + 20.0)
-	step_hi.size = Vector2(door_w + 8.0, 2.0)
-	step_hi.color = Color("#A8B4C4", 0.55)
-	facade.add_child(step_hi)
+	# Concrete entry step outside doorway
+	var step_tex := UITheme.load_lit_texture("res://assets/textures/env/facade_step_concrete.png")
+	if step_tex != null:
+		var step_sp := Sprite2D.new()
+		step_sp.name = "FacadeEntryStep"
+		step_sp.texture = step_tex
+		step_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		step_sp.position = Vector2(0.0, hh + 25.0)
+		facade.add_child(step_sp)
+	else:
+		var step := ColorRect.new()
+		step.position = Vector2(-door_w * 0.5 - 4.0, hh + 20.0)
+		step.size = Vector2(door_w + 8.0, 9.0)
+		step.color = Color("#717D8E", 0.92)
+		facade.add_child(step)
+		var step_hi := ColorRect.new()
+		step_hi.position = Vector2(-door_w * 0.5 - 4.0, hh + 20.0)
+		step_hi.size = Vector2(door_w + 8.0, 2.0)
+		step_hi.color = Color("#A8B4C4", 0.55)
+		facade.add_child(step_hi)
 
-	# Doorway jambs & recessed threshold
-	for jx in [-door_w * 0.5 - 4.0, door_w * 0.5]:
-		var jamb := ColorRect.new()
-		jamb.position = Vector2(jx, hh + 4.0)
-		jamb.size = Vector2(4.0, 17.0)
-		jamb.color = Color("#543A28")
-		facade.add_child(jamb)
-
-	# Left & Right front wall faces + horizontal masonry courses + boarded windows
+	# Left & Right front wall faces + boarded storefront windows
+	var facade_tex := UITheme.load_lit_texture(_facade_texture_path(), true)
+	var win_tex := UITheme.load_lit_texture("res://assets/textures/env/facade_window_boarded.png")
 	for side_dir in [-1.0, 1.0]:
+		var side_tag := "Left" if side_dir < 0.0 else "Right"
 		var cx: float = side_dir * (door_w * 0.5 + side_w * 0.5)
-		var wall_face := ColorRect.new()
-		wall_face.position = Vector2(cx - side_w * 0.5, hh + 4.0)
-		wall_face.size = Vector2(side_w, 16.0)
-		wall_face.color = Color("#484441")
-		facade.add_child(wall_face)
-
-		var eaves_shadow := ColorRect.new()
-		eaves_shadow.position = Vector2(cx - side_w * 0.5, hh + 4.0)
-		eaves_shadow.size = Vector2(side_w, 3.0)
-		eaves_shadow.color = Color(0.06, 0.08, 0.11, 0.45)
-		facade.add_child(eaves_shadow)
-
-		for course_y in [hh + 9.0, hh + 14.0]:
-			var course_line := ColorRect.new()
-			course_line.position = Vector2(cx - side_w * 0.5, course_y)
-			course_line.size = Vector2(side_w, 1.0)
-			course_line.color = Color(0.14, 0.15, 0.18, 0.42)
-			facade.add_child(course_line)
-
-		var trim := ColorRect.new()
-		trim.position = Vector2(cx - side_w * 0.5, hh + 17.0)
-		trim.size = Vector2(side_w, 3.0)
-		trim.color = Color("#262D36")
-		facade.add_child(trim)
+		if facade_tex != null:
+			var wall_sp := Sprite2D.new()
+			wall_sp.name = "FacadeWall%s" % side_tag
+			wall_sp.texture = facade_tex
+			wall_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			wall_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+			wall_sp.region_enabled = true
+			wall_sp.region_rect = Rect2(0.0, 0.0, side_w, 20.0)
+			wall_sp.position = Vector2(cx, hh + 12.0)
+			facade.add_child(wall_sp)
+		else:
+			var wall_face := ColorRect.new()
+			wall_face.position = Vector2(cx - side_w * 0.5, hh + 4.0)
+			wall_face.size = Vector2(side_w, 16.0)
+			wall_face.color = Color("#484441")
+			facade.add_child(wall_face)
+			var trim := ColorRect.new()
+			trim.position = Vector2(cx - side_w * 0.5, hh + 17.0)
+			trim.size = Vector2(side_w, 3.0)
+			trim.color = Color("#262D36")
+			facade.add_child(trim)
 
 		if side_w >= 54.0:
-			var win_bg := ColorRect.new()
-			win_bg.position = Vector2(cx - 17.0, hh + 6.0)
-			win_bg.size = Vector2(34.0, 11.0)
-			win_bg.color = Color("#161D29")
-			facade.add_child(win_bg)
-			var win_glass := ColorRect.new()
-			win_glass.position = Vector2(cx - 15.0, hh + 8.0)
-			win_glass.size = Vector2(30.0, 6.0)
-			win_glass.color = Color("#2A4D75", 0.85)
-			facade.add_child(win_glass)
-			var win_sill := ColorRect.new()
-			win_sill.position = Vector2(cx - 18.0, hh + 15.0)
-			win_sill.size = Vector2(36.0, 2.0)
-			win_sill.color = Color("#7A8492", 0.78)
-			facade.add_child(win_sill)
-			var plank := ColorRect.new()
-			plank.position = Vector2(cx - 15.0, hh + 10.0)
-			plank.size = Vector2(30.0, 3.0)
-			plank.color = Color("#9B6B3B")
-			facade.add_child(plank)
+			if win_tex != null:
+				var win_sp := Sprite2D.new()
+				win_sp.name = "FacadeWindow%s" % side_tag
+				win_sp.texture = win_tex
+				win_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				win_sp.position = Vector2(cx, hh + 12.0)
+				win_sp.z_index = 1
+				facade.add_child(win_sp)
+			else:
+				var win_bg := ColorRect.new()
+				win_bg.position = Vector2(cx - 17.0, hh + 6.0)
+				win_bg.size = Vector2(34.0, 11.0)
+				win_bg.color = Color("#161D29")
+				facade.add_child(win_bg)
+				var win_glass := ColorRect.new()
+				win_glass.position = Vector2(cx - 15.0, hh + 8.0)
+				win_glass.size = Vector2(30.0, 6.0)
+				win_glass.color = Color("#2A4D75", 0.85)
+				facade.add_child(win_glass)
+				var win_sill := ColorRect.new()
+				win_sill.position = Vector2(cx - 18.0, hh + 15.0)
+				win_sill.size = Vector2(36.0, 2.0)
+				win_sill.color = Color("#7A8492", 0.78)
+				facade.add_child(win_sill)
+				var plank := ColorRect.new()
+				plank.position = Vector2(cx - 15.0, hh + 10.0)
+				plank.size = Vector2(30.0, 3.0)
+				plank.color = Color("#9B6B3B")
+				facade.add_child(plank)
+
+	# Doorway jambs framing the entrance
+	var jamb_tex := UITheme.load_lit_texture("res://assets/textures/env/facade_jamb.png")
+	for side_dir in [-1.0, 1.0]:
+		var side_tag := "Left" if side_dir < 0.0 else "Right"
+		if jamb_tex != null:
+			var jamb_sp := Sprite2D.new()
+			jamb_sp.name = "FacadeJamb%s" % side_tag
+			jamb_sp.texture = jamb_tex
+			jamb_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			jamb_sp.position = Vector2(side_dir * (door_w * 0.5 + 2.0), hh + 12.0)
+			jamb_sp.z_index = 1
+			facade.add_child(jamb_sp)
+		else:
+			var jamb := ColorRect.new()
+			jamb.position = Vector2((-door_w * 0.5 - 4.0) if side_dir < 0.0 else door_w * 0.5, hh + 4.0)
+			jamb.size = Vector2(4.0, 17.0)
+			jamb.color = Color("#543A28")
+			facade.add_child(jamb)
 
 func _add_roof_cracks(hw: float, hh: float) -> void:
 	var crack_sets := [
@@ -1106,12 +1145,24 @@ func _add_wall(center: Vector2, sz: Vector2) -> void:
 	cs.shape = shape
 	body.add_child(cs)
 
-	var vis := ColorRect.new()
-	vis.position = -sz * 0.5
-	vis.size = sz
-	vis.color = Color("#475569")
-	vis.z_index = 2
-	body.add_child(vis)
+	var cap_tex := UITheme.load_lit_texture("res://assets/textures/env/facade_wall_cap.png", true)
+	if cap_tex != null:
+		var wall_sp := Sprite2D.new()
+		wall_sp.name = "WallCap"
+		wall_sp.texture = cap_tex
+		wall_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		wall_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		wall_sp.region_enabled = true
+		wall_sp.region_rect = Rect2(0.0, 0.0, sz.x, sz.y)
+		wall_sp.z_index = 2
+		body.add_child(wall_sp)
+	else:
+		var vis := ColorRect.new()
+		vis.position = -sz * 0.5
+		vis.size = sz
+		vis.color = Color("#475569")
+		vis.z_index = 2
+		body.add_child(vis)
 	add_child(body)
 
 func _add_side_wall_with_window(side_x: float, hh: float, wall_t: float, win_h: float = WINDOW_HEIGHT) -> void:

@@ -2179,6 +2179,21 @@ func _ready() -> void:
 	assert(is_instance_valid(arena.player._flashlight) and arena.player._flashlight.height > 0.0, "Player flashlight must define PointLight2D.height for 2D normal shading")
 	assert(not arena._streetlamp_lights.is_empty() and arena._streetlamp_lights[0].height > 0.0, "Streetlamps must define PointLight2D.height for 2D normal shading")
 
+	# Verify Modal Pipeline #2 seamless 16-bit building facades + normal maps
+	for facade_id in ["facade_safehouse", "facade_clinic", "facade_diner", "facade_hardware", "facade_police", "facade_industrial", "facade_wall_cap", "facade_window_boarded", "facade_step_concrete", "facade_jamb"]:
+		var f_diff := "res://assets/textures/env/%s.png" % facade_id
+		var f_norm := "res://assets/textures/normals/env/%s_n.png" % facade_id
+		assert(ResourceLoader.exists(f_diff) and ResourceLoader.exists(f_norm), "Missing Modal Pipeline #2 facade/normal pair: %s" % facade_id)
+	for h in arena._houses:
+		var fl := h.find_child("FacadeWallLeft", true, false) as Sprite2D
+		var fr := h.find_child("FacadeWallRight", true, false) as Sprite2D
+		var fstep := h.find_child("FacadeEntryStep", true, false) as Sprite2D
+		var wcap := h.find_child("WallCap", true, false) as Sprite2D
+		assert(is_instance_valid(fl) and fl.texture is CanvasTexture and (fl.texture as CanvasTexture).normal_texture != null, "%s should render normal-mapped FacadeWallLeft" % h.house_label)
+		assert(is_instance_valid(fr) and fr.texture is CanvasTexture and (fr.texture as CanvasTexture).normal_texture != null, "%s should render normal-mapped FacadeWallRight" % h.house_label)
+		assert(is_instance_valid(fstep) and fstep.texture is CanvasTexture, "%s should render normal-mapped FacadeEntryStep" % h.house_label)
+		assert(is_instance_valid(wcap) and wcap.texture is CanvasTexture, "%s should render normal-mapped WallCap" % h.house_label)
+
 	GameData.end_run(false)
 
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")

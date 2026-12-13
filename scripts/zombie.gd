@@ -12,6 +12,7 @@ var contact_dmg: float = 10.0
 var xp_drop: float = 10.0
 var gold_drop: int = 3
 var is_boss: bool = false
+var is_elite: bool = false
 var is_dead: bool = false
 
 var knockback: Vector2 = Vector2.ZERO
@@ -142,6 +143,8 @@ func _ready() -> void:
 		_shadow_node.scale = Vector2(1.55, 1.55) if is_boss else Vector2.ONE
 		if sprite:
 			_apply_zombie_spriteframes(sprite, _get_spriteframes_id())
+			if is_elite:
+				sprite.modulate = Color(1.18, 1.04, 0.78)
 	else:
 		_configure_kind()
 	var arena: Node = get_tree().current_scene if get_tree() else null
@@ -163,6 +166,32 @@ func setup(z_kind: String, wave_num: int, danger: int) -> void:
 	speed *= 1.0 + float(_applied_danger) * 0.10
 	_setup_applied = true
 
+func apply_elite_variant() -> void:
+	if is_boss or is_elite:
+		return
+	is_elite = true
+	max_hp *= 1.65
+	hp = max_hp
+	speed *= 1.10
+	gold_drop = maxi(gold_drop + 4, int(round(float(gold_drop) * 2.5)))
+	scale *= 1.12
+	var existing_aura: Node = get_node_or_null("EliteAuraGlow")
+	if is_instance_valid(existing_aura):
+		existing_aura.queue_free()
+	var elite_glow: PointLight2D = PointLight2D.new()
+	elite_glow.name = "EliteAuraGlow"
+	elite_glow.texture = UITheme.radial_light_texture()
+	elite_glow.color = Color("#F59E0B")
+	elite_glow.energy = 0.42
+	elite_glow.texture_scale = 0.85
+	elite_glow.blend_mode = Light2D.BLEND_MODE_ADD
+	elite_glow.range_z_min = -20
+	elite_glow.range_z_max = 250
+	elite_glow.position = Vector2(0.0, -18.0)
+	add_child(elite_glow)
+	if is_instance_valid(sprite):
+		sprite.modulate = Color(1.18, 1.04, 0.78)
+
 func _get_spriteframes_id() -> String:
 	match kind:
 		"breacher":
@@ -182,6 +211,10 @@ func _configure_kind() -> void:
 	var sf_id: String = _get_spriteframes_id()
 	scale = Vector2.ONE
 	is_boss = false
+	is_elite = false
+	var old_elite_aura: Node = get_node_or_null("EliteAuraGlow")
+	if is_instance_valid(old_elite_aura):
+		old_elite_aura.queue_free()
 	match kind:
 		"walker":
 			max_hp = 30.0; speed = 78.0; contact_dmg = 10.0; xp_drop = 10.0; gold_drop = 3
@@ -1693,6 +1726,13 @@ func _die() -> void:
 	GameData.record_zombie_kill(kind)
 	if GameData.has_method("report_bounty_event"):
 		GameData.call("report_bounty_event", "kill", 1)
+	if is_elite:
+		var elite_aura: Node = get_node_or_null("EliteAuraGlow")
+		if is_instance_valid(elite_aura):
+			elite_aura.queue_free()
+		if GameData.has_method("record_elite_kill"):
+			GameData.call("record_elite_kill")
+		FloatingText.spawn(global_position + Vector2(0.0, -34.0), GameData.t("ELITE DOWN!", "HẠ TINH ANH!"), UITheme.AMBER, 15)
 	if randf() < 0.45:
 		SoundFX.play("zombie_death", 0.14, -6.0)
 
@@ -1741,11 +1781,17 @@ func _die() -> void:
 
 		if is_boss or kind == "bloater" or kind == "spitter":
 			if randf() < (0.65 if is_boss else 0.28):
-				var material := PICKUP_SCENE.instantiate() as Pickup
-				var material_ids := ["gun_parts", "gunpowder", "med_chemicals", "food_rations"]
+				var material: Pickup = PICKUP_SCENE.instantiate() as Pickup
+				var material_ids: Array[String] = ["gun_parts", "gunpowder", "med_chemicals", "food_rations"]
 				material.setup("material", 1.0, {"material_id": material_ids[randi() % material_ids.size()]})
 				material.global_position = global_position + Vector2(randf_range(-18, 18), randf_range(-12, 12))
 				scene.call_deferred("add_child", material)
+		if is_elite and randf() < 0.45:
+			var elite_mat: Pickup = PICKUP_SCENE.instantiate() as Pickup
+			var elite_mat_ids: Array[String] = ["gun_parts", "gunpowder", "med_chemicals", "food_rations"]
+			elite_mat.setup("material", 1.0, {"material_id": elite_mat_ids[randi() % elite_mat_ids.size()]})
+			elite_mat.global_position = global_position + Vector2(randf_range(-16.0, 16.0), randf_range(-12.0, 12.0))
+			scene.call_deferred("add_child", elite_mat)
 
 		if randf() < (0.025 if not is_boss else 0.45):
 			var ammo: Pickup = PICKUP_SCENE.instantiate() as Pickup

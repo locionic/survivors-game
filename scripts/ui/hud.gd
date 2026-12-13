@@ -182,7 +182,8 @@ func _ready() -> void:
 		_refresh_status_debuff_label()
 		if not _last_bounty.is_empty():
 			update_bounty(_last_bounty)
-		update_night_condition(_last_night_cond)
+		if is_instance_valid(night_cond_lbl) and night_cond_lbl.visible:
+			update_night_condition(_last_night_cond)
 	)
 	if GameData.has_signal("input_mode_changed"):
 		GameData.connect("input_mode_changed", func(_m: String) -> void:
@@ -1101,12 +1102,13 @@ func _build_ui() -> void:
 	# Pause Menu Overlay
 	pause_overlay = PanelContainer.new()
 	pause_overlay.visible = false
-	pause_overlay.custom_minimum_size = Vector2(396, 444)
+	pause_overlay.custom_minimum_size = Vector2(396, 448)
 	pause_overlay.set_anchors_preset(Control.PRESET_CENTER)
+	pause_overlay.grow_vertical = Control.GROW_DIRECTION_BOTH
 	pause_overlay.offset_left = -198
 	pause_overlay.offset_right = 198
-	pause_overlay.offset_top = -222
-	pause_overlay.offset_bottom = 222
+	pause_overlay.offset_top = -224
+	pause_overlay.offset_bottom = 224
 	pause_overlay.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 2))
 	root.add_child(pause_overlay)
 
@@ -1217,26 +1219,29 @@ func _build_ui() -> void:
 
 	var perks_box := PanelContainer.new()
 	perks_box.name = "PausePerksBox"
-	perks_box.custom_minimum_size = Vector2(348, 52)
+	perks_box.custom_minimum_size = Vector2(348, 56)
 	var perks_sb := StyleBoxFlat.new()
 	perks_sb.bg_color = Color("#101B2E")
 	perks_sb.border_color = Color("#38BDF8")
 	perks_sb.set_border_width_all(2)
 	perks_sb.set_corner_radius_all(6)
-	perks_sb.content_margin_left = 8
-	perks_sb.content_margin_right = 8
-	perks_sb.content_margin_top = 4
-	perks_sb.content_margin_bottom = 4
+	perks_sb.content_margin_left = 10
+	perks_sb.content_margin_right = 10
+	perks_sb.content_margin_top = 7
+	perks_sb.content_margin_bottom = 7
 	perks_box.add_theme_stylebox_override("panel", perks_sb)
 	pause_vb.add_child(perks_box)
 
 	var perks_scroll := ScrollContainer.new()
-	perks_scroll.custom_minimum_size = Vector2(332, 42)
+	perks_scroll.custom_minimum_size = Vector2(324, 38)
+	perks_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	perks_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	perks_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	perks_box.add_child(perks_scroll)
 
 	pause_perks_lbl = Label.new()
 	pause_perks_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pause_perks_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pause_perks_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pause_perks_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	pause_perks_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1644,6 +1649,8 @@ func update_clock(day: int, hour_float: float, is_night: bool) -> void:
 	else:
 		wave_lbl.text = GameData.t("DAY %d • %02d:%02d — SCAVENGE", "NGÀY %d • %02d:%02d — LỤC SOÁT") % [day, h, m]
 		wave_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+		if is_instance_valid(night_cond_lbl):
+			night_cond_lbl.visible = false
 
 func update_night_condition(cond_id: String) -> void:
 	_last_night_cond = cond_id

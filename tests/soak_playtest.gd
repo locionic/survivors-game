@@ -39,6 +39,7 @@ var _metrics: Dictionary = {
 	"bounties_completed": 0,
 	"night_conditions_seen": [],
 	"thermal_shocks_recorded": 0,
+	"elites_slain": 0,
 }
 var _can_capture: bool = false
 
@@ -477,6 +478,7 @@ func _ready() -> void:
 	var saved_bounties_done: int = GameData.run_bounties_completed
 	var saved_total_bounties: int = GameData.total_bounties_completed
 	var saved_total_shocks: int = GameData.total_thermal_shocks
+	var saved_total_elites: int = GameData.total_elites_slain
 	var saved_night_cond: String = GameData.active_night_condition
 
 	var main_scene := load("res://scenes/main.tscn") as PackedScene
@@ -736,6 +738,16 @@ func _ready() -> void:
 				arena.trigger_grid_blackout(6.0)
 				await _record_frame("s7_night3_blackout", "Night 3 — Grid Blackout", 3)
 				arena._end_grid_blackout()
+			elif wave_i == 4:
+				var soak_elites_pre: int = GameData.total_elites_slain
+				var soak_elite: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+				soak_elite.global_position = arena.player.global_position + Vector2(130.0, 0.0)
+				arena.world_layer.add_child(soak_elite)
+				soak_elite.setup("walker", 4, 0)
+				if soak_elite.has_method("apply_elite_variant"):
+					soak_elite.apply_elite_variant()
+				soak_elite.take_damage(soak_elite.hp + 500.0, arena.player.global_position, true, 120.0, 2, true)
+				_metrics["elites_slain"] = int(_metrics["elites_slain"]) + maxi(0, GameData.total_elites_slain - soak_elites_pre)
 			arena._zombie_spawn_queue.clear()
 			_kill_all_live_zombies(arena)
 
@@ -942,6 +954,7 @@ func _ready() -> void:
 	GameData.run_bounties_completed = saved_bounties_done
 	GameData.total_bounties_completed = saved_total_bounties
 	GameData.total_thermal_shocks = saved_total_shocks
+	GameData.total_elites_slain = saved_total_elites
 	GameData.active_night_condition = saved_night_cond
 	GameData.save_game()
 

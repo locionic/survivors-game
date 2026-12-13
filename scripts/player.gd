@@ -1820,8 +1820,9 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 	var tier_mult: float = pow(1.35, float(maxi(1, int(slot.get("tier", 1))) - 1))
 	var modifier: String = str(slot.get("modifier", ""))
 	var night_crit_bonus: float = 0.15 if (GameData.active_night_condition == "blood_moon" or (GameData.active_night_condition == "dense_fog" and is_stealthing())) else 0.0
-	var melee_crit_chance: float = clampf(float(GameData.run_bonuses.get("crit_chance", 0.05)) + 0.07 + night_crit_bonus, 0.05, 0.85)
+	var melee_crit_chance: float = clampf(float(GameData.run_bonuses.get("crit_chance", 0.05)) + 0.07 + night_crit_bonus + (0.15 if modifier == "crit_boost" else 0.0), 0.05, 0.85)
 	var lifesteal: float = float(GameData.run_bonuses.get("lifesteal", 0.0)) + (0.06 if modifier == "vampiric" else 0.0)
+	var pierce_lvl: int = 2 if modifier == "piercing" else 1
 	_lunge_offset = direction * 6.5
 	_squash_scale = Vector2(1.08, 0.92)
 	var arena: Node = get_tree().current_scene
@@ -1852,9 +1853,31 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 			if is_crit:
 				hit_crit = true
 			var dealt_dmg: float = damage * (1.5 if is_crit else 1.0)
-			zombie.take_damage(dealt_dmg, global_position, is_crit, kb_force)
+			zombie.take_damage(dealt_dmg, global_position, is_crit, kb_force, pierce_lvl, false)
 			if modifier == "cryo_tipped" and not bool(zombie.get("is_dead")) and str(zombie.get("kind")) != "cryo_boss" and zombie.has_method("apply_emp_slow"):
 				zombie.apply_emp_slow(1.6)
+			if modifier == "incendiary" and not bool(zombie.get("is_dead")) and zombie.has_method("apply_burn"):
+				zombie.apply_burn(3.0, 6.0)
+			if modifier == "chain_shock":
+				var shock_target: Node2D = null
+				var best_shock_d: float = 130.0
+				for other_node in get_tree().get_nodes_in_group("zombies"):
+					if other_node == zombie or not is_instance_valid(other_node):
+						continue
+					if bool(other_node.get("is_dead")) or bool(other_node.get("is_knocked_down")):
+						continue
+					var other_z: Node2D = other_node as Node2D
+					if not is_instance_valid(other_z):
+						continue
+					var d_shock: float = zombie.global_position.distance_to(other_z.global_position)
+					if d_shock <= best_shock_d:
+						best_shock_d = d_shock
+						shock_target = other_z
+				if is_instance_valid(shock_target) and shock_target.has_method("take_damage"):
+					shock_target.take_damage(dealt_dmg * 0.40, zombie.global_position, false, 30.0)
+					_spawn_chain_shock_arc(zombie.global_position, shock_target.global_position)
+					if bool(shock_target.get("is_dead")):
+						melee_killed = true
 			if lifesteal > 0.0:
 				heal(dealt_dmg * lifesteal)
 			if zombie.get("is_dead"):
@@ -1910,6 +1933,27 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 		SoundFX.play("hit", 0.08, -2.5 if (is_axe or hit_crit) else -4.0, hit_pitch)
 	elif hit_surface_count > 0:
 		SoundFX.play("barricade_smash", 0.10, -7.0, 1.24 if is_axe else 1.38)
+
+func _spawn_chain_shock_arc(from_pos: Vector2, to_pos: Vector2) -> void:
+	var scene: Node = get_tree().current_scene
+	if not is_instance_valid(scene):
+		return
+	var p0: Vector2 = from_pos + Vector2(0.0, -14.0)
+	var p2: Vector2 = to_pos + Vector2(0.0, -14.0)
+	var delta_v: Vector2 = p2 - p0
+	var perp: Vector2 = Vector2(-delta_v.y, delta_v.x).normalized() if delta_v.length_squared() > 1.0 else Vector2.UP
+	var p1: Vector2 = p0.lerp(p2, 0.5) + perp * randf_range(-10.0, 10.0)
+	var arc_line: Line2D = Line2D.new()
+	arc_line.width = 2.5
+	arc_line.default_color = Color("#38BDF8")
+	arc_line.add_point(p0)
+	arc_line.add_point(p1)
+	arc_line.add_point(p2)
+	arc_line.z_index = z_index + 8
+	scene.add_child(arc_line)
+	var tw: Tween = arc_line.create_tween()
+	tw.tween_property(arc_line, "modulate:a", 0.0, 0.16)
+	tw.tween_callback(arc_line.queue_free)
 
 func _play_melee_swing_anim() -> void:
 	_melee_swing_dir = -_melee_swing_dir

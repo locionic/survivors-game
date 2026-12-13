@@ -21,7 +21,7 @@ signal bounty_updated(bounty: Dictionary)
 signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 
-const GAME_VERSION: String = "2.7.0"
+const GAME_VERSION: String = "2.8.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -48,6 +48,7 @@ var total_bims_thrown: int = 0
 var total_kills: int = 0
 var total_bounties_completed: int = 0
 var total_thermal_shocks: int = 0
+var total_elites_slain: int = 0
 var quest_claimed: Dictionary = {
 	"vanguard_radio": false, "broadcast": false, "shelter": false,
 	"maya": false,
@@ -192,6 +193,16 @@ const SAFEHOUSE_UPGRADES: Array[Dictionary] = [
 		"max_rank": 3,
 		"base_cost": 35,
 		"cost_step": 25
+	},
+	{
+		"id": "field_generator",
+		"name_en": "Auxiliary Battery",
+		"name_vi": "Ắc Quy Dự Phòng",
+		"desc_en": "+15% generator fuel cap & -12% burn rate per rank",
+		"desc_vi": "+15% bình xăng máy phát & -12% tiêu hao mỗi cấp",
+		"max_rank": 3,
+		"base_cost": 35,
+		"cost_step": 25
 	}
 ]
 
@@ -200,7 +211,8 @@ var camp_upgrades: Dictionary = {
 	"tactical_flashlight": 0,
 	"quiet_boots": 0,
 	"field_vest": 0,
-	"scavengers_eye": 0
+	"scavengers_eye": 0,
+	"field_generator": 0
 }
 
 # Active run state
@@ -726,7 +738,8 @@ const WAVE_BOUNTIES: Array[Dictionary] = [
 	{"id": "streak_6", "event": "streak", "target": 6, "reward_run": 35, "reward_meta": 10, "title_en": "Hit a 6x kill streak", "title_vi": "Đạt chuỗi hạ x6"},
 	{"id": "fortify_2", "event": "barricade", "target": 2, "reward_run": 30, "reward_meta": 10, "title_en": "Build 2 barricades", "title_vi": "Dựng 2 hàng rào"},
 	{"id": "vehicle_blast", "event": "car_explode", "target": 1, "reward_run": 40, "reward_meta": 15, "title_en": "Detonate 1 vehicle", "title_vi": "Cho nổ 1 xe hơi"},
-	{"id": "shatter_combo", "event": "thermal_shock", "target": 1, "reward_run": 40, "reward_meta": 15, "title_en": "Trigger 1 Cryo Shatter", "title_vi": "Kích hoạt 1 Vỡ Băng"}
+	{"id": "shatter_combo", "event": "thermal_shock", "target": 1, "reward_run": 40, "reward_meta": 15, "title_en": "Trigger 1 Cryo Shatter", "title_vi": "Kích hoạt 1 Vỡ Băng"},
+	{"id": "elite_hunter", "event": "elite_kill", "target": 2, "reward_run": 45, "reward_meta": 15, "title_en": "Slay 2 Elite infected", "title_vi": "Hạ 2 quái Tinh Anh"}
 ]
 
 const BIMS: Dictionary = {
@@ -1118,7 +1131,8 @@ const RUN_MUTATORS: Array[Dictionary] = [
 	{"id": "mutant_strain", "name_en": "Mutant Strain", "name_vi": "Biến Chủng Sốt", "desc_en": "Start with Mutant Strain + 45% Fever; antibiotics cure -50% (+25% Meta Scrap).", "desc_vi": "Khởi đầu Biến Chủng Sốt + 45% Sốt; kháng sinh chỉ giảm 50% (+25% Phế Trại).", "unlock_hint_en": "Unlock: 25 total kills", "unlock_hint_vi": "Mở: 25 zombie bị hạ", "scrap_bonus": 0.25},
 	{"id": "volatile_streets", "name_en": "Volatile Streets", "name_vi": "Phố Dễ Nổ", "desc_en": "Start with Volatile Blood + extra explosive cars; take +20% damage (+30% Meta Scrap).", "desc_vi": "Khởi đầu Máu Dễ Nổ + thêm xe nổ; nhận +20% sát thương (+30% Phế Trại).", "unlock_hint_en": "Unlock: 10 containers or 1 boss", "unlock_hint_vi": "Mở: 10 thùng đồ hoặc 1 trùm", "scrap_bonus": 0.30},
 	{"id": "horde_surge", "name_en": "Overdrive Horde", "name_vi": "Bầy Đàn Quá Tải", "desc_en": "+35% zombie spawn rate & +8 active cap; +15% stamina regen (+35% Meta Scrap).", "desc_vi": "+35% tốc độ ra zombie & +8 giới hạn bầy; +15% hồi thể lực (+35% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 3", "unlock_hint_vi": "Mở: Đạt Đợt 3", "scrap_bonus": 0.35},
-	{"id": "cryo_blackout", "name_en": "Permafrost Blackout", "name_vi": "Đêm Mất Điện Băng Giá", "desc_en": "Longer guaranteed night blackouts & -10% blackout speed; +1 Molotov (+40% Meta Scrap).", "desc_vi": "Mất điện đêm kéo dài & -10% tốc chạy trong bóng tối; +1 Molotov (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 5 or slay any Apex Boss", "unlock_hint_vi": "Mở: Đạt Đợt 5 hoặc hạ 1 Trùm Cuối", "scrap_bonus": 0.40}
+	{"id": "cryo_blackout", "name_en": "Permafrost Blackout", "name_vi": "Đêm Mất Điện Băng Giá", "desc_en": "Longer guaranteed night blackouts & -10% blackout speed; +1 Molotov (+40% Meta Scrap).", "desc_vi": "Mất điện đêm kéo dài & -10% tốc chạy trong bóng tối; +1 Molotov (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 5 or slay any Apex Boss", "unlock_hint_vi": "Mở: Đạt Đợt 5 hoặc hạ 1 Trùm Cuối", "scrap_bonus": 0.40},
+	{"id": "elite_horde", "name_en": "Apex Strain", "name_vi": "Chủng Tinh Anh", "desc_en": "2x Elite zombie spawn rate; start with +1 Gun Parts & +1 Gunpowder (+40% Meta Scrap).", "desc_vi": "Gấp đôi tỷ lệ quái Tinh Anh; khởi đầu +1 Linh kiện & +1 Thuốc súng (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or slay any Apex Boss", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc hạ 1 Trùm Cuối", "scrap_bonus": 0.40}
 ]
 
 const FIELD_MEDALS: Array[Dictionary] = [
@@ -1439,6 +1453,9 @@ func start_new_run() -> void:
 		if has_mutator("cryo_blackout"):
 			bim_max_charges += 1
 			bim_charges = bim_max_charges
+		if has_mutator("elite_horde"):
+			run_materials["gun_parts"] = int(run_materials.get("gun_parts", 0)) + 1
+			run_materials["gunpowder"] = int(run_materials.get("gunpowder", 0)) + 1
 	save_game()
 	emit_signal("run_started")
 	emit_signal("arsenal_updated", equipped_weapons)
@@ -1667,6 +1684,11 @@ func record_thermal_shock() -> void:
 	total_thermal_shocks += 1
 	report_bounty_event("thermal_shock", 1)
 	check_field_medals()
+	save_game()
+
+func record_elite_kill() -> void:
+	total_elites_slain += 1
+	report_bounty_event("elite_kill", 1)
 	save_game()
 
 func roll_wave_bounty(wave_num: int, forced_id: String = "") -> Dictionary:
@@ -2250,6 +2272,8 @@ func is_mutator_unlocked(mut_id: String) -> bool:
 			return best_wave >= 3
 		"cryo_blackout":
 			return best_wave >= 5 or int(zombie_kills_by_kind.get("boss", 0)) + int(zombie_kills_by_kind.get("juggernaut_boss", 0)) + int(zombie_kills_by_kind.get("cryo_boss", 0)) > 0
+		"elite_horde":
+			return best_wave >= 6 or int(zombie_kills_by_kind.get("boss", 0)) >= 1 or int(zombie_kills_by_kind.get("juggernaut_boss", 0)) >= 1 or int(zombie_kills_by_kind.get("cryo_boss", 0)) >= 1
 		_:
 			return false
 
@@ -2383,6 +2407,7 @@ func save_game() -> void:
 	cfg.set_value("meta", "total_kills", total_kills)
 	cfg.set_value("meta", "total_bounties_completed", total_bounties_completed)
 	cfg.set_value("meta", "total_thermal_shocks", total_thermal_shocks)
+	cfg.set_value("meta", "total_elites_slain", total_elites_slain)
 	cfg.set_value("meta", "zombie_kills_by_kind", zombie_kills_by_kind)
 	cfg.set_value("meta", "selected_operator", selected_operator)
 	cfg.set_value("meta", "selected_district", selected_district)
@@ -2425,6 +2450,7 @@ func save_game() -> void:
 			"total_kills": total_kills,
 			"total_bounties_completed": total_bounties_completed,
 			"total_thermal_shocks": total_thermal_shocks,
+			"total_elites_slain": total_elites_slain,
 			"zombie_kills_by_kind": zombie_kills_by_kind,
 			"selected_operator": selected_operator,
 			"selected_district": selected_district,
@@ -2474,6 +2500,7 @@ func load_save() -> void:
 					total_kills = int(saved.get("total_kills", 0))
 					total_bounties_completed = maxi(0, int(saved.get("total_bounties_completed", 0)))
 					total_thermal_shocks = maxi(0, int(saved.get("total_thermal_shocks", 0)))
+					total_elites_slain = maxi(0, int(saved.get("total_elites_slain", 0)))
 					var saved_zk: Variant = saved.get("zombie_kills_by_kind", {})
 					if saved_zk is Dictionary:
 						for zk_key in saved_zk.keys():
@@ -2547,6 +2574,7 @@ func load_save() -> void:
 	total_kills = int(cfg.get_value("meta", "total_kills", 0))
 	total_bounties_completed = maxi(0, int(cfg.get_value("meta", "total_bounties_completed", 0)))
 	total_thermal_shocks = maxi(0, int(cfg.get_value("meta", "total_thermal_shocks", 0)))
+	total_elites_slain = maxi(0, int(cfg.get_value("meta", "total_elites_slain", 0)))
 	var saved_zk_cfg: Variant = cfg.get_value("meta", "zombie_kills_by_kind", {})
 	if saved_zk_cfg is Dictionary:
 		for zk_key in saved_zk_cfg.keys():

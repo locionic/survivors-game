@@ -62,6 +62,8 @@ var _neon_clock: float = 0.0
 
 func _ready() -> void:
 	add_to_group("houses")
+	if is_safehouse():
+		generator_fuel = 0.55 * get_generator_max_fuel()
 	_build_house()
 	GameData.locale_changed.connect(func(_locale): _refresh_house_labels())
 
@@ -1147,6 +1149,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func is_generator_powered() -> bool:
 	return is_safehouse() and generator_running and generator_fuel > 0.0
 
+func get_generator_max_fuel() -> float:
+	var rank: int = GameData.get_active_safehouse_rank("field_generator")
+	return 100.0 * (1.0 + 0.15 * float(rank))
+
 func get_generator_world_pos() -> Vector2:
 	return to_global(_generator_position)
 
@@ -1154,7 +1160,7 @@ func reset_safehouse_generator() -> void:
 	if not is_safehouse():
 		return
 	generator_running = false
-	generator_fuel = 55.0
+	generator_fuel = 0.55 * get_generator_max_fuel()
 	_generator_hum_cd = 0.0
 	if is_instance_valid(_generator_light):
 		_generator_light.energy = 0.0
@@ -1166,7 +1172,8 @@ func reset_safehouse_generator() -> void:
 func refuel_generator(consume_scrap: bool = true) -> bool:
 	if not is_safehouse():
 		return false
-	if generator_fuel >= 99.5:
+	var max_fuel: float = get_generator_max_fuel()
+	if generator_fuel >= max_fuel - 0.5:
 		return false
 	if consume_scrap:
 		if GameData.run_gold < GEN_REFUEL_SCRAP:
@@ -1175,9 +1182,10 @@ func refuel_generator(consume_scrap: bool = true) -> bool:
 			return false
 		GameData.run_gold -= GEN_REFUEL_SCRAP
 		GameData.emit_signal("gold_updated", GameData.total_gold, GameData.run_gold)
-	generator_fuel = minf(100.0, generator_fuel + GEN_REFUEL_AMOUNT)
+	generator_fuel = minf(max_fuel, generator_fuel + GEN_REFUEL_AMOUNT)
+	var pct: float = clampf((generator_fuel / maxf(1.0, max_fuel)) * 100.0, 0.0, 100.0)
 	SoundFX.play("shop_buy", 0.06, -6.0)
-	FloatingText.spawn(get_generator_world_pos() + Vector2(0, -24), GameData.t("GENERATOR FUELED (%.0f%%)", "ĐÃ ĐỔ XĂNG MÁY PHÁT (%.0f%%)") % generator_fuel, UITheme.GREEN, 13)
+	FloatingText.spawn(get_generator_world_pos() + Vector2(0, -24), GameData.t("GENERATOR FUELED (%.0f%%)", "ĐÃ ĐỔ XĂNG MÁY PHÁT (%.0f%%)") % pct, UITheme.GREEN, 13)
 	queue_redraw()
 	return true
 
@@ -1219,7 +1227,8 @@ func interact_generator(player: Node2D) -> bool:
 				return true
 		set_generator_running(true)
 		return true
-	if generator_fuel < 80.0 and GameData.run_gold >= GEN_REFUEL_SCRAP:
+	var max_fuel: float = get_generator_max_fuel()
+	if generator_fuel < max_fuel * 0.80 and GameData.run_gold >= GEN_REFUEL_SCRAP:
 		refuel_generator(true)
 		return true
 	set_generator_running(false)
@@ -1737,9 +1746,12 @@ func _process(delta: float) -> void:
 		_update_safehouse_generator(delta, player)
 
 func _update_safehouse_generator(delta: float, player: Node2D) -> void:
+	var max_fuel: float = get_generator_max_fuel()
 	if generator_running:
 		_generator_vib_t += delta * 36.0
-		generator_fuel = maxf(0.0, generator_fuel - GEN_FUEL_BURN_RATE * delta)
+		var gen_rank: int = GameData.get_active_safehouse_rank("field_generator")
+		var burn_mult: float = maxf(0.55, 1.0 - 0.12 * float(gen_rank))
+		generator_fuel = maxf(0.0, generator_fuel - GEN_FUEL_BURN_RATE * burn_mult * delta)
 		if is_instance_valid(_generator_sprite):
 			_generator_sprite.position = _generator_position + Vector2(sin(_generator_vib_t) * 0.7, cos(_generator_vib_t * 1.3) * 0.5)
 			_generator_sprite.modulate = Color(1.12, 1.06, 0.96)
@@ -1784,24 +1796,25 @@ func _update_safehouse_generator(delta: float, player: Node2D) -> void:
 		var near_gen := is_instance_valid(player) and player.global_position.distance_to(get_generator_world_pos()) <= 64.0
 		_generator_prompt.visible = near_gen
 		if near_gen:
-			var pct: int = int(round(generator_fuel))
+			var pct: int = int(round(clampf((generator_fuel / maxf(1.0, max_fuel)) * 100.0, 0.0, 100.0)))
 			var ik_g: String = GameData.prompt_key("interact")
 			if not generator_running:
 				if generator_fuel <= 5.0:
 					_generator_prompt.set_prompt(GameData.t("[%s] FUEL & START GEN (10 SCRAP)" % ik_g, "[%s] ĐỔ XĂNG & BẬT MÁY PHÁT (10 PL)" % ik_g), UITheme.AMBER)
 				else:
 					_generator_prompt.set_prompt(GameData.t("[%s] START GENERATOR (%d%% FUEL)" % [ik_g, pct], "[%s] BẬT MÁY PHÁT (%d%% XĂNG)" % [ik_g, pct]), UITheme.GREEN)
-			elif generator_fuel < 80.0:
+			elif generator_fuel < max_fuel * 0.80:
 				_generator_prompt.set_prompt(GameData.t("[%s] REFUEL GEN (%d%% • 10 SCRAP)" % [ik_g, pct], "[%s] NẠP XĂNG MÁY PHÁT (%d%% • 10 PL)" % [ik_g, pct]), UITheme.CYAN)
 			else:
 				_generator_prompt.set_prompt(GameData.t("[%s] STOP GENERATOR (%d%% ON)" % [ik_g, pct], "[%s] TẮT MÁY PHÁT (%d%% ĐANG BẬT)" % [ik_g, pct]), UITheme.AMBER)
 
 func _draw() -> void:
 	if is_safehouse() and _roof_alpha < 0.75:
-		var bar_pos := _generator_position + Vector2(-18.0, -26.0)
+		var bar_pos: Vector2 = _generator_position + Vector2(-18.0, -26.0)
 		draw_rect(Rect2(bar_pos, Vector2(36.0, 5.0)), Color("#0F172A", 0.88))
-		var fill_w := 34.0 * clampf(generator_fuel / 100.0, 0.0, 1.0)
-		var fuel_col := UITheme.GREEN if generator_running else (UITheme.AMBER if generator_fuel > 20.0 else UITheme.CRIMSON)
+		var max_fuel: float = get_generator_max_fuel()
+		var fill_w: float = 34.0 * clampf(generator_fuel / maxf(1.0, max_fuel), 0.0, 1.0)
+		var fuel_col: Color = UITheme.GREEN if generator_running else (UITheme.AMBER if generator_fuel > max_fuel * 0.20 else UITheme.CRIMSON)
 		if fill_w > 0.5:
 			draw_rect(Rect2(bar_pos + Vector2(1.0, 1.0), Vector2(fill_w, 3.0)), fuel_col)
 	if _barricade_build_progress > 0.0:

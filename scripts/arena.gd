@@ -3355,6 +3355,12 @@ func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0, from_que
 	z.global_position = _resolve_valid_spawn_pos(raw_pos, player.global_position, dist)
 	world_layer.add_child(z)
 	z.setup(kind, GameData.current_wave, GameData.danger_level)
+	if not is_boss_kind and (GameData.current_wave >= 3 or GameData.endless_mode):
+		var elite_chance: float = 0.16 if (GameData.current_wave >= 7 or GameData.endless_mode) else 0.10
+		if not GameData.is_daily_outbreak and GameData.has_mutator("elite_horde"):
+			elite_chance *= 2.0
+		if randf() < elite_chance and z.has_method("apply_elite_variant"):
+			z.apply_elite_variant()
 	if (phase == "horde" or phase == "clear" or _extraction_active or is_boss_kind) and z.has_method("set_horde_sector_alert"):
 		z.set_horde_sector_alert(player.global_position)
 
@@ -3444,6 +3450,19 @@ func spawn_boss_slam_vfx(pos: Vector2, radius: float, ring_col: Color, is_cryo: 
 		itw.tween_property(inner_flash, "scale", Vector2(1.95, 1.95), 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		itw.parallel().tween_property(inner_flash, "modulate:a", 0.0, 0.26)
 		itw.tween_callback(inner_flash.queue_free)
+		var frost_pulse: PointLight2D = PointLight2D.new()
+		frost_pulse.name = "CryoSlamPulse"
+		frost_pulse.texture = UITheme.radial_light_texture()
+		frost_pulse.color = Color("#67E8F9")
+		frost_pulse.energy = 0.85
+		frost_pulse.height = 48.0
+		frost_pulse.texture_scale = clampf((radius * 2.1) / 128.0, 1.8, 3.2)
+		frost_pulse.blend_mode = Light2D.BLEND_MODE_ADD
+		frost_pulse.global_position = pos
+		world_layer.add_child(frost_pulse)
+		var ptw: Tween = frost_pulse.create_tween()
+		ptw.tween_property(frost_pulse, "energy", 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ptw.tween_callback(frost_pulse.queue_free)
 
 	spawn_impact_sparks(pos, Vector2.UP, Color("#7DD3FC") if is_cryo else Color("#FB923C"), 10)
 
@@ -3483,6 +3502,16 @@ func spawn_boss_slam_vfx(pos: Vector2, radius: float, ring_col: Color, is_cryo: 
 		decal_sp.rotation = randf() * TAU
 		decal_sp.modulate = Color(0.88, 0.98, 1.0, 0.85) if is_cryo else Color(1.0, 0.82, 0.70, 0.78)
 		crater.add_child(decal_sp)
+	if is_cryo:
+		var inner_rim: Line2D = Line2D.new()
+		inner_rim.name = "CryoInnerRim"
+		inner_rim.width = 1.6
+		inner_rim.closed = true
+		inner_rim.default_color = Color("#E0F2FE", 0.95)
+		inner_rim.z_index = 1
+		for pt in ipts:
+			inner_rim.add_point(pt)
+		crater.add_child(inner_rim)
 	props_layer.add_child(crater)
 	_boss_craters.append(crater)
 	while _boss_craters.size() > 14:

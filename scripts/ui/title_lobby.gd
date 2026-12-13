@@ -422,8 +422,16 @@ func _build_ui() -> void:
 	body.add_child(armory_panel)
 
 	var right_vb := VBoxContainer.new()
-	right_vb.add_theme_constant_override("separation", 7)
+	right_vb.add_theme_constant_override("separation", 5)
 	armory_panel.add_child(right_vb)
+
+	var armory_accent := ColorRect.new()
+	armory_accent.name = "ArmoryTopAccentStrip"
+	armory_accent.custom_minimum_size = Vector2(0, 3)
+	armory_accent.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	armory_accent.color = Color("#F59E0B")
+	armory_accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right_vb.add_child(armory_accent)
 
 	meta_header_lbl = Label.new()
 	meta_header_lbl.add_theme_font_size_override("font_size", 16)
@@ -681,16 +689,21 @@ func _build_camp_modal() -> void:
 	camp_modal.add_child(dim)
 
 	var panel := PanelContainer.new()
+	panel.name = "SafehouseUpgradesPanel"
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.offset_left = -380
 	panel.offset_right = 380
-	panel.offset_top = -225
-	panel.offset_bottom = 225
-	panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.CYAN, 12, 2))
+	panel.offset_top = -230
+	panel.offset_bottom = 230
+	panel.custom_minimum_size = Vector2(760, 460)
+	var camp_panel_sb: StyleBoxFlat = UITheme.make_panel(UITheme.PANEL_BG, UITheme.CYAN, 12, 2)
+	camp_panel_sb.content_margin_top = 10
+	camp_panel_sb.content_margin_bottom = 10
+	panel.add_theme_stylebox_override("panel", camp_panel_sb)
 	dim.add_child(panel)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
+	vb.add_theme_constant_override("separation", 6)
 	panel.add_child(vb)
 
 	var hdr := HBoxContainer.new()
@@ -723,22 +736,32 @@ func _build_camp_modal() -> void:
 	hdr.add_child(camp_close_btn)
 
 	camp_daily_badge_lbl = Label.new()
+	camp_daily_badge_lbl.custom_minimum_size = Vector2(700, 0)
+	camp_daily_badge_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	camp_daily_badge_lbl.add_theme_font_size_override("font_size", 11)
 	camp_daily_badge_lbl.add_theme_color_override("font_color", UITheme.MUTED)
 	camp_daily_badge_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(camp_daily_badge_lbl)
 
+	var camp_scroll := ScrollContainer.new()
+	camp_scroll.name = "SafehouseUpgradesScroll"
+	camp_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	camp_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	camp_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(camp_scroll)
+
 	var list_vb := VBoxContainer.new()
-	list_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	list_vb.add_theme_constant_override("separation", 6)
-	vb.add_child(list_vb)
+	list_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_vb.add_theme_constant_override("separation", 5)
+	camp_scroll.add_child(list_vb)
 
 	for entry in GameData.SAFEHOUSE_UPGRADES:
 		var uid: String = str(entry["id"])
 		var max_rank: int = int(entry["max_rank"])
 		var card := PanelContainer.new()
-		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		card.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER))
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.custom_minimum_size = Vector2(0, 52)
+		card.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER, 6))
 		list_vb.add_child(card)
 
 		var row := HBoxContainer.new()
@@ -746,7 +769,7 @@ func _build_camp_modal() -> void:
 		card.add_child(row)
 
 		var text_vb := VBoxContainer.new()
-		text_vb.custom_minimum_size = Vector2(410, 0)
+		text_vb.custom_minimum_size = Vector2(390, 0)
 		text_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		text_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 		text_vb.add_theme_constant_override("separation", 2)
@@ -760,8 +783,9 @@ func _build_camp_modal() -> void:
 		text_vb.add_child(name_lbl)
 
 		var desc_lbl := Label.new()
-		desc_lbl.add_theme_font_size_override("font_size", 12)
+		desc_lbl.add_theme_font_size_override("font_size", 11)
 		desc_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		text_vb.add_child(desc_lbl)
 
 		var rank_vb := VBoxContainer.new()
@@ -831,17 +855,21 @@ func _build_mutators_modal() -> void:
 	mutators_modal.add_child(dim)
 
 	var panel := PanelContainer.new()
+	panel.name = "RunMutatorsPanel"
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.offset_left = -380
 	panel.offset_right = 380
-	panel.offset_top = -215
-	panel.offset_bottom = 215
-	panel.custom_minimum_size = Vector2(760, 430)
-	panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, Color("#C084FC"), 12, 2))
+	panel.offset_top = -230
+	panel.offset_bottom = 230
+	panel.custom_minimum_size = Vector2(760, 460)
+	var mut_panel_sb: StyleBoxFlat = UITheme.make_panel(UITheme.PANEL_BG, Color("#C084FC"), 12, 2)
+	mut_panel_sb.content_margin_top = 10
+	mut_panel_sb.content_margin_bottom = 10
+	panel.add_theme_stylebox_override("panel", mut_panel_sb)
 	dim.add_child(panel)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
+	vb.add_theme_constant_override("separation", 6)
 	panel.add_child(vb)
 
 	var hdr := HBoxContainer.new()
@@ -874,22 +902,31 @@ func _build_mutators_modal() -> void:
 	hdr.add_child(mutators_close_btn)
 
 	mutators_hint_lbl = Label.new()
-	mutators_hint_lbl.custom_minimum_size = Vector2(720, 0)
+	mutators_hint_lbl.custom_minimum_size = Vector2(700, 0)
+	mutators_hint_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mutators_hint_lbl.add_theme_font_size_override("font_size", 11)
 	mutators_hint_lbl.add_theme_color_override("font_color", UITheme.MUTED)
 	mutators_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(mutators_hint_lbl)
 
+	var mut_scroll := ScrollContainer.new()
+	mut_scroll.name = "RunMutatorsScroll"
+	mut_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	mut_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mut_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(mut_scroll)
+
 	var list_vb := VBoxContainer.new()
-	list_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	list_vb.add_theme_constant_override("separation", 6)
-	vb.add_child(list_vb)
+	list_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_vb.add_theme_constant_override("separation", 5)
+	mut_scroll.add_child(list_vb)
 
 	for entry in GameData.RUN_MUTATORS:
 		var mid: String = str(entry["id"])
 		var card := PanelContainer.new()
-		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		card.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER))
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.custom_minimum_size = Vector2(0, 56)
+		card.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER, 6))
 		list_vb.add_child(card)
 
 		var row := HBoxContainer.new()
@@ -897,7 +934,7 @@ func _build_mutators_modal() -> void:
 		card.add_child(row)
 
 		var text_vb := VBoxContainer.new()
-		text_vb.custom_minimum_size = Vector2(410, 0)
+		text_vb.custom_minimum_size = Vector2(390, 0)
 		text_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		text_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 		text_vb.add_theme_constant_override("separation", 2)
@@ -917,7 +954,7 @@ func _build_mutators_modal() -> void:
 		text_vb.add_child(desc_lbl)
 
 		var status_lbl := Label.new()
-		status_lbl.custom_minimum_size = Vector2(148, 0)
+		status_lbl.custom_minimum_size = Vector2(142, 0)
 		status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		status_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		status_lbl.add_theme_font_size_override("font_size", 11)
@@ -925,7 +962,7 @@ func _build_mutators_modal() -> void:
 		row.add_child(status_lbl)
 
 		var toggle_btn := Button.new()
-		toggle_btn.custom_minimum_size = Vector2(110, 36)
+		toggle_btn.custom_minimum_size = Vector2(104, 34)
 		toggle_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		toggle_btn.add_theme_font_size_override("font_size", 12)
 		var m_key := mid
@@ -1230,12 +1267,12 @@ func _make_lobby_panel(bg: Color = UITheme.PANEL_BG, border: Color = UITheme.BOR
 	sb.content_margin_bottom = 8
 	return sb
 
-func _make_compact_panel(bg: Color, border: Color) -> StyleBoxFlat:
+func _make_compact_panel(bg: Color, border: Color, pad_y: int = 8) -> StyleBoxFlat:
 	var panel := UITheme.make_panel(bg, border, 6, 1)
 	panel.content_margin_left = 10
 	panel.content_margin_right = 10
-	panel.content_margin_top = 8
-	panel.content_margin_bottom = 8
+	panel.content_margin_top = pad_y
+	panel.content_margin_bottom = pad_y
 	panel.shadow_size = 0
 	return panel
 
@@ -1520,21 +1557,21 @@ func _refresh() -> void:
 			t_btn.text = GameData.t("LOCKED", "KHÓA")
 			t_btn.disabled = true
 			UITheme.style_button(t_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.MUTED)
-			m_card.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER))
+			m_card.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER, 6))
 		elif active:
 			st_lbl.text = GameData.t("ACTIVE", "ĐANG BẬT")
 			st_lbl.add_theme_color_override("font_color", Color("#E9D5FF"))
 			t_btn.text = GameData.t("ON", "BẬT")
 			t_btn.disabled = false
 			UITheme.style_button(t_btn, Color("#3B0764"), Color("#C084FC"), Color("#F3E8FF"))
-			m_card.add_theme_stylebox_override("panel", _make_compact_panel(Color("#1A1026"), Color("#C084FC")))
+			m_card.add_theme_stylebox_override("panel", _make_compact_panel(Color("#1A1026"), Color("#C084FC"), 6))
 		else:
 			st_lbl.text = GameData.t("UNLOCKED", "ĐÃ MỞ")
 			st_lbl.add_theme_color_override("font_color", UITheme.CYAN)
 			t_btn.text = GameData.t("OFF", "TẮT")
 			t_btn.disabled = false
 			UITheme.style_button(t_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
-			m_card.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER))
+			m_card.add_theme_stylebox_override("panel", _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER, 6))
 	if is_instance_valid(camp_modal_title_lbl):
 		camp_modal_title_lbl.text = GameData.t("SAFEHOUSE META-UPGRADES", "NÂNG CẤP NHÀ AN TOÀN")
 	if is_instance_valid(camp_scrap_lbl):

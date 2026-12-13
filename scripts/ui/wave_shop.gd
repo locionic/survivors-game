@@ -167,18 +167,18 @@ func _build_ui() -> void:
 
 	# Footer Actions
 	var bot := HBoxContainer.new()
-	bot.add_theme_constant_override("separation", 14)
+	bot.add_theme_constant_override("separation", 18)
 	vb.add_child(bot)
 
 	repair_btn = Button.new()
 	repair_btn.custom_minimum_size = Vector2(226, 44)
-	UITheme.style_button(repair_btn, Color("#6D1D36"), Color("#FB7185"), Color("#FFE4E6"))
+	UITheme.style_button(repair_btn, Color("#6D1D36"), Color("#FDA4AF"), Color("#FFE4E6"))
 	for st: String in ["normal", "hover", "pressed"]:
 		var rps: StyleBoxFlat = repair_btn.get_theme_stylebox(st) as StyleBoxFlat
 		if rps:
 			if st == "hover":
 				rps.bg_color = Color("#882444")
-				rps.border_color = Color("#FB7185")
+				rps.border_color = Color("#FDA4AF")
 			rps.set_border_width_all(2)
 	repair_btn.pressed.connect(_on_repair)
 	bot.add_child(repair_btn)

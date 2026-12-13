@@ -112,6 +112,14 @@ func _shatter() -> void:
 	else:
 		SoundFX.play("hit", 0.15, -5.0)
 		_drop_loot()
+	if GameData.has_perk("scavenger_surge"):
+		var pl: Node = get_tree().get_first_node_in_group("player") if get_tree() else null
+		if is_instance_valid(pl) and pl.has_method("trigger_salvage_surge"):
+			pl.call("trigger_salvage_surge", 3.0)
+		if randf() < 0.25:
+			var bonus_mats: Array[String] = ["gun_parts", "gunpowder", "med_chemicals", "food_rations"]
+			var mat_id: String = bonus_mats[randi() % bonus_mats.size()]
+			_spawn_pickup("material", 1.0, {"material_id": mat_id}, Vector2(randf_range(-16.0, 16.0), randf_range(-14.0, 14.0)))
 	queue_free()
 
 func _explode_barrel() -> void:
@@ -142,7 +150,7 @@ func _explode_barrel() -> void:
 	for z in get_tree().get_nodes_in_group("zombies"):
 		if is_instance_valid(z) and z.global_position.distance_to(global_position) <= 200.0:
 			if z.has_method("take_damage"):
-				z.take_damage(160.0, global_position, true)
+				z.take_damage(160.0, global_position, true, 200.0, 1, true)
 	for c in get_tree().get_nodes_in_group("crates"):
 		if is_instance_valid(c) and c != self and c.global_position.distance_to(global_position) <= 170.0:
 			if c.has_method("take_damage"):
@@ -183,9 +191,20 @@ func _drop_loot() -> void:
 			var heavy := ["shotgun", "rifle", "crossbow"]
 			_spawn_pickup("material", 1.0, {"material_id": "gun_parts"}, Vector2(randf_range(-24, 24), randf_range(-18, 18)))
 			_spawn_pickup("material", 1.0, {"material_id": "gunpowder"}, Vector2(randf_range(-24, 24), randf_range(-18, 18)))
-			_spawn_pickup("bim", 1.0, {"bim_id": ["molotov", "nail_bomb", "firecracker"][randi() % 3], "bim_upgrade": randf() < 0.35}, Vector2(-20, 0))
+			var hw_bims: Array[String] = ["molotov", "nail_bomb", "firecracker", "cryo_grenade"]
+			_spawn_pickup("bim", 1.0, {"bim_id": hw_bims[randi() % hw_bims.size()], "bim_upgrade": randf() < 0.35}, Vector2(-20, 0))
 			if randf() < 0.55:
 				_spawn_pickup("weapon", 1.0, {"weapon_id": heavy[randi() % heavy.size()], "tier": 1}, Vector2(24, 0))
+		"cryo", "lab":
+			_spawn_pickup("material", 1.0, {"material_id": "med_chemicals"}, Vector2(randf_range(-22.0, 22.0), randf_range(-12.0, 12.0)))
+			if randf() < 0.55:
+				_spawn_pickup("antibiotics", 1.0, {}, Vector2(14.0, 4.0))
+			if randf() < 0.50:
+				_spawn_pickup("bim", 1.0, {"bim_id": "cryo_grenade", "bim_upgrade": randf() < 0.35}, Vector2(-18.0, 4.0))
+			else:
+				var lab_ammo: String = "heavy" if randf() < 0.40 else "bolts"
+				var lab_amt: float = 2.0 if lab_ammo == "heavy" else 4.0
+				_spawn_pickup("ammo", lab_amt, {"ammo_type": lab_ammo}, Vector2(-18.0, 4.0))
 		"diner":
 			_spawn_pickup("food", 35.0, {}, Vector2(-10, 0))
 			_spawn_pickup("material", 1.0, {"material_id": "food_rations"}, Vector2(randf_range(-22, 22), randf_range(-12, 12)))
@@ -212,7 +231,8 @@ func _drop_loot() -> void:
 				var all_guns := GameData.WEAPONS.keys()
 				_spawn_pickup("weapon", 1.0, {"weapon_id": all_guns[randi() % all_guns.size()], "tier": 2}, Vector2(-14, 0))
 				_spawn_pickup("gear", 1.0, {"gear": GameData.SHOP_ITEMS[randi() % GameData.SHOP_ITEMS.size()]}, Vector2(16, 4))
-				_spawn_pickup("bim", 1.0, {"bim_id": ["molotov", "nail_bomb", "firecracker"][randi() % 3], "bim_upgrade": true}, Vector2(0, 16))
+				var ad_bims: Array[String] = ["molotov", "nail_bomb", "firecracker", "cryo_grenade"]
+				_spawn_pickup("bim", 1.0, {"bim_id": ad_bims[randi() % ad_bims.size()], "bim_upgrade": true}, Vector2(0, 16))
 		_:
 			var roll := randf()
 			if roll < 0.42:

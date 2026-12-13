@@ -152,6 +152,14 @@ func _process(delta: float) -> void:
 			_apply_searched_visual()
 			queue_redraw()
 			_grant_supplies()
+			if GameData.has_perk("scavenger_surge"):
+				if is_instance_valid(player) and player.has_method("trigger_salvage_surge"):
+					player.trigger_salvage_surge(3.0)
+				if randf() < 0.25:
+					var salvage_mats: Array[String] = ["gun_parts", "gunpowder", "med_chemicals", "food_rations"]
+					var bonus_mat: String = salvage_mats[randi() % salvage_mats.size()]
+					GameData.add_craft_material(bonus_mat, 1)
+					FloatingText.spawn(global_position + Vector2(0, -26), GameData.t("+1 BONUS SALVAGE", "+1 NGUYÊN LIỆU THÊM"), Color("#2DD4BF"), 13)
 			if is_instance_valid(linked_vehicle) and linked_vehicle.has_method("on_trunk_pried"):
 				linked_vehicle.on_trunk_pried(player.is_stealthing())
 	else:

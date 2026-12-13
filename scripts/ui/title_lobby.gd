@@ -8,6 +8,7 @@ var op_buttons: Dictionary = {}
 var op_role_lbl: Label
 var op_stats_lbl: Label
 var op_weapon_lbl: Label
+var op_mastery_lbl: Label
 var op_portrait: TextureRect
 var op_info_box: PanelContainer
 var diff_buttons: Array[Button] = []
@@ -259,7 +260,7 @@ func _build_ui() -> void:
 		op_buttons[op_id] = btn
 
 	op_info_box = PanelContainer.new()
-	op_info_box.custom_minimum_size = Vector2(0, 100)
+	op_info_box.custom_minimum_size = Vector2(0, 112)
 	var op_info_sb := _make_compact_panel(UITheme.CARD_BG, UITheme.BORDER)
 	op_info_sb.content_margin_top = 6
 	op_info_sb.content_margin_bottom = 6
@@ -306,7 +307,7 @@ func _build_ui() -> void:
 	var info_vb := VBoxContainer.new()
 	info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	info_vb.add_theme_constant_override("separation", 2)
+	info_vb.add_theme_constant_override("separation", 1)
 	preview_row.add_child(info_vb)
 
 	op_role_lbl = Label.new()
@@ -329,6 +330,15 @@ func _build_ui() -> void:
 	op_weapon_lbl.custom_minimum_size = Vector2(0, 26)
 	op_weapon_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	info_vb.add_child(op_weapon_lbl)
+
+	op_mastery_lbl = Label.new()
+	op_mastery_lbl.name = "OperatorMasteryHint"
+	UITheme.apply_label(op_mastery_lbl, false, 10, Color("#7DD3FC"))
+	op_mastery_lbl.custom_minimum_size = Vector2(0, 14)
+	op_mastery_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	op_mastery_lbl.clip_text = true
+	op_mastery_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	info_vb.add_child(op_mastery_lbl)
 
 	var sector_hb := HBoxContainer.new()
 	sector_hb.add_theme_constant_override("separation", 8)
@@ -404,7 +414,11 @@ func _build_ui() -> void:
 	armory_panel = PanelContainer.new()
 	armory_panel.name = "LobbyArmoryPanel"
 	armory_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	armory_panel.add_theme_stylebox_override("panel", _make_lobby_panel(Color(0.06, 0.065, 0.095, 0.95), Color("#F59E0B", 0.78)))
+	var armory_sb: StyleBoxFlat = _make_lobby_panel(Color(0.07, 0.075, 0.11, 0.96), Color("#F59E0B", 0.85))
+	armory_sb.shadow_color = Color(0, 0, 0, 0.50)
+	armory_sb.shadow_size = 5
+	armory_sb.shadow_offset = Vector2(0, 3)
+	armory_panel.add_theme_stylebox_override("panel", armory_sb)
 	body.add_child(armory_panel)
 
 	var right_vb := VBoxContainer.new()
@@ -1407,6 +1421,20 @@ func _refresh() -> void:
 		int(op["starting_ammo"]),
 		int(op["starting_reserve"])
 	]
+	if is_instance_valid(op_mastery_lbl):
+		var op_m_txt: String = ""
+		if GameData.has_method("get_operator_mastery_bonus_text"):
+			op_m_txt = str(GameData.call("get_operator_mastery_bonus_text", GameData.selected_operator))
+		else:
+			var fallback_mastery: Dictionary = {
+				"swat": GameData.t("R II: +10% Reload • R IV: +4 Shells", "H II: +10% Nạp • H IV: +4 Đạn"),
+				"scout": GameData.t("R II: +10% Search • R IV: +15 Stamina", "H II: +10% Lục • H IV: +15 Thể lực"),
+				"pyro": GameData.t("R II: +10% Fire • R IV: +1 Powder", "H II: +10% Lửa • H IV: +1 Thuốc súng"),
+				"medic": GameData.t("R II: +10% Heal • R IV: +1 Antibiotic", "H II: +10% Hồi • H IV: +1 Kháng sinh")
+			}
+			op_m_txt = str(fallback_mastery.get(GameData.selected_operator, ""))
+		op_mastery_lbl.text = op_m_txt
+		op_mastery_lbl.tooltip_text = op_m_txt
 
 	var diff_names := [
 		GameData.t("RECRUIT\nStandard", "TÂN BINH\nTiêu chuẩn"),

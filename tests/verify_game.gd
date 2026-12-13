@@ -102,6 +102,8 @@ func _ready() -> void:
 	var saved_operator_stats: Dictionary = GameData.operator_stats.duplicate(true)
 	var saved_shake_pref: bool = GameData.screen_shake_enabled
 	var saved_dmg_pref: bool = GameData.damage_numbers_enabled
+	var saved_active_bounty_global: Dictionary = GameData.active_bounty.duplicate(true)
+	var saved_bounties_completed_global: int = GameData.run_bounties_completed
 	GameData._normalize_operator_stats(null)
 	GameData.unlocked_medals.clear()
 	GameData.best_kill_streak = 0
@@ -1996,7 +1998,7 @@ func _ready() -> void:
 	var saved_v18_streak: int = GameData.best_kill_streak
 	var saved_v18_fever: float = GameData.fever_level
 
-	assert(GameData.SYNERGY_PERKS.size() == 12, "Must define all 12 rule-breaking SYNERGY_PERKS")
+	assert(GameData.SYNERGY_PERKS.size() == 14, "Must define all 14 rule-breaking SYNERGY_PERKS")
 	var perk_ids_seen: Dictionary = {}
 	for p in GameData.SYNERGY_PERKS:
 		var pid: String = str(p.get("id", ""))
@@ -2504,8 +2506,8 @@ func _ready() -> void:
 	GameData.selected_district = saved_s6_dist
 	arena._rebuild_district_layout()
 
-	# Sprint #7 + #8 (v2.4.0): Cryo HUD/minimap, Gamepad parity, Field Medals + Codex tab, Pause Active Perks, CB-01..CB-10
-	assert(GameData.GAME_VERSION == "2.5.0", "GAME_VERSION must be bumped to 2.5.0")
+	# Sprint #7 + #8 (v2.4.0+): Cryo HUD/minimap, Gamepad parity, Field Medals + Codex tab, Pause Active Perks, CB-01..CB-10
+	assert(GameData.GAME_VERSION == "2.6.0", "GAME_VERSION must be bumped to 2.6.0")
 	var saved_s7_loc: String = GameData.locale
 	var saved_s7_dist: String = GameData.selected_district
 	GameData.locale = "en"
@@ -3000,8 +3002,8 @@ func _ready() -> void:
 	assert(v24_card != null and not v24_card.is_empty() and v24_card.get_width() == 640 and v24_card.get_height() == 360 and v24_card.save_png_to_buffer().size() > 500, "v2.4.0 Run Card PNG must render valid 640x360 image")
 	arena.hud.hide_end_screen()
 
-	# Sprint #9 (v2.5.0) T1: Cryo Canister, Thermal Shock, 7-recipe Craft Fit & Cyan HUD Slot
-	assert(GameData.GAME_VERSION == "2.5.0" and GameData.BIMS.has("cryo_grenade"), "v2.5.0 must bump GAME_VERSION and register cryo_grenade in BIMS")
+	# Sprint #9 (v2.5.0+) T1: Cryo Canister, Thermal Shock, 7-recipe Craft Fit & Cyan HUD Slot
+	assert(GameData.GAME_VERSION == "2.6.0" and GameData.BIMS.has("cryo_grenade"), "v2.6.0 must bump GAME_VERSION and register cryo_grenade in BIMS")
 	GameData.run_materials["med_chemicals"] = int(GameData.run_materials.get("med_chemicals", 0)) + 2
 	GameData.run_materials["gunpowder"] = int(GameData.run_materials.get("gunpowder", 0)) + 2
 	GameData.run_gold += 60
@@ -3111,6 +3113,285 @@ func _ready() -> void:
 		get_tree().paused = false
 	GameData.locale = "en"
 
+	# Sprint #10 (v2.6.0): Mastery Passives, Dynamic Wave Bounties, Cryo Resonance & Tactical Salvage, Explosive Parity, Sector 9 Dilemmas & Layout Bounds
+	assert(GameData.GAME_VERSION == "2.6.0", "Sprint #10: GAME_VERSION must be 2.6.0")
+	assert(GameData.SYNERGY_PERKS.size() == 14, "Sprint #10: SYNERGY_PERKS must include cryo_shatter & scavenger_surge (14 total)")
+	assert(not GameData.get_perk_data("cryo_shatter").is_empty() and not GameData.get_perk_data("scavenger_surge").is_empty(), "Sprint #10: cryo_shatter and scavenger_surge must exist in SYNERGY_PERKS")
+
+	# (a) Operator Mastery Rank II & Rank IV passives (active in normal runs, skipped in Daily Outbreak)
+	var s10_saved_op: String = GameData.selected_operator
+	var s10_saved_op_stats: Dictionary = GameData.operator_stats.duplicate(true)
+	var s10_saved_daily: bool = GameData.is_daily_outbreak
+	var s10_saved_muts: Array[String] = GameData.active_mutators.duplicate()
+	var s10_saved_perks: Array[String] = GameData.active_perks.duplicate()
+	var s10_saved_dist: String = GameData.selected_district
+	var s10_saved_shown_dilemmas: Array[String] = GameData.shown_dawn_dilemma_ids.duplicate()
+	var s10_saved_meta: int = GameData.meta_scrap
+	var s10_saved_barricades: int = GameData.total_barricades_built
+	GameData.active_mutators.clear()
+	for op_chk: String in ["swat", "scout", "pyro", "medic"]:
+		GameData.locale = "en"
+		var txt_en: String = GameData.get_operator_mastery_bonus_text(op_chk)
+		GameData.locale = "vi"
+		var txt_vi: String = GameData.get_operator_mastery_bonus_text(op_chk)
+		assert(not txt_en.is_empty() and not txt_vi.is_empty(), "Sprint #10 (a): get_operator_mastery_bonus_text must return EN/VI text for %s" % op_chk)
+	GameData.locale = "en"
+
+	var s10_op_list: Array[String] = ["swat", "scout", "pyro", "medic"]
+	for op_id_m: String in s10_op_list:
+		GameData.selected_operator = op_id_m
+		GameData.pending_start_ammo.clear()
+		GameData.pending_start_bandages = 0
+		GameData.pending_start_planks = 0
+		GameData.operator_stats[op_id_m] = {"kills": 0, "best_wave": 0, "extractions": 0}
+		GameData.configure_run_seed(false, 20261220)
+		GameData.start_new_run()
+		var base_reload: float = float(GameData.run_bonuses.get("reload_mult", 1.0))
+		var base_search: float = float(GameData.run_bonuses.get("search_speed_mult", 1.0))
+		var base_fire: float = float(GameData.run_bonuses.get("fire_damage_mult", 1.0))
+		var base_heal: float = float(GameData.run_bonuses.get("heal_mult", 1.0))
+		var base_shells: int = int(GameData.ammo_reserve.get("shells", 0))
+		var base_stam: float = float(GameData.run_bonuses.get("max_stamina_bonus", 0.0))
+		var base_gp: int = int(GameData.run_materials.get("gunpowder", 0))
+		var base_abx: int = GameData.antibiotics_count
+		GameData.end_run(false)
+
+		GameData.operator_stats[op_id_m] = {"kills": 120, "best_wave": 12, "extractions": 1}
+		assert(GameData.get_operator_mastery_rank(op_id_m) >= 4, "Sprint #10 (a): test stats must grant Mastery Rank >= 4 for %s" % op_id_m)
+		GameData.configure_run_seed(false, 20261220)
+		GameData.start_new_run()
+		if op_id_m == "swat":
+			assert(is_equal_approx(float(GameData.run_bonuses.get("reload_mult", 1.0)), base_reload * 1.10), "Sprint #10 (a): SWAT Rank II must apply reload_mult *= 1.10")
+			assert(int(GameData.ammo_reserve.get("shells", 0)) == base_shells + 4, "Sprint #10 (a): SWAT Rank IV must grant +4 starting shells")
+		elif op_id_m == "scout":
+			assert(is_equal_approx(float(GameData.run_bonuses.get("search_speed_mult", 1.0)), base_search + 0.10), "Sprint #10 (a): Scout Rank II must apply search_speed_mult += 0.10")
+			assert(is_equal_approx(float(GameData.run_bonuses.get("max_stamina_bonus", 0.0)), base_stam + 15.0), "Sprint #10 (a): Scout Rank IV must grant +15.0 max_stamina_bonus")
+		elif op_id_m == "pyro":
+			assert(is_equal_approx(float(GameData.run_bonuses.get("fire_damage_mult", 1.0)), base_fire * 1.10), "Sprint #10 (a): Pyro Rank II must apply fire_damage_mult *= 1.10")
+			assert(int(GameData.run_materials.get("gunpowder", 0)) == base_gp + 1, "Sprint #10 (a): Pyro Rank IV must grant +1 starting gunpowder")
+		elif op_id_m == "medic":
+			assert(float(GameData.run_bonuses.get("heal_mult", 1.0)) > base_heal + 0.05, "Sprint #10 (a): Medic Rank II must boost heal_mult")
+			assert(GameData.antibiotics_count == base_abx + 1, "Sprint #10 (a): Medic Rank IV must grant +1 starting antibiotics")
+		GameData.end_run(false)
+
+		# Daily Outbreak must skip Rank II & Rank IV passives
+		GameData.operator_stats[op_id_m] = {"kills": 0, "best_wave": 0, "extractions": 0}
+		GameData.configure_run_seed(true)
+		GameData.start_new_run()
+		var d_reload_0: float = float(GameData.run_bonuses.get("reload_mult", 1.0))
+		var d_search_0: float = float(GameData.run_bonuses.get("search_speed_mult", 1.0))
+		var d_fire_0: float = float(GameData.run_bonuses.get("fire_damage_mult", 1.0))
+		var d_heal_0: float = float(GameData.run_bonuses.get("heal_mult", 1.0))
+		var d_shells_0: int = int(GameData.ammo_reserve.get("shells", 0))
+		var d_stam_0: float = float(GameData.run_bonuses.get("max_stamina_bonus", 0.0))
+		var d_gp_0: int = int(GameData.run_materials.get("gunpowder", 0))
+		var d_abx_0: int = GameData.antibiotics_count
+		GameData.end_run(false)
+
+		GameData.operator_stats[op_id_m] = {"kills": 120, "best_wave": 12, "extractions": 1}
+		GameData.configure_run_seed(true)
+		GameData.start_new_run()
+		if op_id_m == "swat":
+			assert(is_equal_approx(float(GameData.run_bonuses.get("reload_mult", 1.0)), d_reload_0) and int(GameData.ammo_reserve.get("shells", 0)) == d_shells_0, "Sprint #10 (a): Daily Outbreak must skip SWAT Mastery passives")
+		elif op_id_m == "scout":
+			assert(is_equal_approx(float(GameData.run_bonuses.get("search_speed_mult", 1.0)), d_search_0) and is_equal_approx(float(GameData.run_bonuses.get("max_stamina_bonus", 0.0)), d_stam_0), "Sprint #10 (a): Daily Outbreak must skip Scout Mastery passives")
+		elif op_id_m == "pyro":
+			assert(is_equal_approx(float(GameData.run_bonuses.get("fire_damage_mult", 1.0)), d_fire_0) and int(GameData.run_materials.get("gunpowder", 0)) == d_gp_0, "Sprint #10 (a): Daily Outbreak must skip Pyro Mastery passives")
+		elif op_id_m == "medic":
+			assert(is_equal_approx(float(GameData.run_bonuses.get("heal_mult", 1.0)), d_heal_0) and GameData.antibiotics_count == d_abx_0, "Sprint #10 (a): Daily Outbreak must skip Medic Mastery passives")
+		GameData.end_run(false)
+
+	GameData.selected_operator = s10_saved_op
+	GameData.operator_stats = s10_saved_op_stats.duplicate(true)
+	GameData.is_daily_outbreak = false
+	GameData.configure_run_seed(false, 20261221)
+	arena._start_run()
+	await get_tree().process_frame
+
+	# (b) Dynamic Wave Tactical Bounties + HUD update_bounty() visibility & width <= 196px
+	assert(GameData.WAVE_BOUNTIES.size() == 5, "Sprint #10 (b): WAVE_BOUNTIES must define 5 contracts")
+	var w1_bounty: Dictionary = GameData.roll_wave_bounty(1)
+	assert(w1_bounty.is_empty() and GameData.active_bounty.is_empty(), "Sprint #10 (b): Wave 1 roll_wave_bounty must return empty dict")
+	arena.hud.update_bounty(GameData.active_bounty)
+	await get_tree().process_frame
+	assert(not arena.hud.bounty_panel.visible, "Sprint #10 (b): bounty_panel must hide when active_bounty is empty")
+
+	var rolled_slayer: Dictionary = GameData.roll_wave_bounty(2, "slayer_10")
+	assert(str(rolled_slayer.get("id", "")) == "slayer_10" and int(rolled_slayer.get("progress", -1)) == 0 and not bool(rolled_slayer.get("completed", true)), "Sprint #10 (b): roll_wave_bounty(2, slayer_10) must initialize progress=0, completed=false")
+	for b_loc: String in ["en", "vi"]:
+		GameData.locale = b_loc
+		arena.hud.update_bounty(GameData.active_bounty)
+		await get_tree().process_frame
+		var bp_rect: Rect2 = arena.hud.bounty_panel.get_global_rect()
+		assert(arena.hud.bounty_panel.visible and bp_rect.size.x <= 196.5 and bp_rect.end.x <= 960.0 and bp_rect.end.y <= 540.0, "Sprint #10 (b): bounty_panel must be visible and <= 196px wide in %s (rect=%s)" % [b_loc, str(bp_rect)])
+	GameData.locale = "en"
+
+	var pre_b_gold: int = GameData.run_gold
+	var pre_b_meta: int = GameData.meta_scrap
+	var pre_b_done: int = GameData.run_bounties_completed
+	assert(not GameData.report_bounty_event("barricade", 1) and int(GameData.active_bounty.get("progress", -1)) == 0, "Sprint #10 (b): mismatched bounty event must be a no-op")
+	assert(not GameData.report_bounty_event("kill", 4) and int(GameData.active_bounty.get("progress", -1)) == 4, "Sprint #10 (b): partial bounty progress must update without completing")
+	assert(GameData.report_bounty_event("kill", 6), "Sprint #10 (b): reaching target must complete bounty and return true")
+	assert(bool(GameData.active_bounty.get("completed", false)) and GameData.run_gold > pre_b_gold and GameData.meta_scrap == pre_b_meta + 10 and GameData.run_bounties_completed == pre_b_done + 1, "Sprint #10 (b): completing slayer_10 must award run_gold, +10 meta_scrap, and increment run_bounties_completed")
+	assert(not GameData.report_bounty_event("kill", 1) and GameData.meta_scrap == pre_b_meta + 10, "Sprint #10 (b): completed bounty must ignore further events")
+
+	GameData.roll_wave_bounty(3, "streak_6")
+	assert(not GameData.report_bounty_event("streak", 3, true) and int(GameData.active_bounty.get("progress", 0)) == 3, "Sprint #10 (b): set_max streak update must record 3")
+	assert(not GameData.report_bounty_event("streak", 2, true) and int(GameData.active_bounty.get("progress", 0)) == 3, "Sprint #10 (b): set_max must not regress progress")
+	assert(GameData.report_bounty_event("streak", 6, true) and bool(GameData.active_bounty.get("completed", false)), "Sprint #10 (b): set_max streak=6 must complete streak_6")
+
+	GameData.roll_wave_bounty(2, "fortify_2")
+	GameData.record_barricade_built()
+	assert(int(GameData.active_bounty.get("progress", 0)) == 1 and not bool(GameData.active_bounty.get("completed", true)), "Sprint #10 (b): 1st barricade must advance fortify_2 to 1/2")
+	GameData.record_barricade_built()
+	assert(bool(GameData.active_bounty.get("completed", false)), "Sprint #10 (b): 2nd barricade must complete fortify_2")
+	if arena.hud.has_method("show_bounty_completed_toast"):
+		arena.hud.show_bounty_completed_toast("Eliminate 10 infected", 30, 10)
+		await get_tree().process_frame
+	GameData.roll_wave_bounty(1)
+	arena.hud.update_bounty(GameData.active_bounty)
+
+	# (c) cryo_shatter (Cryo Resonance): 1.25x damage on slowed zombie & 90px death frost burst
+	GameData.active_perks.clear()
+	GameData.grant_perk("cryo_shatter")
+	var cs_host: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	cs_host.global_position = arena.player.global_position + Vector2(160.0, 0.0)
+	arena.world_layer.add_child(cs_host)
+	cs_host.setup("walker", 1, 0)
+	cs_host.max_hp = 500.0
+	cs_host.hp = 500.0
+	cs_host.emp_slow_timer = 3.0
+	var cs_nb: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	cs_nb.global_position = cs_host.global_position + Vector2(52.0, 0.0)
+	arena.world_layer.add_child(cs_nb)
+	cs_nb.setup("walker", 1, 0)
+	cs_nb.emp_slow_timer = 0.0
+	var cs_boss: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	cs_boss.global_position = cs_host.global_position + Vector2(-56.0, 0.0)
+	arena.world_layer.add_child(cs_boss)
+	cs_boss.setup("cryo_boss", 1, 0)
+	cs_boss.emp_slow_timer = 0.0
+	cs_host.take_damage(100.0, Vector2.ZERO, false, 0.0, 1, false)
+	assert(is_equal_approx(500.0 - cs_host.hp, 125.0), "Sprint #10 (c): cryo_shatter must deal 1.25x damage to slowed zombie (expected 125.0, got %.1f)" % (500.0 - cs_host.hp))
+	cs_host.take_damage(999.0, Vector2.ZERO, false, 0.0, 1, false)
+	assert(cs_host.is_dead and cs_nb.emp_slow_timer >= 1.5, "Sprint #10 (c): killing slowed zombie with cryo_shatter must slow nearby zombies via 90px frost burst")
+	assert(is_equal_approx(cs_boss.emp_slow_timer, 0.0), "Sprint #10 (c): cryo_shatter death frost burst must not slow cryo_boss")
+	for z_cs: Zombie in [cs_host, cs_nb, cs_boss]:
+		if is_instance_valid(z_cs):
+			z_cs.remove_from_group("zombies")
+			z_cs.queue_free()
+	GameData.active_perks.clear()
+
+	# (d) scavenger_surge (Tactical Salvage): player.trigger_salvage_surge(3.0) +15% speed buff
+	GameData.grant_perk("scavenger_surge")
+	var s10_saved_p_pos: Vector2 = arena.player.global_position
+	arena.player.global_position = Vector2(0.0, 120.0)
+	arena.player.set_crouching(false)
+	arena.player._cryo_chill_timer = 0.0
+	arena.player._salvage_surge_timer = 0.0
+	arena.player.virtual_joy = Vector2.RIGHT
+	arena.player._physics_process(0.016)
+	var base_move_spd: float = arena.player.velocity.length()
+	arena.player.trigger_salvage_surge(3.0)
+	assert(arena.player._salvage_surge_timer >= 2.9, "Sprint #10 (d): trigger_salvage_surge(3.0) must set _salvage_surge_timer >= 2.9")
+	arena.player.global_position = Vector2(0.0, 120.0)
+	arena.player.virtual_joy = Vector2.RIGHT
+	arena.player._physics_process(0.016)
+	var surged_move_spd: float = arena.player.velocity.length()
+	assert(surged_move_spd > base_move_spd * 1.10, "Sprint #10 (d): active _salvage_surge_timer must boost player move speed by +15%% (base=%.1f vs surged=%.1f)" % [base_move_spd, surged_move_spd])
+	arena.player.virtual_joy = Vector2.ZERO
+	arena.player.velocity = Vector2.ZERO
+	arena.player._salvage_surge_timer = 0.0
+	arena.player.global_position = s10_saved_p_pos
+	GameData.active_perks.clear()
+
+	# (e) Barrel & Car explosion is_explosive Frost Armor / Breacher plating bypass + vehicle_blast bounty
+	var exp_cryo: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	exp_cryo.global_position = arena.player.global_position + Vector2(260.0, -120.0)
+	arena.world_layer.add_child(exp_cryo)
+	exp_cryo.setup("cryo_boss", 10, 0)
+	exp_cryo.max_hp = 2000.0
+	exp_cryo.hp = 2000.0
+	var exp_breacher: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	exp_breacher.global_position = exp_cryo.global_position + Vector2(30.0, 0.0)
+	arena.world_layer.add_child(exp_breacher)
+	exp_breacher.setup("breacher", 5, 0)
+	exp_breacher.max_hp = 500.0
+	exp_breacher.hp = 500.0
+
+	GameData.roll_wave_bounty(2, "vehicle_blast")
+	var exp_car: CarAlarm = CarAlarm.new()
+	exp_car.global_position = exp_cryo.global_position + Vector2(15.0, 0.0)
+	arena.props_layer.add_child(exp_car)
+	await get_tree().process_frame
+	exp_car._explode_vehicle()
+	assert(2000.0 - exp_cryo.hp >= 179.0, "Sprint #10 (e): Car explosion must pass is_explosive=true bypassing cryo_boss Frost Armor (dealt %.1f)" % (2000.0 - exp_cryo.hp))
+	assert(500.0 - exp_breacher.hp >= 179.0, "Sprint #10 (e): Car explosion must pass is_explosive=true bypassing breacher plating (dealt %.1f)" % (500.0 - exp_breacher.hp))
+	assert(bool(GameData.active_bounty.get("completed", false)), "Sprint #10 (e): Car explosion must complete vehicle_blast bounty")
+	exp_car.queue_free()
+
+	exp_cryo.hp = 2000.0
+	exp_breacher.hp = 500.0
+	var exp_barrel: DestructibleCrate = DestructibleCrate.new()
+	exp_barrel.global_position = exp_cryo.global_position + Vector2(15.0, 0.0)
+	arena.props_layer.add_child(exp_barrel)
+	await get_tree().process_frame
+	exp_barrel._explode_barrel()
+	assert(2000.0 - exp_cryo.hp >= 159.0, "Sprint #10 (e): Barrel explosion must pass is_explosive=true bypassing cryo_boss Frost Armor (dealt %.1f)" % (2000.0 - exp_cryo.hp))
+	assert(500.0 - exp_breacher.hp >= 159.0, "Sprint #10 (e): Barrel explosion must pass is_explosive=true bypassing breacher plating (dealt %.1f)" % (500.0 - exp_breacher.hp))
+	if is_instance_valid(exp_barrel):
+		exp_barrel.queue_free()
+	exp_cryo.remove_from_group("zombies")
+	exp_cryo.queue_free()
+	exp_breacher.remove_from_group("zombies")
+	exp_breacher.queue_free()
+
+	# (f) Sector 9 Industrial Dawn Dilemmas ("freight_crane" & "substation_surge") in EN & VI
+	GameData.selected_district = "industrial_yard"
+	for s9_loc: String in ["en", "vi"]:
+		GameData.locale = s9_loc
+		GameData.shown_dawn_dilemma_ids.clear()
+		var s9_seen: Array[String] = []
+		for s9_i: int in range(2):
+			arena.dawn_modal.open_dilemma({"survivors": 1, "consumed": 0, "starved": 0})
+			var s9_chosen_id: String = str(dilemma_script.get_script_constant_map()["DILEMMAS"][arena.dawn_modal._dilemma_idx]["id"])
+			assert(s9_chosen_id == "freight_crane" or s9_chosen_id == "substation_surge", "Sprint #10 (f): Sector 9 must prioritize freight_crane / substation_surge in %s (got %s)" % [s9_loc, s9_chosen_id])
+			assert(not (s9_chosen_id in s9_seen), "Sprint #10 (f): Sector 9 Dawn Dilemmas must not repeat consecutively")
+			s9_seen.append(s9_chosen_id)
+			assert(arena.dawn_modal.visible and not arena.dawn_modal.btn_a.text.is_empty() and not arena.dawn_modal.btn_b.text.is_empty(), "Sprint #10 (f): Sector 9 Dawn Dilemma choices must populate in %s" % s9_loc)
+			arena.dawn_modal._choose(s9_i == 0)
+	GameData.locale = "en"
+	GameData.selected_district = s10_saved_dist
+	GameData.shown_dawn_dilemma_ids = s10_saved_shown_dilemmas
+
+	# (g) Pause overlay (<= 536.0) & Craft panel (<= 540.0) in EN & VI with active Sprint #10 perks
+	GameData.grant_perk("cryo_shatter")
+	GameData.grant_perk("scavenger_surge")
+	for g_loc: String in ["en", "vi"]:
+		GameData.locale = g_loc
+		get_tree().paused = true
+		arena.hud.set_pause_menu_visible(true)
+		await get_tree().process_frame
+		assert(arena.hud.pause_overlay.get_global_rect().end.y <= 536.0, "Sprint #10 (g): pause_overlay.end.y must stay <= 536.0 in %s (got %.1f)" % [g_loc, arena.hud.pause_overlay.get_global_rect().end.y])
+		arena.hud.set_pause_menu_visible(false)
+		get_tree().paused = false
+		arena.wave_shop.open_shop()
+		arena.wave_shop.open_craft_panel()
+		await get_tree().process_frame
+		assert(arena.wave_shop.craft_panel.get_global_rect().end.y <= 540.0, "Sprint #10 (g): craft_panel.end.y must stay <= 540.0 in %s (got %.1f)" % [g_loc, arena.wave_shop.craft_panel.get_global_rect().end.y])
+		arena.wave_shop.craft_panel.visible = false
+		arena.wave_shop.visible = false
+		get_tree().paused = false
+	GameData.locale = "en"
+
+	# Restore Sprint #10 mutated state
+	GameData.active_mutators = s10_saved_muts
+	GameData.active_perks = s10_saved_perks
+	GameData.is_daily_outbreak = s10_saved_daily
+	GameData.meta_scrap = s10_saved_meta
+	GameData.total_barricades_built = s10_saved_barricades
+	GameData.roll_wave_bounty(1)
+
 	arena.spawn_boss_slam_vfx(Vector2(0.0, 60.0), 120.0, Color("#22D3EE"), true)
 	arena.spawn_blood_decal(Vector2.ZERO, Vector2.RIGHT)
 	assert(not arena._boss_craters.is_empty() and not arena._blood_decals.is_empty(), "Craters and blood decals should exist prior to cleanup")
@@ -3142,6 +3423,8 @@ func _ready() -> void:
 	GameData.operator_stats = saved_operator_stats
 	GameData.screen_shake_enabled = saved_shake_pref
 	GameData.damage_numbers_enabled = saved_dmg_pref
+	GameData.active_bounty = saved_active_bounty_global
+	GameData.run_bounties_completed = saved_bounties_completed_global
 	GameData.save_game()
 	arena.queue_free()
 	await get_tree().process_frame

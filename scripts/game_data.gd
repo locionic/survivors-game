@@ -17,8 +17,10 @@ signal fever_updated(fever_level: float, antibiotics: int)
 signal clock_updated(day: int, hour: float, is_night: bool)
 signal medal_unlocked(medal_id: String, reward_scrap: int)
 signal input_mode_changed(mode: String)
+signal bounty_updated(bounty: Dictionary)
+signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 
-const GAME_VERSION: String = "2.5.0"
+const GAME_VERSION: String = "2.6.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -316,6 +318,20 @@ func get_operator_mastery_rank(op_id: String) -> int:
 func get_operator_rank_label(op_id: String) -> String:
 	const ROMAN_RANKS: Array[String] = ["", "I", "II", "III", "IV", "V"]
 	return ROMAN_RANKS[clampi(get_operator_mastery_rank(op_id), 0, 5)]
+
+func get_operator_mastery_bonus_text(op_id: String) -> String:
+	var oid: String = op_id if OPERATORS.has(op_id) else "swat"
+	match oid:
+		"swat":
+			return t("R II: +10% Reload • R IV: +4 Shells", "R II: +10% Nạp Đạn • R IV: +4 Đạn Shotgun")
+		"scout":
+			return t("R II: +10% Search • R IV: +15 Stamina", "R II: +10% Lục Soát • R IV: +15 Thể Lực")
+		"pyro":
+			return t("R II: +10% Fire DMG • R IV: +1 Gunpowder", "R II: +10% ST Lửa • R IV: +1 Thuốc Súng")
+		"medic":
+			return t("R II: +10% Heal • R IV: +1 Antibiotics", "R II: +10% Hồi Máu • R IV: +1 Kháng Sinh")
+		_:
+			return ""
 
 func set_screen_shake_enabled(enabled: bool) -> void:
 	screen_shake_enabled = enabled
@@ -665,7 +681,7 @@ func record_dawn_choice(dilemma_id: String, take_risk: bool) -> void:
 				dawn_choices_compassion += 1
 			else:
 				dawn_choices_pragmatic += 1
-		"burned_bus", "alarm_test", "police_armory", "generator_repair", "reactor_coolant":
+		"burned_bus", "alarm_test", "police_armory", "generator_repair", "reactor_coolant", "freight_crane", "substation_surge":
 			if take_risk:
 				dawn_choices_pragmatic += 1
 			else:
@@ -691,6 +707,16 @@ var bim_charges: int = 2
 var bim_max_charges: int = 2
 var active_perks: Array[String] = []
 var active_mutators: Array[String] = []
+var active_bounty: Dictionary = {}
+var run_bounties_completed: int = 0
+
+const WAVE_BOUNTIES: Array[Dictionary] = [
+	{"id": "slayer_10", "event": "kill", "target": 10, "reward_run": 30, "reward_meta": 10, "title_en": "Eliminate 10 infected", "title_vi": "Hạ 10 xác sống"},
+	{"id": "streak_6", "event": "streak", "target": 6, "reward_run": 35, "reward_meta": 10, "title_en": "Hit a 6x kill streak", "title_vi": "Đạt chuỗi hạ x6"},
+	{"id": "fortify_2", "event": "barricade", "target": 2, "reward_run": 30, "reward_meta": 10, "title_en": "Build 2 barricades", "title_vi": "Dựng 2 hàng rào"},
+	{"id": "vehicle_blast", "event": "car_explode", "target": 1, "reward_run": 40, "reward_meta": 15, "title_en": "Detonate 1 vehicle", "title_vi": "Cho nổ 1 xe hơi"},
+	{"id": "shatter_combo", "event": "thermal_shock", "target": 1, "reward_run": 40, "reward_meta": 15, "title_en": "Trigger 1 Cryo Shatter", "title_vi": "Kích hoạt 1 Vỡ Băng"}
+]
 
 const BIMS: Dictionary = {
 	"molotov": {"id": "molotov", "name_en": "Molotov Cocktail", "name_vi": "Chai Xăng Molotov", "desc_en": "Ignites a lingering fire; moderate noise.", "desc_vi": "Tạo vùng cháy kéo dài; tiếng động vừa.", "damage": 38.0, "radius": 130.0, "noise_rating": 8, "price": 32},
@@ -1072,7 +1098,9 @@ const SYNERGY_PERKS: Array[Dictionary] = [
 	{"id": "fever_mutation", "name_en": "Mutant Strain", "name_vi": "Biến Chủng Sốt", "desc_en": "Every 10% Fever grants +5% DMG & +2.5% Speed; >=50% melee knocks prone; >=75% takes +15% DMG.", "desc_vi": "Mỗi 10% Sốt tăng +5% ST & +2.5% Tốc độ; >=50% cận chiến đánh ngã; >=75% nhận +15% ST.", "price": 56, "tag": "FEVER", "icon_hint": "vial"},
 	{"id": "overclocked_gen", "name_en": "EMP Overdrive", "name_vi": "Quá Tải EMP", "desc_en": "Running Safehouse generator expands light +40% and pulses a 240px -45% slow ring every 2s.", "desc_vi": "Máy phát mở rộng đèn +40% và phát xung làm chậm 240px (-45% tốc) mỗi 2s.", "price": 46, "tag": "BASE", "icon_hint": "magnet"},
 	{"id": "executioner_boot", "name_en": "Vampiric Stomp", "name_vi": "Ủng Hút Huyết", "desc_en": "Stomp kills heal +6 HP, restore +16 stamina, and cut panic by 50% (1.5s CD).", "desc_vi": "Giẫm hạ zombie hồi +6 Máu, +16 Thể lực và giảm 50% Hoảng loạn (hồi 1.5s).", "price": 50, "tag": "STOMP", "icon_hint": "vial"},
-	{"id": "chain_barrel", "name_en": "Napalm Fallout", "name_vi": "Bụi Lửa Napalm", "desc_en": "Explosive barrels and vehicles spawn 3 lingering fire pools (4.5s burn) on detonation.", "desc_vi": "Thùng nổ và xe nổ tạo 3 vũng lửa (cháy 4.5s) khi phát nổ.", "price": 48, "tag": "FIRE", "icon_hint": "bomb"}
+	{"id": "chain_barrel", "name_en": "Napalm Fallout", "name_vi": "Bụi Lửa Napalm", "desc_en": "Explosive barrels and vehicles spawn 3 lingering fire pools (4.5s burn) on detonation.", "desc_vi": "Thùng nổ và xe nổ tạo 3 vũng lửa (cháy 4.5s) khi phát nổ.", "price": 48, "tag": "FIRE", "icon_hint": "bomb"},
+	{"id": "cryo_shatter", "name_en": "Cryo Resonance", "name_vi": "Cộng Hưởng Băng", "desc_en": "Slowed zombies take 1.25x DMG and burst on death (90px frost ring slowing nearby zombies 2s).", "desc_vi": "Zombie bị làm chậm nhận 1.25x ST và bùng băng khi chết (vòng 90px làm chậm 2s).", "price": 50, "tag": "CRYO", "icon_hint": "vial"},
+	{"id": "scavenger_surge", "name_en": "Tactical Salvage", "name_vi": "Thu Gom Chiến Thuật", "desc_en": "Breaking crates or searching containers grants +15% Move Speed for 3s & 25% chance for +1 material.", "desc_vi": "Phá thùng hoặc lục đồ tăng +15% Tốc Chạy trong 3s và 25% nhận +1 nguyên liệu chế tạo.", "price": 44, "tag": "LOOT", "icon_hint": "food"}
 ]
 
 const RUN_MUTATORS: Array[Dictionary] = [
@@ -1309,6 +1337,8 @@ func start_new_run() -> void:
 	bullets_fired = 0
 	best_kill_streak = 0
 	active_perks.clear()
+	active_bounty = {}
+	run_bounties_completed = 0
 	run_cause_of_death = ""
 	if run_seed == 0:
 		var info := get_utc_daily_seed_info()
@@ -1364,6 +1394,27 @@ func start_new_run() -> void:
 	pending_start_bandages = 0
 	pending_start_planks = 0
 	if not is_daily_outbreak:
+		var mastery_rank: int = get_operator_mastery_rank(selected_operator)
+		if mastery_rank >= 2:
+			match selected_operator:
+				"swat":
+					run_bonuses["reload_mult"] = float(run_bonuses.get("reload_mult", 1.0)) * 1.10
+				"scout":
+					run_bonuses["search_speed_mult"] = float(run_bonuses.get("search_speed_mult", 1.0)) + 0.10
+				"pyro":
+					run_bonuses["fire_damage_mult"] = float(run_bonuses.get("fire_damage_mult", 1.0)) * 1.10
+				"medic":
+					run_bonuses["heal_mult"] = float(run_bonuses.get("heal_mult", 1.0)) + 0.10
+		if mastery_rank >= 4:
+			match selected_operator:
+				"swat":
+					ammo_reserve["shells"] = int(ammo_reserve.get("shells", 0)) + 4
+				"scout":
+					run_bonuses["max_stamina_bonus"] = float(run_bonuses.get("max_stamina_bonus", 0.0)) + 15.0
+				"pyro":
+					run_materials["gunpowder"] = int(run_materials.get("gunpowder", 0)) + 1
+				"medic":
+					antibiotics_count += 1
 		if has_mutator("mutant_strain"):
 			grant_perk("fever_mutation")
 			fever_level = maxf(fever_level, 45.0)
@@ -1380,8 +1431,10 @@ func start_new_run() -> void:
 	emit_signal("bim_updated", equipped_bim, bim_charges, bim_max_charges)
 	emit_signal("materials_updated", run_materials)
 	emit_signal("survival_resources_updated")
+	emit_signal("fever_updated", fever_level, antibiotics_count)
 	emit_signal("noise_updated", noiseRating)
 	emit_signal("gold_updated", total_gold, run_gold)
+	emit_signal("bounty_updated", active_bounty)
 	emit_signal("stats_updated")
 
 func has_scavenged_draft() -> bool:
@@ -1568,8 +1621,71 @@ func get_story_quest_text() -> String:
 				return t("CH5: SLAY CRYO-STALKER", "CH5: DIỆT CRYO-STALKER")
 			return t("CH5: SLAY BIO-TITAN", "CH5: DIỆT BIO-TITAN")
 
+func roll_wave_bounty(wave_num: int, forced_id: String = "") -> Dictionary:
+	if wave_num < 2 and forced_id.is_empty():
+		active_bounty = {}
+		bounty_updated.emit(active_bounty)
+		return {}
+	var chosen: Dictionary = {}
+	if not forced_id.is_empty():
+		for entry: Dictionary in WAVE_BOUNTIES:
+			if str(entry.get("id", "")) == forced_id:
+				chosen = entry
+				break
+	else:
+		var prev_id: String = str(active_bounty.get("id", ""))
+		var pool: Array[Dictionary] = []
+		for entry: Dictionary in WAVE_BOUNTIES:
+			if str(entry.get("id", "")) != prev_id:
+				pool.append(entry)
+		if pool.is_empty():
+			for entry: Dictionary in WAVE_BOUNTIES:
+				pool.append(entry)
+		chosen = pool[randi() % pool.size()]
+	if chosen.is_empty():
+		active_bounty = {}
+		bounty_updated.emit(active_bounty)
+		return {}
+	var next_bounty: Dictionary = chosen.duplicate(true)
+	next_bounty["progress"] = 0
+	next_bounty["completed"] = false
+	next_bounty["wave"] = wave_num
+	active_bounty = next_bounty
+	bounty_updated.emit(active_bounty)
+	return active_bounty
+
+func report_bounty_event(event_key: String, amount: int = 1, set_max: bool = false) -> bool:
+	if active_bounty.is_empty() or bool(active_bounty.get("completed", false)):
+		return false
+	if str(active_bounty.get("event", "")) != event_key:
+		return false
+	if amount <= 0:
+		return false
+	var target: int = maxi(1, int(active_bounty.get("target", 1)))
+	var prev_progress: int = int(active_bounty.get("progress", 0))
+	var next_progress: int = maxi(prev_progress, amount) if set_max else (prev_progress + amount)
+	next_progress = mini(target, next_progress)
+	if next_progress == prev_progress:
+		return false
+	active_bounty["progress"] = next_progress
+	if next_progress >= target:
+		active_bounty["completed"] = true
+		var reward_run: int = int(active_bounty.get("reward_run", 30))
+		var reward_meta: int = int(active_bounty.get("reward_meta", 10))
+		add_gold(reward_run)
+		meta_scrap += reward_meta
+		run_bounties_completed += 1
+		save_game()
+		meta_scrap_updated.emit(meta_scrap)
+		bounty_updated.emit(active_bounty)
+		bounty_completed.emit(active_bounty, reward_run, reward_meta)
+		return true
+	bounty_updated.emit(active_bounty)
+	return false
+
 func record_barricade_built() -> void:
 	total_barricades_built += 1
+	report_bounty_event("barricade", 1)
 	check_field_medals()
 	save_game()
 

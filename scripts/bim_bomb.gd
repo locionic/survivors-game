@@ -103,6 +103,8 @@ func _detonate() -> void:
 				if bim_type == "nail_bomb":
 					_apply_bleed(z, scene)
 				elif bim_type == "cryo_grenade":
+					if was_burning and GameData.has_method("report_bounty_event"):
+						GameData.call("report_bounty_event", "thermal_shock", 1)
 					if is_instance_valid(z) and not bool(z.get("is_dead")):
 						if str(z.get("kind")) != "cryo_boss" and z.has_method("apply_emp_slow"):
 							z.apply_emp_slow(3.5)

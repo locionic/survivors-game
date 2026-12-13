@@ -154,6 +154,28 @@ const DILEMMAS: Array[Dictionary] = [
 		"a_vi": "Xả Van Làm Mát (+25 TIẾNG ĐỘNG -> +14 ĐẠN, +2 LINH KIỆN)",
 		"b_en": "Reinforce Safehouse (+2 PLANKS)",
 		"b_vi": "Gia Cố Nhà An Toàn (+2 VÁN GỖ)"
+	},
+	{
+		"id": "freight_crane",
+		"title_en": "DAWN — FREIGHT CRANE RIG",
+		"title_vi": "BÌNH MINH — CẦN CẨU KHO HÀNG",
+		"body_en": "A suspended cargo crate hangs above the Sector 9 freight crane. Bracing the gantry with planks drops heavy salvage.",
+		"body_vi": "Một thùng hàng đang treo trên cần cẩu Khu 9. Chống giàn bằng ván gỗ sẽ hạ được lượng lớn phế liệu và linh kiện.",
+		"a_en": "Brace Gantry (-2 PLANKS -> +45 SCRAP, +1 GUN PARTS)",
+		"a_vi": "Chống Giàn Cẩu (-2 VÁN -> +45 PHẾ LIỆU, +1 LINH KIỆN)",
+		"b_en": "Salvage Cables (+10 AMMO)",
+		"b_vi": "Tháo Cáp Dự Phòng (+10 ĐẠN)"
+	},
+	{
+		"id": "substation_surge",
+		"title_en": "DAWN — SUBSTATION CAPACITOR",
+		"title_vi": "BÌNH MINH — TỤ ĐIỆN TRẠM BIẾN ÁP",
+		"body_en": "The Power Station capacitor bank still holds a charge. Tapping the grid unlocks the cryo locker, but the arc will wake the yard.",
+		"body_vi": "Dàn tụ điện Trạm Điện vẫn còn năng lượng. Đấu lưới sẽ mở tủ đông lạnh nhưng tiếng hồ quang sẽ đánh thức cả bãi.",
+		"a_en": "Tap Grid (+35 NOISE -> +2 CRYO CANISTERS, +10 MAX HP)",
+		"a_vi": "Đấu Lưới Điện (+35 TIẾNG ĐỘNG -> +2 BÌNH ĐẠN BĂNG, +10 MÁU TỐI ĐA)",
+		"b_en": "Bypass Safely (+20 SCRAP)",
+		"b_vi": "Ngắt Mạch An Toàn (+20 PHẾ LIỆU)"
 	}
 ]
 
@@ -245,11 +267,13 @@ func _build_ui() -> void:
 	btn_b = Button.new()
 	btn_b.custom_minimum_size = Vector2(0, 46)
 	btn_b.add_theme_font_size_override("font_size", 14)
-	UITheme.style_button(btn_b, Color("#24496E"), Color("#7DD3FC"), Color("#F8FAFC"))
-	var sb_b: StyleBoxFlat = btn_b.get_theme_stylebox("normal") as StyleBoxFlat
-	if sb_b:
-		sb_b.set_border_width_all(2)
-		sb_b.border_width_bottom = 3
+	UITheme.style_button(btn_b, Color("#28527A"), Color("#7DD3FC"), Color("#F8FAFC"))
+	for st: String in ["normal", "hover", "pressed"]:
+		var sb_b: StyleBoxFlat = btn_b.get_theme_stylebox(st) as StyleBoxFlat
+		if sb_b:
+			sb_b.set_border_width_all(2)
+			if st == "normal":
+				sb_b.border_width_bottom = 3
 	btn_b.pressed.connect(func(): _choose(false))
 	vb.add_child(btn_b)
 
@@ -265,12 +289,20 @@ func open_dilemma(ration_report: Dictionary) -> void:
 	var pool: Array[Dictionary] = remaining
 	if GameData.selected_district == "quarantine_lab":
 		var lab_priority: Array[Dictionary] = []
-		for d_opt in remaining:
-			var did := str(d_opt.get("id", ""))
+		for d_opt: Dictionary in remaining:
+			var did: String = str(d_opt.get("id", ""))
 			if did == "cryo_vault" or did == "reactor_coolant":
 				lab_priority.append(d_opt)
 		if not lab_priority.is_empty():
 			pool = lab_priority
+	elif GameData.selected_district == "industrial_yard":
+		var ind_priority: Array[Dictionary] = []
+		for d_opt: Dictionary in remaining:
+			var did: String = str(d_opt.get("id", ""))
+			if did == "freight_crane" or did == "substation_surge":
+				ind_priority.append(d_opt)
+		if not ind_priority.is_empty():
+			pool = ind_priority
 	var selected: Dictionary = pool[randi() % pool.size()]
 	_dilemma_idx = DILEMMAS.find(selected)
 	GameData.shown_dawn_dilemma_ids.append(str(selected["id"]))
@@ -406,6 +438,23 @@ func _choose(take_risk: bool) -> void:
 				GameData.add_ammo(ammo_type, 14)
 				GameData.add_craft_material("gun_parts", 2)
 				GameData.add_noise(25.0)
+			"freight_crane":
+				var planks_have: int = int(GameData.run_materials.get("wood_planks", 0))
+				if planks_have >= 2:
+					GameData.run_materials["wood_planks"] = planks_have - 2
+					GameData.add_gold(45)
+					GameData.add_craft_material("gun_parts", 1)
+					GameData.emit_signal("survival_resources_updated")
+			"substation_surge":
+				GameData.add_noise(35.0)
+				if GameData.BIMS.has("cryo_grenade"):
+					GameData.equipped_bim = "cryo_grenade"
+					GameData.bim_max_charges = maxi(GameData.bim_max_charges, 2)
+					GameData.bim_charges = mini(GameData.bim_max_charges, GameData.bim_charges + 2)
+					GameData.emit_signal("bim_updated", GameData.equipped_bim, GameData.bim_charges, GameData.bim_max_charges)
+				GameData.run_bonuses["max_hp_bonus"] = float(GameData.run_bonuses.get("max_hp_bonus", 0.0)) + 10.0
+				GameData.emit_signal("stats_updated")
+				GameData.emit_signal("survival_resources_updated")
 	else:
 		match dilemma_id:
 			"wounded_newcomer":
@@ -437,6 +486,12 @@ func _choose(take_risk: bool) -> void:
 				GameData.add_craft_material("med_chemicals", 2)
 			"reactor_coolant":
 				GameData.add_wood_planks(2)
+			"freight_crane":
+				var crane_ammo: String = GameData.ammo_type_for_weapon(str(GameData.starting_firearm))
+				GameData.add_ammo(crane_ammo, 10)
+				GameData.emit_signal("survival_resources_updated")
+			"substation_surge":
+				GameData.add_gold(20)
 	SoundFX.play("click")
 	visible = false
 	get_tree().paused = false

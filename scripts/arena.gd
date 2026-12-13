@@ -190,6 +190,10 @@ func _ready() -> void:
 	)
 	hud.return_lobby_pressed.connect(_return_to_lobby)
 	GameData.medal_unlocked.connect(_on_medal_unlocked)
+	if GameData.has_signal("bounty_updated") and hud.has_method("update_bounty"):
+		GameData.connect("bounty_updated", Callable(hud, "update_bounty"))
+	if GameData.has_signal("bounty_completed"):
+		GameData.connect("bounty_completed", Callable(self, "_on_bounty_completed"))
 	add_child(hud)
 	hud.add_to_group("game_hud")
 	_build_fog_of_war()
@@ -1909,6 +1913,11 @@ func _resolve_valid_spawn_pos(desired_pos: Vector2, origin_pos: Vector2, dist: f
 func _begin_wave(wave_num: int, announce_survival: bool = false, survived_wave: int = 0) -> void:
 	GameData.current_wave = wave_num
 	GameData.check_field_medals()
+	if GameData.has_method("roll_wave_bounty"):
+		if wave_num >= 2 and not _qa_visual_mode:
+			GameData.call("roll_wave_bounty", GameData.current_wave)
+		else:
+			GameData.call("roll_wave_bounty", 1)
 	if not _qa_visual_mode:
 		_spawn_crates_and_barrels(10 + wave_num)
 	_begin_scavenge_phase(announce_survival, survived_wave)
@@ -2822,6 +2831,8 @@ func _on_zombie_killed() -> void:
 	if _kill_streak > GameData.best_kill_streak:
 		GameData.best_kill_streak = _kill_streak
 	GameData.check_field_medals()
+	if GameData.has_method("report_bounty_event"):
+		GameData.call("report_bounty_event", "streak", _kill_streak, true)
 	var streak_title := ""
 	var bonus_scrap := 0
 	if _kill_streak == 3:
@@ -2852,6 +2863,8 @@ func _complete_night() -> void:
 		var next_endless_wave: int = GameData.current_wave + 1
 		GameData.current_wave = next_endless_wave
 		GameData.check_field_medals()
+		if GameData.has_method("roll_wave_bounty"):
+			GameData.call("roll_wave_bounty", GameData.current_wave)
 		_begin_horde_phase()
 		phase_time_left = clampf(42.0 + float(next_endless_wave - 11) * 1.5, 42.0, 60.0)
 		wave_time_left = phase_time_left
@@ -3724,9 +3737,15 @@ func handle_focus_lost() -> void:
 func _on_medal_unlocked(medal_id: String, reward_scrap: int) -> void:
 	if not is_instance_valid(hud) or not hud.has_method("show_medal_toast"):
 		return
-	var medal := GameData.get_medal_data(medal_id)
-	var title := GameData.t(str(medal.get("title_en", medal_id)), str(medal.get("title_vi", medal_id)))
+	var medal: Dictionary = GameData.get_medal_data(medal_id)
+	var title: String = GameData.t(str(medal.get("title_en", medal_id)), str(medal.get("title_vi", medal_id)))
 	hud.show_medal_toast(title, reward_scrap)
+
+func _on_bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int) -> void:
+	if not is_instance_valid(hud) or not hud.has_method("show_bounty_completed_toast"):
+		return
+	var title: String = GameData.t(str(bounty.get("title_en", "")), str(bounty.get("title_vi", "")))
+	hud.show_bounty_completed_toast(title, reward_run, reward_meta)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not GameData.is_run_active:
@@ -3803,6 +3822,8 @@ func _start_endless_mode() -> void:
 	GameData.is_run_active = true
 	GameData.current_wave = 11
 	GameData.check_field_medals()
+	if GameData.has_method("roll_wave_bounty"):
+		GameData.call("roll_wave_bounty", GameData.current_wave)
 	boss_spawned_for_wave = 0
 	if is_instance_valid(_lz_node):
 		_lz_node.queue_free()

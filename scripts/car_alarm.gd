@@ -186,7 +186,7 @@ func _explode_vehicle() -> void:
 			continue
 		if (z as Node2D).global_position.distance_to(global_position) <= 190.0:
 			if z.has_method("take_damage"):
-				z.take_damage(145.0, global_position, true, 240.0)
+				z.take_damage(180.0, global_position, true, 220.0, 1, true)
 			if not z.get("is_dead") and z.has_method("apply_knockdown"):
 				z.apply_knockdown(global_position, 2.5)
 	for cr in get_tree().get_nodes_in_group("crates"):
@@ -196,7 +196,9 @@ func _explode_vehicle() -> void:
 		if other_car != self and is_instance_valid(other_car) and not bool(other_car.get("is_destroyed")):
 			if (other_car as Node2D).global_position.distance_to(global_position) <= 180.0 and other_car.has_method("take_damage"):
 				other_car.take_damage(140.0, global_position)
-	var scene := get_tree().current_scene if get_tree() else null
+	if GameData.has_method("report_bounty_event"):
+		GameData.call("report_bounty_event", "car_explode", 1)
+	var scene: Node = get_tree().current_scene if get_tree() else null
 	if is_instance_valid(scene):
 		var scorch := Polygon2D.new()
 		scorch.add_to_group("napalm_pools")

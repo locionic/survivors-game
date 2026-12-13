@@ -757,33 +757,49 @@ func _add_doorway_highlight(house_half_height: float) -> void:
 	_interior_plaque_node.modulate.a = 0.90
 	add_child(_interior_plaque_node)
 
-	var plaque_w := 118.0
-	var plaque_x := minf(22.0, house_size.x * 0.5 - plaque_w - 14.0)
-	var plaque := ColorRect.new()
-	plaque.position = Vector2(plaque_x, house_half_height - 34.0)
-	plaque.size = Vector2(plaque_w, 24.0)
-	plaque.color = Color(0.025, 0.04, 0.06, 0.56)
-	plaque.z_index = -4
-	_interior_plaque_node.add_child(plaque)
+	var plaque_w: float = 118.0
+	var plaque_x: float = minf(22.0, house_size.x * 0.5 - plaque_w - 14.0)
+	var plaque_pos: Vector2 = Vector2(plaque_x, house_half_height - 34.0)
+	if is_safehouse():
+		var plaque_panel: Panel = Panel.new()
+		plaque_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		plaque_panel.position = plaque_pos
+		plaque_panel.size = Vector2(plaque_w, 24.0)
+		var plaque_sb: StyleBoxFlat = StyleBoxFlat.new()
+		plaque_sb.bg_color = Color(0.12, 0.09, 0.065, 0.54)
+		plaque_sb.border_color = Color(0.55, 0.39, 0.25, 0.56)
+		plaque_sb.set_border_width_all(1)
+		plaque_sb.border_width_bottom = 2
+		plaque_sb.set_corner_radius_all(2)
+		plaque_panel.add_theme_stylebox_override("panel", plaque_sb)
+		plaque_panel.z_index = -4
+		_interior_plaque_node.add_child(plaque_panel)
+	else:
+		var plaque: ColorRect = ColorRect.new()
+		plaque.position = plaque_pos
+		plaque.size = Vector2(plaque_w, 24.0)
+		plaque.color = Color(0.025, 0.04, 0.06, 0.56)
+		plaque.z_index = -4
+		_interior_plaque_node.add_child(plaque)
 
 	_interior_title_label = Label.new()
-	_interior_title_label.position = plaque.position + Vector2(3.0, 1.0)
+	_interior_title_label.position = plaque_pos + Vector2(3.0, 1.0)
 	_interior_title_label.size = Vector2(plaque_w - 6.0, 11.0)
 	_interior_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_interior_title_label.add_theme_font_size_override("font_size", 9)
-	_interior_title_label.add_theme_color_override("font_color", Color("#F8FAFC"))
+	_interior_title_label.add_theme_color_override("font_color", Color("#F5E6D3") if is_safehouse() else Color("#F8FAFC"))
 	_interior_title_label.add_theme_color_override("font_outline_color", Color("#080B10"))
 	_interior_title_label.add_theme_constant_override("outline_size", 3)
 	_interior_title_label.z_index = -3
 	_interior_plaque_node.add_child(_interior_title_label)
 
 	_interior_hint_label = Label.new()
-	_interior_hint_label.position = plaque.position + Vector2(3.0, 12.0)
+	_interior_hint_label.position = plaque_pos + Vector2(3.0, 12.0)
 	_interior_hint_label.size = Vector2(plaque_w - 6.0, 10.0)
 	_interior_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_interior_hint_label.add_theme_font_size_override("font_size", 8)
-	var accent := _house_accent_color()
-	_interior_hint_label.add_theme_color_override("font_color", accent.lightened(0.22))
+	var accent: Color = _house_accent_color()
+	_interior_hint_label.add_theme_color_override("font_color", Color("#E2C08D") if is_safehouse() else accent.lightened(0.22))
 	_interior_hint_label.add_theme_color_override("font_outline_color", Color("#080B10"))
 	_interior_hint_label.add_theme_constant_override("outline_size", 3)
 	_interior_hint_label.z_index = -3
@@ -1622,7 +1638,7 @@ func _process(delta: float) -> void:
 		_roof_alpha = lerpf(_roof_alpha, target_a, clampf(10.0 * delta, 0.0, 1.0))
 		_roof_node.modulate.a = _roof_alpha
 	if is_instance_valid(_interior_plaque_node):
-		var target_plaque_a := 0.28 if _player_inside else 0.90
+		var target_plaque_a: float = (0.22 if is_safehouse() else 0.28) if _player_inside else 0.90
 		_interior_plaque_node.modulate.a = lerpf(_interior_plaque_node.modulate.a, target_plaque_a, clampf(10.0 * delta, 0.0, 1.0))
 	_update_world_label_visibility()
 

@@ -60,6 +60,9 @@ var radio_objective_icon: TextureRect
 var radio_objective_lbl: Label
 var rescue_lbl: Label
 var rescue_panel: PanelContainer
+var bounty_panel: PanelContainer
+var bounty_lbl: Label
+var _last_bounty: Dictionary = {}
 var _radio_icon_contact: String = ""
 var mute_btn: Button
 var aim_btn: Button
@@ -83,6 +86,9 @@ var _streak_tween: Tween
 var _medal_toast_panel: PanelContainer
 var _medal_toast_lbl: Label
 var _medal_toast_tween: Tween
+var _bounty_toast_panel: PanelContainer
+var _bounty_toast_lbl: Label
+var _bounty_toast_tween: Tween
 var _cryo_chill_active: bool = false
 var _last_bleeding: bool = false
 var _radio_speaker_lbl: Label
@@ -172,6 +178,8 @@ func _ready() -> void:
 		update_radio_objective()
 		_refresh_onboarding_labels()
 		_refresh_status_debuff_label()
+		if not _last_bounty.is_empty():
+			update_bounty(_last_bounty)
 	)
 	if GameData.has_signal("input_mode_changed"):
 		GameData.connect("input_mode_changed", func(_m: String) -> void:
@@ -179,6 +187,9 @@ func _ready() -> void:
 			_refresh_onboarding_labels()
 			_refresh_status_debuff_label()
 		)
+	var cur_bounty: Variant = GameData.get("active_bounty")
+	if cur_bounty is Dictionary and not (cur_bounty as Dictionary).is_empty():
+		update_bounty(cur_bounty as Dictionary)
 
 func _current_input_mode() -> String:
 	var val: Variant = GameData.get("active_input_mode")
@@ -430,6 +441,34 @@ func _build_ui() -> void:
 	rescue_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 	rescue_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rescue_panel.add_child(rescue_lbl)
+
+	bounty_panel = PanelContainer.new()
+	bounty_panel.name = "BountyPanel"
+	bounty_panel.custom_minimum_size = Vector2(196, 24)
+	bounty_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bounty_sb := StyleBoxFlat.new()
+	bounty_sb.bg_color = Color(0.08, 0.05, 0.14, 0.90)
+	bounty_sb.border_color = Color("#A855F7")
+	bounty_sb.set_border_width_all(1)
+	bounty_sb.set_corner_radius_all(6)
+	bounty_sb.content_margin_left = 6
+	bounty_sb.content_margin_right = 6
+	bounty_sb.content_margin_top = 3
+	bounty_sb.content_margin_bottom = 3
+	bounty_panel.add_theme_stylebox_override("panel", bounty_sb)
+	bounty_panel.visible = false
+	bars_vb.add_child(bounty_panel)
+
+	bounty_lbl = Label.new()
+	bounty_lbl.name = "BountyLabel"
+	bounty_lbl.custom_minimum_size = Vector2(182, 0)
+	bounty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bounty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bounty_lbl.add_theme_font_size_override("font_size", 10)
+	bounty_lbl.add_theme_color_override("font_color", Color("#E9D5FF"))
+	if UITheme.bold_font():
+		bounty_lbl.add_theme_font_override("font", UITheme.bold_font())
+	bounty_panel.add_child(bounty_lbl)
 
 	# Center: 24h Survival Clock centered around x = 445
 	var center_vb := VBoxContainer.new()
@@ -856,6 +895,32 @@ func _build_ui() -> void:
 		_medal_toast_lbl.add_theme_font_override("font", UITheme.bold_font())
 	_medal_toast_panel.add_child(_medal_toast_lbl)
 
+	_bounty_toast_panel = PanelContainer.new()
+	_bounty_toast_panel.name = "BountyToastPanel"
+	_bounty_toast_panel.visible = false
+	_bounty_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_bounty_toast_panel.offset_left = -240
+	_bounty_toast_panel.offset_right = 240
+	_bounty_toast_panel.offset_top = 84
+	_bounty_toast_panel.offset_bottom = 114
+	_bounty_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bt_sb: StyleBoxFlat = UITheme.make_panel(Color(0.05, 0.14, 0.10, 0.94), UITheme.GREEN, 6, 2)
+	bt_sb.content_margin_top = 5
+	bt_sb.content_margin_bottom = 5
+	bt_sb.content_margin_left = 12
+	bt_sb.content_margin_right = 12
+	_bounty_toast_panel.add_theme_stylebox_override("panel", bt_sb)
+	root.add_child(_bounty_toast_panel)
+
+	_bounty_toast_lbl = Label.new()
+	_bounty_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bounty_toast_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_bounty_toast_lbl.add_theme_font_size_override("font_size", 12)
+	_bounty_toast_lbl.add_theme_color_override("font_color", Color("#86EFAC"))
+	if UITheme.bold_font():
+		_bounty_toast_lbl.add_theme_font_override("font", UITheme.bold_font())
+	_bounty_toast_panel.add_child(_bounty_toast_lbl)
+
 	var radio_hb := HBoxContainer.new()
 	radio_hb.add_theme_constant_override("separation", 8)
 	radio_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1134,9 +1199,9 @@ func _build_ui() -> void:
 	perks_box.name = "PausePerksBox"
 	perks_box.custom_minimum_size = Vector2(348, 52)
 	var perks_sb := StyleBoxFlat.new()
-	perks_sb.bg_color = Color(0.11, 0.08, 0.18, 0.88)
-	perks_sb.border_color = Color("#7C3AED")
-	perks_sb.set_border_width_all(1)
+	perks_sb.bg_color = Color("#18102B")
+	perks_sb.border_color = Color("#A855F7")
+	perks_sb.set_border_width_all(2)
 	perks_sb.set_corner_radius_all(6)
 	perks_sb.content_margin_left = 8
 	perks_sb.content_margin_right = 8
@@ -1687,6 +1752,8 @@ func show_medal_toast(medal_title: String, reward_scrap: int) -> void:
 		or (is_instance_valid(boss_panel) and boss_panel.visible) \
 		or (is_instance_valid(_event_banner_panel) and _event_banner_panel.visible)
 	var base_y: float = 118.0 if stack_busy else 84.0
+	if is_instance_valid(_bounty_toast_panel) and _bounty_toast_panel.visible:
+		base_y = maxf(base_y, _bounty_toast_panel.offset_bottom + 6.0)
 	_medal_toast_panel.modulate.a = 1.0
 	_medal_toast_panel.offset_top = base_y - 14.0
 	_medal_toast_panel.offset_bottom = base_y + 16.0
@@ -1701,6 +1768,67 @@ func show_medal_toast(medal_title: String, reward_scrap: int) -> void:
 	_medal_toast_tween.tween_callback(func():
 		if is_instance_valid(_medal_toast_panel):
 			_medal_toast_panel.visible = false
+	)
+
+func update_bounty(bounty: Dictionary) -> void:
+	_last_bounty = bounty.duplicate(true)
+	if not is_instance_valid(bounty_panel) or not is_instance_valid(bounty_lbl):
+		return
+	if bounty.is_empty():
+		bounty_panel.visible = false
+		bounty_lbl.text = ""
+		return
+	var title_en: String = str(bounty.get("title_en", ""))
+	var title_vi: String = str(bounty.get("title_vi", title_en))
+	var title_txt: String = GameData.t(title_en, title_vi)
+	var prog: int = int(bounty.get("progress", 0))
+	var target: int = maxi(1, int(bounty.get("target", 1)))
+	var done: bool = bool(bounty.get("completed", false))
+	bounty_panel.visible = true
+	var b_sb: StyleBoxFlat = bounty_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if done:
+		bounty_lbl.text = GameData.t("[OK] BOUNTY: %s (%d/%d)", "[OK] NHIỆM VỤ: %s (%d/%d)") % [title_txt, mini(prog, target), target]
+		bounty_lbl.add_theme_color_override("font_color", Color("#86EFAC"))
+		if b_sb:
+			b_sb.border_color = UITheme.GREEN
+			b_sb.bg_color = Color(0.04, 0.14, 0.09, 0.90)
+	else:
+		bounty_lbl.text = GameData.t("BOUNTY: %s (%d/%d)", "NHIỆM VỤ: %s (%d/%d)") % [title_txt, prog, target]
+		bounty_lbl.add_theme_color_override("font_color", Color("#E9D5FF"))
+		if b_sb:
+			b_sb.border_color = Color("#A855F7")
+			b_sb.bg_color = Color(0.08, 0.05, 0.14, 0.90)
+
+func show_bounty_completed_toast(title: String, reward_run: int, reward_meta: int) -> void:
+	if not is_instance_valid(_bounty_toast_panel) or not is_instance_valid(_bounty_toast_lbl):
+		return
+	if _bounty_toast_tween and _bounty_toast_tween.is_valid():
+		_bounty_toast_tween.kill()
+	SoundFX.play("powerup", 0.08, -4.0)
+	_bounty_toast_lbl.text = GameData.t(
+		"[BOUNTY] %s  (+%d SCRAP, +%d META)",
+		"[NHIỆM VỤ] %s  (+%d PHẾ, +%d PHẾ TRẠI)"
+	) % [title, reward_run, reward_meta]
+	var stack_busy: bool = (is_instance_valid(_streak_panel) and _streak_panel.visible) \
+		or (is_instance_valid(boss_panel) and boss_panel.visible) \
+		or (is_instance_valid(_event_banner_panel) and _event_banner_panel.visible)
+	var base_y: float = 118.0 if stack_busy else 84.0
+	if is_instance_valid(_medal_toast_panel) and _medal_toast_panel.visible:
+		base_y = maxf(base_y, _medal_toast_panel.offset_bottom + 6.0)
+	_bounty_toast_panel.modulate.a = 1.0
+	_bounty_toast_panel.offset_top = base_y - 14.0
+	_bounty_toast_panel.offset_bottom = base_y + 16.0
+	_bounty_toast_panel.visible = true
+	_bounty_toast_tween = create_tween()
+	_bounty_toast_tween.set_parallel(true)
+	_bounty_toast_tween.tween_property(_bounty_toast_panel, "offset_top", base_y, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_bounty_toast_tween.tween_property(_bounty_toast_panel, "offset_bottom", base_y + 30.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_bounty_toast_tween.set_parallel(false)
+	_bounty_toast_tween.tween_interval(2.8)
+	_bounty_toast_tween.tween_property(_bounty_toast_panel, "modulate:a", 0.0, 0.35)
+	_bounty_toast_tween.tween_callback(func():
+		if is_instance_valid(_bounty_toast_panel):
+			_bounty_toast_panel.visible = false
 	)
 
 func update_dash(cd: float, max_cd: float, can_stomp: bool = false) -> void:
@@ -1790,6 +1918,8 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 		var tl_safe_y := 162.0
 		if is_instance_valid(rescue_panel) and rescue_panel.visible:
 			tl_safe_y = maxf(tl_safe_y, rescue_panel.get_global_rect().end.y + 18.0)
+		if is_instance_valid(bounty_panel) and bounty_panel.visible:
+			tl_safe_y = maxf(tl_safe_y, bounty_panel.get_global_rect().end.y + 18.0)
 		if is_instance_valid(onboarding_panel) and onboarding_panel.visible:
 			tl_safe_y = maxf(tl_safe_y, onboarding_panel.get_global_rect().end.y + 12.0)
 		if edge_pos.x < 252.0 and edge_pos.y < tl_safe_y:
@@ -2198,7 +2328,7 @@ func _make_quick_slot(title: String, border_col: Color = UITheme.BORDER) -> Pane
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 10)
+	label.add_theme_font_size_override("font_size", 11)
 	label.add_theme_color_override("font_color", UITheme.TEXT)
 	if UITheme.bold_font():
 		label.add_theme_font_override("font", UITheme.bold_font())

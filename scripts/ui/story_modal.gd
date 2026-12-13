@@ -20,6 +20,11 @@ var codex_detail_title: Label
 var codex_detail_body: Label
 var codex_portrait_frame: PanelContainer
 var codex_portrait: TextureRect
+var medal_banner_box: PanelContainer
+var medal_crest_canvas: Control
+var medal_reward_lbl: Label
+var _medal_crest_color: Color = UITheme.AMBER
+var _medal_crest_unlocked: bool = false
 
 var _slides: Array[Dictionary] = []
 var _idx: int = 0
@@ -289,6 +294,42 @@ func _build_ui() -> void:
 	UITheme.apply_label(codex_detail_title, true, 15, UITheme.CYAN)
 	detail_head.add_child(codex_detail_title)
 
+	medal_banner_box = PanelContainer.new()
+	medal_banner_box.name = "MedalCrestBanner"
+	medal_banner_box.visible = false
+	var mb_sb := StyleBoxFlat.new()
+	mb_sb.bg_color = Color(0.11, 0.09, 0.04, 0.92)
+	mb_sb.border_color = UITheme.AMBER
+	mb_sb.set_border_width_all(2)
+	mb_sb.set_corner_radius_all(6)
+	mb_sb.content_margin_left = 10
+	mb_sb.content_margin_right = 10
+	mb_sb.content_margin_top = 6
+	mb_sb.content_margin_bottom = 6
+	medal_banner_box.add_theme_stylebox_override("panel", mb_sb)
+	detail_vb.add_child(medal_banner_box)
+
+	var mb_hb := HBoxContainer.new()
+	mb_hb.add_theme_constant_override("separation", 10)
+	mb_hb.alignment = BoxContainer.ALIGNMENT_BEGIN
+	medal_banner_box.add_child(mb_hb)
+
+	medal_crest_canvas = Control.new()
+	medal_crest_canvas.name = "MedalCrestCanvas"
+	medal_crest_canvas.custom_minimum_size = Vector2(36, 36)
+	medal_crest_canvas.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	medal_crest_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	medal_crest_canvas.draw.connect(_draw_medal_crest)
+	mb_hb.add_child(medal_crest_canvas)
+
+	medal_reward_lbl = Label.new()
+	medal_reward_lbl.name = "MedalRewardHighlight"
+	medal_reward_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	medal_reward_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	medal_reward_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_label(medal_reward_lbl, true, 16, Color("#FDE047"))
+	mb_hb.add_child(medal_reward_lbl)
+
 	codex_detail_body = Label.new()
 	codex_detail_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	codex_detail_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -511,7 +552,42 @@ func _style_codex_list_button(btn: Button) -> void:
 	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_apply_compact_button_padding(btn, 8)
 
+func _draw_medal_crest() -> void:
+	if not is_instance_valid(medal_crest_canvas):
+		return
+	var sz: Vector2 = medal_crest_canvas.size
+	var cx: float = sz.x * 0.5
+	var cy: float = sz.y * 0.5
+	var r: float = minf(cx, cy) - 2.0
+	var fill_col: Color = Color(_medal_crest_color.r * 0.35, _medal_crest_color.g * 0.35, _medal_crest_color.b * 0.35, 0.95) if _medal_crest_unlocked else Color(0.12, 0.16, 0.22, 0.90)
+	var rim_col: Color = _medal_crest_color if _medal_crest_unlocked else Color("#475569")
+	var inner_col: Color = _medal_crest_color.lightened(0.28) if _medal_crest_unlocked else Color("#64748B")
+	# Outer tactical shield octagon
+	var outer_pts := PackedVector2Array([
+		Vector2(cx, cy - r),
+		Vector2(cx + r * 0.78, cy - r * 0.48),
+		Vector2(cx + r * 0.78, cy + r * 0.32),
+		Vector2(cx, cy + r),
+		Vector2(cx - r * 0.78, cy + r * 0.32),
+		Vector2(cx - r * 0.78, cy - r * 0.48)
+	])
+	medal_crest_canvas.draw_colored_polygon(outer_pts, fill_col)
+	var closed_outer: PackedVector2Array = outer_pts.duplicate()
+	closed_outer.append(outer_pts[0])
+	medal_crest_canvas.draw_polyline(closed_outer, rim_col, 2.0, true)
+	# Inner geometric diamond emblem
+	var ir: float = r * 0.48
+	var inner_pts := PackedVector2Array([
+		Vector2(cx, cy - ir),
+		Vector2(cx + ir, cy),
+		Vector2(cx, cy + ir),
+		Vector2(cx - ir, cy)
+	])
+	medal_crest_canvas.draw_colored_polygon(inner_pts, inner_col)
+
 func _render_codex() -> void:
+	if is_instance_valid(medal_banner_box):
+		medal_banner_box.visible = false
 	for child in codex_list.get_children():
 		codex_list.remove_child(child)
 		child.queue_free()
@@ -614,6 +690,8 @@ func _clear_codex_list() -> void:
 		child.queue_free()
 
 func _render_bestiary() -> void:
+	if is_instance_valid(medal_banner_box):
+		medal_banner_box.visible = false
 	_clear_codex_list()
 	_selected_bestiary_idx = clampi(_selected_bestiary_idx, 0, maxi(0, GameData.BESTIARY_DATA.size() - 1))
 	for i in range(GameData.BESTIARY_DATA.size()):
@@ -654,6 +732,8 @@ func _render_bestiary() -> void:
 		codex_portrait.modulate = Color.WHITE
 
 func _render_arsenal() -> void:
+	if is_instance_valid(medal_banner_box):
+		medal_banner_box.visible = false
 	_clear_codex_list()
 	var entries: Array[Dictionary] = []
 	for wid in GameData.WEAPONS.keys():
@@ -738,6 +818,10 @@ func _render_arsenal() -> void:
 			int(st.get("best_wave", 0)),
 			int(st.get("extractions", 0)),
 		]
+		if GameData.has_method("get_operator_mastery_bonus_text"):
+			var mastery_txt: String = str(GameData.call("get_operator_mastery_bonus_text", oid))
+			if not mastery_txt.is_empty():
+				codex_detail_body.text += "\n" + GameData.t("MASTERY: %s", "TINH THÔNG: %s") % mastery_txt
 		_set_codex_portrait_style(UITheme.AMBER, false)
 		if is_instance_valid(codex_portrait):
 			codex_portrait.texture = UITheme.get_codec_portrait(oid)
@@ -789,13 +873,27 @@ func _render_medals() -> void:
 		codex_list.add_child(btn)
 
 	var active: Dictionary = GameData.FIELD_MEDALS[_selected_medal_idx]
-	var active_id := str(active["id"])
-	var active_unlocked := active_id in GameData.unlocked_medals
-	var active_col := Color(str(active.get("color", "#F59E0B")))
-	var reward_val := int(active.get("reward", 20))
-	var status_tag := GameData.t("EARNED", "ĐÃ ĐẠT") if active_unlocked else GameData.t("LOCKED", "CHƯA MỞ")
+	var active_id: String = str(active["id"])
+	var active_unlocked: bool = active_id in GameData.unlocked_medals
+	var active_col: Color = Color(str(active.get("color", "#F59E0B")))
+	var reward_val: int = int(active.get("reward", 20))
+	var status_tag: String = GameData.t("EARNED", "ĐÃ ĐẠT") if active_unlocked else GameData.t("LOCKED", "CHƯA MỞ")
 	codex_detail_title.text = "%s  [%s]" % [GameData.t(str(active["title_en"]), str(active["title_vi"])).to_upper(), status_tag]
 	codex_detail_title.add_theme_color_override("font_color", active_col if active_unlocked else UITheme.MUTED)
+	if is_instance_valid(medal_banner_box):
+		medal_banner_box.visible = true
+		var mb_sb: StyleBoxFlat = medal_banner_box.get_theme_stylebox("panel") as StyleBoxFlat
+		if mb_sb:
+			mb_sb.border_color = active_col if active_unlocked else UITheme.BORDER
+			mb_sb.bg_color = Color(active_col.r * 0.16, active_col.g * 0.14, active_col.b * 0.08, 0.94) if active_unlocked else Color(0.08, 0.10, 0.14, 0.92)
+		_medal_crest_color = active_col
+		_medal_crest_unlocked = active_unlocked
+		if is_instance_valid(medal_crest_canvas):
+			medal_crest_canvas.queue_redraw()
+		if is_instance_valid(medal_reward_lbl):
+			var state_suffix: String = GameData.t("• CREDITED", "• ĐÃ NHẬN") if active_unlocked else GameData.t("• REWARD", "• THƯỞNG")
+			medal_reward_lbl.text = GameData.t("+%d META SCRAP  %s", "+%d PHẾ TRẠI  %s") % [reward_val, state_suffix]
+			medal_reward_lbl.add_theme_color_override("font_color", Color("#FDE047") if active_unlocked else Color("#CBD5E1"))
 	codex_detail_body.text = GameData.t(
 		"OBJECTIVE: %s\nREWARD: +%d META SCRAP\nSTATUS: %s (%d / %d FIELD MEDALS EARNED)",
 		"MỤC TIÊU: %s\nPHẦN THƯỞNG: +%d PHẾ TRẠI\nTRẠNG THÁI: %s (%d / %d HUY CHƯƠNG)"

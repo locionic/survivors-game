@@ -110,6 +110,7 @@ var emp_slow_timer: float = 0.0
 var _corpse_chain_depth: int = 0
 static var _wildfire_spreading: bool = false
 static var _detonating_corpse: bool = false
+static var _cryo_bursting: bool = false
 static var _corpse_chain_window_ms: int = 0
 static var _corpse_chain_bursts: int = 0
 
@@ -1482,6 +1483,8 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 	elif kind == "juggernaut_boss":
 		if hp <= max_hp * 0.5 and pierce_level <= 1 and not is_explosive:
 			amount *= 0.80
+	if emp_slow_timer > 0.0 and GameData.has_perk("cryo_shatter"):
+		amount *= 1.25
 	hp -= amount
 	if from_pos != Vector2.ZERO:
 		_death_direction = (global_position - from_pos).normalized()
@@ -1634,9 +1637,43 @@ func _die() -> void:
 					if is_instance_valid(self):
 						_trigger_corpse_detonation(was_burning, was_bleeding, snap_burn, snap_bleed, 1)
 				)
+	if GameData.has_perk("cryo_shatter") and emp_slow_timer > 0.0 and not _cryo_bursting:
+		_cryo_bursting = true
+		var frost_hits: int = 0
+		var f_tree: SceneTree = get_tree()
+		if f_tree:
+			for other in f_tree.get_nodes_in_group("zombies"):
+				if other == self or not is_instance_valid(other) or bool(other.get("is_dead")):
+					continue
+				if str(other.get("kind")) == "cryo_boss":
+					continue
+				var other_node: Node2D = other as Node2D
+				if other_node.global_position.distance_to(global_position) <= 90.0:
+					if other.has_method("apply_emp_slow"):
+						other.apply_emp_slow(2.0)
+					frost_hits += 1
+		var f_scene: Node = f_tree.current_scene if f_tree else null
+		if is_instance_valid(f_scene):
+			var frost_ring: Polygon2D = Polygon2D.new()
+			var fpts: PackedVector2Array = PackedVector2Array()
+			for fi in range(18):
+				fpts.append(Vector2.from_angle((TAU / 18.0) * float(fi)) * 90.0)
+			frost_ring.polygon = fpts
+			frost_ring.color = Color(0.13, 0.83, 0.93, 0.48)
+			frost_ring.global_position = global_position
+			frost_ring.scale = Vector2(0.2, 0.2)
+			frost_ring.z_index = 6
+			f_scene.add_child(frost_ring)
+			var frtw: Tween = frost_ring.create_tween()
+			frtw.tween_property(frost_ring, "scale", Vector2.ONE, 0.18)
+			frtw.parallel().tween_property(frost_ring, "modulate:a", 0.0, 0.24)
+			frtw.tween_callback(frost_ring.queue_free)
+		if frost_hits > 0:
+			FloatingText.spawn(global_position + Vector2(0.0, -24.0), GameData.t("FROST BURST!", "BÙNG BĂNG!"), Color("#22D3EE"), 13)
+		_cryo_bursting = false
 	if is_boss:
 		AdManager.notify_happytime()
-	var arena := get_tree().current_scene
+	var arena: Node = get_tree().current_scene
 	if is_boss and arena and arena.has_method("trigger_boss_kill_cam"):
 		arena.trigger_boss_kill_cam(global_position)
 	if arena and arena.has_method("_on_zombie_killed"):
@@ -1644,6 +1681,8 @@ func _die() -> void:
 	GameData.run_kills += 1
 	GameData.total_kills += 1
 	GameData.record_zombie_kill(kind)
+	if GameData.has_method("report_bounty_event"):
+		GameData.call("report_bounty_event", "kill", 1)
 	if randf() < 0.45:
 		SoundFX.play("zombie_death", 0.14, -6.0)
 

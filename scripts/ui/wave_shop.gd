@@ -33,6 +33,8 @@ const PERK_TAG_VI: Dictionary = {
 	"BALLISTIC": "ĐẠN ĐẠO",
 	"FEVER": "SỐT",
 	"BASE": "CĂN CỨ",
+	"CRYO": "BĂNG",
+	"LOOT": "CHIẾN LỢI",
 	"PERK": "KỸ NĂNG"
 }
 
@@ -168,10 +170,13 @@ func _build_ui() -> void:
 
 	repair_btn = Button.new()
 	repair_btn.custom_minimum_size = Vector2(226, 44)
-	UITheme.style_button(repair_btn, Color("#581C2F"), Color("#FB7185"), Color("#FFE4E6"))
-	for st in ["normal", "hover", "pressed"]:
+	UITheme.style_button(repair_btn, Color("#6D1D36"), Color("#FB7185"), Color("#FFE4E6"))
+	for st: String in ["normal", "hover", "pressed"]:
 		var rps: StyleBoxFlat = repair_btn.get_theme_stylebox(st) as StyleBoxFlat
 		if rps:
+			if st == "hover":
+				rps.bg_color = Color("#882444")
+				rps.border_color = Color("#FB7185")
 			rps.set_border_width_all(2)
 	repair_btn.pressed.connect(_on_repair)
 	bot.add_child(repair_btn)

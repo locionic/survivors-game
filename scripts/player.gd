@@ -91,6 +91,7 @@ var _split_muzzle_offsets: Dictionary = {}
 var _split_leg_phase: float = 1.0
 var _split_draw_pop: float = 0.0
 var _adrenaline_timer: float = 0.0
+var _salvage_surge_timer: float = 0.0
 var _vamp_stomp_cd: float = 0.0
 var _cryo_chill_timer: float = 0.0
 var _cryo_chill_last_emitted: float = -1.0
@@ -873,6 +874,7 @@ func _physics_process(delta: float) -> void:
 	dash_cd = maxf(0.0, dash_cd - delta)
 	_dry_fire_lock = maxf(0.0, _dry_fire_lock - delta)
 	_adrenaline_timer = maxf(0.0, _adrenaline_timer - delta)
+	_salvage_surge_timer = maxf(0.0, _salvage_surge_timer - delta)
 	_vamp_stomp_cd = maxf(0.0, _vamp_stomp_cd - delta)
 	var prev_chill := _cryo_chill_timer
 	_cryo_chill_timer = maxf(0.0, _cryo_chill_timer - delta)
@@ -943,7 +945,7 @@ func _physics_process(delta: float) -> void:
 		var blackout_host: Node = cur_scene if (is_instance_valid(cur_scene) and cur_scene.get("_blackout_active") != null) else (get_parent().get_parent() if is_instance_valid(get_parent()) else null)
 		if is_instance_valid(blackout_host) and blackout_host.get("_blackout_active") == true:
 			blackout_slow = 0.90
-	var spd: float = base_speed * float(GameData.run_bonuses.get("speed_mult", 1.0)) * GameData.get_fever_speed_mult() * (1.25 if _adrenaline_timer > 0.0 else 1.0) * (0.74 if _cryo_chill_timer > 0.0 else 1.0) * blackout_slow
+	var spd: float = base_speed * float(GameData.run_bonuses.get("speed_mult", 1.0)) * GameData.get_fever_speed_mult() * (1.25 if _adrenaline_timer > 0.0 else 1.0) * (1.15 if _salvage_surge_timer > 0.0 else 1.0) * (0.74 if _cryo_chill_timer > 0.0 else 1.0) * blackout_slow
 	if grab_count > 0:
 		spd *= pow(0.55, mini(grab_count, 3))
 	elif sprinting:
@@ -2051,6 +2053,12 @@ func refill_active_magazine(fraction: float = 0.5) -> void:
 func trigger_adrenaline_surge(duration: float = 2.5) -> void:
 	_adrenaline_timer = maxf(_adrenaline_timer, duration)
 	FloatingText.spawn(global_position + Vector2(0, -34), GameData.t("COMBAT SURGE!", "XUNG KÍCH!"), UITheme.CYAN, 13)
+
+func trigger_salvage_surge(duration: float = 3.0) -> void:
+	var was_inactive: bool = _salvage_surge_timer <= 0.0
+	_salvage_surge_timer = maxf(_salvage_surge_timer, duration)
+	if was_inactive:
+		FloatingText.spawn(global_position + Vector2(0, -34), GameData.t("SALVAGE SURGE!", "TĂNG TỐC!"), Color("#2DD4BF"), 13)
 
 func apply_cryo_chill(duration: float = 1.8) -> void:
 	_cryo_chill_timer = maxf(_cryo_chill_timer, duration)

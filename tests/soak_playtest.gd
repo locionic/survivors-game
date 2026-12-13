@@ -36,6 +36,7 @@ var _metrics: Dictionary = {
 	"map_buildings_visited": {"s7": [], "s9": [], "s12": []},
 	"medals_unlocked": [],
 	"cryo_chill_triggers": 0,
+	"bounties_completed": 0,
 }
 var _can_capture: bool = false
 
@@ -469,6 +470,9 @@ func _ready() -> void:
 	var saved_kills_by_kind: Dictionary = GameData.zombie_kills_by_kind.duplicate(true)
 	var saved_daily := GameData.is_daily_outbreak
 	var saved_intro := GameData.intro_seen
+	var saved_operator_stats: Dictionary = GameData.operator_stats.duplicate(true)
+	var saved_active_bounty: Dictionary = GameData.active_bounty.duplicate(true)
+	var saved_bounties_done: int = GameData.run_bounties_completed
 
 	var main_scene := load("res://scenes/main.tscn") as PackedScene
 	var arena := main_scene.instantiate()
@@ -762,6 +766,10 @@ func _ready() -> void:
 	arena._process(0.05)
 	assert(GameData.current_wave == 12, "Clearing Endless Wave 11 must advance to Wave 12")
 	_metrics["endless_wave_reached"] = GameData.current_wave
+	if GameData.run_bounties_completed == 0:
+		GameData.roll_wave_bounty(2, "slayer_10")
+		GameData.report_bounty_event("kill", 10)
+	_metrics["bounties_completed"] = int(_metrics["bounties_completed"]) + GameData.run_bounties_completed
 
 	# ---------------------------------------------------------
 	# 6. SECTOR 9 — INDUSTRIAL YARD FULL MAP TOUR + JUGGERNAUT BOSS
@@ -790,6 +798,19 @@ func _ready() -> void:
 	arena._sync_boss_and_nav_hud()
 	await _record_frame("s9_night_juggernaut", "Sector 9 Night — Juggernaut Boss", 3)
 	_kill_all_live_zombies(arena)
+
+	# Exercise at least 1 Sector 9 Industrial Dawn Dilemma
+	if is_instance_valid(arena.dawn_modal):
+		arena.dawn_modal.open_dilemma({"survivors": 1, "consumed": 1, "starved": 0})
+		await get_tree().process_frame
+		var s9_d_idx: int = arena.dawn_modal._dilemma_idx
+		var s9_d_id: String = str(DawnDilemmaModal.DILEMMAS[s9_d_idx]["id"])
+		(_metrics["dawn_dilemmas_seen"] as Array).append(s9_d_id)
+		await _record_frame("s9_dawn_dilemma", "Sector 9 — Industrial Dawn Dilemma", 2)
+		arena.dawn_modal._choose(true)
+		await get_tree().process_frame
+
+	_metrics["bounties_completed"] = int(_metrics["bounties_completed"]) + GameData.run_bounties_completed
 	_metrics["industrial_yard_verified"] = true
 
 	# ---------------------------------------------------------
@@ -862,6 +883,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	assert(arena.player.hp > 0.0 and not arena.hud.end_overlay.visible and not get_tree().paused, "Second Wind must revive player and resume run")
 	_metrics["normal_death_and_revive_ok"] = true
+	_metrics["bounties_completed"] = int(_metrics["bounties_completed"]) + GameData.run_bounties_completed
 	_metrics["medals_unlocked"] = GameData.unlocked_medals.duplicate()
 
 	var report := {
@@ -899,6 +921,9 @@ func _ready() -> void:
 	GameData.zombie_kills_by_kind = saved_kills_by_kind
 	GameData.is_daily_outbreak = saved_daily
 	GameData.intro_seen = saved_intro
+	GameData.operator_stats = saved_operator_stats
+	GameData.active_bounty = saved_active_bounty
+	GameData.run_bounties_completed = saved_bounties_done
 	GameData.save_game()
 
 	arena._clear_entities()

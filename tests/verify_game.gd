@@ -102,6 +102,8 @@ func _ready() -> void:
 	var saved_operator_stats: Dictionary = GameData.operator_stats.duplicate(true)
 	var saved_shake_pref: bool = GameData.screen_shake_enabled
 	var saved_dmg_pref: bool = GameData.damage_numbers_enabled
+	var saved_low_fx_pref: bool = GameData.low_fx_mode
+	var saved_fps_pref: bool = GameData.show_fps_counter
 	var saved_active_bounty_global: Dictionary = GameData.active_bounty.duplicate(true)
 	var saved_bounties_completed_global: int = GameData.run_bounties_completed
 	var saved_total_bounties_global: int = GameData.total_bounties_completed
@@ -341,8 +343,12 @@ func _ready() -> void:
 
 	assert(arena.player.is_world_position_visible(arena.player.global_position), "Close awareness should reveal the player vicinity")
 	assert(not arena.player.is_world_position_visible(arena.player.global_position + Vector2(700, 0)), "Flashlight visibility should have a finite range")
+	var saved_fog_tod_early: float = GameData.time_of_day
+	GameData.time_of_day = 21.0
 	arena._update_fog_and_visibility(0.2)
-	assert(arena._fog_overlay.visible, "Fog overlay should activate during a run")
+	assert(arena._fog_overlay.visible, "Fog overlay should activate during night")
+	GameData.time_of_day = saved_fog_tod_early
+	arena._update_fog_and_visibility(0.2)
 	assert(get_tree().get_nodes_in_group("searchable_containers").size() >= 5, "Buildings should contain searchable loot")
 	assert(get_tree().get_nodes_in_group("survivors").size() == 3, "Three live survivor rescues should spawn")
 	assert(get_tree().get_nodes_in_group("burning_barrels").size() >= 3, "The arena should contain at least three burning barrels")
@@ -883,7 +889,10 @@ func _ready() -> void:
 	assert(arena.player.get_panic_spread_bonus_deg("pistol") < pistol_spread_bonus, "Crouching should reduce panic firearm spread")
 	arena.player.set_crouching(false)
 
-	arena._update_fog_and_visibility(0.016)
+	var saved_panic_tod: float = GameData.time_of_day
+	GameData.time_of_day = 21.0
+	arena._fog_update_timer = 0.0
+	arena._update_fog_and_visibility(0.05)
 	assert(float(arena._fog_material.get_shader_parameter("cone_cos_inner")) > 0.92, "High panic should tighten FoW inner cone cosine")
 	assert(float(arena._fog_material.get_shader_parameter("cone_cos_outer")) > 0.80, "High panic should tighten FoW outer cone cosine")
 	assert(float(arena._fog_material.get_shader_parameter("aura_outer")) < 175.0, "High panic should shrink FoW outer proximity aura")
@@ -893,7 +902,9 @@ func _ready() -> void:
 	assert(float(game_hud._vignette_material.get_shader_parameter("panic_intensity")) > 0.4, "High panic should activate panic vignette intensity")
 	assert(is_equal_approx(float(game_hud._vignette_material.get_shader_parameter("heartbeat_pulse")), 1.0), "Heartbeat pulse uniform should sync with panic beat")
 	arena.player.reset_panic()
-	arena._update_fog_and_visibility(0.016)
+	arena._fog_update_timer = 0.0
+	arena._update_fog_and_visibility(0.05)
+	GameData.time_of_day = saved_panic_tod
 	assert(is_equal_approx(arena.player.panic_level, 0.0) and is_equal_approx(float(game_hud._vignette_material.get_shader_parameter("panic_intensity")), 0.0), "reset_panic should clear panic and vignette")
 
 	var hero_ids := ["survivor", "knight", "pyro", "ranger"]
@@ -2516,7 +2527,7 @@ func _ready() -> void:
 	arena._rebuild_district_layout()
 
 	# Sprint #7 + #8 (v2.4.0+): Cryo HUD/minimap, Gamepad parity, Field Medals + Codex tab, Pause Active Perks, CB-01..CB-10
-	assert(GameData.GAME_VERSION == "2.9.0", "GAME_VERSION must be bumped to 2.9.0")
+	assert(GameData.GAME_VERSION == "2.10.0", "GAME_VERSION must be bumped to 2.10.0")
 	var saved_s7_loc: String = GameData.locale
 	var saved_s7_dist: String = GameData.selected_district
 	GameData.locale = "en"
@@ -3025,7 +3036,7 @@ func _ready() -> void:
 	arena.hud.hide_end_screen()
 
 	# Sprint #9 (v2.5.0+) T1: Cryo Canister, Thermal Shock, 7-recipe Craft Fit & Cyan HUD Slot
-	assert(GameData.GAME_VERSION == "2.9.0" and GameData.BIMS.has("cryo_grenade"), "v2.9.0 must bump GAME_VERSION and register cryo_grenade in BIMS")
+	assert(GameData.GAME_VERSION == "2.10.0" and GameData.BIMS.has("cryo_grenade"), "v2.10.0 must bump GAME_VERSION and register cryo_grenade in BIMS")
 	GameData.run_materials["med_chemicals"] = int(GameData.run_materials.get("med_chemicals", 0)) + 2
 	GameData.run_materials["gunpowder"] = int(GameData.run_materials.get("gunpowder", 0)) + 2
 	GameData.run_gold += 60
@@ -3136,7 +3147,7 @@ func _ready() -> void:
 	GameData.locale = "en"
 
 	# Sprint #10 (v2.6.0+): Mastery Passives, Dynamic Wave Bounties, Cryo Resonance & Tactical Salvage, Explosive Parity, Sector 9 Dilemmas & Layout Bounds
-	assert(GameData.GAME_VERSION == "2.9.0", "Sprint #10+: GAME_VERSION must be 2.9.0")
+	assert(GameData.GAME_VERSION == "2.10.0", "Sprint #10+: GAME_VERSION must be 2.10.0")
 	assert(GameData.SYNERGY_PERKS.size() == 16, "Sprint #10+: SYNERGY_PERKS must include cryo_shatter, scavenger_surge, emergency_shield & quick_hands (16 total)")
 	assert(not GameData.get_perk_data("cryo_shatter").is_empty() and not GameData.get_perk_data("scavenger_surge").is_empty(), "Sprint #10: cryo_shatter and scavenger_surge must exist in SYNERGY_PERKS")
 
@@ -3419,7 +3430,7 @@ func _ready() -> void:
 	GameData.roll_wave_bounty(1)
 
 	# Sprint #11 (v2.7.0+): Dynamic Night Weather Events, Career Field Medals, Cryo/Vampiric Modifiers & Layout Bounds
-	assert(GameData.GAME_VERSION == "2.9.0", "Sprint #11+: GAME_VERSION must be 2.9.0")
+	assert(GameData.GAME_VERSION == "2.10.0", "Sprint #11+: GAME_VERSION must be 2.10.0")
 	assert(GameData.FIELD_MEDALS.size() == 14, "Sprint #11+: FIELD_MEDALS must define 14 career medals")
 	assert(GameData.NIGHT_CONDITIONS.size() == 4, "Sprint #11: NIGHT_CONDITIONS must define 4 weather conditions")
 
@@ -3712,7 +3723,7 @@ func _ready() -> void:
 	GameData.equipped_weapons = s11_saved_weapons
 
 	# Sprint #12 (v2.8.0+): Elite Variants, 6th Safehouse Upgrade, 5th Mutator, 6th Bounty, Full Melee Modifier Parity & Daytime Weather Guard
-	assert(GameData.GAME_VERSION == "2.9.0", "Sprint #12+: GAME_VERSION must be 2.9.0")
+	assert(GameData.GAME_VERSION == "2.10.0", "Sprint #12+: GAME_VERSION must be 2.10.0")
 	assert(GameData.SAFEHOUSE_UPGRADES.size() == 6, "Sprint #12: SAFEHOUSE_UPGRADES must define 6 upgrades")
 	assert(GameData.RUN_MUTATORS.size() == 5, "Sprint #12: RUN_MUTATORS must define 5 mutators")
 	assert(GameData.WAVE_BOUNTIES.size() == 6, "Sprint #12: WAVE_BOUNTIES must define 6 contracts")
@@ -3751,7 +3762,7 @@ func _ready() -> void:
 	assert(is_equal_approx(elite_z.speed, base_e_spd * 1.10), "Sprint #12 (a): Elite speed must scale by 1.10x")
 	assert(elite_z.gold_drop == maxi(base_e_gold + 4, int(round(float(base_e_gold) * 2.5))), "Sprint #12 (a): Elite scrap drop must scale by 2.5x / +4 min")
 	assert(elite_z.scale.x > base_e_scale_x * 1.10, "Sprint #12 (a): Elite scale must increase by 1.12x")
-	assert(is_instance_valid(elite_z.get_node_or_null("EliteAuraGlow")), "Sprint #12 (a): Elite must attach EliteAuraGlow PointLight2D")
+	assert(is_instance_valid(elite_z.get_node_or_null("EliteAuraGlow")) and elite_z.get_node_or_null("EliteAuraGlow") is Sprite2D, "Sprint #12 (a): Elite must attach EliteAuraGlow Sprite2D")
 	var hp_after_first_elite: float = elite_z.max_hp
 	elite_z.apply_elite_variant()
 	assert(is_equal_approx(elite_z.max_hp, hp_after_first_elite), "Sprint #12 (a): apply_elite_variant must be idempotent")
@@ -3999,8 +4010,8 @@ func _ready() -> void:
 	GameData.run_bonuses = s12_saved_bonuses
 	GameData.selected_district = s12_saved_dist
 
-	# Sprint #13 (v2.9.0): Elite Affixes & Radar Tracking, 16 Synergy Perks, 11 Shop Gear, 14 Medals, 10 Intel Logs & Post-Run Telemetry
-	assert(GameData.GAME_VERSION == "2.9.0", "Sprint #13: GAME_VERSION must be 2.9.0")
+	# Sprint #13 (v2.9.0+): Elite Affixes & Radar Tracking, 16 Synergy Perks, 11 Shop Gear, 14 Medals, 10 Intel Logs & Post-Run Telemetry
+	assert(GameData.GAME_VERSION == "2.10.0", "Sprint #13+: GAME_VERSION must be 2.10.0")
 	assert(GameData.SYNERGY_PERKS.size() == 16, "Sprint #13: SYNERGY_PERKS must define 16 perks")
 	assert(GameData.SHOP_ITEMS.size() == 11, "Sprint #13: SHOP_ITEMS must define 11 gear items")
 	assert(GameData.FIELD_MEDALS.size() == 14, "Sprint #13: FIELD_MEDALS must define 14 career medals")
@@ -4071,8 +4082,9 @@ func _ready() -> void:
 	s13_cryo_e.setup("walker", 3, 0)
 	s13_cryo_e.apply_elite_variant("cryo_shell")
 	assert(s13_cryo_e.elite_affix == "cryo_shell" and s13_cryo_e.get_elite_affix_color() == Color("#22D3EE"), "Sprint #13 (a): cryo_shell elite must return cyan affix color")
-	var s13_cs_aura: PointLight2D = s13_cryo_e.get_node_or_null("EliteAuraGlow") as PointLight2D
-	assert(is_instance_valid(s13_cs_aura) and s13_cs_aura.color == Color("#22D3EE"), "Sprint #13 (a): cryo_shell EliteAuraGlow must be cyan #22D3EE")
+	var s13_cs_aura: Sprite2D = s13_cryo_e.get_node_or_null("EliteAuraGlow") as Sprite2D
+	var s13_cs_exp_col: Color = Color("#22D3EE")
+	assert(is_instance_valid(s13_cs_aura) and is_equal_approx(s13_cs_aura.modulate.r, s13_cs_exp_col.r) and is_equal_approx(s13_cs_aura.modulate.g, s13_cs_exp_col.g) and is_equal_approx(s13_cs_aura.modulate.b, s13_cs_exp_col.b), "Sprint #13 (a): cryo_shell EliteAuraGlow Sprite2D must be cyan #22D3EE")
 	s13_cryo_e.max_hp = 1000.0
 	s13_cryo_e.hp = 1000.0
 	s13_cryo_e.take_damage(100.0, Vector2.ZERO, false, 0.0, 1, false)
@@ -4112,8 +4124,9 @@ func _ready() -> void:
 	s13_vol_e.setup("walker", 3, 0)
 	s13_vol_e.apply_elite_variant("volatile")
 	assert(s13_vol_e.elite_affix == "volatile" and s13_vol_e.get_elite_affix_color() == Color("#EF4444"), "Sprint #13 (a): volatile elite must return crimson affix color")
-	var s13_vol_aura: PointLight2D = s13_vol_e.get_node_or_null("EliteAuraGlow") as PointLight2D
-	assert(is_instance_valid(s13_vol_aura) and s13_vol_aura.color == Color("#EF4444"), "Sprint #13 (a): volatile EliteAuraGlow must be crimson #EF4444")
+	var s13_vol_aura: Sprite2D = s13_vol_e.get_node_or_null("EliteAuraGlow") as Sprite2D
+	var s13_vol_exp_col: Color = Color("#EF4444")
+	assert(is_instance_valid(s13_vol_aura) and is_equal_approx(s13_vol_aura.modulate.r, s13_vol_exp_col.r) and is_equal_approx(s13_vol_aura.modulate.g, s13_vol_exp_col.g) and is_equal_approx(s13_vol_aura.modulate.b, s13_vol_exp_col.b), "Sprint #13 (a): volatile EliteAuraGlow Sprite2D must be crimson #EF4444")
 	var s13_vol_nb: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
 	s13_vol_nb.global_position = s13_vol_e.global_position + Vector2(70.0, 0.0)
 	arena.world_layer.add_child(s13_vol_nb)
@@ -4286,6 +4299,171 @@ func _ready() -> void:
 	GameData.equipped_weapons = s13_saved_weapons
 	GameData.ammo_reserve = s13_saved_reserve
 
+	# Sprint #14 (v2.10.0): 60 FPS WebGL Optimization — Perf Settings, Daytime Fog Shutdown, Light Culling, Zero-Light Elite Aura & HUD Dirty Guards
+	assert(GameData.GAME_VERSION == "2.10.0", "Sprint #14: GAME_VERSION must be 2.10.0")
+	var s14_saved_low_fx: bool = GameData.low_fx_mode
+	var s14_saved_fps: bool = GameData.show_fps_counter
+	var s14_saved_tod: float = GameData.time_of_day
+	var s14_saved_loc: String = GameData.locale
+	var s14_saved_endless: bool = GameData.endless_mode
+	var s14_saved_blackout: bool = arena._blackout_active
+	var s14_saved_p_pos: Vector2 = arena.player.global_position
+	var s14_saved_cam_pos: Vector2 = arena.cam.global_position
+
+	# (a) low_fx_mode & show_fps_counter persistence across save_game() / load_save()
+	GameData.set_low_fx_mode(true)
+	GameData.set_show_fps_counter(true)
+	assert(GameData.low_fx_mode and GameData.show_fps_counter, "Sprint #14 (a): set_low_fx_mode(true) and set_show_fps_counter(true) must update flags")
+	GameData.low_fx_mode = false
+	GameData.show_fps_counter = false
+	GameData.load_save()
+	assert(GameData.low_fx_mode and GameData.show_fps_counter, "Sprint #14 (a): low_fx_mode and show_fps_counter must persist across save_game()/load_save()")
+	GameData.set_low_fx_mode(false)
+	GameData.set_show_fps_counter(false)
+	GameData.low_fx_mode = true
+	GameData.show_fps_counter = true
+	GameData.load_save()
+	assert(not GameData.low_fx_mode and not GameData.show_fps_counter, "Sprint #14 (a): disabled low_fx_mode and show_fps_counter must persist cleanly")
+
+	# (b) Daytime Fog-of-War shutdown vs Night re-enable
+	GameData.endless_mode = false
+	arena._blackout_active = false
+	arena._lightning_flash_timer = 0.0
+	GameData.time_of_day = 10.0
+	arena._update_fog_and_visibility(0.05)
+	assert(not arena._fog_overlay.visible, "Sprint #14 (b): Daytime (time_of_day=10.0, no blackout) must hide _fog_overlay")
+	assert(arena._fog_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "Sprint #14 (b): Daytime Fog-of-War must set _fog_viewport to SubViewport.UPDATE_DISABLED")
+	GameData.time_of_day = 21.0
+	arena._update_fog_and_visibility(0.05)
+	assert(arena._fog_overlay.visible, "Sprint #14 (b): Night (time_of_day=21.0) must re-enable _fog_overlay.visible")
+	GameData.time_of_day = 10.0
+	arena._update_fog_and_visibility(0.05)
+
+	# (c) Zero-Light-Pass EliteAuraGlow (Sprite2D), Day Scavenge PointLight2D budget <= 14 & House Indoor Light Culling
+	var s14_elite: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	s14_elite.global_position = arena.player.global_position + Vector2(180.0, 0.0)
+	arena.world_layer.add_child(s14_elite)
+	s14_elite.setup("walker", 4, 0)
+	s14_elite.apply_elite_variant("berserker")
+	var s14_aura_node: Node = s14_elite.get_node_or_null("EliteAuraGlow")
+	assert(is_instance_valid(s14_aura_node) and (s14_aura_node is Sprite2D) and not (s14_aura_node is PointLight2D), "Sprint #14 (c): EliteAuraGlow must be an additive Sprite2D, NOT a PointLight2D")
+	s14_elite.remove_from_group("zombies")
+	s14_elite.queue_free()
+	await get_tree().process_frame
+
+	GameData.time_of_day = 10.0
+	arena._blackout_active = false
+	arena.player.global_position = Vector2(0.0, 260.0)
+	arena.cam.global_position = arena.player.global_position
+	var s14_target_house: HouseBuilding = null
+	for h_s14: HouseBuilding in arena._houses:
+		if not is_instance_valid(h_s14):
+			continue
+		h_s14._player_inside = false
+		h_s14.door_open = false
+		h_s14._roof_alpha = 1.0
+		h_s14._process(0.1)
+		if s14_target_house == null and not h_s14._indoor_lights.is_empty():
+			s14_target_house = h_s14
+	arena._process(0.05)
+	assert(arena.has_method("get_active_point_light_count"), "Sprint #14 (c): arena must expose get_active_point_light_count()")
+	var s14_day_lights: int = arena.get_active_point_light_count()
+	assert(s14_day_lights <= 14, "Sprint #14 (c): Active PointLight2D count during Day Scavenge with opaque roofs must be <= 14 (got %d)" % s14_day_lights)
+
+	assert(is_instance_valid(s14_target_house), "Sprint #14 (c): At least one district building must register _indoor_lights")
+	var s14_outside_pos: Vector2 = s14_target_house.global_position + Vector2(0.0, s14_target_house.house_size.y * 0.5 + 150.0)
+	arena.player.global_position = s14_outside_pos
+	s14_target_house._player_inside = false
+	s14_target_house.door_open = false
+	s14_target_house._roof_alpha = 1.0
+	s14_target_house._process(0.1)
+	for il_off: PointLight2D in s14_target_house._indoor_lights:
+		if is_instance_valid(il_off):
+			assert(not il_off.enabled, "Sprint #14 (c): House _indoor_lights must be disabled when roof is opaque (_roof_alpha >= 0.96)")
+
+	arena.player.global_position = s14_target_house.global_position
+	s14_target_house._player_inside = true
+	for _enter_i: int in range(6):
+		s14_target_house._process(0.1)
+	assert(s14_target_house._roof_alpha < 0.96, "Sprint #14 (c): Entering house must fade _roof_alpha < 0.96 (got %.2f)" % s14_target_house._roof_alpha)
+	for il_on: PointLight2D in s14_target_house._indoor_lights:
+		if is_instance_valid(il_on):
+			assert(il_on.enabled, "Sprint #14 (c): House _indoor_lights must enable when player enters and _roof_alpha < 0.96")
+
+	arena.player.global_position = s14_outside_pos
+	s14_target_house._player_inside = false
+	s14_target_house.door_open = false
+	for _exit_i: int in range(12):
+		s14_target_house._process(0.15)
+	assert(s14_target_house._roof_alpha >= 0.96, "Sprint #14 (c): Leaving house must restore _roof_alpha >= 0.96 (got %.2f)" % s14_target_house._roof_alpha)
+	for il_reoff: PointLight2D in s14_target_house._indoor_lights:
+		if is_instance_valid(il_reoff):
+			assert(not il_reoff.enabled, "Sprint #14 (c): House _indoor_lights must disable again when leaving (_roof_alpha >= 0.96)")
+
+	# (d) HUD dirty caches refresh on locale_changed, F3 FPS counter toggle, & 3-button PauseSettingsRow bounds
+	GameData.locale = "en"
+	GameData.locale_changed.emit("en")
+	GameData.endless_mode = false
+	arena.hud.update_clock(2, 10.0, false)
+	arena.hud.update_kills(17)
+	arena.hud.update_dash(0.0, 1.0, true)
+	assert("DAY 2" in arena.hud.wave_lbl.text and arena.hud._last_kills_shown == 17 and arena.hud._last_kills_locale == "en" and "STOMP" in arena.hud.dash_lbl.text, "Sprint #14 (d): HUD clock/kills/dash must display EN text before locale switch")
+	GameData.locale = "vi"
+	GameData.locale_changed.emit("vi")
+	arena.hud.update_clock(2, 10.0, false)
+	arena.hud.update_kills(17)
+	arena.hud.update_dash(0.0, 1.0, true)
+	assert("NGÀY 2" in arena.hud.wave_lbl.text and arena.hud._last_kills_shown == 17 and arena.hud._last_kills_locale == "vi" and "GIẪM" in arena.hud.dash_lbl.text, "Sprint #14 (d): HUD dirty caches must invalidate and localize on locale_changed (wave=%s, dash=%s)" % [arena.hud.wave_lbl.text, arena.hud.dash_lbl.text])
+	GameData.locale = "en"
+	GameData.locale_changed.emit("en")
+
+	GameData.set_show_fps_counter(false)
+	arena.hud._process(0.30)
+	assert(is_instance_valid(arena.hud.fps_lbl) and not arena.hud.fps_lbl.visible, "Sprint #14 (d): fps_lbl must hide when show_fps_counter is false")
+	var f3_ev: InputEventKey = InputEventKey.new()
+	f3_ev.keycode = KEY_F3
+	f3_ev.pressed = true
+	arena.hud._unhandled_input(f3_ev)
+	arena.hud._process(0.30)
+	assert(GameData.show_fps_counter and arena.hud.fps_lbl.visible and "FPS:" in arena.hud.fps_lbl.text, "Sprint #14 (d): Pressing F3 must enable show_fps_counter and display FPS: counter (text=%s)" % arena.hud.fps_lbl.text)
+	arena.hud._unhandled_input(f3_ev)
+	arena.hud._process(0.30)
+	assert(not GameData.show_fps_counter and not arena.hud.fps_lbl.visible, "Sprint #14 (d): Pressing F3 again must hide fps_lbl")
+
+	for p14_loc: String in ["en", "vi"]:
+		GameData.locale = p14_loc
+		GameData.locale_changed.emit(p14_loc)
+		get_tree().paused = true
+		arena.hud.set_pause_menu_visible(true)
+		await get_tree().process_frame
+		var po14_rect: Rect2 = arena.hud.pause_overlay.get_global_rect()
+		assert(po14_rect.end.y <= 536.0, "Sprint #14 (d): pause_overlay.end.y must stay <= 536.0 with 3-button PauseSettingsRow in %s (got %.1f)" % [p14_loc, po14_rect.end.y])
+		var p14_perf_btn: Button = arena.hud.pause_overlay.find_child("PausePerfBtn", true, false) as Button
+		var p14_shake_btn: Button = arena.hud.pause_overlay.find_child("PauseShakeBtn", true, false) as Button
+		var p14_dmg_btn: Button = arena.hud.pause_overlay.find_child("PauseDmgNumsBtn", true, false) as Button
+		assert(is_instance_valid(p14_perf_btn) and is_instance_valid(p14_shake_btn) and is_instance_valid(p14_dmg_btn), "Sprint #14 (d): PauseSettingsRow must contain PausePerfBtn, PauseShakeBtn, and PauseDmgNumsBtn")
+		assert(p14_perf_btn.visible and p14_shake_btn.visible and p14_dmg_btn.visible, "Sprint #14 (d): All 3 PauseSettingsRow buttons must be visible in %s" % p14_loc)
+		var p14_row_btns: Array[Button] = [p14_perf_btn, p14_shake_btn, p14_dmg_btn]
+		for bi14: int in range(p14_row_btns.size()):
+			var r_a: Rect2 = p14_row_btns[bi14].get_global_rect()
+			assert(r_a.position.x >= po14_rect.position.x - 1.0 and r_a.end.x <= po14_rect.end.x + 1.0 and r_a.end.y <= po14_rect.end.y + 1.0, "Sprint #14 (d): %s must stay within pause_overlay in %s (btn=%s overlay=%s)" % [p14_row_btns[bi14].name, p14_loc, str(r_a), str(po14_rect)])
+			for bj14: int in range(bi14 + 1, p14_row_btns.size()):
+				var r_b: Rect2 = p14_row_btns[bj14].get_global_rect()
+				assert(not r_a.intersects(r_b), "Sprint #14 (d): %s and %s must not overlap in %s" % [p14_row_btns[bi14].name, p14_row_btns[bj14].name, p14_loc])
+		arena.hud.set_pause_menu_visible(false)
+		get_tree().paused = false
+
+	# Restore Sprint #14 mutated state
+	GameData.set_low_fx_mode(s14_saved_low_fx)
+	GameData.set_show_fps_counter(s14_saved_fps)
+	GameData.time_of_day = s14_saved_tod
+	GameData.endless_mode = s14_saved_endless
+	arena._blackout_active = s14_saved_blackout
+	arena.player.global_position = s14_saved_p_pos
+	arena.cam.global_position = s14_saved_cam_pos
+	GameData.locale = s14_saved_loc
+	GameData.locale_changed.emit(s14_saved_loc)
+
 	arena.spawn_boss_slam_vfx(Vector2(0.0, 60.0), 120.0, Color("#22D3EE"), true)
 	arena.spawn_blood_decal(Vector2.ZERO, Vector2.RIGHT)
 	assert(not arena._boss_craters.is_empty() and not arena._blood_decals.is_empty(), "Craters and blood decals should exist prior to cleanup")
@@ -4317,6 +4495,8 @@ func _ready() -> void:
 	GameData.operator_stats = saved_operator_stats
 	GameData.screen_shake_enabled = saved_shake_pref
 	GameData.damage_numbers_enabled = saved_dmg_pref
+	GameData.low_fx_mode = saved_low_fx_pref
+	GameData.show_fps_counter = saved_fps_pref
 	GameData.active_bounty = saved_active_bounty_global
 	GameData.run_bounties_completed = saved_bounties_completed_global
 	GameData.total_bounties_completed = saved_total_bounties_global

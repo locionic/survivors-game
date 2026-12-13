@@ -119,6 +119,7 @@ static var _corpse_chain_bursts: int = 0
 const MAX_CORPSES: int = 25
 static var _corpse_pool: Array[Node2D] = []
 static var _hit_shader: Shader = null
+static var _elite_add_mat: CanvasItemMaterial = null
 
 const PICKUP_SCENE: PackedScene = preload("res://scenes/pickup.tscn")
 @onready var visual_pivot: Node2D = get_node_or_null("VisualPivot")
@@ -146,6 +147,10 @@ func _ready() -> void:
 			_apply_zombie_spriteframes(sprite, _get_spriteframes_id())
 			if is_elite:
 				sprite.modulate = _get_elite_sprite_tint()
+				var existing_ready_aura: Node = get_node_or_null("EliteAuraGlow")
+				if existing_ready_aura is Sprite2D:
+					var ready_col: Color = get_elite_affix_color()
+					(existing_ready_aura as Sprite2D).modulate = Color(ready_col.r, ready_col.g, ready_col.b, 0.44)
 	else:
 		_configure_kind()
 	var arena: Node = get_tree().current_scene if get_tree() else null
@@ -205,15 +210,17 @@ func apply_elite_variant(forced_affix: String = "") -> void:
 	var existing_aura: Node = get_node_or_null("EliteAuraGlow")
 	if is_instance_valid(existing_aura):
 		existing_aura.queue_free()
-	var elite_glow: PointLight2D = PointLight2D.new()
+	if _elite_add_mat == null:
+		_elite_add_mat = CanvasItemMaterial.new()
+		_elite_add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	var elite_glow: Sprite2D = Sprite2D.new()
 	elite_glow.name = "EliteAuraGlow"
 	elite_glow.texture = UITheme.radial_light_texture()
-	elite_glow.color = get_elite_affix_color()
-	elite_glow.energy = 0.42
-	elite_glow.texture_scale = 0.85
-	elite_glow.blend_mode = Light2D.BLEND_MODE_ADD
-	elite_glow.range_z_min = -20
-	elite_glow.range_z_max = 250
+	elite_glow.material = _elite_add_mat
+	var affix_col: Color = get_elite_affix_color()
+	elite_glow.modulate = Color(affix_col.r, affix_col.g, affix_col.b, 0.44)
+	elite_glow.scale = Vector2(0.85, 0.85)
+	elite_glow.z_index = -1
 	elite_glow.position = Vector2(0.0, -18.0)
 	add_child(elite_glow)
 	if is_instance_valid(sprite):
@@ -541,7 +548,8 @@ func _physics_process(delta: float) -> void:
 			wake_sleeper(player.global_position)
 		else:
 			velocity = Vector2.ZERO
-			_animate_zombie(delta, Vector2.ZERO)
+			if visible:
+				_animate_zombie(delta, Vector2.ZERO)
 			return
 	if not visible:
 		_sound_ripple_timer -= delta
@@ -562,7 +570,8 @@ func _physics_process(delta: float) -> void:
 		_window_climb_t = maxf(0.0, _window_climb_t - delta)
 		var frac := 1.0 - (_window_climb_t / 0.65)
 		global_position = _window_climb_start.lerp(_window_climb_end, clampf(frac, 0.0, 1.0))
-		_animate_zombie(delta, (_window_climb_end - _window_climb_start).normalized())
+		if visible:
+			_animate_zombie(delta, (_window_climb_end - _window_climb_start).normalized())
 		if _window_climb_t <= 0.0:
 			if is_instance_valid(_window_climb_body):
 				remove_collision_exception_with(_window_climb_body)
@@ -586,7 +595,8 @@ func _physics_process(delta: float) -> void:
 			is_knocked_down = false
 			standup_t = 0.45
 			_set_prone_player_pass_through(false)
-		_animate_zombie(delta, Vector2.ZERO)
+		if visible or is_knocked_down:
+			_animate_zombie(delta, Vector2.ZERO)
 		return
 	if standup_t > 0.0:
 		standup_t = maxf(0.0, standup_t - delta)
@@ -596,7 +606,8 @@ func _physics_process(delta: float) -> void:
 		velocity = velocity.move_toward(knockback * 0.2, 540.0 * delta)
 		knockback = knockback.move_toward(Vector2.ZERO, 700.0 * delta)
 		move_and_slide()
-		_animate_zombie(delta, Vector2.ZERO)
+		if visible:
+			_animate_zombie(delta, Vector2.ZERO)
 		return
 	var mid_attack: bool = _boss_slamming or _boss_charge_windup > 0.0 or _boss_charge_t > 0.0 or _dmg_cd > 0.35
 	if kind == "screamer" and _screamer_pending_shriek:
@@ -675,13 +686,20 @@ func _physics_process(delta: float) -> void:
 		pass
 	if arena and arena.has_method("get_zombie_separation") and dir.length_squared() > 0.01 and not (is_instance_valid(_cached_decoy) and decoy_dist < 28.0):
 		var sep: Vector2 = arena.get_zombie_separation(global_position, self)
-		if sep.length() > 0.55:
-			sep = sep.normalized() * 0.55
-		for h in get_tree().get_nodes_in_group("houses"):
-			if is_instance_valid(h) and h.has_method("get_door_center") and global_position.distance_to(h.get_door_center()) <= 48.0:
-				sep *= 0.5
-				break
-		dir = (dir + sep).normalized()
+		if sep.length_squared() > 0.0001:
+			if sep.length() > 0.55:
+				sep = sep.normalized() * 0.55
+			var house_list: Array = []
+			var arena_houses: Variant = arena.get("_houses")
+			if arena_houses is Array:
+				house_list = arena_houses as Array
+			else:
+				house_list = get_tree().get_nodes_in_group("houses")
+			for h in house_list:
+				if is_instance_valid(h) and h.has_method("get_door_center") and global_position.distance_to(h.get_door_center()) <= 48.0:
+					sep *= 0.5
+					break
+			dir = (dir + sep).normalized()
 	if is_instance_valid(player) and stagger_t <= 0.0:
 		var p_off := global_position - player.global_position
 		var p_dist := p_off.length()
@@ -847,7 +865,8 @@ func _physics_process(delta: float) -> void:
 
 	if dir.length_squared() > 0.01:
 		_last_dir = dir
-	_animate_zombie(delta, dir)
+	if visible:
+		_animate_zombie(delta, dir)
 
 	is_grabbing = (not is_boss and stagger_t <= 0.0 and dist < 36.0 and not is_instance_valid(_cached_decoy))
 	if _attack_telegraph_t > 0.0:

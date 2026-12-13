@@ -59,6 +59,13 @@ var _generator_vib_t: float = 0.0
 var _generator_emp_cd: float = 2.0
 var _neon_glow_sprite: Sprite2D = null
 var _neon_clock: float = 0.0
+var _indoor_lights: Array[PointLight2D] = []
+var _doorway_light: PointLight2D = null
+var _last_drawn_barricade_prog: float = -1.0
+var _last_drawn_win_prog: float = -1.0
+var _last_drawn_gen_fuel: float = -1.0
+var _last_drawn_gen_running: bool = false
+var _last_drawn_gen_vis: bool = false
 
 func _ready() -> void:
 	add_to_group("houses")
@@ -68,6 +75,8 @@ func _ready() -> void:
 	GameData.locale_changed.connect(func(_locale): _refresh_house_labels())
 
 func _build_house() -> void:
+	_indoor_lights.clear()
+	_doorway_light = null
 	var hw := house_size.x * 0.5
 	var hh := house_size.y * 0.5
 	var wall_t := 16.0
@@ -164,14 +173,16 @@ func _build_house() -> void:
 	if is_safehouse():
 		_add_workbench()
 
-	var interior_light := PointLight2D.new()
+	var interior_light: PointLight2D = PointLight2D.new()
 	interior_light.texture = UITheme.radial_light_texture()
 	interior_light.color = Color("#FFB454") if is_safehouse() else _house_accent_color()
 	interior_light.energy = 0.52 if is_safehouse() else 0.62
 	interior_light.height = 76.0
 	interior_light.texture_scale = 2.1 if is_safehouse() else 1.9
 	interior_light.z_index = -2
+	interior_light.enabled = false
 	add_child(interior_light)
+	_indoor_lights.append(interior_light)
 
 	# Solid Walls with South Doorway Chokepoint
 	# North Wall
@@ -654,22 +665,26 @@ func _add_workbench() -> void:
 		toolbox.z_index = 2
 		station.add_child(toolbox)
 
-	var light := PointLight2D.new()
+	var light: PointLight2D = PointLight2D.new()
 	light.texture = UITheme.radial_light_texture()
 	light.color = Color("#FFB454")
 	light.energy = 0.72
 	light.height = 64.0
 	light.texture_scale = 2.3
+	light.enabled = false
 	station.add_child(light)
+	_indoor_lights.append(light)
 
-	var lantern_glow := PointLight2D.new()
+	var lantern_glow: PointLight2D = PointLight2D.new()
 	lantern_glow.texture = UITheme.radial_light_texture()
 	lantern_glow.color = Color("#F59E0B")
 	lantern_glow.energy = 0.8
 	lantern_glow.height = 42.0
 	lantern_glow.texture_scale = 0.65
 	lantern_glow.position = Vector2(7, -11)
+	lantern_glow.enabled = false
 	station.add_child(lantern_glow)
+	_indoor_lights.append(lantern_glow)
 
 func _localized_house_label() -> String:
 	var names := {
@@ -808,7 +823,7 @@ func _add_doorway_highlight(house_half_height: float) -> void:
 	_interior_plaque_node.add_child(_interior_hint_label)
 
 	if house_label != "POLICE POST":
-		var threshold_light := PointLight2D.new()
+		var threshold_light: PointLight2D = PointLight2D.new()
 		threshold_light.name = "DoorwayLight"
 		threshold_light.texture = UITheme.radial_light_texture()
 		threshold_light.color = _house_accent_color()
@@ -818,6 +833,7 @@ func _add_doorway_highlight(house_half_height: float) -> void:
 		threshold_light.position = Vector2(0.0, house_half_height - 16.0)
 		threshold_light.z_index = -1
 		add_child(threshold_light)
+		_doorway_light = threshold_light
 
 func _resolved_theme() -> String:
 	if not house_theme.is_empty():
@@ -872,6 +888,7 @@ func _add_thematic_props(hw: float, hh: float) -> void:
 			_generator_light.texture_scale = 3.2
 			_generator_light.position = _generator_position
 			_generator_light.z_index = -1
+			_generator_light.enabled = false
 			add_child(_generator_light)
 		"clinic":
 			_add_sprite_prop("res://assets/textures/env/prop_clinic_gurney.png", Vector2(-hw + 62.0, -hh + 52.0), Vector2.ONE, -3, "ClinicGurney")
@@ -887,14 +904,16 @@ func _add_thematic_props(hw: float, hh: float) -> void:
 			cross.color = Color("#22C55E", 0.55)
 			cross.z_index = -4
 			add_child(cross)
-			var cabinet_light := PointLight2D.new()
+			var cabinet_light: PointLight2D = PointLight2D.new()
 			cabinet_light.texture = UITheme.radial_light_texture()
 			cabinet_light.color = Color("#4ADE80")
 			cabinet_light.energy = 0.52
 			cabinet_light.height = 46.0
 			cabinet_light.texture_scale = 0.7
 			cabinet_light.position = Vector2(hw - 42, -hh + 52)
+			cabinet_light.enabled = false
 			add_child(cabinet_light)
+			_indoor_lights.append(cabinet_light)
 		"diner":
 			_add_sprite_prop("res://assets/textures/env/prop_diner_counter.png", Vector2(0.0, -hh + 42.0), Vector2.ONE, -3, "DinerCounter")
 			_add_sprite_prop("res://assets/textures/env/prop_diner_booth.png", Vector2(-hw + 56.0, 12.0), Vector2.ONE, -3, "DinerBoothLeft")
@@ -907,14 +926,16 @@ func _add_thematic_props(hw: float, hh: float) -> void:
 					tile.color = Color("#E2E8F0", 0.65) if (ix + iy) % 2 == 0 else Color("#475569", 0.65)
 					tile.z_index = -4
 					add_child(tile)
-			var neon := PointLight2D.new()
+			var neon: PointLight2D = PointLight2D.new()
 			neon.texture = UITheme.radial_light_texture()
 			neon.color = Color("#FB7185")
 			neon.energy = 0.58
 			neon.height = 54.0
 			neon.texture_scale = 1.0
 			neon.position = Vector2(0, -hh + 30)
+			neon.enabled = false
 			add_child(neon)
+			_indoor_lights.append(neon)
 		"hardware":
 			_add_sprite_prop("res://assets/textures/env/prop_metal_shelf.png", Vector2(-hw + 56.0, -hh + 40.0), Vector2.ONE, -3, "HardwareShelfTop")
 			_add_sprite_prop("res://assets/textures/env/prop_metal_shelf.png", Vector2(hw - 56.0, -hh + 40.0), Vector2.ONE, -3, "HardwareShelfRight")
@@ -929,14 +950,16 @@ func _add_thematic_props(hw: float, hh: float) -> void:
 			_add_sprite_prop("res://assets/textures/env/prop_generator.png", Vector2(-hw + 56.0, -hh + 48.0), Vector2(1.08, 1.08), -3, "PowerGenLeft")
 			_add_sprite_prop("res://assets/textures/env/prop_generator.png", Vector2(hw - 56.0, -hh + 48.0), Vector2(1.08, 1.08), -3, "PowerGenRight")
 			_add_sprite_prop("res://assets/textures/env/prop_metal_shelf.png", Vector2(hw - 58.0, hh - 52.0), Vector2.ONE, -3, "PowerControlRack")
-			var gen_glow := PointLight2D.new()
+			var gen_glow: PointLight2D = PointLight2D.new()
 			gen_glow.texture = UITheme.radial_light_texture()
 			gen_glow.color = Color("#38BDF8")
 			gen_glow.energy = 0.55
 			gen_glow.height = 60.0
 			gen_glow.texture_scale = 1.1
 			gen_glow.position = Vector2(0.0, -hh + 48.0)
+			gen_glow.enabled = false
 			add_child(gen_glow)
+			_indoor_lights.append(gen_glow)
 		"police":
 			_add_sprite_prop("res://assets/textures/env/prop_metal_shelf.png", Vector2(-hw + 56.0, -hh + 40.0), Vector2.ONE, -3, "PoliceArmoryRack")
 			_add_sprite_prop("res://assets/textures/env/prop_table.png", Vector2(hw - 58.0, -hh + 44.0), Vector2.ONE, -3, "PoliceDispatchDesk")
@@ -945,27 +968,31 @@ func _add_thematic_props(hw: float, hh: float) -> void:
 			_add_sprite_prop("res://assets/textures/env/prop_clinic_gurney.png", Vector2(-hw + 62.0, -hh + 52.0), Vector2.ONE, -3, "CryoPodGurney")
 			_add_sprite_prop("res://assets/textures/env/prop_med_cabinet.png", Vector2(hw - 42.0, -hh + 46.0), Vector2.ONE, -3, "CryoMedCabinet")
 			_add_sprite_prop("res://assets/textures/env/prop_metal_shelf.png", Vector2(-hw + 58.0, hh - 50.0), Vector2.ONE, -3, "CryoTankRack")
-			var cryo_glow := PointLight2D.new()
+			var cryo_glow: PointLight2D = PointLight2D.new()
 			cryo_glow.texture = UITheme.radial_light_texture()
 			cryo_glow.color = Color("#22D3EE")
 			cryo_glow.energy = 0.65
 			cryo_glow.height = 60.0
 			cryo_glow.texture_scale = 1.15
 			cryo_glow.position = Vector2(0.0, -hh + 54.0)
+			cryo_glow.enabled = false
 			add_child(cryo_glow)
+			_indoor_lights.append(cryo_glow)
 		"lab":
 			_add_sprite_prop("res://assets/textures/env/prop_metal_shelf.png", Vector2(-hw + 58.0, -hh + 42.0), Vector2.ONE, -3, "LabReagentRack")
 			_add_sprite_prop("res://assets/textures/env/prop_table.png", Vector2(hw - 58.0, -hh + 46.0), Vector2.ONE, -3, "LabAnalysisBench")
 			_add_sprite_prop("res://assets/textures/env/prop_med_cabinet.png", Vector2(-hw + 44.0, hh - 52.0), Vector2.ONE, -3, "LabBioLocker")
 			_add_sprite_prop("res://assets/textures/env/prop_generator.png", Vector2(hw - 56.0, hh - 52.0), Vector2.ONE, -3, "LabSeparator")
-			var lab_glow := PointLight2D.new()
+			var lab_glow: PointLight2D = PointLight2D.new()
 			lab_glow.texture = UITheme.radial_light_texture()
 			lab_glow.color = Color("#38BDF8")
 			lab_glow.energy = 0.58
 			lab_glow.height = 58.0
 			lab_glow.texture_scale = 1.1
 			lab_glow.position = Vector2(0.0, 0.0)
+			lab_glow.enabled = false
 			add_child(lab_glow)
+			_indoor_lights.append(lab_glow)
 		_:
 			_add_sprite_prop("res://assets/textures/env/prop_table.png", Vector2(-hw + 54.0, -hh + 44.0), Vector2.ONE, -3, "InteriorTable")
 
@@ -1164,10 +1191,11 @@ func reset_safehouse_generator() -> void:
 	_generator_hum_cd = 0.0
 	if is_instance_valid(_generator_light):
 		_generator_light.energy = 0.0
+		_generator_light.enabled = false
 	if is_instance_valid(_generator_sprite):
 		_generator_sprite.position = _generator_position
 		_generator_sprite.modulate = Color.WHITE
-	queue_redraw()
+	_maybe_queue_redraw()
 
 func refuel_generator(consume_scrap: bool = true) -> bool:
 	if not is_safehouse():
@@ -1186,7 +1214,7 @@ func refuel_generator(consume_scrap: bool = true) -> bool:
 	var pct: float = clampf((generator_fuel / maxf(1.0, max_fuel)) * 100.0, 0.0, 100.0)
 	SoundFX.play("shop_buy", 0.06, -6.0)
 	FloatingText.spawn(get_generator_world_pos() + Vector2(0, -24), GameData.t("GENERATOR FUELED (%.0f%%)", "ĐÃ ĐỔ XĂNG MÁY PHÁT (%.0f%%)") % pct, UITheme.GREEN, 13)
-	queue_redraw()
+	_maybe_queue_redraw()
 	return true
 
 func set_generator_running(active: bool) -> bool:
@@ -1210,10 +1238,11 @@ func set_generator_running(active: bool) -> bool:
 			FloatingText.spawn(get_generator_world_pos() + Vector2(0, -24), GameData.t("GENERATOR SHUT DOWN", "ĐÃ TẮT MÁY PHÁT"), UITheme.MUTED, 13)
 		if is_instance_valid(_generator_light):
 			_generator_light.energy = 0.0
+			_generator_light.enabled = false
 		if is_instance_valid(_generator_sprite):
 			_generator_sprite.position = _generator_position
 			_generator_sprite.modulate = Color.WHITE
-	queue_redraw()
+	_maybe_queue_redraw()
 	return true
 
 func interact_generator(player: Node2D) -> bool:
@@ -1649,6 +1678,17 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_interior_plaque_node):
 		var target_plaque_a: float = (0.22 if is_safehouse() else 0.28) if _player_inside else 0.90
 		_interior_plaque_node.modulate.a = lerpf(_interior_plaque_node.modulate.a, target_plaque_a, clampf(10.0 * delta, 0.0, 1.0))
+	var within_cam_range: bool = (global_position.distance_squared_to(player.global_position) <= 780.0 * 780.0) if is_instance_valid(player) else true
+	var indoor_lights_on: bool = (_roof_alpha < 0.96) and within_cam_range
+	for l: PointLight2D in _indoor_lights:
+		if is_instance_valid(l):
+			l.enabled = indoor_lights_on
+	if is_instance_valid(_doorway_light):
+		_doorway_light.enabled = within_cam_range
+	var arena_for_light: Node = _get_arena_node()
+	var blackout_on: bool = is_instance_valid(arena_for_light) and bool(arena_for_light.get("_blackout_active"))
+	if is_instance_valid(_generator_light):
+		_generator_light.enabled = generator_running and generator_fuel > 0.0 and (_roof_alpha < 0.96 or blackout_on)
 	_update_world_label_visibility()
 
 	if not is_instance_valid(player):
@@ -1661,6 +1701,7 @@ func _process(delta: float) -> void:
 		for win in _windows:
 			if is_instance_valid(win.get("prompt")):
 				win["prompt"].visible = false
+		_maybe_queue_redraw()
 		return
 	if get_interior_rect().has_point(player.global_position):
 		wake_sleepers(player.global_position)
@@ -1699,8 +1740,6 @@ func _process(delta: float) -> void:
 				elif st == "broken":
 					w_act = GameData.t("[%s] VAULT (GLASS!)  |  [MELEE] CLEAR" % ik, "[%s] TRÈO QUA (KÍNH!)  |  [CẬN CHIẾN] DỌN" % ik)
 				w_prompt.set_prompt("%s  |  %s" % [w_act, GameData.t("[HOLD %s] BARRICADE (2+8)" % bk, "[GIỮ %s] ĐÓNG VÁN (2+8)" % bk)])
-	if any_window_building:
-		queue_redraw()
 	if _door_prompt:
 		var door_position := to_global(Vector2(0.0, house_size.y * 0.5))
 		_door_prompt.visible = (
@@ -1736,7 +1775,6 @@ func _process(delta: float) -> void:
 				var bk_d: String = GameData.prompt_key("barricade")
 				var door_act: String = GameData.t("[%s] CLOSE DOOR" % ik_d, "[%s] ĐÓNG CỬA" % ik_d) if door_open else GameData.t("[%s] OPEN DOOR" % ik_d, "[%s] MỞ CỬA" % ik_d)
 				_door_prompt.set_prompt("%s  |  %s" % [door_act, GameData.t("[HOLD %s] BARRICADE (3 PLANKS + 15 SCRAP)" % bk_d, "[GIỮ %s] ĐÓNG VÁN (3 GỖ + 15 PHẾ LIỆU)" % bk_d)])
-		queue_redraw()
 	if _bench_prompt:
 		_bench_prompt.visible = workbench_enabled and player.global_position.distance_to(to_global(_workbench_position)) <= 64.0
 		if _bench_prompt.visible:
@@ -1744,6 +1782,27 @@ func _process(delta: float) -> void:
 			_bench_prompt.set_prompt(GameData.t("[%s] OPEN WORKBENCH" % ik_b, "[%s] MỞ BÀN CHẾ TẠO" % ik_b))
 	if is_safehouse():
 		_update_safehouse_generator(delta, player)
+	_maybe_queue_redraw()
+
+func _maybe_queue_redraw() -> void:
+	var win_prog: float = 0.0
+	for win: Dictionary in _windows:
+		win_prog += float(win.get("build_progress", 0.0))
+	var gen_vis: bool = is_safehouse() and _roof_alpha < 0.75
+	var dirty: bool = (
+		not is_equal_approx(_barricade_build_progress, _last_drawn_barricade_prog)
+		or not is_equal_approx(win_prog, _last_drawn_win_prog)
+		or gen_vis != _last_drawn_gen_vis
+		or (gen_vis and (not is_equal_approx(generator_fuel, _last_drawn_gen_fuel) or generator_running != _last_drawn_gen_running))
+	)
+	if dirty:
+		_last_drawn_barricade_prog = _barricade_build_progress
+		_last_drawn_win_prog = win_prog
+		_last_drawn_gen_vis = gen_vis
+		if gen_vis:
+			_last_drawn_gen_fuel = generator_fuel
+			_last_drawn_gen_running = generator_running
+		queue_redraw()
 
 func _update_safehouse_generator(delta: float, player: Node2D) -> void:
 	var max_fuel: float = get_generator_max_fuel()
@@ -1783,15 +1842,16 @@ func _update_safehouse_generator(delta: float, player: Node2D) -> void:
 			generator_running = false
 			if is_instance_valid(_generator_light):
 				_generator_light.energy = 0.0
+				_generator_light.enabled = false
 			if is_instance_valid(_generator_sprite):
 				_generator_sprite.position = _generator_position
 				_generator_sprite.modulate = Color.WHITE
 			SoundFX.play("blackout", 0.06, -5.0)
 			FloatingText.spawn(get_generator_world_pos() + Vector2(0, -28), GameData.t("GENERATOR STALLED — NO FUEL!", "MÁY PHÁT HẾT XĂNG!"), UITheme.CRIMSON, 14)
-		queue_redraw()
 	else:
 		if is_instance_valid(_generator_light):
 			_generator_light.energy = 0.0
+			_generator_light.enabled = false
 	if is_instance_valid(_generator_prompt):
 		var near_gen := is_instance_valid(player) and player.global_position.distance_to(get_generator_world_pos()) <= 64.0
 		_generator_prompt.visible = near_gen

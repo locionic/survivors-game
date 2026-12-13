@@ -79,6 +79,13 @@ var _puddle_glints: Array[Dictionary] = []
 var _fog_overlay: TextureRect
 var _fog_material: ShaderMaterial
 var _fog_viewport: SubViewport
+var _fog_update_timer: float = 0.0
+var _rain_ripple_draw_timer: float = 0.0
+var _rain_base_amount: int = 75
+var _hud_sync_timer: float = 0.0
+var _radio_obj_timer: float = 0.0
+var _cached_burning_barrels: Array[Node] = []
+var _barrel_cache_timer: float = 0.0
 var _visibility_update_timer: float = 0.0
 var _zombie_spawn_queue: Array[Dictionary] = []
 var _zombie_spatial_cells: Dictionary = {}
@@ -196,9 +203,12 @@ func _ready() -> void:
 		GameData.connect("bounty_completed", Callable(self, "_on_bounty_completed"))
 	if GameData.has_signal("night_condition_changed") and hud.has_method("update_night_condition"):
 		GameData.connect("night_condition_changed", Callable(hud, "update_night_condition"))
+	if GameData.has_signal("perf_settings_changed"):
+		GameData.connect("perf_settings_changed", Callable(self, "_on_perf_settings_changed"))
 	add_child(hud)
 	hud.add_to_group("game_hud")
 	_build_fog_of_war()
+	_on_perf_settings_changed()
 
 	wave_shop = WaveShop.new()
 	wave_shop.wave_continue.connect(_begin_horde_phase)
@@ -267,6 +277,7 @@ func _rebuild_district_layout() -> void:
 	_spawn_random_street_props()
 	_spawn_street_debris()
 	_spawn_burning_barrels()
+	_refresh_burning_barrels_cache()
 	_build_puddle_glints()
 	_sync_district_landmarks()
 
@@ -346,6 +357,7 @@ func _build_street_background() -> void:
 
 	# Rain streaks for gritty survival tension
 	_rain_particles = CPUParticles2D.new()
+	_rain_base_amount = 75
 	_rain_particles.amount = 75
 	_rain_particles.lifetime = 0.55
 	_rain_particles.texture = _make_rain_streak_texture()
@@ -363,6 +375,7 @@ func _build_street_background() -> void:
 	_rain_particles.color = Color(0.68, 0.80, 0.96, 0.24)
 	_rain_particles.z_index = 20
 	cam.add_child(_rain_particles)
+	_apply_rain_amount()
 
 	_rain_ripple_node = Node2D.new()
 	_rain_ripple_node.name = "RainRipples"
@@ -371,11 +384,14 @@ func _build_street_background() -> void:
 	world_layer.add_child(_rain_ripple_node)
 	_rain_ripples.clear()
 	for _ri in range(10):
+		var init_pos: Vector2 = Vector2(randf_range(-420.0, 420.0), randf_range(-240.0, 240.0))
 		_rain_ripples.append({
-			"pos": Vector2(randf_range(-420.0, 420.0), randf_range(-240.0, 240.0)),
+			"pos": init_pos,
 			"age": randf_range(0.0, 0.45),
 			"max_age": randf_range(0.35, 0.55),
-			"radius": randf_range(7.0, 12.0)
+			"radius": randf_range(7.0, 12.0),
+			"inside": _inside_any_house(init_pos, 8.0),
+			"base_col": Color(0.55, 0.72, 0.92, 0.07)
 		})
 
 	# Atmospheric street props (avoiding house footprints & entryways)
@@ -872,24 +888,27 @@ func _spawn_sector_landmarks() -> void:
 	_sector12_sludge_spots.clear()
 	_sector12_frost_spots.clear()
 	if bio_sludge_tex:
-		var s_idx := 0
+		var s_idx: int = 0
+		var sl_glow_mat: CanvasItemMaterial = CanvasItemMaterial.new()
+		sl_glow_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		for sp_pos in [Vector2(180.0, -120.0), Vector2(-195.0, 145.0), Vector2(215.0, 175.0)]:
 			_sector12_sludge_spots.append(sp_pos)
-			var sl_sp := Sprite2D.new()
+			var sl_sp: Sprite2D = Sprite2D.new()
 			sl_sp.name = "CryoSludgePool_%d" % s_idx
 			sl_sp.texture = bio_sludge_tex
 			sl_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			sl_sp.position = sp_pos
 			sl_sp.z_index = -7
 			_sector12_landmarks_node.add_child(sl_sp)
-			var sl_light := PointLight2D.new()
-			sl_light.texture = UITheme.radial_light_texture()
-			sl_light.color = Color("#22D3EE")
-			sl_light.energy = 0.42
-			sl_light.height = 36.0
-			sl_light.texture_scale = 0.55
-			sl_light.position = sp_pos
-			_sector12_landmarks_node.add_child(sl_light)
+			var sl_glow: Sprite2D = Sprite2D.new()
+			sl_glow.name = "CryoSludgeGlow_%d" % s_idx
+			sl_glow.texture = UITheme.radial_light_texture()
+			sl_glow.material = sl_glow_mat
+			sl_glow.modulate = Color(0.133, 0.827, 0.933, 0.36)
+			sl_glow.scale = Vector2(0.55, 0.55)
+			sl_glow.position = sp_pos
+			sl_glow.z_index = -6
+			_sector12_landmarks_node.add_child(sl_glow)
 			s_idx += 1
 	if cryo_frost_tex:
 		var f_idx := 0
@@ -1234,6 +1253,7 @@ func _spawn_burning_barrels() -> void:
 		flame_core.z_index = 2
 		node.add_child(flame_core)
 		props_layer.add_child(node)
+	_refresh_burning_barrels_cache()
 
 func _make_rain_streak_texture() -> ImageTexture:
 	var img := Image.create(3, 18, false, Image.FORMAT_RGBA8)
@@ -1287,47 +1307,100 @@ func _build_puddle_glints() -> void:
 		world_layer.add_child(sp)
 		_puddle_glints.append({"sprite": sp, "base_alpha": 0.11, "base_color": Color(1.0, 0.52, 0.20), "kind": "barrel"})
 
+func _is_low_fx_mode() -> bool:
+	return GameData.get("low_fx_mode") == true
+
+func _apply_rain_amount() -> void:
+	if not is_instance_valid(_rain_particles):
+		return
+	var target_amt: int = maxi(1, int(round(float(_rain_base_amount) * 0.45))) if _is_low_fx_mode() else maxi(1, _rain_base_amount)
+	if _rain_particles.amount != target_amt:
+		_rain_particles.amount = target_amt
+
+func _on_perf_settings_changed() -> void:
+	_resize_fog_viewport()
+	_fog_update_timer = 0.0
+	_apply_rain_amount()
+	if is_instance_valid(_rain_ripple_node):
+		_rain_ripple_node.visible = not _is_low_fx_mode()
+
+func _refresh_burning_barrels_cache() -> void:
+	_cached_burning_barrels.clear()
+	if not is_inside_tree():
+		return
+	for b in get_tree().get_nodes_in_group("burning_barrels"):
+		if is_instance_valid(b):
+			_cached_burning_barrels.append(b)
+
+func _count_active_point_lights(root_node: Node) -> int:
+	var count: int = 0
+	for child in root_node.get_children():
+		if child is PointLight2D:
+			var light: PointLight2D = child as PointLight2D
+			if light.enabled and light.is_visible_in_tree() and light.energy > 0.01:
+				count += 1
+		if child.get_child_count() > 0:
+			count += _count_active_point_lights(child)
+	return count
+
+func get_active_point_light_count() -> int:
+	return _count_active_point_lights(self)
+
+func _compute_rain_ripple_color(pos: Vector2) -> Color:
+	var col: Color = Color(0.55, 0.72, 0.92, 0.07)
+	if not _blackout_active:
+		for lamp in _streetlamp_lights:
+			if is_instance_valid(lamp) and pos.distance_squared_to(lamp.position) <= 180.0 * 180.0:
+				col = Color(1.0, 0.85, 0.56, 0.24)
+				break
+	for b in _cached_burning_barrels:
+		if is_instance_valid(b) and pos.distance_squared_to((b as Node2D).global_position) <= 165.0 * 165.0:
+			var b_alpha: float = 0.14 if _blackout_active else 0.26
+			col = Color(1.0, 0.58, 0.24, b_alpha)
+			break
+	if is_inside_tree():
+		for fl in get_tree().get_nodes_in_group("flare_lights"):
+			if is_instance_valid(fl) and pos.distance_squared_to((fl as Node2D).global_position) <= 170.0 * 170.0:
+				col = Color(0.98, 0.44, 0.52, 0.28)
+				break
+	return col
+
 func _update_rain_ripples(delta: float) -> void:
 	if not is_instance_valid(_rain_ripple_node) or not is_instance_valid(cam):
 		return
-	var center := cam.global_position
+	if _is_low_fx_mode():
+		_rain_ripple_node.visible = false
+		return
+	_rain_ripple_node.visible = true
+	var center: Vector2 = cam.global_position
 	for r in _rain_ripples:
 		r["age"] = float(r["age"]) + delta
 		if float(r["age"]) >= float(r["max_age"]):
 			r["age"] = 0.0
 			r["max_age"] = randf_range(0.32, 0.52)
 			r["radius"] = randf_range(7.0, 12.0)
-			var cand := center + Vector2(randf_range(-440.0, 440.0), randf_range(-250.0, 250.0))
+			var cand: Vector2 = center + Vector2(randf_range(-440.0, 440.0), randf_range(-250.0, 250.0))
 			r["pos"] = cand
-	_rain_ripple_node.queue_redraw()
+			r["inside"] = _inside_any_house(cand, 8.0)
+			r["base_col"] = _compute_rain_ripple_color(cand)
+	_rain_ripple_draw_timer -= delta
+	if _rain_ripple_draw_timer <= 0.0:
+		_rain_ripple_draw_timer = 0.05
+		_rain_ripple_node.queue_redraw()
 
 func _draw_rain_ripples() -> void:
 	if not is_instance_valid(_rain_ripple_node):
 		return
-	var flash_boost := clampf(_lightning_flash_timer / 0.18, 0.0, 1.0)
-	var barrels := get_tree().get_nodes_in_group("burning_barrels")
-	var flares := get_tree().get_nodes_in_group("flare_lights")
+	var flash_boost: float = clampf(_lightning_flash_timer / 0.18, 0.0, 1.0)
 	for r in _rain_ripples:
-		var pos: Vector2 = r["pos"]
-		if _inside_any_house(pos, 8.0):
+		if bool(r.get("inside", false)):
 			continue
-		var t := clampf(float(r["age"]) / maxf(0.01, float(r["max_age"])), 0.0, 1.0)
-		var fade := 1.0 - t
-		var col := Color(0.55, 0.72, 0.92, 0.07 * fade)
-		if not _blackout_active:
-			for lamp in _streetlamp_lights:
-				if is_instance_valid(lamp) and pos.distance_squared_to(lamp.position) <= 180.0 * 180.0:
-					col = Color(1.0, 0.85, 0.56, 0.24 * fade)
-					break
-		for b in barrels:
-			if is_instance_valid(b) and pos.distance_squared_to((b as Node2D).global_position) <= 165.0 * 165.0:
-				var b_alpha := 0.14 if _blackout_active else 0.26
-				col = Color(1.0, 0.58, 0.24, b_alpha * fade)
-				break
-		for fl in flares:
-			if is_instance_valid(fl) and pos.distance_squared_to((fl as Node2D).global_position) <= 170.0 * 170.0:
-				col = Color(0.98, 0.44, 0.52, 0.28 * fade)
-				break
+		var pos: Vector2 = r["pos"]
+		var t: float = clampf(float(r["age"]) / maxf(0.01, float(r["max_age"])), 0.0, 1.0)
+		var fade: float = 1.0 - t
+		var base_col_v: Variant = r.get("base_col", Color(0.55, 0.72, 0.92, 0.07))
+		var base_col: Color = base_col_v as Color if base_col_v is Color else Color(0.55, 0.72, 0.92, 0.07)
+		var col: Color = Color(base_col.r, base_col.g, base_col.b, base_col.a * fade)
 		if flash_boost > 0.01:
 			col = col.lerp(Color(0.86, 0.94, 1.0, 0.36 * fade), flash_boost)
 		_rain_ripple_node.draw_arc(pos, lerpf(1.5, float(r["radius"]), t), 0.0, TAU, 14, col, 1.1)
@@ -1338,8 +1411,8 @@ func _build_fog_of_war() -> void:
 	add_child(fog_layer)
 	_fog_viewport = SubViewport.new()
 	_fog_viewport.transparent_bg = true
-	_fog_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_fog_viewport.size = Vector2i(480, 270)
+	_fog_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_fog_viewport.size = Vector2i(320, 180) if _is_low_fx_mode() else Vector2i(480, 270)
 	fog_layer.add_child(_fog_viewport)
 	var fog_canvas := ColorRect.new()
 	fog_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1423,8 +1496,7 @@ void fragment() {
 func _resize_fog_viewport() -> void:
 	if not is_instance_valid(_fog_viewport):
 		return
-	var viewport_size := get_viewport_rect().size
-	_fog_viewport.size = Vector2i(maxi(1, int(ceil(viewport_size.x * 0.5))), maxi(1, int(ceil(viewport_size.y * 0.5))))
+	_fog_viewport.size = Vector2i(320, 180) if _is_low_fx_mode() else Vector2i(480, 270)
 
 func _open_workbench() -> void:
 	if GameData.is_run_active and phase == "scavenge" and not wave_shop.visible:
@@ -1525,6 +1597,13 @@ func _clear_entities() -> void:
 	_kill_streak_timer = 0.0
 	_boss_kill_cam_active = false
 	_hitstop_cd = 0.0
+	_fog_update_timer = 0.0
+	_hud_sync_timer = 0.0
+	_radio_obj_timer = 0.0
+	if is_instance_valid(_fog_overlay):
+		_fog_overlay.visible = false
+	if is_instance_valid(_fog_viewport):
+		_fog_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if is_instance_valid(hud) and hud.has_method("update_cryo_chill"):
 		hud.update_cryo_chill(0.0)
 	Engine.time_scale = 1.0
@@ -2166,13 +2245,16 @@ func trigger_grid_blackout(duration: float = -1.0) -> void:
 	for i in range(_streetlamp_lights.size()):
 		if is_instance_valid(_streetlamp_lights[i]):
 			_streetlamp_lights[i].energy = 0.0
+			_streetlamp_lights[i].enabled = false
 	if is_instance_valid(_canvas_modulate):
 		_canvas_modulate.color = Color(0.24, 0.31, 0.44)
 	if is_instance_valid(_rain_particles):
-		_rain_particles.amount = 165
+		_rain_base_amount = 165
+		_apply_rain_amount()
 		_rain_particles.initial_velocity_min = 560.0
 		_rain_particles.initial_velocity_max = 690.0
 		_rain_particles.color = Color(0.74, 0.84, 0.98, 0.36)
+	_fog_update_timer = 0.0
 	SoundFX.play("blackout", 0.05, -2.0)
 	if is_instance_valid(hud) and hud.has_method("show_event_banner"):
 		hud.show_event_banner(
@@ -2184,6 +2266,7 @@ func trigger_grid_blackout(duration: float = -1.0) -> void:
 func trigger_lightning_flash() -> void:
 	_lightning_flash_timer = 0.18
 	_visibility_update_timer = 0.0
+	_fog_update_timer = 0.0
 	SoundFX.play_thunder()
 	add_screen_shake(4.5)
 	if is_instance_valid(_lightning_flash_rect):
@@ -2198,6 +2281,7 @@ func _end_grid_blackout() -> void:
 	_blackout_timer = 0.0
 	_lightning_timer = 0.0
 	_lightning_flash_timer = 0.0
+	_fog_update_timer = 0.0
 	if is_instance_valid(_lightning_flash_rect):
 		_lightning_flash_rect.visible = false
 		_lightning_flash_rect.color.a = 0.0
@@ -2216,15 +2300,18 @@ func _set_phase_environment(horde_night: bool) -> void:
 		transition.tween_property(_canvas_modulate, "color", target, 1.0)
 	if _rain_particles:
 		if _blackout_active:
-			_rain_particles.amount = 165
+			_rain_base_amount = 165
+			_apply_rain_amount()
 			_rain_particles.initial_velocity_min = 560.0
 			_rain_particles.initial_velocity_max = 690.0
 			_rain_particles.color = Color(0.74, 0.84, 0.98, 0.36)
 		else:
-			_rain_particles.amount = 130 if horde_night else 75
+			_rain_base_amount = 130 if horde_night else 75
+			_apply_rain_amount()
 			_rain_particles.initial_velocity_min = 520.0 if horde_night else 380.0
 			_rain_particles.initial_velocity_max = 640.0 if horde_night else 460.0
 			_rain_particles.color = Color(0.72, 0.82, 0.96, 0.32 if horde_night else 0.20)
+	_fog_update_timer = 0.0
 	for i in range(_streetlamp_lights.size()):
 		if is_instance_valid(_streetlamp_lights[i]):
 			_streetlamp_lights[i].energy = 0.72 if horde_night else 0.58
@@ -2354,9 +2441,13 @@ func _publish_qa_cast_state() -> void:
 	JavaScriptBridge.eval("window.__zSurvivorCast = " + JSON.stringify({"zombies": zombies, "barrels": barrels}))
 
 func _process(delta: float) -> void:
-	if is_instance_valid(_fog_overlay):
-		_fog_overlay.visible = GameData.is_run_active
-	if not GameData.is_run_active or get_tree().paused:
+	if not GameData.is_run_active:
+		if is_instance_valid(_fog_overlay):
+			_fog_overlay.visible = false
+		if is_instance_valid(_fog_viewport):
+			_fog_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
+	if get_tree().paused:
 		return
 	if not is_instance_valid(player):
 		return
@@ -2424,18 +2515,36 @@ func _process(delta: float) -> void:
 		var shimmer := 0.88 + 0.12 * sin(_light_clock * 3.2 + pg_sp.position.x * 0.03)
 		var lit_col := base_col.lerp(Color(0.84, 0.93, 1.0), flash_t)
 		pg_sp.modulate = Color(lit_col.r, lit_col.g, lit_col.b, minf(0.32, base_a * shimmer + flash_t * 0.14))
-	for b_node in get_tree().get_nodes_in_group("burning_barrels"):
+	var low_fx: bool = _is_low_fx_mode()
+	var is_night_lights: bool = GameData.is_night_time()
+	var cam_pos_lights: Vector2 = cam.global_position if is_instance_valid(cam) else player.global_position
+	var light_cull_sq: float = 640.0 * 640.0
+	var low_fx_barrel_sq: float = 420.0 * 420.0
+	_barrel_cache_timer -= delta
+	if _barrel_cache_timer <= 0.0:
+		_barrel_cache_timer = 0.5
+		_refresh_burning_barrels_cache()
+	for b_node in _cached_burning_barrels:
 		if is_instance_valid(b_node):
-			var fg := b_node.get_node_or_null("FireGlow") as PointLight2D
+			var b2d: Node2D = b_node as Node2D
+			var fg: PointLight2D = b_node.get_node_or_null("FireGlow") as PointLight2D
 			if is_instance_valid(fg):
-				fg.energy = (0.22 if _blackout_active else 0.38) + 0.03 * sin(_light_clock * 7.5 + b_node.position.x * 0.05)
+				var b_dist_sq: float = b2d.global_position.distance_squared_to(cam_pos_lights)
+				var barrel_light_on: bool = b_dist_sq <= light_cull_sq and (not low_fx or is_night_lights or phase == "horde" or b_dist_sq <= low_fx_barrel_sq)
+				fg.enabled = barrel_light_on
+				if barrel_light_on:
+					fg.energy = (0.22 if _blackout_active else 0.38) + 0.03 * sin(_light_clock * 7.5 + b2d.position.x * 0.05)
 	for i in range(_streetlamp_lights.size()):
-		if is_instance_valid(_streetlamp_lights[i]):
-			if _blackout_active:
-				_streetlamp_lights[i].energy = 0.0
-			else:
-				var lamp_base := 0.72 if phase == "horde" or phase == "clear" else 0.58
-				_streetlamp_lights[i].energy = lamp_base + 0.04 * sin(_light_clock * (5.0 + float(i) * 0.4) + float(i))
+		var lamp: PointLight2D = _streetlamp_lights[i]
+		if is_instance_valid(lamp):
+			var lamp_dist_sq: float = lamp.global_position.distance_squared_to(cam_pos_lights)
+			var lamp_on: bool = (not _blackout_active) and (lamp_dist_sq <= light_cull_sq) and not (not is_night_lights and phase != "horde" and low_fx)
+			lamp.enabled = lamp_on
+			if lamp_on:
+				var lamp_base: float = 0.72 if phase == "horde" or phase == "clear" else 0.58
+				lamp.energy = lamp_base + 0.04 * sin(_light_clock * (5.0 + float(i) * 0.4) + float(i))
+			elif _blackout_active:
+				lamp.energy = 0.0
 
 	# Sync virtual joystick
 	player.virtual_joy = hud.joy_vector
@@ -2552,9 +2661,15 @@ func _process(delta: float) -> void:
 	hud.update_kills(GameData.run_kills)
 	var can_stomp := player.get_stomp_target() != null
 	hud.update_dash(player.dash_cd, 0.65, can_stomp)
-	hud.update_radio_objective()
+	_radio_obj_timer -= delta
+	if _radio_obj_timer <= 0.0:
+		_radio_obj_timer = 0.25
+		hud.update_radio_objective()
 	_update_rescue_hud(delta)
-	_sync_boss_and_nav_hud()
+	_hud_sync_timer -= delta
+	if _hud_sync_timer <= 0.0:
+		_hud_sync_timer = 0.083
+		_sync_boss_and_nav_hud()
 
 	if _extraction_active:
 		var inside := is_instance_valid(_lz_node) and player.global_position.distance_to(_lz_node.global_position) <= 96.0
@@ -2722,13 +2837,11 @@ func emit_noise(noise_pos: Vector2, radius: float, priority: int = 1) -> void:
 func _update_fog_and_visibility(delta: float) -> void:
 	if not is_instance_valid(_fog_material) or not is_instance_valid(player):
 		return
-	var xform := get_viewport().get_canvas_transform()
-	var player_screen := xform * (player.global_position + Vector2(0.0, -14.0))
-	var is_night := GameData.is_night_time()
-	var lz_pad := props_layer.get_node_or_null("Sector7LZPad") as Node2D
+	var is_night: bool = GameData.is_night_time()
+	var lz_pad: Node2D = props_layer.get_node_or_null("Sector7LZPad") as Node2D
 	if is_instance_valid(lz_pad):
 		lz_pad.modulate.a = 0.0 if (is_night and not _extraction_active) else 1.0
-	var dusk_fog := 0.0
+	var dusk_fog: float = 0.0
 	if is_night:
 		dusk_fog = 0.90 if _blackout_active else 0.78
 	elif GameData.time_of_day >= 17.0:
@@ -2737,72 +2850,89 @@ func _update_fog_and_visibility(delta: float) -> void:
 		dusk_fog = maxf(dusk_fog, 0.92)
 	if _lightning_flash_timer > 0.0:
 		dusk_fog = 0.12
-	var vision_mult := float(GameData.run_bonuses.get("vision_range_mult", 1.0))
-	var panic := clampf(float(player.get("panic_level")), 0.0, 1.0)
-	var cone_range := (SIGHT_CONE_RANGE_NIGHT if is_night else SIGHT_CONE_RANGE_DAY) * vision_mult * lerpf(1.0, 0.82, panic)
-	_fog_material.set_shader_parameter("viewport_size", get_viewport_rect().size)
-	_fog_material.set_shader_parameter("player_screen", player_screen)
-	_fog_material.set_shader_parameter("flashlight_direction", player.get_aim_direction())
-	_fog_material.set_shader_parameter("fog_max_alpha", dusk_fog)
-	_fog_material.set_shader_parameter("cone_range", cone_range)
-	_fog_material.set_shader_parameter("cone_cos_inner", lerpf(0.89, 0.945, panic))
-	_fog_material.set_shader_parameter("cone_cos_outer", lerpf(0.73, 0.84, panic))
-	_fog_material.set_shader_parameter("aura_outer", lerpf(228.0, 168.0, panic))
-	var vp_rect := Rect2(Vector2.ZERO, get_viewport_rect().size).grow(180.0)
-	var barrel_screens := PackedVector2Array()
-	var barrel_idx := 0
-	for barrel in get_tree().get_nodes_in_group("burning_barrels"):
-		if is_instance_valid(barrel) and barrel_idx < 8:
-			var b_screen := xform * (barrel as Node2D).global_position
-			if vp_rect.has_point(b_screen):
-				barrel_screens.append(b_screen)
+	var xform: Transform2D = get_viewport().get_canvas_transform()
+	if not GameData.is_run_active or dusk_fog <= 0.005:
+		if is_instance_valid(_fog_overlay):
+			_fog_overlay.visible = false
+		if is_instance_valid(_fog_viewport):
+			_fog_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		if GameData.is_run_active:
+			_update_entity_visibility(delta, xform, is_night)
+		return
+	if is_instance_valid(_fog_overlay):
+		_fog_overlay.visible = true
+	_fog_update_timer -= delta
+	if _fog_update_timer <= 0.0:
+		_fog_update_timer = 0.066 if _is_low_fx_mode() else 0.033
+		var player_screen: Vector2 = xform * (player.global_position + Vector2(0.0, -14.0))
+		var vision_mult: float = float(GameData.run_bonuses.get("vision_range_mult", 1.0))
+		var panic: float = clampf(float(player.get("panic_level")), 0.0, 1.0)
+		var cone_range: float = (SIGHT_CONE_RANGE_NIGHT if is_night else SIGHT_CONE_RANGE_DAY) * vision_mult * lerpf(1.0, 0.82, panic)
+		_fog_material.set_shader_parameter("viewport_size", get_viewport_rect().size)
+		_fog_material.set_shader_parameter("player_screen", player_screen)
+		_fog_material.set_shader_parameter("flashlight_direction", player.get_aim_direction())
+		_fog_material.set_shader_parameter("fog_max_alpha", dusk_fog)
+		_fog_material.set_shader_parameter("cone_range", cone_range)
+		_fog_material.set_shader_parameter("cone_cos_inner", lerpf(0.89, 0.945, panic))
+		_fog_material.set_shader_parameter("cone_cos_outer", lerpf(0.73, 0.84, panic))
+		_fog_material.set_shader_parameter("aura_outer", lerpf(228.0, 168.0, panic))
+		var vp_rect: Rect2 = Rect2(Vector2.ZERO, get_viewport_rect().size).grow(180.0)
+		var barrel_screens: PackedVector2Array = PackedVector2Array()
+		var barrel_idx: int = 0
+		for barrel in _cached_burning_barrels:
+			if is_instance_valid(barrel) and barrel_idx < 8:
+				var b_screen: Vector2 = xform * (barrel as Node2D).global_position
+				if vp_rect.has_point(b_screen):
+					barrel_screens.append(b_screen)
+					barrel_idx += 1
+		for h in _houses:
+			if is_instance_valid(h) and barrel_idx < 8 and h.has_method("is_generator_powered") and h.is_generator_powered():
+				var g_screen: Vector2 = xform * h.get_generator_world_pos()
+				if vp_rect.has_point(g_screen):
+					barrel_screens.append(g_screen)
+					barrel_idx += 1
+		if is_instance_valid(_chopper_node) and barrel_idx < 8:
+			var c_screen: Vector2 = xform * _chopper_node.global_position
+			if vp_rect.has_point(c_screen):
+				barrel_screens.append(c_screen)
 				barrel_idx += 1
-	for h in _houses:
-		if is_instance_valid(h) and barrel_idx < 8 and h.has_method("is_generator_powered") and h.is_generator_powered():
-			var g_screen: Vector2 = xform * h.get_generator_world_pos()
-			if vp_rect.has_point(g_screen):
-				barrel_screens.append(g_screen)
-				barrel_idx += 1
-	if is_instance_valid(_chopper_node) and barrel_idx < 8:
-		var c_screen: Vector2 = xform * _chopper_node.global_position
-		if vp_rect.has_point(c_screen):
-			barrel_screens.append(c_screen)
-			barrel_idx += 1
-	_fog_material.set_shader_parameter("barrel_count", barrel_idx)
-	while barrel_screens.size() < 8:
-		barrel_screens.append(Vector2(-9999.0, -9999.0))
-	_fog_material.set_shader_parameter("barrel_screens", barrel_screens)
-	var h_rects: Array[Vector4] = []
-	for hd in _house_defs:
-		if h_rects.size() >= 6:
-			break
-		var h_pos: Vector2 = hd["pos"]
-		var h_half: Vector2 = hd["size"] * 0.5
-		var tl: Vector2 = xform * (h_pos - h_half - Vector2(8.0, 8.0))
-		var br: Vector2 = xform * (h_pos + h_half + Vector2(8.0, 18.0))
-		h_rects.append(Vector4(tl.x, tl.y, br.x, br.y))
-	_fog_material.set_shader_parameter("house_count", h_rects.size())
-	while h_rects.size() < 6:
-		h_rects.append(Vector4(-9999.0, -9999.0, -9999.0, -9999.0))
-	_fog_material.set_shader_parameter("house_rects", h_rects)
+		_fog_material.set_shader_parameter("barrel_count", barrel_idx)
+		while barrel_screens.size() < 8:
+			barrel_screens.append(Vector2(-9999.0, -9999.0))
+		_fog_material.set_shader_parameter("barrel_screens", barrel_screens)
+		var h_rects: Array[Vector4] = []
+		for hd in _house_defs:
+			if h_rects.size() >= 6:
+				break
+			var h_pos: Vector2 = hd["pos"]
+			var h_half: Vector2 = hd["size"] * 0.5
+			var tl: Vector2 = xform * (h_pos - h_half - Vector2(8.0, 8.0))
+			var br: Vector2 = xform * (h_pos + h_half + Vector2(8.0, 18.0))
+			h_rects.append(Vector4(tl.x, tl.y, br.x, br.y))
+		_fog_material.set_shader_parameter("house_count", h_rects.size())
+		while h_rects.size() < 6:
+			h_rects.append(Vector4(-9999.0, -9999.0, -9999.0, -9999.0))
+		_fog_material.set_shader_parameter("house_rects", h_rects)
+		if is_instance_valid(_fog_viewport):
+			_fog_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_update_entity_visibility(delta, xform, is_night)
+
+func _update_entity_visibility(delta: float, xform: Transform2D, is_night: bool) -> void:
 	_visibility_update_timer -= delta
 	if _visibility_update_timer > 0.0:
 		return
 	_visibility_update_timer = 0.14
+	var vis_rect: Rect2 = Rect2(Vector2.ZERO, get_viewport_rect().size).grow(48.0)
 	for group in ["pickups", "searchable_containers", "crates", "burning_barrels"]:
 		for entity in get_tree().get_nodes_in_group(group):
 			if is_instance_valid(entity):
-				var screen_position: Vector2 = xform * entity.global_position
-				var on_screen := Rect2(Vector2.ZERO, get_viewport_rect().size).grow(48.0).has_point(screen_position)
+				var entity_2d: Node2D = entity as Node2D
+				var screen_position: Vector2 = xform * entity_2d.global_position
+				var on_screen: bool = vis_rect.has_point(screen_position)
 				if group == "burning_barrels":
-					entity.visible = on_screen and (not is_night or is_world_point_visible_to_player(entity.global_position))
-					if entity.visible:
-						var glow := entity.get_node_or_null("FireGlow") as PointLight2D
-						if is_instance_valid(glow):
-							var t_sec := float(Time.get_ticks_msec()) * 0.009
-							glow.energy = 0.16 + 0.04 * absf(sin(t_sec + entity.position.x * 0.03))
+					entity_2d.visible = on_screen and (not is_night or is_world_point_visible_to_player(entity_2d.global_position))
 				else:
-					entity.visible = on_screen and is_world_point_visible_to_player(entity.global_position)
+					entity_2d.visible = on_screen and is_world_point_visible_to_player(entity_2d.global_position)
 
 func _update_rescue_hud(delta: float) -> void:
 	_rescue_hud_timer -= delta

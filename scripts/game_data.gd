@@ -20,8 +20,9 @@ signal input_mode_changed(mode: String)
 signal bounty_updated(bounty: Dictionary)
 signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
+signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.9.0"
+const GAME_VERSION: String = "2.10.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -266,6 +267,8 @@ var active_input_mode: String = "kbm"
 var unlocked_medals: Array[String] = []
 var screen_shake_enabled: bool = true
 var damage_numbers_enabled: bool = true
+var low_fx_mode: bool = false
+var show_fps_counter: bool = false
 var operator_stats: Dictionary = {
 	"swat": {"kills": 0, "best_wave": 0, "extractions": 0},
 	"scout": {"kills": 0, "best_wave": 0, "extractions": 0},
@@ -355,6 +358,16 @@ func set_screen_shake_enabled(enabled: bool) -> void:
 
 func set_damage_numbers_enabled(enabled: bool) -> void:
 	damage_numbers_enabled = enabled
+	save_game()
+
+func set_low_fx_mode(enabled: bool) -> void:
+	low_fx_mode = enabled
+	perf_settings_changed.emit()
+	save_game()
+
+func set_show_fps_counter(enabled: bool) -> void:
+	show_fps_counter = enabled
+	perf_settings_changed.emit()
 	save_game()
 
 func set_input_mode(mode: String) -> void:
@@ -2467,6 +2480,8 @@ func save_game() -> void:
 	cfg.set_value("meta", "operator_stats", operator_stats)
 	cfg.set_value("settings", "screen_shake_enabled", screen_shake_enabled)
 	cfg.set_value("settings", "damage_numbers_enabled", damage_numbers_enabled)
+	cfg.set_value("settings", "low_fx_mode", low_fx_mode)
+	cfg.set_value("settings", "show_fps_counter", show_fps_counter)
 	for k in meta_upgrades.keys():
 		cfg.set_value("upgrades", k, meta_upgrades[k])
 	for sk in camp_upgrades.keys():
@@ -2510,6 +2525,8 @@ func save_game() -> void:
 			"operator_stats": operator_stats,
 			"screen_shake_enabled": screen_shake_enabled,
 			"damage_numbers_enabled": damage_numbers_enabled,
+			"low_fx_mode": low_fx_mode,
+			"show_fps_counter": show_fps_counter,
 			"meta_upgrades": meta_upgrades,
 			"camp_upgrades": camp_upgrades,
 			"quest_claimed": quest_claimed,
@@ -2589,6 +2606,8 @@ func load_save() -> void:
 					_normalize_operator_stats(saved.get("operator_stats", null))
 					screen_shake_enabled = bool(saved.get("screen_shake_enabled", true))
 					damage_numbers_enabled = bool(saved.get("damage_numbers_enabled", true))
+					low_fx_mode = bool(saved.get("low_fx_mode", false))
+					show_fps_counter = bool(saved.get("show_fps_counter", false))
 					for k in meta_upgrades.keys():
 						meta_upgrades[k] = int(saved.get("meta_upgrades", {}).get(k, 0))
 					var saved_camp: Dictionary = saved.get("camp_upgrades", {}) as Dictionary
@@ -2662,6 +2681,8 @@ func load_save() -> void:
 	_normalize_operator_stats(cfg.get_value("meta", "operator_stats", {}))
 	screen_shake_enabled = bool(cfg.get_value("settings", "screen_shake_enabled", true))
 	damage_numbers_enabled = bool(cfg.get_value("settings", "damage_numbers_enabled", true))
+	low_fx_mode = bool(cfg.get_value("settings", "low_fx_mode", false))
+	show_fps_counter = bool(cfg.get_value("settings", "show_fps_counter", false))
 	meta_upgrades["ammo_scavenge"] = int(cfg.get_value("upgrades", "ammo_scavenge", cfg.get_value("upgrades", "damage", 0)))
 	meta_upgrades["stamina"] = int(cfg.get_value("upgrades", "stamina", cfg.get_value("upgrades", "magnet", 0)))
 	for k in ["hp", "speed", "armor", "greed"]:

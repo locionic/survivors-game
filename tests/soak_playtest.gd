@@ -42,6 +42,9 @@ var _metrics: Dictionary = {
 	"elites_slain": 0,
 	"elite_affixes_seen": [],
 	"intel_logs_unlocked": [],
+	"active_point_lights_day": 0,
+	"active_point_lights_night": 0,
+	"avg_step_ms": 0.0,
 }
 var _can_capture: bool = false
 
@@ -482,6 +485,8 @@ func _ready() -> void:
 	var saved_total_shocks: int = GameData.total_thermal_shocks
 	var saved_total_elites: int = GameData.total_elites_slain
 	var saved_night_cond: String = GameData.active_night_condition
+	var saved_low_fx: bool = GameData.low_fx_mode
+	var saved_show_fps: bool = GameData.show_fps_counter
 
 	var main_scene := load("res://scenes/main.tscn") as PackedScene
 	var arena := main_scene.instantiate()
@@ -533,6 +538,14 @@ func _ready() -> void:
 	_audit_map_doorways(arena, "sector_7")
 	arena._sync_boss_and_nav_hud()
 	_audit_hud_ui(arena.hud, "s7_day_hud")
+	var day_step_t0: int = Time.get_ticks_usec()
+	var day_step_n: int = 20
+	for _s14_tick: int in range(day_step_n):
+		arena._process(0.016)
+	var day_step_elapsed_ms: float = float(Time.get_ticks_usec() - day_step_t0) / 1000.0
+	_metrics["avg_step_ms"] = snappedf(day_step_elapsed_ms / float(day_step_n), 0.01)
+	if arena.has_method("get_active_point_light_count"):
+		_metrics["active_point_lights_day"] = int(arena.call("get_active_point_light_count"))
 	await _record_frame("s7_day_spawn", "Sector 7 — Day 1 Spawn & Street Props", 3)
 
 	# ---------------------------------------------------------
@@ -736,6 +749,8 @@ func _ready() -> void:
 			arena._spawn_zombie("screamer", 120.0)
 			arena._spawn_zombie("spitter", 145.0)
 			arena._process(0.05)
+			if wave_i == 4 and arena.has_method("get_active_point_light_count"):
+				_metrics["active_point_lights_night"] = int(arena.call("get_active_point_light_count"))
 			if wave_i == 3:
 				arena.trigger_grid_blackout(6.0)
 				await _record_frame("s7_night3_blackout", "Night 3 — Grid Blackout", 3)
@@ -975,6 +990,8 @@ func _ready() -> void:
 	GameData.total_thermal_shocks = saved_total_shocks
 	GameData.total_elites_slain = saved_total_elites
 	GameData.active_night_condition = saved_night_cond
+	GameData.low_fx_mode = saved_low_fx
+	GameData.show_fps_counter = saved_show_fps
 	GameData.save_game()
 
 	arena._clear_entities()

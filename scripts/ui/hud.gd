@@ -125,10 +125,19 @@ var pause_sfx_lbl: Label
 var pause_sfx_slider: HSlider
 var pause_shake_btn: Button
 var pause_dmg_btn: Button
+var pause_perf_btn: Button
 var pause_resume_btn: Button
 var pause_intel_btn: Button
 var pause_restart_btn: Button
 var pause_lobby_btn: Button
+var fps_lbl: Label
+var _fps_refresh_timer: float = 0.0
+var _last_clock_key: String = ""
+var _last_kills_shown: int = -1
+var _last_kills_locale: String = ""
+var _last_dash_key: String = ""
+var _last_noise_key: String = ""
+var _last_nav_sig: String = ""
 
 var joy_base: Control
 var joy_knob: ColorRect
@@ -176,6 +185,7 @@ func _ready() -> void:
 	GameData.bim_updated.connect(func(bid, ch, mch): update_bim(bid, ch, mch))
 	GameData.fever_updated.connect(func(fever_lvl, _ab): update_fever(fever_lvl))
 	GameData.locale_changed.connect(func(_l: String) -> void:
+		_reset_dirty_caches()
 		_refresh_static_labels()
 		update_radio_objective()
 		_refresh_onboarding_labels()
@@ -187,9 +197,15 @@ func _ready() -> void:
 	)
 	if GameData.has_signal("input_mode_changed"):
 		GameData.connect("input_mode_changed", func(_m: String) -> void:
+			_reset_dirty_caches()
 			_refresh_static_labels()
 			_refresh_onboarding_labels()
 			_refresh_status_debuff_label()
+		)
+	if GameData.has_signal("perf_settings_changed"):
+		GameData.connect("perf_settings_changed", func() -> void:
+			_refresh_volume_labels()
+			_refresh_fps_counter(true)
 		)
 	var cur_bounty: Variant = GameData.get("active_bounty")
 	if cur_bounty is Dictionary and not (cur_bounty as Dictionary).is_empty():
@@ -197,6 +213,15 @@ func _ready() -> void:
 	var cur_cond: Variant = GameData.get("active_night_condition")
 	if cur_cond is String and not (cur_cond as String).is_empty():
 		update_night_condition(cur_cond as String)
+	_refresh_fps_counter(true)
+
+func _reset_dirty_caches() -> void:
+	_last_clock_key = ""
+	_last_kills_shown = -1
+	_last_kills_locale = ""
+	_last_dash_key = ""
+	_last_noise_key = ""
+	_last_nav_sig = ""
 
 func _current_input_mode() -> String:
 	var val: Variant = GameData.get("active_input_mode")
@@ -598,6 +623,26 @@ func _build_ui() -> void:
 
 	right_hb.add_theme_constant_override("separation", 6)
 	right_pill.add_child(right_hb)
+
+	fps_lbl = Label.new()
+	fps_lbl.name = "FpsCounterLabel"
+	fps_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	fps_lbl.offset_left = -156
+	fps_lbl.offset_right = -20
+	fps_lbl.offset_top = 84
+	fps_lbl.offset_bottom = 102
+	fps_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	fps_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	fps_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fps_lbl.add_theme_font_size_override("font_size", 10)
+	fps_lbl.add_theme_color_override("font_color", Color("#86EFAC"))
+	fps_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+	fps_lbl.add_theme_constant_override("outline_size", 2)
+	if UITheme.bold_font():
+		fps_lbl.add_theme_font_override("font", UITheme.bold_font())
+	fps_lbl.text = "FPS: 0 | L: 0"
+	fps_lbl.visible = GameData.get("show_fps_counter") == true
+	root.add_child(fps_lbl)
 
 	planks_lbl = Label.new()
 	planks_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1209,7 +1254,8 @@ func _build_ui() -> void:
 	pause_shake_btn.name = "PauseShakeBtn"
 	pause_shake_btn.custom_minimum_size = Vector2(0, 28)
 	pause_shake_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pause_shake_btn.add_theme_font_size_override("font_size", 10)
+	pause_shake_btn.clip_text = true
+	pause_shake_btn.add_theme_font_size_override("font_size", 9)
 	pause_shake_btn.pressed.connect(func():
 		GameData.set_screen_shake_enabled(not GameData.screen_shake_enabled)
 		SoundFX.play("click", 0.04, -5.0)
@@ -1221,13 +1267,29 @@ func _build_ui() -> void:
 	pause_dmg_btn.name = "PauseDmgNumsBtn"
 	pause_dmg_btn.custom_minimum_size = Vector2(0, 28)
 	pause_dmg_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pause_dmg_btn.add_theme_font_size_override("font_size", 10)
+	pause_dmg_btn.clip_text = true
+	pause_dmg_btn.add_theme_font_size_override("font_size", 9)
 	pause_dmg_btn.pressed.connect(func():
 		GameData.set_damage_numbers_enabled(not GameData.damage_numbers_enabled)
 		SoundFX.play("click", 0.04, -5.0)
 		_refresh_volume_labels()
 	)
 	settings_row.add_child(pause_dmg_btn)
+
+	pause_perf_btn = Button.new()
+	pause_perf_btn.name = "PausePerfBtn"
+	pause_perf_btn.custom_minimum_size = Vector2(0, 28)
+	pause_perf_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pause_perf_btn.clip_text = true
+	pause_perf_btn.add_theme_font_size_override("font_size", 9)
+	pause_perf_btn.pressed.connect(func():
+		var next_low_fx: bool = not (GameData.get("low_fx_mode") == true)
+		if GameData.has_method("set_low_fx_mode"):
+			GameData.call("set_low_fx_mode", next_low_fx)
+		SoundFX.play("click", 0.04, -5.0)
+		_refresh_volume_labels()
+	)
+	settings_row.add_child(pause_perf_btn)
 
 	var perks_box := PanelContainer.new()
 	perks_box.name = "PausePerksBox"
@@ -1502,6 +1564,7 @@ func _refresh_volume_labels() -> void:
 			UITheme.CYAN if GameData.screen_shake_enabled else UITheme.BORDER,
 			UITheme.CYAN if GameData.screen_shake_enabled else UITheme.MUTED
 		)
+		_style_header_button(pause_shake_btn)
 	if is_instance_valid(pause_dmg_btn):
 		pause_dmg_btn.text = GameData.t(
 			"DMG NUMS: %s" % ("ON" if GameData.damage_numbers_enabled else "OFF"),
@@ -1513,6 +1576,20 @@ func _refresh_volume_labels() -> void:
 			UITheme.CYAN if GameData.damage_numbers_enabled else UITheme.BORDER,
 			UITheme.CYAN if GameData.damage_numbers_enabled else UITheme.MUTED
 		)
+		_style_header_button(pause_dmg_btn)
+	if is_instance_valid(pause_perf_btn):
+		var low_fx: bool = GameData.get("low_fx_mode") == true
+		pause_perf_btn.text = GameData.t(
+			"FX: FAST" if low_fx else "FX: FULL",
+			"H.ỨNG: NHẸ" if low_fx else "H.ỨNG: ĐẦY"
+		)
+		UITheme.style_button(
+			pause_perf_btn,
+			Color("#261A0A") if low_fx else Color("#0E293B"),
+			UITheme.AMBER if low_fx else UITheme.CYAN,
+			UITheme.AMBER if low_fx else UITheme.CYAN
+		)
+		_style_header_button(pause_perf_btn)
 
 func _style_header_button(button: Button) -> void:
 	for state in ["normal", "hover", "pressed", "disabled"]:
@@ -1597,19 +1674,47 @@ func update_xp(cur: float, req: float, lv: int) -> void:
 	pass
 
 func update_wave(wave_num: int, time_left: float) -> void:
+	_last_clock_key = ""
 	wave_lbl.text = GameData.t("WAVE %d / %d", "ĐỢT %d / %d") % [wave_num, GameData.MAX_WAVES]
 	if is_instance_valid(phase_lbl):
 		phase_lbl.text = GameData.t("NIGHT %d", "ĐÊM %d") % wave_num
 	timer_lbl.text = "%ds" % int(ceil(maxf(0.0, time_left)))
 	timer_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 
+func _refresh_fps_counter(force: bool = false) -> void:
+	if not is_instance_valid(fps_lbl):
+		return
+	var show_fps: bool = GameData.get("show_fps_counter") == true
+	fps_lbl.visible = show_fps
+	if not show_fps:
+		return
+	var fps_val: int = int(Engine.get_frames_per_second())
+	var light_count: int = 0
+	var arena_node: Node = get_tree().current_scene if get_tree() else null
+	if is_instance_valid(arena_node) and arena_node.has_method("get_active_point_light_count"):
+		light_count = int(arena_node.call("get_active_point_light_count"))
+	elif is_instance_valid(get_parent()) and get_parent().has_method("get_active_point_light_count"):
+		light_count = int(get_parent().call("get_active_point_light_count"))
+	var fps_text: String = "FPS: %d | L: %d" % [fps_val, light_count]
+	if force or fps_lbl.text != fps_text:
+		fps_lbl.text = fps_text
+
 func _process(delta: float) -> void:
 	if not _controls_hint_hidden and is_instance_valid(_controls_hint_panel):
-		var player := get_tree().get_first_node_in_group("player") as CharacterBody2D
+		var player: CharacterBody2D = get_tree().get_first_node_in_group("player") as CharacterBody2D
 		if is_instance_valid(player) and player.velocity.length() > 10.0:
 			_controls_hint_move_t += delta
 			if _controls_hint_move_t >= 12.0:
 				_fade_controls_hint()
+	if is_instance_valid(fps_lbl):
+		var show_fps: bool = GameData.get("show_fps_counter") == true
+		if show_fps:
+			_fps_refresh_timer += delta
+			if not fps_lbl.visible or _fps_refresh_timer >= 0.25:
+				_fps_refresh_timer = 0.0
+				_refresh_fps_counter()
+		elif fps_lbl.visible:
+			fps_lbl.visible = false
 
 func _fade_controls_hint() -> void:
 	if _controls_hint_hidden:
@@ -1624,6 +1729,7 @@ func _fade_controls_hint() -> void:
 		)
 
 func update_phase(phase: String, wave_num: int, time_left: float) -> void:
+	_last_clock_key = ""
 	if (phase != "scavenge" or wave_num > 1) and not _controls_hint_hidden:
 		_fade_controls_hint()
 	if GameData.endless_mode:
@@ -1647,10 +1753,24 @@ func update_phase(phase: String, wave_num: int, time_left: float) -> void:
 			timer_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 
 func update_clock(day: int, hour_float: float, is_night: bool) -> void:
-	var h := int(floorf(hour_float)) % 24
-	var m := int(floorf((hour_float - floorf(hour_float)) * 60.0)) % 60
-	if is_instance_valid(timer_lbl):
+	var h: int = int(floorf(hour_float)) % 24
+	var m: int = int(floorf((hour_float - floorf(hour_float)) * 60.0)) % 60
+	if is_instance_valid(timer_lbl) and timer_lbl.visible:
 		timer_lbl.visible = false
+	if (not is_night) and (not GameData.endless_mode) and is_instance_valid(night_cond_lbl) and night_cond_lbl.visible:
+		night_cond_lbl.visible = false
+	var clock_key: String = "%s|%d|%d|%02d:%02d|%d|%s" % [
+		GameData.locale,
+		1 if GameData.endless_mode else 0,
+		GameData.current_wave if GameData.endless_mode else day,
+		h,
+		m,
+		1 if is_night else 0,
+		_last_night_cond
+	]
+	if clock_key == _last_clock_key:
+		return
+	_last_clock_key = clock_key
 	if GameData.endless_mode:
 		wave_lbl.text = GameData.t("ENDLESS — WAVE %d", "VÔ TẬN — ĐỢT %d") % GameData.current_wave
 		wave_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
@@ -1661,8 +1781,6 @@ func update_clock(day: int, hour_float: float, is_night: bool) -> void:
 	else:
 		wave_lbl.text = GameData.t("DAY %d • %02d:%02d — SCAVENGE", "NGÀY %d • %02d:%02d — LỤC SOÁT") % [day, h, m]
 		wave_lbl.add_theme_color_override("font_color", UITheme.AMBER)
-		if is_instance_valid(night_cond_lbl):
-			night_cond_lbl.visible = false
 
 func update_night_condition(cond_id: String) -> void:
 	_last_night_cond = cond_id
@@ -1696,6 +1814,7 @@ func update_night_condition(cond_id: String) -> void:
 	night_cond_lbl.visible = true
 
 func update_wave_overtime(wave_num: int) -> void:
+	_last_clock_key = ""
 	wave_lbl.text = GameData.t("WAVE %d — OVERTIME", "ĐỢT %d — BÙ GIỜ") % wave_num
 	phase_lbl.text = GameData.t("NIGHT %d • OVERTIME", "ĐÊM %d • BÙ GIỜ") % wave_num
 	timer_lbl.text = GameData.t("DEFEAT THE BOSS!", "HẠ GỤC TRÙM!")
@@ -1905,9 +2024,18 @@ func update_dash(cd: float, max_cd: float, can_stomp: bool = false) -> void:
 	var ratio: float = clampf(1.0 - cd / maxf(0.01, max_cd), 0.0, 1.0)
 	if is_instance_valid(dash_bar):
 		dash_bar.value = ratio
-	var shove_key: String = "A" if _current_input_mode() == "gamepad" else "SPACE"
+	var ready_now: bool = cd <= 0.01
+	var cd_tenths: int = 0 if ready_now else int(round(cd * 10.0))
+	var input_mode: String = _current_input_mode()
+	var dash_key: String = "%s|%s|%d|%d|%d" % [GameData.locale, input_mode, 1 if ready_now else 0, 1 if can_stomp else 0, cd_tenths]
+	if dash_key == _last_dash_key:
+		if ready_now and can_stomp and is_instance_valid(dash_lbl):
+			dash_lbl.modulate.a = 0.72 + 0.28 * absf(sin(float(Time.get_ticks_msec()) * 0.010))
+		return
+	_last_dash_key = dash_key
+	var shove_key: String = "A" if input_mode == "gamepad" else "SPACE"
 	if is_instance_valid(dash_lbl):
-		if cd <= 0.01:
+		if ready_now:
 			if can_stomp:
 				dash_lbl.text = GameData.t("[%s] STOMP" % shove_key, "[%s] GIẪM" % shove_key)
 				dash_lbl.add_theme_color_override("font_color", UITheme.AMBER)
@@ -1924,9 +2052,34 @@ func update_dash(cd: float, max_cd: float, can_stomp: bool = false) -> void:
 			dash_lbl.visible = false
 			dash_lbl.modulate.a = 1.0
 	if is_instance_valid(touch_shove_btn):
-		touch_shove_btn.text = GameData.t("STM", "GIẪM") if (cd <= 0.01 and can_stomp) else GameData.t("SHV", "ĐẨY")
+		touch_shove_btn.text = GameData.t("STM", "GIẪM") if (ready_now and can_stomp) else GameData.t("SHV", "ĐẨY")
 
 func update_nav_markers(markers: Array[Dictionary]) -> void:
+	var sig_parts: PackedStringArray = PackedStringArray()
+	sig_parts.append("%s|%d|%d|%d|%d|%d" % [
+		GameData.locale,
+		1 if (is_instance_valid(rescue_panel) and rescue_panel.visible) else 0,
+		1 if (is_instance_valid(bounty_panel) and bounty_panel.visible) else 0,
+		1 if (is_instance_valid(onboarding_panel) and onboarding_panel.visible) else 0,
+		1 if (is_instance_valid(boss_panel) and boss_panel.visible) else 0,
+		1 if (is_instance_valid(minimap_panel) and minimap_panel.visible) else 0
+	])
+	for m: Dictionary in markers:
+		var d_v: Variant = m.get("dir", Vector2.ZERO)
+		var d: Vector2 = d_v as Vector2 if d_v is Vector2 else Vector2.ZERO
+		var c_v: Variant = m.get("color", Color.WHITE)
+		var c_rgba: int = (c_v as Color).to_rgba32() if c_v is Color else 0
+		sig_parts.append("%d,%d,%d,%s,%d" % [
+			int(round(d.x * 50.0)),
+			int(round(d.y * 50.0)),
+			int(m.get("dist_m", -1)),
+			str(m.get("label", "")),
+			c_rgba
+		])
+	var nav_sig: String = ";".join(sig_parts)
+	if nav_sig == _last_nav_sig:
+		return
+	_last_nav_sig = nav_sig
 	_nav_markers = markers
 	if _nav_overlay:
 		_nav_overlay.queue_redraw()
@@ -2040,27 +2193,44 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 	return positions
 
 func update_kills(k: int) -> void:
+	if k == _last_kills_shown and _last_kills_locale == GameData.locale:
+		return
+	_last_kills_shown = k
+	_last_kills_locale = GameData.locale
 	if is_instance_valid(kills_lbl):
 		kills_lbl.text = GameData.t("KILLS: %d", "HẠ: %d") % k
 
 func update_noise(rating: float, stealth_active: bool = false) -> void:
 	if not is_instance_valid(noise_bar) or not is_instance_valid(noise_state_lbl):
 		return
-	noise_bar.value = clampf(rating, 0.0, 100.0)
-	noise_value_lbl.text = "%d%%" % int(round(noise_bar.value))
-	var state_color := UITheme.CYAN if stealth_active and rating < 35.0 else UITheme.GREEN
-	if rating >= 75.0:
+	var clamped: float = clampf(rating, 0.0, 100.0)
+	var pct: int = int(round(clamped))
+	var tier: int = 2 if clamped >= 75.0 else (1 if clamped >= 35.0 else 0)
+	var input_mode: String = _current_input_mode()
+	var noise_key: String = "%s|%s|%d|%d|%d" % [GameData.locale, input_mode, pct, tier, 1 if stealth_active else 0]
+	if noise_key == _last_noise_key:
+		if tier == 2:
+			var pulse_col: Color = UITheme.CRIMSON
+			pulse_col.a = 0.7 + 0.3 * sin(float(Time.get_ticks_msec()) * 0.008)
+			_noise_fill.bg_color = pulse_col
+			noise_state_lbl.add_theme_color_override("font_color", pulse_col)
+		return
+	_last_noise_key = noise_key
+	noise_bar.value = clamped
+	noise_value_lbl.text = "%d%%" % pct
+	var state_color: Color = UITheme.CYAN if stealth_active and tier == 0 else UITheme.GREEN
+	if tier == 2:
 		state_color = UITheme.CRIMSON
-		var pulse := 0.7 + 0.3 * sin(float(Time.get_ticks_msec()) * 0.008)
+		var pulse: float = 0.7 + 0.3 * sin(float(Time.get_ticks_msec()) * 0.008)
 		state_color.a = pulse
-	elif rating >= 35.0:
+	elif tier == 1:
 		state_color = UITheme.AMBER
 	_noise_fill.bg_color = state_color
-	noise_state_lbl.text = GameData.t("SWARM", "BẦY") if rating >= 75.0 else (GameData.t("ALERT", "ỒN") if rating >= 35.0 else (GameData.t("HIDE", "ẨN") if stealth_active else GameData.t("QUIET", "YÊN")))
+	noise_state_lbl.text = GameData.t("SWARM", "BẦY") if tier == 2 else (GameData.t("ALERT", "ỒN") if tier == 1 else (GameData.t("HIDE", "ẨN") if stealth_active else GameData.t("QUIET", "YÊN")))
 	noise_state_lbl.add_theme_color_override("font_color", state_color)
 	if is_instance_valid(stealth_badge_lbl):
 		stealth_badge_lbl.visible = stealth_active
-		var crouch_k: String = "L3" if _current_input_mode() == "gamepad" else "C"
+		var crouch_k: String = "L3" if input_mode == "gamepad" else "C"
 		stealth_badge_lbl.text = GameData.t("[%s] STEALTH • LOW NOISE" % crouch_k, "[%s] LÉN LÚT • ÍT ỒN" % crouch_k)
 
 func pulse_noise_meter(strength: float = 1.0) -> void:
@@ -2433,6 +2603,7 @@ func _weapon_slot_style(border: Color) -> StyleBoxFlat:
 	return style
 
 func update_extraction(time_left: float, inside: bool) -> void:
+	_last_clock_key = ""
 	wave_lbl.text = GameData.t("EXTRACTION LZ ACTIVE", "ĐIỂM GIẢI CỨU ĐANG MỞ")
 	phase_lbl.text = GameData.t("FINAL NIGHT • LZ", "ĐÊM CUỐI • ĐIỂM RÚT")
 	if inside:
@@ -2802,6 +2973,13 @@ func set_pause_menu_visible(show_pause: bool) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_F3:
+		var next_fps: bool = not (GameData.get("show_fps_counter") == true)
+		if GameData.has_method("set_show_fps_counter"):
+			GameData.call("set_show_fps_counter", next_fps)
+		_refresh_fps_counter(true)
+		get_viewport().set_input_as_handled()
 		return
 	if end_overlay.visible:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:

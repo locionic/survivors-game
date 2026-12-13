@@ -77,6 +77,7 @@ var _facing_dir_str: String = "down"
 var _step_noise_t: float = 0.0
 var _noise_rings: Array[Dictionary] = []
 var _noise_ring_tex: Texture2D = null
+var _was_drawing_overlay: bool = false
 var _base_sprite_modulate: Color = Color.WHITE
 var _last_facing_left: bool = false
 var _current_hop: float = 0.0
@@ -1005,7 +1006,11 @@ func _physics_process(delta: float) -> void:
 	_animate_body(delta, move_vec)
 	_process_weapons(delta)
 	_process_bim_regen(delta)
-	queue_redraw()
+	var firearm: Dictionary = _firearm_slot()
+	var needs_draw: bool = (not _noise_rings.is_empty()) or (not firearm.is_empty() and float(firearm.get("reload_timer", 0.0)) > 0.0)
+	if needs_draw or _was_drawing_overlay:
+		queue_redraw()
+	_was_drawing_overlay = needs_draw
 
 func _draw() -> void:
 	if _noise_ring_tex == null and ResourceLoader.exists("res://assets/textures/fx/fx_noise_ring.png"):

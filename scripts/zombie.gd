@@ -19,8 +19,14 @@ var _dmg_cd: float = 0.0
 var _spit_cd: float = 2.0
 var _boss_cd: float = 3.2
 var _boss_charge_t: float = 0.0
+var _boss_charge_windup: float = 0.0
+var _boss_charge_pending_dur: float = 0.0
 var _boss_charge_dir: Vector2 = Vector2.ZERO
+var _boss_charge_line: Line2D = null
 var _boss_slamming: bool = false
+var _setup_applied: bool = false
+var _applied_wave: int = 1
+var _applied_danger: int = 0
 var _anim_t: float = randf() * TAU
 var _death_direction: Vector2 = Vector2.UP
 var _barricade_attack_cd: float = 0.0
@@ -95,13 +101,17 @@ var sleeper_house: HouseBuilding = null
 var burn_timer: float = 0.0
 var burn_dps: float = 0.0
 var _cryo_melt_callout_ms: int = -2000
+var _frost_armor_callout_ms: int = -2000
 var _burn_tick_t: float = 0.0
 var bleed_timer: float = 0.0
 var bleed_dps: float = 4.0
 var _bleed_tick_t: float = 0.0
 var emp_slow_timer: float = 0.0
+var _corpse_chain_depth: int = 0
 static var _wildfire_spreading: bool = false
 static var _detonating_corpse: bool = false
+static var _corpse_chain_window_ms: int = 0
+static var _corpse_chain_bursts: int = 0
 
 const MAX_CORPSES: int = 25
 static var _corpse_pool: Array[Node2D] = []
@@ -125,10 +135,15 @@ func _ready() -> void:
 	ai_state = AIState.IDLE if randf() < 0.45 else AIState.WANDER
 	_wander_wait = randf_range(0.6, 2.2)
 	_wander_target = _pick_wander_point()
-	_shadow_node = UITheme.make_ground_shadow(Vector2(16.0, 6.5) * (1.55 if is_boss else 1.0), 14.0, 0.42)
+	_shadow_node = UITheme.make_ground_shadow(Vector2(16.0, 6.5), 14.0, 0.42)
 	add_child(_shadow_node)
-	_configure_kind()
-	var arena := get_tree().current_scene if get_tree() else null
+	if _setup_applied:
+		_shadow_node.scale = Vector2(1.55, 1.55) if is_boss else Vector2.ONE
+		if sprite:
+			_apply_zombie_spriteframes(sprite, _get_spriteframes_id())
+	else:
+		_configure_kind()
+	var arena: Node = get_tree().current_scene if get_tree() else null
 	if is_instance_valid(arena) and arena.has_method("is_world_point_visible_to_player"):
 		_target_visible = arena.is_world_point_visible_to_player(global_position)
 		_vis_alpha = 1.0 if _target_visible else 0.0
@@ -137,15 +152,33 @@ func _ready() -> void:
 
 func setup(z_kind: String, wave_num: int, danger: int) -> void:
 	kind = z_kind
+	_applied_wave = maxi(1, wave_num)
+	_applied_danger = maxi(0, danger)
 	_configure_kind()
-	var wave_mult := 1.0 + float(wave_num - 1) * 0.22
-	var danger_mult := 1.0 + float(danger) * 0.35
+	var wave_mult: float = 1.0 + float(_applied_wave - 1) * (0.10 if is_boss else 0.16)
+	var danger_mult: float = 1.0 + float(_applied_danger) * (0.25 if is_boss else 0.28)
 	max_hp *= wave_mult * danger_mult
 	hp = max_hp
-	speed *= 1.0 + float(danger) * 0.12
+	speed *= 1.0 + float(_applied_danger) * 0.10
+	_setup_applied = true
+
+func _get_spriteframes_id() -> String:
+	match kind:
+		"breacher":
+			return "zombie_breacher" if ResourceLoader.exists("res://assets/textures/custom/zombie_breacher_spriteframes.tres") else "zombie_bloater"
+		"screamer":
+			return "zombie_screamer" if ResourceLoader.exists("res://assets/textures/custom/zombie_screamer_spriteframes.tres") else "zombie_runner"
+		"cryo_boss":
+			return "cryo_boss" if ResourceLoader.exists("res://assets/textures/custom/cryo_boss_spriteframes.tres") else "night_boss"
+		"juggernaut_boss":
+			return "juggernaut_boss" if ResourceLoader.exists("res://assets/textures/custom/juggernaut_boss_spriteframes.tres") else "night_boss"
+		"alpha", "boss":
+			return "night_boss"
+		_:
+			return "zombie_%s" % kind
 
 func _configure_kind() -> void:
-	var sf_id := "zombie_%s" % kind
+	var sf_id: String = _get_spriteframes_id()
 	scale = Vector2.ONE
 	is_boss = false
 	match kind:
@@ -159,27 +192,23 @@ func _configure_kind() -> void:
 			max_hp = 42.0; speed = 68.0; contact_dmg = 12.0; xp_drop = 18.0; gold_drop = 6
 		"breacher":
 			max_hp = 150.0; speed = 52.0; contact_dmg = 18.0; xp_drop = 28.0; gold_drop = 9
-			sf_id = "zombie_breacher" if ResourceLoader.exists("res://assets/textures/custom/zombie_breacher_spriteframes.tres") else "zombie_bloater"
 		"screamer":
 			max_hp = 22.0; speed = 118.0; contact_dmg = 7.0; xp_drop = 16.0; gold_drop = 6
-			sf_id = "zombie_screamer" if ResourceLoader.exists("res://assets/textures/custom/zombie_screamer_spriteframes.tres") else "zombie_runner"
 		"cryo_boss":
 			is_boss = true
 			max_hp = 1150.0; speed = 98.0; contact_dmg = 28.0; xp_drop = 140.0; gold_drop = 52
-			sf_id = "cryo_boss" if ResourceLoader.exists("res://assets/textures/custom/cryo_boss_spriteframes.tres") else "night_boss"
 		"juggernaut_boss":
 			is_boss = true
 			max_hp = 1250.0; speed = 72.0; contact_dmg = 32.0; xp_drop = 150.0; gold_drop = 55
-			sf_id = "juggernaut_boss" if ResourceLoader.exists("res://assets/textures/custom/juggernaut_boss_spriteframes.tres") else "night_boss"
 		"alpha":
 			is_boss = true
 			max_hp = 260.0; speed = 104.0; contact_dmg = 16.0; xp_drop = 65.0; gold_drop = 30
-			sf_id = "night_boss"
 		"boss":
 			is_boss = true
 			max_hp = 950.0; speed = 92.0; contact_dmg = 24.0; xp_drop = 120.0; gold_drop = 45
-			sf_id = "night_boss"
 	hp = max_hp
+	if is_instance_valid(_shadow_node):
+		_shadow_node.scale = Vector2(1.55, 1.55) if is_boss else Vector2.ONE
 	if sprite:
 		_apply_zombie_spriteframes(sprite, sf_id)
 
@@ -397,7 +426,7 @@ func _physics_process(delta: float) -> void:
 		if _burn_tick_t <= 0.0:
 			_burn_tick_t = 0.5
 			_spawn_dot_particle(Color("#FB923C"))
-			take_damage(maxf(2.0, burn_dps * 0.5), global_position, false, 0.0)
+			take_damage(maxf(2.0, burn_dps * 0.5), global_position, false, 0.0, 99, true)
 			if is_dead:
 				return
 	if bleed_timer > 0.0:
@@ -406,7 +435,7 @@ func _physics_process(delta: float) -> void:
 		if _bleed_tick_t <= 0.0:
 			_bleed_tick_t = 0.5
 			_spawn_dot_particle(Color("#DC2626"))
-			take_damage(maxf(1.5, bleed_dps * 0.5), global_position, false, 0.0)
+			take_damage(maxf(1.5, bleed_dps * 0.5), global_position, false, 0.0, 99, true)
 			if is_dead:
 				return
 	if emp_slow_timer > 0.0:
@@ -501,7 +530,7 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		_animate_zombie(delta, Vector2.ZERO)
 		return
-	var mid_attack := _boss_slamming or _boss_charge_t > 0.0 or _dmg_cd > 0.35
+	var mid_attack: bool = _boss_slamming or _boss_charge_windup > 0.0 or _boss_charge_t > 0.0 or _dmg_cd > 0.35
 	if kind == "screamer" and _screamer_pending_shriek:
 		_screamer_telegraph = maxf(0.0, _screamer_telegraph - delta)
 		if _screamer_telegraph <= 0.0:
@@ -672,9 +701,24 @@ func _physics_process(delta: float) -> void:
 		_process_boss_attacks(delta, player, to_p, dist)
 		if _boss_slamming:
 			desired_vel = knockback * 0.25
+		elif _boss_charge_windup > 0.0:
+			_boss_charge_windup = maxf(0.0, _boss_charge_windup - delta)
+			desired_vel = knockback * 0.15
+			if _boss_charge_windup <= 0.0:
+				if is_instance_valid(_boss_charge_line):
+					_boss_charge_line.queue_free()
+				_boss_charge_line = null
+				_boss_charge_t = _boss_charge_pending_dur
+				if kind == "juggernaut_boss":
+					SoundFX.play("juggernaut_charge", 0.10, -4.0)
+				elif kind == "cryo_boss":
+					SoundFX.play("zombie_groan", 0.10, -2.0, 1.18)
+				else:
+					SoundFX.play("zombie_groan", 0.1, 0.0)
 		elif _boss_charge_t > 0.0:
 			_boss_charge_t -= delta
-			desired_vel = _boss_charge_dir * (speed * 2.7)
+			var charge_mult: float = 2.25 if kind == "alpha" else 2.45
+			desired_vel = _boss_charge_dir * (speed * charge_mult)
 		else:
 			desired_vel = dir * move_speed + knockback
 	elif kind == "spitter" and ai_state == AIState.CHASE and dist < 240.0 and _can_see_player_cached:
@@ -1288,18 +1332,18 @@ func _spawn_toxic_puddle(pos: Vector2) -> void:
 			var p := get_tree().get_first_node_in_group("player")
 			if is_instance_valid(p) and p.global_position.distance_to(puddle.global_position) < 34.0:
 				if p.has_method("take_damage"):
-					p.take_damage(6.0)
+					p.take_damage(6.0, false)
 		)
 	var tw := puddle.create_tween()
 	tw.tween_interval(3.0)
 	tw.tween_property(puddle, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(puddle.queue_free)
 
-func _trigger_boss_slam(player: Node2D, slam_radius: float, dmg: float, ring_col: Color, hit_barricades: bool, chill_target: bool) -> void:
+func _trigger_boss_slam(player: Node2D, slam_radius: float, dmg: float, ring_col: Color, hit_barricades: bool, chill_target: bool, windup_dur: float = 0.80, spawn_puddles: bool = false) -> void:
 	_boss_slamming = true
-	var slam_pos := global_position
-	var arena := get_tree().current_scene
-	var outer_ring := Line2D.new()
+	var slam_pos: Vector2 = global_position
+	var arena: Node = get_tree().current_scene
+	var outer_ring: Line2D = Line2D.new()
 	outer_ring.width = 3.0
 	outer_ring.default_color = Color(ring_col.r, ring_col.g, ring_col.b, 0.92)
 	outer_ring.closed = true
@@ -1309,8 +1353,8 @@ func _trigger_boss_slam(player: Node2D, slam_radius: float, dmg: float, ring_col
 	outer_ring.z_index = -2
 	arena.add_child(outer_ring)
 
-	var fill_disk := Polygon2D.new()
-	var fpts := PackedVector2Array()
+	var fill_disk: Polygon2D = Polygon2D.new()
+	var fpts: PackedVector2Array = PackedVector2Array()
 	for i in range(32):
 		fpts.append(Vector2.from_angle((TAU / 32.0) * float(i)) * slam_radius)
 	fill_disk.polygon = fpts
@@ -1320,8 +1364,8 @@ func _trigger_boss_slam(player: Node2D, slam_radius: float, dmg: float, ring_col
 	fill_disk.z_index = -2
 	arena.add_child(fill_disk)
 
-	var dur := 0.68
-	var tw := fill_disk.create_tween()
+	var dur: float = maxf(0.45, windup_dur)
+	var tw: Tween = fill_disk.create_tween()
 	tw.tween_property(fill_disk, "scale", Vector2.ONE, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(fill_disk, "color:a", 0.56, dur)
 	tw.tween_callback(func():
@@ -1338,74 +1382,113 @@ func _trigger_boss_slam(player: Node2D, slam_radius: float, dmg: float, ring_col
 				arena.add_screen_shake(15.0 if hit_barricades else 12.0)
 			if arena.has_method("spawn_boss_slam_vfx"):
 				arena.spawn_boss_slam_vfx(slam_pos, slam_radius, ring_col, kind == "cryo_boss")
+		if spawn_puddles:
+			var base_ang: float = randf() * TAU
+			_spawn_toxic_puddle(slam_pos + Vector2.from_angle(base_ang) * 65.0)
+			_spawn_toxic_puddle(slam_pos + Vector2.from_angle(base_ang + PI) * 65.0)
 		if is_instance_valid(player) and player.global_position.distance_to(slam_pos) <= slam_radius + 5.0:
 			if player.has_method("take_damage"):
 				player.take_damage(dmg)
 			if chill_target:
 				if player.has_method("apply_cryo_chill"):
-					player.apply_cryo_chill(2.4)
-				FloatingText.spawn(player.global_position + Vector2(0.0, -34.0), GameData.t("CRYO CHILL!", "ĐÓNG BĂNG!"), Color("#22D3EE"), 13)
+					player.apply_cryo_chill(1.8)
+				FloatingText.spawn(player.global_position + Vector2(0.0, -34.0), GameData.t("CRYO CHILL!", "LẠNH CÓNG!"), Color("#22D3EE"), 13)
 		if hit_barricades:
 			for barricade in get_tree().get_nodes_in_group("barricades"):
 				if is_instance_valid(barricade) and barricade.global_position.distance_to(slam_pos) <= slam_radius + 5.0 and barricade.has_method("take_damage"):
 					barricade.take_damage(85.0)
 	)
 
+func _start_boss_charge(dir: Vector2, charge_dur: float, lane_col: Color) -> void:
+	_boss_charge_dir = dir.normalized() if dir.length_squared() > 0.01 else Vector2.RIGHT
+	_boss_charge_windup = 0.45
+	_boss_charge_pending_dur = charge_dur
+	if is_instance_valid(_boss_charge_line):
+		_boss_charge_line.queue_free()
+	var lane: Line2D = Line2D.new()
+	lane.width = 24.0
+	lane.default_color = Color(lane_col.r, lane_col.g, lane_col.b, 0.30)
+	lane.z_index = -2
+	lane.add_point(Vector2.ZERO)
+	lane.add_point(_boss_charge_dir * 260.0)
+	add_child(lane)
+	_boss_charge_line = lane
+	var ltw: Tween = lane.create_tween()
+	ltw.tween_property(lane, "default_color:a", 0.68, 0.45)
+
 func _process_boss_attacks(delta: float, player: Node2D, to_p: Vector2, dist: float) -> void:
-	if _boss_slamming or _boss_charge_t > 0.0:
+	if _boss_slamming or _boss_charge_windup > 0.0 or _boss_charge_t > 0.0:
 		if _boss_charge_t > 0.0 and Engine.get_process_frames() % 4 == 0:
-			var arena := get_tree().current_scene
+			var arena: Node = get_tree().current_scene
 			if arena and arena.has_method("spawn_impact_sparks"):
-				var trail_col := Color("#22D3EE") if kind == "cryo_boss" else (Color("#F97316") if kind == "juggernaut_boss" else Color("#4ADE80"))
+				var trail_col: Color = Color("#22D3EE") if kind == "cryo_boss" else (Color("#F97316") if kind == "juggernaut_boss" else Color("#4ADE80"))
 				arena.spawn_impact_sparks(global_position, _boss_charge_dir, trail_col, 2)
 		return
 	_boss_cd -= delta
 	if _boss_cd > 0.0:
 		return
-	_boss_cd = 3.5
+	var phase2: bool = hp <= max_hp * 0.5
 	if kind == "juggernaut_boss":
-		if dist < 190.0:
-			_trigger_boss_slam(player, 180.0, contact_dmg * 1.5, Color("#F97316"), true, false)
+		_boss_cd = 3.8
+		if dist < 175.0:
+			_trigger_boss_slam(player, 165.0, 42.0, Color("#F97316"), true, false, 0.95, false)
 			return
-		_boss_charge_dir = to_p.normalized() if dist > 1.0 else Vector2.RIGHT
-		_boss_charge_t = 0.78
-		SoundFX.play("juggernaut_charge", 0.10, -4.0)
+		_start_boss_charge(to_p if dist > 1.0 else Vector2.RIGHT, 0.78, Color("#F97316"))
 		return
 	if kind == "cryo_boss":
-		if dist < 175.0:
-			_trigger_boss_slam(player, 165.0, contact_dmg * 1.35, Color("#22D3EE"), false, true)
+		_boss_cd = 3.6
+		if dist < 160.0:
+			_trigger_boss_slam(player, 150.0, 34.0, Color("#22D3EE"), false, true, 0.86, false)
 			return
-		_boss_charge_dir = to_p.normalized() if dist > 1.0 else Vector2.RIGHT
-		_boss_charge_t = 0.68
-		SoundFX.play("zombie_groan", 0.10, -2.0, 1.18)
+		_start_boss_charge(to_p if dist > 1.0 else Vector2.RIGHT, 0.68, Color("#22D3EE"))
 		return
-	if dist < 145.0:
-		_trigger_boss_slam(player, 125.0, 30.0, Color("#EF4444"), false, false)
+	if kind == "alpha":
+		_boss_cd = 4.0
+		if dist < 130.0:
+			_trigger_boss_slam(player, 115.0, 20.0, Color("#EF4444"), false, false, 0.72, false)
+		else:
+			_start_boss_charge(to_p if dist > 1.0 else Vector2.RIGHT, 0.50, Color("#EF4444"))
+		return
+	# Sector 7 Apex Bio-Titan ("boss")
+	_boss_cd = 3.0 if phase2 else 3.5
+	if dist < 150.0:
+		_trigger_boss_slam(player, 140.0, 32.0, Color("#4ADE80"), false, false, 0.80, phase2)
 	else:
-		_boss_charge_dir = to_p.normalized() if dist > 1.0 else Vector2.RIGHT
-		_boss_charge_t = 0.55
-		SoundFX.play("zombie_groan", 0.1, 0.0)
+		_start_boss_charge(to_p if dist > 1.0 else Vector2.RIGHT, 0.55, Color("#4ADE80"))
 
 func take_stomp_damage(amount: float, from_pos: Vector2, is_crit: bool = false) -> void:
 	if is_dead:
 		return
-	take_damage(amount, from_pos, is_crit, 0.0)
+	take_damage(amount, from_pos, is_crit, 0.0, 2, false)
 	if not is_dead:
 		_squash_scale = Vector2(1.24, 0.72)
 		knockdown_t = maxf(knockdown_t, 0.90)
 
-func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool = false, knockback_force: float = 140.0) -> void:
+func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool = false, knockback_force: float = 140.0, pierce_level: int = 1, is_explosive: bool = false) -> void:
 	if is_dead:
 		return
-	if kind == "cryo_boss" and burn_timer > 0.0:
-		amount *= 1.20
+	if kind == "cryo_boss":
+		if burn_timer > 0.0:
+			amount *= 1.25
+		elif not is_crit and not is_explosive:
+			amount *= 0.70
+			var now_ms: int = Time.get_ticks_msec()
+			if now_ms - _frost_armor_callout_ms >= 1200:
+				_frost_armor_callout_ms = now_ms
+				FloatingText.spawn(global_position + Vector2(0.0, -44.0), GameData.t("FROST ARMOR", "GIÁP BĂNG"), Color("#67E8F9"), 12)
+	elif kind == "breacher":
+		if pierce_level <= 1 and not is_crit and not is_explosive:
+			amount *= 0.75
+	elif kind == "juggernaut_boss":
+		if hp <= max_hp * 0.5 and pierce_level <= 1 and not is_explosive:
+			amount *= 0.80
 	hp -= amount
 	if from_pos != Vector2.ZERO:
 		_death_direction = (global_position - from_pos).normalized()
-		var kb_cap := 35.0 if is_boss else (55.0 if kind == "breacher" else knockback_force)
-		var push := _death_direction * kb_cap
+		var kb_cap: float = 35.0 if is_boss else (55.0 if kind == "breacher" else knockback_force)
+		var push: Vector2 = _death_direction * kb_cap
 		knockback += push
-		var arena := get_tree().current_scene
+		var arena: Node = get_tree().current_scene
 		if arena and arena.has_method("spawn_blood_decal"):
 			arena.spawn_blood_decal(global_position, _death_direction)
 	_squash_scale = Vector2(0.86, 1.15)
@@ -1417,19 +1500,20 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 			wake_sleeper(from_pos)
 		else:
 			enter_investigate(from_pos, 3, 6.0, false)
-	var hit_arena := get_tree().current_scene
-	if hit_arena and hit_arena.has_method("trigger_hitstop"):
-		hit_arena.trigger_hitstop(0.035)
+	if is_crit or hp <= 0.0:
+		var hit_arena: Node = get_tree().current_scene
+		if hit_arena and hit_arena.has_method("trigger_hitstop"):
+			hit_arena.trigger_hitstop(0.022)
 	if sprite:
 		if _hit_shader == null:
 			_hit_shader = Shader.new()
 			_hit_shader.code = "shader_type canvas_item;\nuniform float flash : hint_range(0.0, 1.0) = 0.0;\nvoid fragment() { vec4 c = texture(TEXTURE, UV); COLOR = vec4(mix(c.rgb, vec3(1.0, 0.94, 0.94), flash), c.a); }"
 		if not (sprite.material is ShaderMaterial):
-			var sm := ShaderMaterial.new()
+			var sm: ShaderMaterial = ShaderMaterial.new()
 			sm.shader = _hit_shader
 			sprite.material = sm
 		(sprite.material as ShaderMaterial).set_shader_parameter("flash", 1.0)
-		var tw := create_tween()
+		var tw: Tween = create_tween()
 		tw.tween_method(func(v: float): if is_instance_valid(sprite): (sprite.material as ShaderMaterial).set_shader_parameter("flash", v), 1.0, 0.0, 0.06)
 	FloatingText.spawn(global_position + Vector2(0, -14), str(int(round(amount))) + ("!" if is_crit else ""), UITheme.AMBER if is_crit else Color.WHITE, 16 if is_crit else 13)
 	_spawn_hit_sparks(from_pos, is_crit)
@@ -1458,63 +1542,97 @@ func _spawn_hit_sparks(from_pos: Vector2, is_crit: bool) -> void:
 		tw.parallel().tween_property(p, "modulate:a", 0.0, 0.22)
 		tw.tween_callback(p.queue_free)
 
+func _trigger_corpse_detonation(was_burning: bool, was_bleeding: bool, src_burn_dps: float, src_bleed_dps: float, chain_depth: int) -> void:
+	if _detonating_corpse:
+		return
+	var now_ms: int = Time.get_ticks_msec()
+	if now_ms - _corpse_chain_window_ms >= 1000:
+		_corpse_chain_window_ms = now_ms
+		_corpse_chain_bursts = 0
+	if chain_depth > 0 and _corpse_chain_bursts >= 4:
+		return
+	_corpse_chain_bursts += 1
+	_detonating_corpse = true
+	var blast_dmg: float = 32.0 * float(GameData.run_bonuses.get("damage_mult", 1.0))
+	var next_depth: int = chain_depth + 1
+	var tree: SceneTree = get_tree()
+	if tree:
+		for other in tree.get_nodes_in_group("zombies"):
+			if other == self or not is_instance_valid(other) or bool(other.get("is_dead")):
+				continue
+			var other_z: Node2D = other as Node2D
+			if other_z.global_position.distance_to(global_position) <= 95.0:
+				if other.get("_corpse_chain_depth") != null:
+					other.set("_corpse_chain_depth", maxi(int(other.get("_corpse_chain_depth")), next_depth))
+				if was_burning and other.has_method("apply_burn"):
+					other.apply_burn(2.5, maxf(6.0, src_burn_dps))
+				if was_bleeding and other.has_method("apply_bleed"):
+					other.apply_bleed(3.0, maxf(4.0, src_bleed_dps))
+				if other.has_method("take_damage"):
+					other.take_damage(blast_dmg, global_position, false, 160.0, 1, true)
+	var d_scene: Node = tree.current_scene if tree else null
+	if is_instance_valid(d_scene):
+		var ring: Polygon2D = Polygon2D.new()
+		var rpts: PackedVector2Array = PackedVector2Array()
+		for ri in range(18):
+			rpts.append(Vector2.from_angle((TAU / 18.0) * float(ri)) * 95.0)
+		ring.polygon = rpts
+		ring.color = Color(0.98, 0.35, 0.16, 0.55) if was_burning else Color(0.88, 0.14, 0.22, 0.55)
+		ring.global_position = global_position
+		ring.scale = Vector2(0.2, 0.2)
+		ring.z_index = 6
+		d_scene.add_child(ring)
+		var rtw: Tween = ring.create_tween()
+		rtw.tween_property(ring, "scale", Vector2.ONE, 0.18)
+		rtw.parallel().tween_property(ring, "modulate:a", 0.0, 0.22)
+		rtw.tween_callback(ring.queue_free)
+		if d_scene.has_method("add_screen_shake"):
+			d_scene.add_screen_shake(4.0)
+	SoundFX.play("explosion", 0.08, -7.0, 1.35)
+	FloatingText.spawn(global_position + Vector2(0, -24), GameData.t("VOLATILE BLOOD!", "MÁU NỔ!"), UITheme.CRIMSON, 13)
+	_detonating_corpse = false
+
 func _die() -> void:
 	if is_dead:
 		return
 	is_dead = true
+	_boss_charge_windup = 0.0
+	_boss_charge_t = 0.0
+	if is_instance_valid(_boss_charge_line):
+		_boss_charge_line.queue_free()
+	_boss_charge_line = null
 	# Pyro Passive: Wildfire Ignition — burning zombies erupt & spread flames on death
 	if burn_timer > 0.0 and GameData.selected_operator == "pyro" and not _wildfire_spreading:
 		_wildfire_spreading = true
-		var spread_count := 0
+		var spread_count: int = 0
 		for other in get_tree().get_nodes_in_group("zombies"):
-			if other == self or not is_instance_valid(other) or other.get("is_dead"):
+			if other == self or not is_instance_valid(other) or bool(other.get("is_dead")):
 				continue
 			if (other as Node2D).global_position.distance_to(global_position) <= 85.0:
 				if other.has_method("apply_burn"):
 					other.apply_burn(2.6, maxf(10.0, burn_dps * 0.85))
 				if other.has_method("take_damage"):
-					other.take_damage(12.0 * float(GameData.run_bonuses.get("fire_damage_mult", 1.0)), global_position, false, 40.0)
+					other.take_damage(12.0 * float(GameData.run_bonuses.get("fire_damage_mult", 1.0)), global_position, false, 40.0, 1, true)
 				spread_count += 1
 				if spread_count >= 4:
 					break
 		if spread_count > 0:
 			FloatingText.spawn(global_position + Vector2(0, -24), GameData.t("WILDFIRE!", "CHÁY LAN!"), Color("#FB923C"), 13)
 		_wildfire_spreading = false
-	if GameData.has_perk("corpse_detonation") and (burn_timer > 0.0 or bleed_timer > 0.0) and not _detonating_corpse:
-		_detonating_corpse = true
-		var was_burning := burn_timer > 0.0
-		var was_bleeding := bleed_timer > 0.0
-		for other in get_tree().get_nodes_in_group("zombies"):
-			if other == self or not is_instance_valid(other) or other.get("is_dead"):
-				continue
-			if (other as Node2D).global_position.distance_to(global_position) <= 95.0:
-				if was_burning and other.has_method("apply_burn"):
-					other.apply_burn(2.5, maxf(6.0, burn_dps))
-				if was_bleeding and other.has_method("apply_bleed"):
-					other.apply_bleed(3.0, maxf(4.0, bleed_dps))
-				if other.has_method("take_damage"):
-					other.take_damage(38.0, global_position, true, 160.0)
-		var d_scene := get_tree().current_scene
-		if d_scene:
-			var ring := Polygon2D.new()
-			var rpts := PackedVector2Array()
-			for ri in range(18):
-				rpts.append(Vector2.from_angle((TAU / 18.0) * float(ri)) * 95.0)
-			ring.polygon = rpts
-			ring.color = Color(0.98, 0.35, 0.16, 0.55) if was_burning else Color(0.88, 0.14, 0.22, 0.55)
-			ring.global_position = global_position
-			ring.scale = Vector2(0.2, 0.2)
-			ring.z_index = 6
-			d_scene.add_child(ring)
-			var rtw := ring.create_tween()
-			rtw.tween_property(ring, "scale", Vector2.ONE, 0.18)
-			rtw.parallel().tween_property(ring, "modulate:a", 0.0, 0.22)
-			rtw.tween_callback(ring.queue_free)
-			if d_scene.has_method("add_screen_shake"):
-				d_scene.add_screen_shake(4.0)
-		SoundFX.play("explosion", 0.08, -7.0, 1.35)
-		FloatingText.spawn(global_position + Vector2(0, -24), GameData.t("VOLATILE BLOOD!", "MÁU NỔ!"), UITheme.CRIMSON, 13)
-		_detonating_corpse = false
+	if GameData.has_perk("corpse_detonation") and (burn_timer > 0.0 or bleed_timer > 0.0):
+		var was_burning: bool = burn_timer > 0.0
+		var was_bleeding: bool = bleed_timer > 0.0
+		var snap_burn: float = burn_dps
+		var snap_bleed: float = bleed_dps
+		if _corpse_chain_depth == 0 and not _detonating_corpse:
+			_trigger_corpse_detonation(was_burning, was_bleeding, snap_burn, snap_bleed, 0)
+		elif _corpse_chain_depth == 1:
+			var tree_ref: SceneTree = get_tree()
+			if tree_ref:
+				tree_ref.create_timer(0.08).timeout.connect(func():
+					if is_instance_valid(self):
+						_trigger_corpse_detonation(was_burning, was_bleeding, snap_burn, snap_bleed, 1)
+				)
 	if is_boss:
 		AdManager.notify_happytime()
 	var arena := get_tree().current_scene
@@ -1580,9 +1698,20 @@ func _die() -> void:
 				scene.call_deferred("add_child", material)
 
 		if randf() < (0.025 if not is_boss else 0.45):
-			var ammo := PICKUP_SCENE.instantiate() as Pickup
-			var ammo_type: String = ["9mm", "shells", "rifle"][randi() % 3]
-			var amount := randi_range(2, 5) if ammo_type == "shells" else randi_range(4, 8)
+			var ammo: Pickup = PICKUP_SCENE.instantiate() as Pickup
+			var player_ammo_type: String = ""
+			for w_entry in GameData.equipped_weapons:
+				if w_entry is Dictionary:
+					var wid: String = str((w_entry as Dictionary).get("id", ""))
+					var atype: String = GameData.ammo_type_for_weapon(wid)
+					if not atype.is_empty():
+						player_ammo_type = atype
+						break
+			var fallback_pool: Array[String] = ["9mm", "shells", "rifle", "bolts"]
+			if is_boss or kind == "bloater":
+				fallback_pool.append("heavy")
+			var ammo_type: String = player_ammo_type if (not player_ammo_type.is_empty() and randf() < 0.60) else fallback_pool[randi() % fallback_pool.size()]
+			var amount: int = (randi_range(1, 2) if is_boss else 1) if ammo_type == "heavy" else (randi_range(2, 4) if ammo_type == "bolts" else (randi_range(2, 5) if ammo_type == "shells" else randi_range(4, 8)))
 			ammo.setup("ammo", amount, {"ammo_type": ammo_type})
 			ammo.global_position = global_position + Vector2(10, 6)
 			scene.call_deferred("add_child", ammo)

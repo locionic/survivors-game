@@ -231,7 +231,8 @@ func _update_near_label(show: bool) -> void:
 		var wdata: Dictionary = GameData.WEAPONS.get(weapon_id, GameData.WEAPONS["pistol"])
 		var wname := GameData.t(wdata["name_en"], wdata["name_vi"])
 		if GameData.equipped_weapons.size() >= GameData.MAX_WEAPON_SLOTS and GameData.loot_weapon_would_full(weapon_id, weapon_tier):
-			_near_lbl.set_prompt("[F] SWAP %s T%d" % [wname, weapon_tier], UITheme.AMBER)
+			var interact_key: String = GameData.prompt_key("interact") if GameData.has_method("prompt_key") else "F"
+			_near_lbl.set_prompt("[%s] SWAP %s T%d" % [interact_key, wname, weapon_tier], UITheme.AMBER)
 		else:
 			_near_lbl.set_prompt("%s T%d" % [wname, weapon_tier], UITheme.TIER_COLORS[clampi(weapon_tier - 1, 0, 3)])
 	elif kind == "gear":
@@ -259,13 +260,19 @@ func _material_name(id: String) -> String:
 	return GameData.t(str(localized[0]), str(localized[1]))
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _swap_ready and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F:
+	if not _swap_ready:
+		return
+	var swap_pressed: bool = (
+		(event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_F)
+		or (event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed and (event as InputEventJoypadButton).button_index == JOY_BUTTON_X)
+	)
+	if swap_pressed:
 		get_viewport().set_input_as_handled()
-		var refund := GameData.swap_lowest_weapon(weapon_id, weapon_tier)
+		var refund: int = GameData.swap_lowest_weapon(weapon_id, weapon_tier)
 		if refund >= 0:
 			SoundFX.play("shop_buy", 0.08, -2.0)
 			var wdata: Dictionary = GameData.WEAPONS.get(weapon_id, GameData.WEAPONS["pistol"])
-			FloatingText.spawn(global_position, "SWAPPED: %s T%d" % [GameData.t(wdata["name_en"], wdata["name_vi"]), weapon_tier], UITheme.AMBER, 15)
+			FloatingText.spawn(global_position, "SWAPPED: %s T%d" % [GameData.t(str(wdata["name_en"]), str(wdata["name_vi"])), weapon_tier], UITheme.AMBER, 15)
 			FloatingText.spawn(global_position + Vector2(0, -18), "+%d SCRAP" % refund, UITheme.AMBER, 13)
 			queue_free()
 

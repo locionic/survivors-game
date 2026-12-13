@@ -213,4 +213,4 @@ static func style_button(btn: Button, bg: Color = CARD_BG, border: Color = BORDE
 	pressed.border_width_bottom = 1
 	btn.add_theme_stylebox_override("pressed", pressed)
 	btn.add_theme_stylebox_override("disabled", make_btn(Color("#0D1219"), Color("#1E293B")))
-	btn.add_theme_color_override("font_disabled_color", Color("#475569"))
+	btn.add_theme_color_override("font_disabled_color", Color("#7A8BA3"))

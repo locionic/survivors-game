@@ -26,6 +26,7 @@ var hp_lbl: Label
 var xp_bar: ProgressBar
 var stamina_bar: ProgressBar
 var stamina_lbl: Label
+var status_debuff_pill: PanelContainer
 var bleeding_lbl: Label
 var noise_bar: ProgressBar
 var noise_state_lbl: Label
@@ -79,6 +80,11 @@ var _event_banner_tween: Tween
 var _streak_panel: PanelContainer
 var _streak_lbl: Label
 var _streak_tween: Tween
+var _medal_toast_panel: PanelContainer
+var _medal_toast_lbl: Label
+var _medal_toast_tween: Tween
+var _cryo_chill_active: bool = false
+var _last_bleeding: bool = false
 var _radio_speaker_lbl: Label
 var _radio_msg_lbl: Label
 var _radio_portrait: TextureRect
@@ -103,6 +109,8 @@ var _last_end_victory: bool = false
 var pause_overlay: PanelContainer
 var pause_title_lbl: Label
 var pause_subtitle_lbl: Label
+var pause_controls_lbl: Label
+var pause_perks_lbl: Label
 var pause_bgm_lbl: Label
 var pause_bgm_slider: HSlider
 var pause_sfx_lbl: Label
@@ -132,6 +140,13 @@ var minimap_title_lbl: Label
 var _minimap_canvas: Control
 var _minimap_data: Dictionary = {}
 var _minimap_enabled: bool = true
+var _last_minimap_tag: String = "SEC-7"
+
+const SHORT_BIM_NAMES: Dictionary = {
+	"molotov": ["MOLOTOV", "MOLOTOV"],
+	"nail_bomb": ["NAIL BOMB", "BOM ĐINH"],
+	"firecracker": ["DECOY", "PHÁO"]
+}
 
 var touch_action_bar: VBoxContainer
 var touch_interact_btn: Button
@@ -149,11 +164,29 @@ func _ready() -> void:
 	GameData.arsenal_updated.connect(func(w): update_guns(w))
 	GameData.bim_updated.connect(func(bid, ch, mch): update_bim(bid, ch, mch))
 	GameData.fever_updated.connect(func(fever_lvl, _ab): update_fever(fever_lvl))
-	GameData.locale_changed.connect(func(_l):
+	GameData.locale_changed.connect(func(_l: String) -> void:
 		_refresh_static_labels()
 		update_radio_objective()
 		_refresh_onboarding_labels()
+		_refresh_status_debuff_label()
 	)
+	if GameData.has_signal("input_mode_changed"):
+		GameData.connect("input_mode_changed", func(_m: String) -> void:
+			_refresh_static_labels()
+			_refresh_onboarding_labels()
+			_refresh_status_debuff_label()
+		)
+
+func _current_input_mode() -> String:
+	var val: Variant = GameData.get("active_input_mode")
+	if val is String and not (val as String).is_empty():
+		return val as String
+	return "kbm"
+
+func _prompt_key(action_name: String, fallback: String) -> String:
+	if GameData.has_method("prompt_key"):
+		return str(GameData.call("prompt_key", action_name))
+	return fallback
 
 func _build_ui() -> void:
 	var root := Control.new()
@@ -165,7 +198,7 @@ func _build_ui() -> void:
 	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var vignette_shader := Shader.new()
-	vignette_shader.code = "shader_type canvas_item;\nuniform float hp_intensity = 0.0;\nuniform float fever_intensity = 0.0;\nuniform float panic_intensity = 0.0;\nuniform float heartbeat_pulse = 0.0;\nvoid fragment() {\n\tfloat edge_dist = min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y));\n\tfloat vignette = 1.0 - smoothstep(0.0, 0.28, edge_dist);\n\tfloat hp_pulse = 0.76 + 0.24 * sin(TIME * 4.8);\n\tfloat fever_pulse = 0.72 + 0.28 * sin(TIME * 3.1);\n\tfloat hp_a = hp_intensity * hp_pulse;\n\tfloat fv_a = fever_intensity * fever_pulse;\n\tfloat base_a = vignette * max(hp_a, fv_a * 0.85);\n\tfloat panic_edge = 1.0 - smoothstep(0.0, mix(0.24, 0.36, panic_intensity), edge_dist);\n\tfloat panic_a = panic_edge * panic_intensity * (0.45 + 0.55 * heartbeat_pulse);\n\tfloat total_a = clamp(max(base_a, panic_a), 0.0, 0.85);\n\tvec3 hp_col = vec3(0.84, 0.04, 0.03);\n\tvec3 fv_col = vec3(0.45, 0.78, 0.08);\n\tvec3 panic_col = vec3(0.14, 0.02, 0.04);\n\tfloat mix_t = (hp_a + fv_a > 0.001) ? (fv_a / (hp_a + fv_a)) : 0.0;\n\tvec3 base_col = mix(hp_col, fv_col, mix_t);\n\tfloat panic_mix = (base_a + panic_a > 0.001) ? (panic_a / (base_a + panic_a)) : 0.0;\n\tCOLOR = vec4(mix(base_col, panic_col, panic_mix), total_a);\n}"
+	vignette_shader.code = "shader_type canvas_item;\nuniform float hp_intensity = 0.0;\nuniform float fever_intensity = 0.0;\nuniform float panic_intensity = 0.0;\nuniform float heartbeat_pulse = 0.0;\nuniform float cryo_intensity = 0.0;\nvoid fragment() {\n\tfloat edge_dist = min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y));\n\tfloat vignette = 1.0 - smoothstep(0.0, 0.28, edge_dist);\n\tfloat hp_pulse = 0.76 + 0.24 * sin(TIME * 4.8);\n\tfloat fever_pulse = 0.72 + 0.28 * sin(TIME * 3.1);\n\tfloat cryo_pulse = 0.78 + 0.22 * sin(TIME * 3.8);\n\tfloat hp_a = hp_intensity * hp_pulse;\n\tfloat fv_a = fever_intensity * fever_pulse;\n\tfloat cryo_a = cryo_intensity * cryo_pulse;\n\tfloat base_a = vignette * max(hp_a, fv_a * 0.85);\n\tfloat cryo_edge = vignette * cryo_a * 0.90;\n\tfloat panic_edge = 1.0 - smoothstep(0.0, mix(0.24, 0.36, panic_intensity), edge_dist);\n\tfloat panic_a = panic_edge * panic_intensity * (0.45 + 0.55 * heartbeat_pulse);\n\tfloat total_a = clamp(max(max(base_a, panic_a), cryo_edge), 0.0, 0.85);\n\tvec3 hp_col = vec3(0.84, 0.04, 0.03);\n\tvec3 fv_col = vec3(0.45, 0.78, 0.08);\n\tvec3 panic_col = vec3(0.14, 0.02, 0.04);\n\tvec3 cryo_col = vec3(0.18, 0.78, 0.96);\n\tfloat mix_t = (hp_a + fv_a > 0.001) ? (fv_a / (hp_a + fv_a)) : 0.0;\n\tvec3 base_col = mix(hp_col, fv_col, mix_t);\n\tfloat panic_mix = (base_a + panic_a > 0.001) ? (panic_a / (base_a + panic_a)) : 0.0;\n\tvec3 combined_col = mix(base_col, panic_col, panic_mix);\n\tfloat pre_a = max(base_a, panic_a);\n\tfloat cryo_mix = (pre_a + cryo_edge > 0.001) ? (cryo_edge / (pre_a + cryo_edge)) : 0.0;\n\tCOLOR = vec4(mix(combined_col, cryo_col, cryo_mix), total_a);\n}"
 	_vignette_material = ShaderMaterial.new()
 	_vignette_material.shader = vignette_shader
 	vignette.material = _vignette_material
@@ -182,16 +215,27 @@ func _build_ui() -> void:
 	root.add_child(left_backdrop)
 
 	_controls_hint_panel = PanelContainer.new()
-	_controls_hint_panel.position = Vector2(12, 126)
-	_controls_hint_panel.custom_minimum_size = Vector2(296, 24)
+	_controls_hint_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_controls_hint_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_controls_hint_panel.offset_left = 12
+	_controls_hint_panel.offset_right = 304
+	_controls_hint_panel.offset_top = -36
+	_controls_hint_panel.offset_bottom = -12
 	_controls_hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_controls_hint_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.BORDER, 4, 1))
+	var hint_sb: StyleBoxFlat = UITheme.make_panel(UITheme.PANEL_BG, UITheme.BORDER, 4, 1)
+	hint_sb.content_margin_left = 8
+	hint_sb.content_margin_right = 8
+	hint_sb.content_margin_top = 4
+	hint_sb.content_margin_bottom = 4
+	_controls_hint_panel.add_theme_stylebox_override("panel", hint_sb)
 	root.add_child(_controls_hint_panel)
 
 	controls_hint_lbl = Label.new()
+	controls_hint_lbl.custom_minimum_size = Vector2(274, 0)
+	controls_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	controls_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	controls_hint_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	controls_hint_lbl.add_theme_font_size_override("font_size", 9)
+	controls_hint_lbl.add_theme_font_size_override("font_size", 10)
 	controls_hint_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 	if UITheme.bold_font():
 		controls_hint_lbl.add_theme_font_override("font", UITheme.bold_font())
@@ -327,12 +371,33 @@ func _build_ui() -> void:
 	stealth_badge_lbl.visible = false
 	bars_vb.add_child(stealth_badge_lbl)
 
+	status_debuff_pill = PanelContainer.new()
+	status_debuff_pill.name = "StatusDebuffPill"
+	status_debuff_pill.custom_minimum_size = Vector2(200, 0)
+	status_debuff_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var debuff_sb := StyleBoxFlat.new()
+	debuff_sb.bg_color = Color(0.04, 0.06, 0.10, 0.90)
+	debuff_sb.border_color = UITheme.CRIMSON
+	debuff_sb.set_border_width_all(1)
+	debuff_sb.set_corner_radius_all(5)
+	debuff_sb.content_margin_left = 6
+	debuff_sb.content_margin_right = 6
+	debuff_sb.content_margin_top = 3
+	debuff_sb.content_margin_bottom = 3
+	status_debuff_pill.add_theme_stylebox_override("panel", debuff_sb)
+	status_debuff_pill.visible = false
+	bars_vb.add_child(status_debuff_pill)
+
 	bleeding_lbl = Label.new()
 	bleeding_lbl.text = ""
-	bleeding_lbl.add_theme_font_size_override("font_size", 10)
+	bleeding_lbl.custom_minimum_size = Vector2(188, 0)
+	bleeding_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bleeding_lbl.add_theme_font_size_override("font_size", 11)
 	bleeding_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
+	bleeding_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+	bleeding_lbl.add_theme_constant_override("outline_size", 2)
 	bleeding_lbl.visible = false
-	bars_vb.add_child(bleeding_lbl)
+	status_debuff_pill.add_child(bleeding_lbl)
 
 	var objective_panel := _make_status_pill(Vector2(200, 24))
 	bars_vb.add_child(objective_panel)
@@ -486,7 +551,7 @@ func _build_ui() -> void:
 	UITheme.style_button(aim_btn, UITheme.CARD_BG, UITheme.CYAN, UITheme.TEXT)
 	_style_header_button(aim_btn)
 	aim_btn.pressed.connect(func(): emit_signal("aim_mode_toggled"))
-	_position_header_button(aim_btn, 98, 166)
+	_position_header_button(aim_btn, 98, 176)
 	root.add_child(aim_btn)
 
 	mute_btn = Button.new()
@@ -499,24 +564,24 @@ func _build_ui() -> void:
 		SoundFX.toggle_mute()
 		_refresh_static_labels()
 	)
-	_position_header_button(mute_btn, 76, 84)
+	_position_header_button(mute_btn, 76, 94)
 	root.add_child(mute_btn)
 
 	pause_btn = Button.new()
 	pause_btn.name = "PauseButton"
-	pause_btn.custom_minimum_size = Vector2(68, 36)
-	pause_btn.add_theme_font_size_override("font_size", 10)
-	UITheme.style_button(pause_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
+	pause_btn.custom_minimum_size = Vector2(78, 36)
+	pause_btn.add_theme_font_size_override("font_size", 11)
+	UITheme.style_button(pause_btn, Color("#1E293B"), Color("#94A3B8"), UITheme.TEXT)
 	_style_header_button(pause_btn)
 	pause_btn.pressed.connect(func(): emit_signal("pause_pressed"))
-	_position_header_button(pause_btn, 68, 10)
+	_position_header_button(pause_btn, 78, 10)
 	root.add_child(pause_btn)
 
 	# Tactical loadout bar: melee, firearm, throwable, and quick-heal.
 	gun_slots_box = HBoxContainer.new()
 	gun_slots_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	gun_slots_box.offset_left = -160
-	gun_slots_box.offset_right = 160
+	gun_slots_box.offset_left = -170
+	gun_slots_box.offset_right = 170
 	gun_slots_box.offset_top = -70
 	gun_slots_box.offset_bottom = -14
 	gun_slots_box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -622,8 +687,8 @@ func _build_ui() -> void:
 				slot_panel.accept_event()
 		)
 
-	tool_slot_panel = _make_quick_slot(GameData.t("E  TOOL", "E  DỤNG CỤ"))
-	heal_slot_panel = _make_quick_slot(GameData.t("Q  HEAL", "Q  HỒI MÁU"))
+	tool_slot_panel = _make_quick_slot(GameData.t("E  TOOL", "E  NÉM"), Color("#D97706"))
+	heal_slot_panel = _make_quick_slot(GameData.t("Q  HEAL", "Q  HỒI"), UITheme.GREEN)
 	gun_slots_box.add_child(tool_slot_panel)
 	gun_slots_box.add_child(heal_slot_panel)
 	tool_slot_lbl = tool_slot_panel.get_node("Label") as Label
@@ -660,11 +725,16 @@ func _build_ui() -> void:
 	boss_panel = PanelContainer.new()
 	boss_panel.visible = false
 	boss_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	boss_panel.offset_left = -132
-	boss_panel.offset_right = 132
-	boss_panel.offset_top = 46
+	boss_panel.offset_left = -142
+	boss_panel.offset_right = 142
+	boss_panel.offset_top = 44
 	boss_panel.offset_bottom = 78
-	boss_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.CRIMSON, 6, 1))
+	var boss_sb: StyleBoxFlat = UITheme.make_panel(UITheme.PANEL_BG, UITheme.CRIMSON, 6, 1)
+	boss_sb.content_margin_top = 4
+	boss_sb.content_margin_bottom = 5
+	boss_sb.content_margin_left = 10
+	boss_sb.content_margin_right = 10
+	boss_panel.add_theme_stylebox_override("panel", boss_sb)
 	boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(boss_panel)
 
@@ -675,14 +745,16 @@ func _build_ui() -> void:
 	boss_lbl = Label.new()
 	boss_lbl.text = "BIO-TITAN"
 	boss_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	boss_lbl.add_theme_font_size_override("font_size", 11)
+	boss_lbl.add_theme_font_size_override("font_size", 13)
 	boss_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
+	boss_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+	boss_lbl.add_theme_constant_override("outline_size", 2)
 	if UITheme.bold_font():
 		boss_lbl.add_theme_font_override("font", UITheme.bold_font())
 	boss_vb.add_child(boss_lbl)
 
 	boss_bar = ProgressBar.new()
-	boss_bar.custom_minimum_size = Vector2(236, 9)
+	boss_bar.custom_minimum_size = Vector2(236, 8)
 	boss_bar.show_percentage = false
 	var bf := StyleBoxFlat.new()
 	bf.bg_color = UITheme.CRIMSON
@@ -710,9 +782,14 @@ func _build_ui() -> void:
 	_event_banner_panel.offset_left = -260
 	_event_banner_panel.offset_right = 260
 	_event_banner_panel.offset_top = 48
-	_event_banner_panel.offset_bottom = 80
+	_event_banner_panel.offset_bottom = 78
 	_event_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_event_banner_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 1))
+	var ev_sb: StyleBoxFlat = UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 1)
+	ev_sb.content_margin_top = 5
+	ev_sb.content_margin_bottom = 5
+	ev_sb.content_margin_left = 12
+	ev_sb.content_margin_right = 12
+	_event_banner_panel.add_theme_stylebox_override("panel", ev_sb)
 	root.add_child(_event_banner_panel)
 
 	_event_banner_lbl = Label.new()
@@ -733,7 +810,12 @@ func _build_ui() -> void:
 	_streak_panel.offset_top = 84
 	_streak_panel.offset_bottom = 112
 	_streak_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_streak_panel.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.14, 0.05, 0.05, 0.90), UITheme.CRIMSON, 6, 1))
+	var st_sb: StyleBoxFlat = UITheme.make_panel(Color(0.14, 0.05, 0.05, 0.90), UITheme.CRIMSON, 6, 1)
+	st_sb.content_margin_top = 4
+	st_sb.content_margin_bottom = 4
+	st_sb.content_margin_left = 12
+	st_sb.content_margin_right = 12
+	_streak_panel.add_theme_stylebox_override("panel", st_sb)
 	root.add_child(_streak_panel)
 
 	_streak_lbl = Label.new()
@@ -744,6 +826,32 @@ func _build_ui() -> void:
 	if UITheme.bold_font():
 		_streak_lbl.add_theme_font_override("font", UITheme.bold_font())
 	_streak_panel.add_child(_streak_lbl)
+
+	_medal_toast_panel = PanelContainer.new()
+	_medal_toast_panel.name = "MedalToastPanel"
+	_medal_toast_panel.visible = false
+	_medal_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_medal_toast_panel.offset_left = -230
+	_medal_toast_panel.offset_right = 230
+	_medal_toast_panel.offset_top = 84
+	_medal_toast_panel.offset_bottom = 114
+	_medal_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mt_sb: StyleBoxFlat = UITheme.make_panel(Color(0.14, 0.10, 0.03, 0.94), UITheme.AMBER, 6, 2)
+	mt_sb.content_margin_top = 5
+	mt_sb.content_margin_bottom = 5
+	mt_sb.content_margin_left = 12
+	mt_sb.content_margin_right = 12
+	_medal_toast_panel.add_theme_stylebox_override("panel", mt_sb)
+	root.add_child(_medal_toast_panel)
+
+	_medal_toast_lbl = Label.new()
+	_medal_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_medal_toast_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_medal_toast_lbl.add_theme_font_size_override("font_size", 12)
+	_medal_toast_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	if UITheme.bold_font():
+		_medal_toast_lbl.add_theme_font_override("font", UITheme.bold_font())
+	_medal_toast_panel.add_child(_medal_toast_lbl)
 
 	var radio_hb := HBoxContainer.new()
 	radio_hb.add_theme_constant_override("separation", 8)
@@ -803,6 +911,7 @@ func _build_ui() -> void:
 	end_overlay.visible = false
 	end_overlay.custom_minimum_size = Vector2(600, 368)
 	end_overlay.set_anchors_preset(Control.PRESET_CENTER)
+	end_overlay.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	end_overlay.offset_left = -300
 	end_overlay.offset_right = 300
 	end_overlay.offset_top = -184
@@ -887,6 +996,13 @@ func _build_ui() -> void:
 	save_card_png_btn.pressed.connect(_export_run_card_png)
 	end_hb.add_child(save_card_png_btn)
 
+	for end_btn: Button in [retry_btn, lobby_btn, copy_card_btn, save_card_png_btn]:
+		for st: String in ["normal", "hover", "pressed", "disabled"]:
+			var e_sb: StyleBoxFlat = end_btn.get_theme_stylebox(st) as StyleBoxFlat
+			if e_sb:
+				e_sb.content_margin_left = 8
+				e_sb.content_margin_right = 8
+
 	endless_btn = Button.new()
 	endless_btn.custom_minimum_size = Vector2(210, 44)
 	endless_btn.visible = false
@@ -897,18 +1013,18 @@ func _build_ui() -> void:
 	# Pause Menu Overlay
 	pause_overlay = PanelContainer.new()
 	pause_overlay.visible = false
-	pause_overlay.custom_minimum_size = Vector2(360, 356)
+	pause_overlay.custom_minimum_size = Vector2(396, 424)
 	pause_overlay.set_anchors_preset(Control.PRESET_CENTER)
-	pause_overlay.offset_left = -180
-	pause_overlay.offset_right = 180
-	pause_overlay.offset_top = -178
-	pause_overlay.offset_bottom = 178
+	pause_overlay.offset_left = -198
+	pause_overlay.offset_right = 198
+	pause_overlay.offset_top = -212
+	pause_overlay.offset_bottom = 212
 	pause_overlay.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 2))
 	root.add_child(pause_overlay)
 
 	var pause_vb := VBoxContainer.new()
 	pause_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	pause_vb.add_theme_constant_override("separation", 8)
+	pause_vb.add_theme_constant_override("separation", 6)
 	pause_overlay.add_child(pause_vb)
 
 	pause_title_lbl = Label.new()
@@ -924,6 +1040,15 @@ func _build_ui() -> void:
 	pause_subtitle_lbl.add_theme_font_size_override("font_size", 12)
 	pause_subtitle_lbl.add_theme_color_override("font_color", UITheme.MUTED)
 	pause_vb.add_child(pause_subtitle_lbl)
+
+	pause_controls_lbl = Label.new()
+	pause_controls_lbl.name = "PauseControlsLabel"
+	pause_controls_lbl.custom_minimum_size = Vector2(348, 0)
+	pause_controls_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_controls_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pause_controls_lbl.add_theme_font_size_override("font_size", 10)
+	pause_controls_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+	pause_vb.add_child(pause_controls_lbl)
 
 	# Portal-compliant BGM & SFX volume controls
 	var vol_box := VBoxContainer.new()
@@ -973,26 +1098,63 @@ func _build_ui() -> void:
 	)
 	sfx_row.add_child(pause_sfx_slider)
 
+	var perks_box := PanelContainer.new()
+	perks_box.name = "PausePerksBox"
+	perks_box.custom_minimum_size = Vector2(348, 52)
+	var perks_sb := StyleBoxFlat.new()
+	perks_sb.bg_color = Color(0.11, 0.08, 0.18, 0.88)
+	perks_sb.border_color = Color("#7C3AED")
+	perks_sb.set_border_width_all(1)
+	perks_sb.set_corner_radius_all(6)
+	perks_sb.content_margin_left = 8
+	perks_sb.content_margin_right = 8
+	perks_sb.content_margin_top = 4
+	perks_sb.content_margin_bottom = 4
+	perks_box.add_theme_stylebox_override("panel", perks_sb)
+	pause_vb.add_child(perks_box)
+
+	var perks_scroll := ScrollContainer.new()
+	perks_scroll.custom_minimum_size = Vector2(332, 42)
+	perks_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	perks_box.add_child(perks_scroll)
+
+	pause_perks_lbl = Label.new()
+	pause_perks_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pause_perks_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_perks_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pause_perks_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pause_perks_lbl.add_theme_font_size_override("font_size", 11)
+	pause_perks_lbl.add_theme_color_override("font_color", Color("#E9D5FF"))
+	perks_scroll.add_child(pause_perks_lbl)
+
 	pause_resume_btn = Button.new()
-	pause_resume_btn.custom_minimum_size = Vector2(240, 40)
+	pause_resume_btn.custom_minimum_size = Vector2(276, 38)
+	pause_resume_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pause_resume_btn.add_theme_font_size_override("font_size", 13)
 	UITheme.style_button(pause_resume_btn, UITheme.GREEN, Color("#15803D"), Color("#052E16"))
 	pause_resume_btn.pressed.connect(func(): emit_signal("pause_pressed"))
 	pause_vb.add_child(pause_resume_btn)
 
 	pause_intel_btn = Button.new()
-	pause_intel_btn.custom_minimum_size = Vector2(240, 38)
+	pause_intel_btn.custom_minimum_size = Vector2(276, 38)
+	pause_intel_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pause_intel_btn.add_theme_font_size_override("font_size", 13)
 	UITheme.style_button(pause_intel_btn, UITheme.CARD_BG, UITheme.CYAN, UITheme.CYAN)
 	pause_intel_btn.pressed.connect(func(): emit_signal("intel_log_requested"))
 	pause_vb.add_child(pause_intel_btn)
 
 	pause_restart_btn = Button.new()
-	pause_restart_btn.custom_minimum_size = Vector2(240, 38)
+	pause_restart_btn.custom_minimum_size = Vector2(276, 38)
+	pause_restart_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pause_restart_btn.add_theme_font_size_override("font_size", 13)
 	UITheme.style_button(pause_restart_btn, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
 	pause_restart_btn.pressed.connect(func(): emit_signal("retry_pressed"))
 	pause_vb.add_child(pause_restart_btn)
 
 	pause_lobby_btn = Button.new()
-	pause_lobby_btn.custom_minimum_size = Vector2(240, 38)
+	pause_lobby_btn.custom_minimum_size = Vector2(276, 38)
+	pause_lobby_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pause_lobby_btn.add_theme_font_size_override("font_size", 13)
 	UITheme.style_button(pause_lobby_btn, Color("#1E293B"), UITheme.CRIMSON, UITheme.TEXT)
 	pause_lobby_btn.pressed.connect(func(): emit_signal("return_lobby_pressed"))
 	pause_vb.add_child(pause_lobby_btn)
@@ -1067,6 +1229,8 @@ func _build_ui() -> void:
 	touch_action_bar.offset_bottom = -14
 	touch_action_bar.add_theme_constant_override("separation", 6)
 	touch_action_bar.visible = _touch_controls_visible
+	if is_instance_valid(_controls_hint_panel) and _touch_controls_visible:
+		_controls_hint_panel.visible = false
 	root.add_child(touch_action_bar)
 
 	var touch_row_top := HBoxContainer.new()
@@ -1105,18 +1269,29 @@ func _build_ui() -> void:
 	_refresh_static_labels()
 
 func _refresh_static_labels() -> void:
+	var is_gp: bool = _current_input_mode() == "gamepad"
 	if is_instance_valid(controls_hint_lbl):
-		controls_hint_lbl.text = GameData.t(
-			"WASD MOVE • CTRL/C CROUCH • F SEARCH/DOOR • B BARRICADE • M MAP",
-			"WASD DI CHUYỂN • CTRL/C NGỒI • F LỤC SOÁT/CỬA • B ĐÓNG VÁN • M BẢN ĐỒ"
-		)
+		if is_gp:
+			controls_hint_lbl.text = GameData.t(
+				"LS MOVE • RS AIM • RT FIRE • X ACT • B BARRICADE\nY RELOAD • LB SWAP • RB TOOL • L3 CROUCH • BACK MAP",
+				"LS DI CHUYỂN • RS NGẮM • RT BẮN • X DÙNG • B CHẮN\nY NẠP ĐẠN • LB ĐỔI • RB NÉM • L3 NGỒI • BACK BẢN ĐỒ"
+			)
+		else:
+			controls_hint_lbl.text = GameData.t(
+				"WASD MOVE • CTRL/C CROUCH • F ACT • B BARRICADE • M MAP",
+				"WASD ĐI • CTRL/C NGỒI • F DÙNG • B ĐÓNG VÁN • M BẢN ĐỒ"
+			)
 	if is_instance_valid(noise_label):
-		noise_label.text = GameData.t("NOISE", "TIẾNG ĐỘNG")
+		noise_label.text = GameData.t("NOISE", "TIẾNG")
 	if is_instance_valid(stamina_lbl):
 		stamina_lbl.text = GameData.t("STAMINA", "THỂ LỰC")
 	mute_btn.text = GameData.t("MUTED", "TẮT ÂM") if SoundFX.is_muted else GameData.t("SFX ON", "ÂM BẬT")
-	aim_btn.text = GameData.t("AIM: MOUSE", "NGẮM: CHUỘT") if aim_mouse_mode else GameData.t("AIM: AUTO", "NGẮM: TỰ ĐỘNG")
-	aim_btn.tooltip_text = GameData.t("Aim mode: Mouse", "Chế độ ngắm: Chuột") if aim_mouse_mode else GameData.t("Aim mode: Auto", "Chế độ ngắm: Tự động")
+	if is_gp:
+		aim_btn.text = GameData.t("AIM: STICK", "NGẮM: CẦN")
+		aim_btn.tooltip_text = GameData.t("Aim mode: Right Stick", "Chế độ ngắm: Cần phải")
+	else:
+		aim_btn.text = GameData.t("AIM: MOUSE", "NGẮM: CHUỘT") if aim_mouse_mode else GameData.t("AIM: AUTO", "NGẮM: TỰ ĐỘNG")
+		aim_btn.tooltip_text = GameData.t("Aim mode: Mouse", "Chế độ ngắm: Chuột") if aim_mouse_mode else GameData.t("Aim mode: Auto", "Chế độ ngắm: Tự động")
 	pause_btn.text = GameData.t("RESUME", "TIẾP TỤC") if get_tree().paused else GameData.t("PAUSE", "TẠM DỪNG")
 	retry_btn.text = GameData.t("PLAY AGAIN", "CHƠI LẠI")
 	lobby_btn.text = GameData.t("MAIN LOBBY", "VỀ SẢNH")
@@ -1124,16 +1299,52 @@ func _refresh_static_labels() -> void:
 		pause_title_lbl.text = GameData.t("PAUSED", "TẠM DỪNG")
 	if is_instance_valid(pause_subtitle_lbl):
 		pause_subtitle_lbl.text = GameData.t("SURVIVOR RUN ON HOLD", "LƯỢT CHƠI ĐANG TẠM DỪNG")
+	if is_instance_valid(pause_controls_lbl):
+		if is_gp:
+			pause_controls_lbl.text = GameData.t(
+				"RS Aim • RT Fire • X Act • B Barricade • Y Reload • LB/RB Swap/Tool • Start/Back",
+				"RS Ngắm • RT Bắn • X Dùng • B Chắn • Y Nạp • LB/RB Đổi/Ném • Start/Back"
+			)
+		else:
+			pause_controls_lbl.text = GameData.t(
+				"WASD Move • Mouse Aim • F Act • B Barricade • R Reload • E Tool • Q Heal • M Map",
+				"WASD Đi • Chuột Ngắm • F Dùng • B Chắn • R Nạp • E Ném • Q Hồi • M Bản đồ"
+			)
 	if is_instance_valid(pause_resume_btn):
 		pause_resume_btn.text = GameData.t("RESUME", "TIẾP TỤC")
 	if is_instance_valid(pause_intel_btn):
-		var unlocked_n := GameData.unlocked_intel_logs.size()
-		var total_n := GameData.INTEL_LOGS.size()
-		pause_intel_btn.text = GameData.t("INTEL CODEX (%d/%d)", "HỒ SƠ TÌNH BÁO (%d/%d)") % [unlocked_n, total_n]
+		var unlocked_n: int = GameData.unlocked_intel_logs.size()
+		var total_n: int = GameData.INTEL_LOGS.size()
+		var medals_n: int = GameData.unlocked_medals.size()
+		var medals_total: int = GameData.FIELD_MEDALS.size()
+		pause_intel_btn.text = GameData.t("CODEX & MEDALS (%d/%d)", "HỒ SƠ & HUY CHƯƠNG (%d/%d)") % [unlocked_n + medals_n, total_n + medals_total]
+	if is_instance_valid(pause_perks_lbl):
+		if GameData.active_perks.is_empty():
+			pause_perks_lbl.text = GameData.t("SYNERGY PERKS: None active yet", "KỸ NĂNG CỘNG HƯỞNG: Chưa có")
+			pause_perks_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+		else:
+			var perk_names: Array[String] = []
+			for pid in GameData.active_perks:
+				var pdata: Dictionary = GameData.get_perk_data(str(pid))
+				if not pdata.is_empty():
+					perk_names.append(GameData.t(str(pdata["name_en"]), str(pdata["name_vi"])))
+			pause_perks_lbl.text = GameData.t("PERKS (%d): %s", "CỘNG HƯỞNG (%d): %s") % [perk_names.size(), ", ".join(perk_names)]
+			pause_perks_lbl.add_theme_color_override("font_color", Color("#E9D5FF"))
 	if is_instance_valid(pause_restart_btn):
 		pause_restart_btn.text = GameData.t("RESTART RUN", "CHƠI LẠI")
 	if is_instance_valid(pause_lobby_btn):
 		pause_lobby_btn.text = GameData.t("MAIN LOBBY", "VỀ SẢNH")
+	if is_instance_valid(touch_interact_btn):
+		touch_interact_btn.text = GameData.t("ACT [F]", "DÙNG")
+	if is_instance_valid(touch_barricade_btn):
+		touch_barricade_btn.text = GameData.t("BAR [B]", "CHẮN")
+	if is_instance_valid(touch_reload_btn):
+		touch_reload_btn.text = GameData.t("RLD [R]", "NẠP")
+	if is_instance_valid(touch_crouch_btn):
+		touch_crouch_btn.text = GameData.t("CRCH", "NGỒI")
+	if is_instance_valid(touch_shove_btn):
+		touch_shove_btn.text = GameData.t("SHV", "ĐẨY")
+	_refresh_minimap_title()
 	_refresh_volume_labels()
 	update_survival_resources()
 
@@ -1179,6 +1390,48 @@ func update_panic(level: float, pulse: float) -> void:
 	if _vignette_material:
 		_vignette_material.set_shader_parameter("panic_intensity", clampf((level - 0.25) / 0.75, 0.0, 1.0) * 0.62)
 		_vignette_material.set_shader_parameter("heartbeat_pulse", clampf(pulse, 0.0, 1.0))
+
+func update_cryo_chill(intensity: float) -> void:
+	var clamped := clampf(intensity, 0.0, 1.0)
+	_cryo_chill_active = clamped > 0.01
+	if _vignette_material:
+		_vignette_material.set_shader_parameter("cryo_intensity", clamped * 0.72)
+	_refresh_status_debuff_label()
+
+func _refresh_status_debuff_label() -> void:
+	if not is_instance_valid(bleeding_lbl):
+		return
+	var has_fever: bool = GameData.fever_level > 0.0
+	var show_debuff: bool = _last_bleeding or has_fever or _cryo_chill_active
+	bleeding_lbl.visible = show_debuff
+	if is_instance_valid(status_debuff_pill):
+		status_debuff_pill.visible = show_debuff
+	if not show_debuff:
+		bleeding_lbl.text = ""
+		bleeding_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
+		return
+	var heal_k: String = _prompt_key("heal", "Q")
+	var parts: Array[String] = []
+	if _last_bleeding:
+		parts.append(GameData.t("[!] BLEED [%s]" % heal_k, "[!] CHẢY MÁU [%s]" % heal_k))
+	if has_fever:
+		parts.append(GameData.t("FEVER %d%% [H:%d]", "SỐT %d%% [H:%d]") % [int(GameData.fever_level), GameData.antibiotics_count])
+	if _cryo_chill_active:
+		parts.append(GameData.t("CHILLED (-26% SPD)", "LẠNH CÓNG (-26% TỐC)"))
+	var accent_col: Color = UITheme.CRIMSON if (_last_bleeding or has_fever) else Color("#38BDF8")
+	bleeding_lbl.add_theme_color_override("font_color", accent_col)
+	if is_instance_valid(status_debuff_pill):
+		var pill_sb: StyleBoxFlat = status_debuff_pill.get_theme_stylebox("panel") as StyleBoxFlat
+		if pill_sb:
+			pill_sb.border_color = accent_col
+	if parts.size() == 1 and _last_bleeding:
+		bleeding_lbl.text = GameData.t("[!] BLEEDING • %s: BANDAGE" % heal_k, "[!] CHẢY MÁU • %s: BĂNG GẠC" % heal_k)
+	elif parts.size() == 1 and has_fever:
+		bleeding_lbl.text = GameData.t("[!] FEVER %d%% • H: ANTIBIOTICS (%d)", "[!] SỐT %d%% • H: KHÁNG SINH (%d)") % [int(GameData.fever_level), GameData.antibiotics_count]
+	elif parts.size() == 1 and _cryo_chill_active:
+		bleeding_lbl.text = GameData.t("[*] CHILLED (-26% SPD)", "[*] LẠNH CÓNG (-26% TỐC)")
+	else:
+		bleeding_lbl.text = "\n".join(parts)
 
 func update_aim_mode(mouse_aim: bool) -> void:
 	aim_mouse_mode = mouse_aim
@@ -1326,7 +1579,12 @@ func show_event_banner(message: String, accent: Color = UITheme.AMBER, duration:
 		return
 	if _event_banner_tween and _event_banner_tween.is_valid():
 		_event_banner_tween.kill()
-	_event_banner_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, accent, 8, 2))
+	var ev_sb: StyleBoxFlat = UITheme.make_panel(UITheme.PANEL_BG, accent, 8, 2)
+	ev_sb.content_margin_top = 5
+	ev_sb.content_margin_bottom = 5
+	ev_sb.content_margin_left = 12
+	ev_sb.content_margin_right = 12
+	_event_banner_panel.add_theme_stylebox_override("panel", ev_sb)
 	_event_banner_lbl.text = message
 	_event_banner_lbl.add_theme_color_override("font_color", accent)
 	_event_banner_panel.modulate.a = 1.0
@@ -1361,19 +1619,50 @@ func show_streak_callout(title: String, bonus_scrap: int = 0) -> void:
 			_streak_panel.visible = false
 	)
 
+func show_medal_toast(medal_title: String, reward_scrap: int) -> void:
+	if not is_instance_valid(_medal_toast_panel) or not is_instance_valid(_medal_toast_lbl):
+		return
+	if _medal_toast_tween and _medal_toast_tween.is_valid():
+		_medal_toast_tween.kill()
+	SoundFX.play("powerup", 0.05, -4.0)
+	_medal_toast_lbl.text = GameData.t(
+		"[MEDAL] %s  (+%d META SCRAP)",
+		"[HUY CHƯƠNG] %s  (+%d PHẾ TRẠI)"
+	) % [medal_title, reward_scrap]
+	var stack_busy: bool = (is_instance_valid(_streak_panel) and _streak_panel.visible) \
+		or (is_instance_valid(boss_panel) and boss_panel.visible) \
+		or (is_instance_valid(_event_banner_panel) and _event_banner_panel.visible)
+	var base_y: float = 118.0 if stack_busy else 84.0
+	_medal_toast_panel.modulate.a = 1.0
+	_medal_toast_panel.offset_top = base_y - 14.0
+	_medal_toast_panel.offset_bottom = base_y + 16.0
+	_medal_toast_panel.visible = true
+	_medal_toast_tween = create_tween()
+	_medal_toast_tween.set_parallel(true)
+	_medal_toast_tween.tween_property(_medal_toast_panel, "offset_top", base_y, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_medal_toast_tween.tween_property(_medal_toast_panel, "offset_bottom", base_y + 30.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_medal_toast_tween.set_parallel(false)
+	_medal_toast_tween.tween_interval(2.8)
+	_medal_toast_tween.tween_property(_medal_toast_panel, "modulate:a", 0.0, 0.35)
+	_medal_toast_tween.tween_callback(func():
+		if is_instance_valid(_medal_toast_panel):
+			_medal_toast_panel.visible = false
+	)
+
 func update_dash(cd: float, max_cd: float, can_stomp: bool = false) -> void:
-	var ratio := clampf(1.0 - cd / maxf(0.01, max_cd), 0.0, 1.0)
+	var ratio: float = clampf(1.0 - cd / maxf(0.01, max_cd), 0.0, 1.0)
 	if is_instance_valid(dash_bar):
 		dash_bar.value = ratio
+	var shove_key: String = "A" if _current_input_mode() == "gamepad" else "SPACE"
 	if is_instance_valid(dash_lbl):
 		if cd <= 0.01:
 			if can_stomp:
-				dash_lbl.text = GameData.t("[SPACE] STOMP", "[SPACE] GIẪM")
+				dash_lbl.text = GameData.t("[%s] STOMP" % shove_key, "[%s] GIẪM" % shove_key)
 				dash_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 				dash_lbl.visible = true
 				dash_lbl.modulate.a = 0.72 + 0.28 * absf(sin(float(Time.get_ticks_msec()) * 0.010))
 			else:
-				dash_lbl.text = GameData.t("[SPACE] SHOVE", "[SPACE] ĐẨY LÙI")
+				dash_lbl.text = GameData.t("[%s] SHOVE" % shove_key, "[%s] ĐẨY LÙI" % shove_key)
 				dash_lbl.add_theme_color_override("font_color", UITheme.CYAN)
 				dash_lbl.visible = false
 				dash_lbl.modulate.a = 1.0
@@ -1383,7 +1672,7 @@ func update_dash(cd: float, max_cd: float, can_stomp: bool = false) -> void:
 			dash_lbl.visible = false
 			dash_lbl.modulate.a = 1.0
 	if is_instance_valid(touch_shove_btn):
-		touch_shove_btn.text = "STM" if (cd <= 0.01 and can_stomp) else "SHV"
+		touch_shove_btn.text = GameData.t("STM", "GIẪM") if (cd <= 0.01 and can_stomp) else GameData.t("SHV", "ĐẨY")
 
 func update_nav_markers(markers: Array[Dictionary]) -> void:
 	_nav_markers = markers
@@ -1415,7 +1704,7 @@ func _draw_nav_arrows() -> void:
 			var txt_size := font.get_string_size(lbl_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
 			var pill_w := clampf(txt_size.x + 14.0, 64.0, 168.0)
 			var pill_h := 16.0
-			var label_x := clampf(edge_pos.x - pill_w * 0.5, 8.0, vp.x - pill_w - 8.0)
+			var label_x := clampf(edge_pos.x - pill_w * 0.5, 14.0, vp.x - pill_w - 14.0)
 			var label_y := edge_pos.y + (10.0 if edge_pos.y < vp.y - 120.0 else -26.0)
 			var pill_rect := Rect2(Vector2(label_x, label_y), Vector2(pill_w, pill_h))
 			_nav_overlay.draw_rect(pill_rect, Color(0.043, 0.063, 0.094, 0.85), true)
@@ -1425,8 +1714,8 @@ func _draw_nav_arrows() -> void:
 func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 	var positions: Array[Vector2] = []
 	var sides: Array[String] = []
-	var margin_l := 36.0
-	var margin_r := 36.0
+	var margin_l := 44.0
+	var margin_r := 44.0
 	var margin_t := 96.0
 	var margin_b := 120.0
 	var center := viewport_size * 0.5
@@ -1460,10 +1749,14 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 		if edge_pos.x >= 295.0 and edge_pos.x <= 585.0 and edge_pos.y < 88.0:
 			edge_pos.x = 278.0 if edge_pos.x < 440.0 else 602.0
 		if boss_panel and boss_panel.visible:
-			var boss_rect := boss_panel.get_global_rect()
+			var boss_rect: Rect2 = boss_panel.get_global_rect()
 			if boss_rect.grow(16.0).has_point(edge_pos):
 				edge_pos.x = (boss_rect.position.x - 24.0) if edge_pos.x < center.x else (boss_rect.end.x + 24.0)
 				edge_pos.x = clampf(edge_pos.x, min_x, max_x)
+		if is_instance_valid(minimap_panel) and minimap_panel.visible:
+			var mm_rect: Rect2 = minimap_panel.get_global_rect().grow(12.0)
+			if mm_rect.has_point(edge_pos):
+				edge_pos.y = clampf(mm_rect.position.y - 18.0, min_y, max_y)
 		positions.append(edge_pos)
 		if absf(dir.x) >= absf(dir.y):
 			sides.append("left" if dir.x < 0.0 else "right")
@@ -1509,11 +1802,12 @@ func update_noise(rating: float, stealth_active: bool = false) -> void:
 	elif rating >= 35.0:
 		state_color = UITheme.AMBER
 	_noise_fill.bg_color = state_color
-	noise_state_lbl.text = GameData.t("SWARM", "BẦY ĐÀN") if rating >= 75.0 else (GameData.t("ALERT", "CẢNH GIÁC") if rating >= 35.0 else (GameData.t("HIDE", "ẨN NẤP") if stealth_active else GameData.t("QUIET", "YÊN LẶNG")))
+	noise_state_lbl.text = GameData.t("SWARM", "BẦY") if rating >= 75.0 else (GameData.t("ALERT", "ỒN") if rating >= 35.0 else (GameData.t("HIDE", "ẨN") if stealth_active else GameData.t("QUIET", "YÊN")))
 	noise_state_lbl.add_theme_color_override("font_color", state_color)
 	if is_instance_valid(stealth_badge_lbl):
 		stealth_badge_lbl.visible = stealth_active
-		stealth_badge_lbl.text = GameData.t("[C] STEALTH • LOW NOISE", "[C] LÉN LÚT • ÍT ỒN")
+		var crouch_k: String = "L3" if _current_input_mode() == "gamepad" else "C"
+		stealth_badge_lbl.text = GameData.t("[%s] STEALTH • LOW NOISE" % crouch_k, "[%s] LÉN LÚT • ÍT ỒN" % crouch_k)
 
 func pulse_noise_meter(strength: float = 1.0) -> void:
 	if not is_instance_valid(_noise_hb):
@@ -1561,9 +1855,11 @@ func complete_onboarding_step(step_idx: int) -> void:
 func _refresh_onboarding_labels() -> void:
 	if _onboarding_step_labels.size() < 3:
 		return
-	var texts := [
-		GameData.t("1. SEARCH CONTAINER [F]", "1. LỤC THÙNG [F]"),
-		GameData.t("2. SAFEHOUSE & BARRICADE [B]", "2. NHÀ AN TOÀN & ĐÓNG VÁN [B]"),
+	var act_k: String = _prompt_key("interact", "F")
+	var bar_k: String = _prompt_key("barricade", "B")
+	var texts: Array[String] = [
+		GameData.t("1. SEARCH CONTAINER [%s]" % act_k, "1. LỤC THÙNG [%s]" % act_k),
+		GameData.t("2. SAFEHOUSE & BARRICADE [%s]" % bar_k, "2. NHÀ AN TOÀN & ĐÓNG VÁN [%s]" % bar_k),
 		GameData.t("3. SURVIVE NIGHT 1", "3. SỐNG QUA ĐÊM 1")
 	]
 	var active_idx := 0
@@ -1597,14 +1893,8 @@ func update_stamina(cur: float, max_value: float) -> void:
 		style.bg_color = Color("#F59E0B") if cur < 25.0 else Color("#34D399")
 
 func update_survival_state(bleeding: bool, ammo: int, reserve: int, durability: float) -> void:
-	var has_fever := GameData.fever_level > 0.0
-	bleeding_lbl.visible = bleeding or has_fever
-	if bleeding and has_fever:
-		bleeding_lbl.text = GameData.t("[!] BLEED [Q] • FEVER %d%% [H:%d]", "[!] CHẢY MÁU [Q] • SỐT %d%% [H:%d]") % [int(GameData.fever_level), GameData.antibiotics_count]
-	elif has_fever:
-		bleeding_lbl.text = GameData.t("[!] FEVER %d%% • H: ANTIBIOTICS (%d)", "[!] SỐT %d%% • H: KHÁNG SINH (%d)") % [int(GameData.fever_level), GameData.antibiotics_count]
-	else:
-		bleeding_lbl.text = GameData.t("[!] BLEEDING • Q: BANDAGE", "[!] CHẢY MÁU • Q: BĂNG GẠC") if bleeding else ""
+	_last_bleeding = bleeding
+	_refresh_status_debuff_label()
 	if weapon_slot_widgets.size() >= 2:
 		var firearm_status: Label = weapon_slot_widgets[1]["tier"]
 		firearm_status.text = "%d / %d" % [ammo, reserve]
@@ -1612,7 +1902,8 @@ func update_survival_state(bleeding: bool, ammo: int, reserve: int, durability: 
 		if is_instance_valid(reload_hint_lbl):
 			reload_hint_lbl.visible = (ammo == 0 and reserve > 0)
 			if reload_hint_lbl.visible:
-				reload_hint_lbl.text = GameData.t("[R] RELOAD", "[R] NẠP ĐẠN")
+				var rld_k: String = _prompt_key("reload", "R")
+				reload_hint_lbl.text = GameData.t("[%s] RELOAD" % rld_k, "[%s] NẠP ĐẠN" % rld_k)
 				reload_hint_lbl.modulate.a = 0.65 + 0.35 * absf(sin(float(Time.get_ticks_msec()) * 0.008))
 		var durability_bar := weapon_slot_widgets[0]["durability"] as ProgressBar
 		if is_instance_valid(durability_bar):
@@ -1624,18 +1915,28 @@ func update_survival_state(bleeding: bool, ammo: int, reserve: int, durability: 
 func update_gold(rg: int) -> void:
 	update_survival_resources()
 
+func _short_bim_name(bim_id: String) -> String:
+	if SHORT_BIM_NAMES.has(bim_id):
+		var pair: Array = SHORT_BIM_NAMES[bim_id] as Array
+		return GameData.t(str(pair[0]), str(pair[1]))
+	var bdata: Dictionary = GameData.BIMS.get(bim_id, GameData.BIMS["molotov"]) as Dictionary
+	return GameData.t(str(bdata["name_en"]), str(bdata["name_vi"]))
+
 func update_survival_resources() -> void:
-	var food := int(GameData.run_materials.get("food_rations", 0))
-	var planks := int(GameData.run_materials.get("wood_planks", 0))
+	var food: int = int(GameData.run_materials.get("food_rations", 0))
+	var planks: int = int(GameData.run_materials.get("wood_planks", 0))
 	planks_lbl.text = GameData.t(
-		"FOOD %d · WOOD %d · SCRAP %d",
-		"ĐỒ ĂN %d · GỖ %d · PHẾ %d"
+		"FOOD %d • WOOD %d • SCRAP %d",
+		"ĐỒ ĂN %d • GỖ %d • PHẾ %d"
 	) % [food, planks, GameData.run_gold]
-	tool_slot_lbl.text = GameData.t("E  TOOL\n%s  x%d", "E  DỤNG CỤ\n%s  x%d") % [
-		GameData.t(GameData.BIMS[GameData.equipped_bim]["name_en"], GameData.BIMS[GameData.equipped_bim]["name_vi"]),
+	var tool_k: String = _prompt_key("tool", "E")
+	var heal_k: String = _prompt_key("heal", "Q")
+	tool_slot_lbl.text = GameData.t("%s  TOOL\n%s x%d", "%s  NÉM\n%s x%d") % [
+		tool_k,
+		_short_bim_name(GameData.equipped_bim),
 		GameData.bim_charges
 	]
-	heal_slot_lbl.text = GameData.t("Q  HEAL\nBANDAGE x%d", "Q  HỒI MÁU\nBĂNG GẠC x%d") % GameData.bandage_count
+	heal_slot_lbl.text = GameData.t("%s  HEAL\nBANDAGE x%d", "%s  HỒI\nBĂNG x%d") % [heal_k, GameData.bandage_count]
 
 func update_rescue_objective(display_name: String, accent: Color = UITheme.AMBER) -> void:
 	rescue_panel.visible = not display_name.is_empty()
@@ -1653,11 +1954,17 @@ func toggle_minimap() -> void:
 		if minimap_panel.visible and is_instance_valid(_minimap_canvas):
 			_minimap_canvas.queue_redraw()
 
+func _refresh_minimap_title() -> void:
+	if not is_instance_valid(minimap_title_lbl):
+		return
+	var map_k: String = _prompt_key("map", "M")
+	var vi_tag: String = _last_minimap_tag.replace("SEC-", "KHU ")
+	minimap_title_lbl.text = GameData.t("%s RADAR [%s]" % [_last_minimap_tag, map_k], "RADAR %s [%s]" % [vi_tag, map_k])
+
 func update_minimap(snapshot: Dictionary) -> void:
 	_minimap_data = snapshot
-	if is_instance_valid(minimap_title_lbl):
-		var tag := str(snapshot.get("district_tag", "SEC-7"))
-		minimap_title_lbl.text = GameData.t("%s RADAR [M]" % tag, "RADA %s [M]" % tag)
+	_last_minimap_tag = str(snapshot.get("district_tag", "SEC-7"))
+	_refresh_minimap_title()
 	if is_instance_valid(_minimap_canvas) and is_instance_valid(minimap_panel) and minimap_panel.visible:
 		_minimap_canvas.queue_redraw()
 
@@ -1716,11 +2023,22 @@ func _draw_minimap() -> void:
 			apt + Vector2(0, -3.5), apt + Vector2(3.5, 0), apt + Vector2(0, 3.5), apt + Vector2(-3.5, 0)
 		]), UITheme.CYAN)
 
-	# Active rescue survivors
+	# Sector 12 cryo & bio-sludge floor hazards
+	for sp in _minimap_data.get("sludge_spots", []):
+		if sp is Vector2:
+			var s_pt := _minimap_project(sp, sz)
+			_minimap_canvas.draw_circle(s_pt, 2.2, Color("#14B8A6", 0.72))
+	for fp in _minimap_data.get("frost_spots", []):
+		if fp is Vector2:
+			var f_pt := _minimap_project(fp, sz)
+			_minimap_canvas.draw_circle(f_pt, 2.2, Color("#67E8F9", 0.78))
+
+	# Active rescue survivors (distinct specialist role colors until following)
 	for s in _minimap_data.get("survivors", []):
 		var spt := _minimap_project(s.get("pos", Vector2.ZERO), sz)
-		var scol := UITheme.GREEN if bool(s.get("following", false)) else UITheme.AMBER
-		_minimap_canvas.draw_circle(spt, 2.4, scol)
+		var role_col: Color = s.get("color", UITheme.AMBER) if s.get("color") is Color else UITheme.AMBER
+		var scol: Color = UITheme.GREEN if bool(s.get("following", false)) else role_col
+		_minimap_canvas.draw_circle(spt, 2.5, scol)
 
 	# Boss blip
 	var bpos: Vector2 = _minimap_data.get("boss_pos", Vector2.INF)
@@ -1812,18 +2130,22 @@ func update_radio_objective() -> void:
 		var icon_path: String = icon_paths.get(npc["id"], "res://assets/textures/loot_crate.png")
 		radio_objective_icon.texture = load(icon_path) if ResourceLoader.exists(icon_path) else null
 
-func _make_quick_slot(title: String) -> PanelContainer:
+func _make_quick_slot(title: String, border_col: Color = UITheme.BORDER) -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(62, 54)
+	panel.custom_minimum_size = Vector2(82, 54)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.add_theme_stylebox_override("panel", _weapon_slot_style(UITheme.BORDER))
+	panel.add_theme_stylebox_override("panel", _weapon_slot_style(border_col))
 	var label := Label.new()
 	label.name = "Label"
 	label.text = title
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", 10)
 	label.add_theme_color_override("font_color", UITheme.TEXT)
+	if UITheme.bold_font():
+		label.add_theme_font_override("font", UITheme.bold_font())
 	panel.add_child(label)
 	return panel
 
@@ -1852,9 +2174,9 @@ func update_extraction(time_left: float, inside: bool) -> void:
 func update_bim(bim_id: String, charges: int, max_charges: int) -> void:
 	if not is_instance_valid(tool_slot_lbl):
 		return
-	var bdata: Dictionary = GameData.BIMS.get(bim_id, GameData.BIMS["molotov"])
-	var bname := GameData.t(bdata["name_en"], bdata["name_vi"])
-	tool_slot_lbl.text = GameData.t("E  TOOL\n%s  %d/%d", "E  DỤNG CỤ\n%s  %d/%d") % [bname, charges, max_charges]
+	var tool_k: String = _prompt_key("tool", "E")
+	var bname: String = _short_bim_name(bim_id)
+	tool_slot_lbl.text = GameData.t("%s  TOOL\n%s %d/%d", "%s  NÉM\n%s %d/%d") % [tool_k, bname, charges, max_charges]
 
 func update_guns(weapons: Array) -> void:
 	for i in range(weapon_slot_widgets.size()):
@@ -1928,6 +2250,8 @@ func show_touch_controls(active: bool = true) -> void:
 	_touch_controls_visible = active
 	if is_instance_valid(touch_action_bar):
 		touch_action_bar.visible = active and (not is_instance_valid(end_overlay) or not end_overlay.visible)
+	if active and is_instance_valid(_controls_hint_panel):
+		_controls_hint_panel.visible = false
 
 func build_run_share_card(victory: bool) -> String:
 	var seed_tag := ("DAILY %s" % GameData.daily_seed_label) if GameData.is_daily_outbreak else ("SEED #%d" % GameData.run_seed)
@@ -2002,6 +2326,9 @@ const _CARD_GLYPHS := {
 	")": [0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08],
 	"!": [0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04],
 	"|": [0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
+	"'": [0x04, 0x04, 0x08, 0x00, 0x00, 0x00, 0x00],
+	",": [0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x08],
+	"_": [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F],
 }
 
 func _draw_card_rect_outline(img: Image, x: int, y: int, w: int, h: int, t: int, col: Color) -> void:
@@ -2094,7 +2421,7 @@ func _build_run_card_image() -> Image:
 
 	# Footer bar
 	var mut_tag := "MUTATORS: " + str(GameData.active_mutators.size()) if not GameData.active_mutators.is_empty() else "STANDARD OUTBREAK"
-	_draw_card_text(img, 24, 326, "Z-SURVIVOR V1.8   " + mut_tag, muted_col, 2)
+	_draw_card_text(img, 24, 326, "Z-SURVIVOR V" + GameData.GAME_VERSION + "   " + mut_tag, muted_col, 2)
 	return img
 
 func _export_run_card_png() -> void:
@@ -2154,11 +2481,13 @@ func show_end_screen(victory: bool, can_second_wind: bool = false) -> void:
 		endless_btn.visible = victory
 		endless_btn.text = GameData.t("HOLD OUT — ENDLESS MODE", "GIỮ THÀNH — CHẾ ĐỘ VÔ TẬN")
 	if is_instance_valid(lobby_btn):
-		lobby_btn.text = GameData.t("EXTRACT — RETURN TO LOBBY", "GIẢI CỨU — VỀ SẢNH") if victory else GameData.t("MAIN LOBBY", "VỀ SẢNH")
+		lobby_btn.text = GameData.t("RETURN TO LOBBY", "VỀ SẢNH") if victory else GameData.t("MAIN LOBBY", "VỀ SẢNH")
 	if is_instance_valid(copy_card_btn):
 		copy_card_btn.text = GameData.t("COPY RUN CARD", "SAO CHÉP THẺ")
 	if is_instance_valid(save_card_png_btn):
 		save_card_png_btn.text = GameData.t("SAVE CARD PNG", "LƯU THẺ PNG")
+	if is_instance_valid(retry_btn):
+		retry_btn.grab_focus()
 	if is_instance_valid(minimap_panel):
 		minimap_panel.visible = false
 	if is_instance_valid(touch_action_bar):
@@ -2176,6 +2505,8 @@ func hide_end_screen() -> void:
 func set_pause_menu_visible(show_pause: bool) -> void:
 	if is_instance_valid(pause_overlay):
 		pause_overlay.visible = show_pause and (not is_instance_valid(end_overlay) or not end_overlay.visible)
+		if pause_overlay.visible and is_instance_valid(pause_resume_btn):
+			pause_resume_btn.grab_focus()
 	_refresh_static_labels()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -2186,7 +2517,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			emit_signal("retry_pressed")
 			get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE):
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		emit_signal("pause_pressed")
+		get_viewport().set_input_as_handled()
+	elif event is InputEventJoypadButton and event.pressed and (event as InputEventJoypadButton).button_index == JOY_BUTTON_START and get_tree().paused and is_instance_valid(pause_overlay) and pause_overlay.visible:
 		emit_signal("pause_pressed")
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M and not get_tree().paused:

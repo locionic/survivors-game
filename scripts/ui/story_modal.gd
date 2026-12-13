@@ -12,6 +12,7 @@ var tab_story_btn: Button
 var tab_intel_btn: Button
 var tab_bestiary_btn: Button
 var tab_arsenal_btn: Button
+var tab_medals_btn: Button
 var story_box: VBoxContainer
 var codex_box: VBoxContainer
 var codex_list: VBoxContainer
@@ -24,10 +25,11 @@ var _slides: Array[Dictionary] = []
 var _idx: int = 0
 var _is_intro: bool = false
 var _from_pause: bool = false
-var _mode: String = "story" # "story" | "codex" | "bestiary" | "arsenal"
+var _mode: String = "story" # "story" | "codex" | "bestiary" | "arsenal" | "medals"
 var _selected_log_idx: int = 0
 var _selected_bestiary_idx: int = 0
 var _selected_arsenal_idx: int = 0
+var _selected_medal_idx: int = 0
 
 const INTRO_SLIDES_SECTOR_7: Array[Dictionary] = [
 	{
@@ -40,7 +42,7 @@ const INTRO_SLIDES_SECTOR_7: Array[Dictionary] = [
 		"title_en": "HIDE IN HOUSES. HOLD THE DOORWAYS.",
 		"title_vi": "ẨN NẤP TRONG NHÀ. CHẶN LỐI VÀO.",
 		"body_en": "The infected are swarming in the rain. Duck inside Sector 7 landmarks (Safehouse, Clinic, Diner, Hardware, Police Post) to hold doorways, craft at the workbench, and reach the central Helipad LZ on Night 10.",
-		"body_vi": "Bầy zombie đang tràn tới trong mưa. Hãy chạy vào các địa điểm Khu 7 (Safehouse, Phòng Khám, Quán Ăn, Tiệm Sửa Chữa, Đồn Cảnh Sát) để chặn cửa, chế tạo đồ và ra bãi đáp LZ ở quảng trường vào Đêm 10."
+		"body_vi": "Bầy zombie đang tràn tới trong mưa. Hãy chạy vào các địa điểm Khu 7 (Nhà An Toàn, Phòng Khám, Quán Ăn, Tiệm Sửa Chữa, Đồn Cảnh Sát) để chặn cửa, chế tạo đồ và ra bãi đáp LZ ở quảng trường vào Đêm 10."
 	},
 	{
 		"title_en": "SURVIVAL WEAPONS & THROWABLES",
@@ -53,7 +55,7 @@ const INTRO_SLIDES_SECTOR_7: Array[Dictionary] = [
 const INTRO_SLIDES_INDUSTRIAL: Array[Dictionary] = [
 	{
 		"title_en": "BLACKOUT SIREN — SECTOR 9 INDUSTRIAL YARD",
-		"title_vi": "CÒI MẤT ĐIỆN — KHU 9 KHU CÔNG NGHIỆP",
+		"title_vi": "CÒI MẤT ĐIỆN — KHU 9 XƯỞNG CÔNG NGHIỆP",
 		"body_en": "Sector 9's freight yard and diesel power station were sealed off on Day 4 of the outbreak.\n\nRelay Bravo's transponder just sparked back online—drawing armored Breachers and a Juggernaut toward the central yard.",
 		"body_vi": "Bãi hàng và trạm điện diesel Khu 9 đã bị phong tỏa từ Ngày 4 của dịch bệnh.\n\nMáy phát tín hiệu Trạm Bravo vừa bật sáng trở lại—kéo đám Breacher giáp dày và Juggernaut về trung tâm bãi."
 	},
@@ -95,7 +97,9 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+	var is_esc: bool = event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE)
+	var is_pad_cancel: bool = event is InputEventJoypadButton and event.pressed and (event as InputEventJoypadButton).button_index == JOY_BUTTON_B
+	if is_esc or is_pad_cancel:
 		_close()
 		get_viewport().set_input_as_handled()
 
@@ -120,12 +124,13 @@ func _build_ui() -> void:
 
 	# Top Tab Switcher (Briefing / Intel Codex)
 	var tab_hb := HBoxContainer.new()
-	tab_hb.add_theme_constant_override("separation", 8)
+	tab_hb.add_theme_constant_override("separation", 6)
 	root_vb.add_child(tab_hb)
 
 	tab_story_btn = Button.new()
-	tab_story_btn.custom_minimum_size = Vector2(124, 32)
-	tab_story_btn.add_theme_font_size_override("font_size", 11)
+	tab_story_btn.custom_minimum_size = Vector2(0, 32)
+	tab_story_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_story_btn.add_theme_font_size_override("font_size", 10)
 	tab_story_btn.pressed.connect(func():
 		SoundFX.play("click")
 		_mode = "story"
@@ -134,8 +139,9 @@ func _build_ui() -> void:
 	tab_hb.add_child(tab_story_btn)
 
 	tab_intel_btn = Button.new()
-	tab_intel_btn.custom_minimum_size = Vector2(158, 32)
-	tab_intel_btn.add_theme_font_size_override("font_size", 11)
+	tab_intel_btn.custom_minimum_size = Vector2(0, 32)
+	tab_intel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_intel_btn.add_theme_font_size_override("font_size", 10)
 	tab_intel_btn.pressed.connect(func():
 		SoundFX.play("click")
 		_mode = "codex"
@@ -144,8 +150,9 @@ func _build_ui() -> void:
 	tab_hb.add_child(tab_intel_btn)
 
 	tab_bestiary_btn = Button.new()
-	tab_bestiary_btn.custom_minimum_size = Vector2(142, 32)
-	tab_bestiary_btn.add_theme_font_size_override("font_size", 11)
+	tab_bestiary_btn.custom_minimum_size = Vector2(0, 32)
+	tab_bestiary_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_bestiary_btn.add_theme_font_size_override("font_size", 10)
 	tab_bestiary_btn.pressed.connect(func():
 		SoundFX.play("click")
 		_mode = "bestiary"
@@ -154,14 +161,26 @@ func _build_ui() -> void:
 	tab_hb.add_child(tab_bestiary_btn)
 
 	tab_arsenal_btn = Button.new()
-	tab_arsenal_btn.custom_minimum_size = Vector2(158, 32)
-	tab_arsenal_btn.add_theme_font_size_override("font_size", 11)
+	tab_arsenal_btn.custom_minimum_size = Vector2(0, 32)
+	tab_arsenal_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_arsenal_btn.add_theme_font_size_override("font_size", 10)
 	tab_arsenal_btn.pressed.connect(func():
 		SoundFX.play("click")
 		_mode = "arsenal"
 		_render()
 	)
 	tab_hb.add_child(tab_arsenal_btn)
+
+	tab_medals_btn = Button.new()
+	tab_medals_btn.custom_minimum_size = Vector2(0, 32)
+	tab_medals_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_medals_btn.add_theme_font_size_override("font_size", 10)
+	tab_medals_btn.pressed.connect(func():
+		SoundFX.play("click")
+		_mode = "medals"
+		_render()
+	)
+	tab_hb.add_child(tab_medals_btn)
 
 	# Story Slide View
 	story_box = VBoxContainer.new()
@@ -223,6 +242,7 @@ func _build_ui() -> void:
 	var list_scroll := ScrollContainer.new()
 	list_scroll.custom_minimum_size = Vector2(250, 0)
 	list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	codex_split.add_child(list_scroll)
 
 	codex_list = VBoxContainer.new()
@@ -299,8 +319,8 @@ func _build_ui() -> void:
 func _build_epilogue_slides() -> Array[Dictionary]:
 	var is_ind := GameData.selected_district == "industrial_yard"
 	var is_lab := GameData.selected_district == "quarantine_lab"
-	var zone_en := "Sector 12 Cryo Lab" if is_lab else ("Sector 9 Industrial Yard" if is_ind else "Sector 7")
-	var zone_vi := "Khu 12 Phòng Thí Nghiệm" if is_lab else ("Khu 9 Công Nghiệp" if is_ind else "Khu 7")
+	var zone_en: String = "Sector 12 Cryo Lab" if is_lab else ("Sector 9 Industrial Yard" if is_ind else "Sector 7")
+	var zone_vi: String = "Khu 12 Phòng Thí Nghiệm" if is_lab else ("Khu 9 Xưởng Công Nghiệp" if is_ind else "Khu 7")
 	var boss_en := "Cryo-Stalker Zero" if is_lab else ("Armored Juggernaut" if is_ind else "Apex Bio-Titan")
 	var boss_vi := "Cryo-Stalker Số 0" if is_lab else ("Juggernaut Giáp Thép" if is_ind else "Quái Vật Bio-Titan")
 
@@ -365,16 +385,22 @@ func show_intro() -> void:
 	_idx = 0
 	visible = true
 	_render()
+	if is_instance_valid(next_btn) and next_btn.visible:
+		next_btn.grab_focus()
+	elif is_instance_valid(skip_btn):
+		skip_btn.grab_focus()
 
 func show_intel_codex(from_pause: bool = false, start_mode: String = "codex") -> void:
 	_is_intro = false
 	_from_pause = from_pause
-	_mode = start_mode if start_mode in ["codex", "bestiary", "arsenal"] else "codex"
+	_mode = start_mode if start_mode in ["codex", "bestiary", "arsenal", "medals"] else "codex"
 	if _slides.is_empty():
 		_slides = _intro_slides_for_district()
 	_selected_log_idx = clampi(_selected_log_idx, 0, maxi(0, GameData.INTEL_LOGS.size() - 1))
 	visible = true
 	_render()
+	if is_instance_valid(skip_btn):
+		skip_btn.grab_focus()
 
 func show_epilogue() -> void:
 	AdManager.notify_gameplay_stop()
@@ -385,6 +411,10 @@ func show_epilogue() -> void:
 	_idx = 0
 	visible = true
 	_render()
+	if is_instance_valid(next_btn) and next_btn.visible:
+		next_btn.grab_focus()
+	elif is_instance_valid(skip_btn):
+		skip_btn.grab_focus()
 
 func _render() -> void:
 	var unlocked_count := GameData.unlocked_intel_logs.size()
@@ -393,6 +423,7 @@ func _render() -> void:
 	tab_intel_btn.text = GameData.t("INTEL (%d/%d)", "TÌNH BÁO (%d/%d)") % [unlocked_count, total_count]
 	tab_bestiary_btn.text = GameData.t("BESTIARY (%d)", "QUÁI VẬT (%d)") % GameData.BESTIARY_DATA.size()
 	tab_arsenal_btn.text = GameData.t("ARSENAL & CREW", "VŨ KHÍ & ĐỘI")
+	tab_medals_btn.text = GameData.t("MEDALS (%d/%d)", "HUY CHƯƠNG (%d/%d)") % [GameData.unlocked_medals.size(), GameData.FIELD_MEDALS.size()]
 	UITheme.style_button(
 		tab_story_btn,
 		Color("#1E293B") if _mode == "story" else UITheme.CARD_BG,
@@ -417,8 +448,16 @@ func _render() -> void:
 		UITheme.GREEN if _mode == "arsenal" else UITheme.BORDER,
 		UITheme.GREEN if _mode == "arsenal" else UITheme.MUTED
 	)
+	UITheme.style_button(
+		tab_medals_btn,
+		Color("#1E293B") if _mode == "medals" else UITheme.CARD_BG,
+		UITheme.AMBER if _mode == "medals" else UITheme.BORDER,
+		UITheme.AMBER if _mode == "medals" else UITheme.MUTED
+	)
+	for tab_btn: Button in [tab_story_btn, tab_intel_btn, tab_bestiary_btn, tab_arsenal_btn, tab_medals_btn]:
+		_apply_compact_button_padding(tab_btn, 6)
 
-	var in_codex_view := (_mode in ["codex", "bestiary", "arsenal"])
+	var in_codex_view := (_mode in ["codex", "bestiary", "arsenal", "medals"])
 	story_box.visible = not in_codex_view
 	codex_box.visible = in_codex_view
 
@@ -437,6 +476,11 @@ func _render() -> void:
 		skip_btn.text = GameData.t("CLOSE", "ĐÓNG")
 		next_btn.visible = false
 		return
+	if _mode == "medals":
+		_render_medals()
+		skip_btn.text = GameData.t("CLOSE", "ĐÓNG")
+		next_btn.visible = false
+		return
 
 	next_btn.visible = true
 	if _slides.is_empty():
@@ -452,6 +496,20 @@ func _render() -> void:
 	var is_last := (_idx >= _slides.size() - 1)
 	var enter_lbl := GameData.t("ENTER %s" % GameData.get_district_short_name().to_upper(), "VÀO %s" % GameData.get_district_short_name().to_upper())
 	next_btn.text = (GameData.t("CLOSE", "ĐÓNG") if _from_pause else enter_lbl) if is_last else GameData.t("NEXT", "TIẾP THEO")
+
+func _apply_compact_button_padding(btn: Button, pad_x: int) -> void:
+	if not is_instance_valid(btn):
+		return
+	for st: String in ["normal", "hover", "pressed", "disabled"]:
+		var sb: StyleBoxFlat = btn.get_theme_stylebox(st) as StyleBoxFlat
+		if sb:
+			sb.content_margin_left = pad_x
+			sb.content_margin_right = pad_x
+
+func _style_codex_list_button(btn: Button) -> void:
+	btn.clip_text = true
+	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_apply_compact_button_padding(btn, 8)
 
 func _render_codex() -> void:
 	for child in codex_list.get_children():
@@ -474,6 +532,7 @@ func _render_codex() -> void:
 			UITheme.CYAN if sel else (UITheme.BORDER if unlocked else Color("#1E293B")),
 			UITheme.TEXT if unlocked else UITheme.MUTED
 		)
+		_style_codex_list_button(btn)
 		var captured_i := i
 		btn.pressed.connect(func():
 			SoundFX.play("click")
@@ -570,6 +629,7 @@ func _render_bestiary() -> void:
 		var sel := (i == _selected_bestiary_idx)
 		var accent := Color(str(entry.get("color", "#EF4444")))
 		UITheme.style_button(btn, Color("#1E293B") if sel else UITheme.CARD_BG, accent if sel else UITheme.BORDER, accent if sel else UITheme.TEXT)
+		_style_codex_list_button(btn)
 		var cap_i := i
 		btn.pressed.connect(func():
 			SoundFX.play("click")
@@ -622,6 +682,7 @@ func _render_arsenal() -> void:
 		var sel := (i == _selected_arsenal_idx)
 		var col := UITheme.GREEN if item["kind"] == "weapon" else Color(str(item["data"]["col"]))
 		UITheme.style_button(btn, Color("#1E293B") if sel else UITheme.CARD_BG, col if sel else UITheme.BORDER, col if sel else UITheme.TEXT)
+		_style_codex_list_button(btn)
 		var cap_i := i
 		btn.pressed.connect(func():
 			SoundFX.play("click")
@@ -637,11 +698,13 @@ func _render_arsenal() -> void:
 		var rof := 1.0 / maxf(0.05, float(w["cooldown"]))
 		codex_detail_title.text = GameData.t(str(w["name_en"]), str(w["name_vi"])).to_upper()
 		codex_detail_title.add_theme_color_override("font_color", UITheme.GREEN)
+		var mode_raw: String = str(w.get("mode", "ranged")).to_lower()
+		var mode_lbl: String = GameData.t("MELEE", "CẬN CHIẾN") if mode_raw == "melee" else GameData.t("RANGED", "TẦM XA")
 		codex_detail_body.text = GameData.t(
 			"TYPE: %s  |  DAMAGE: %d  |  FIRE RATE: %.1f/s  |  PIERCE: %d\nSHOP VALUE: %d SCRAP  |  AIRDROP EXCLUSIVE: %s",
 			"LOẠI: %s  |  SÁT THƯƠNG: %d  |  TỐC ĐỘ BẮN: %.1f/s  |  XUYÊN: %d\nGIÁ TRỊ: %d PHẾ LIỆU  |  CHỈ RƠI TỪ THÙNG TIẾP TẾ: %s"
 		) % [
-			str(w.get("mode", "ranged")).to_upper(), dmg, rof, int(w.get("pierce", 1)),
+			mode_lbl, dmg, rof, int(w.get("pierce", 1)),
 			int(w.get("price", 0)), GameData.t("YES" if bool(w.get("airdrop_only", false)) else "NO", "CÓ" if bool(w.get("airdrop_only", false)) else "KHÔNG")
 		]
 		_set_codex_portrait_style(UITheme.GREEN, true)
@@ -659,6 +722,64 @@ func _render_arsenal() -> void:
 		if is_instance_valid(codex_portrait):
 			codex_portrait.texture = UITheme.get_codec_portrait(str(c["id"]))
 			codex_portrait.modulate = Color.WHITE
+
+func _render_medals() -> void:
+	_clear_codex_list()
+	if GameData.FIELD_MEDALS.is_empty():
+		codex_detail_title.text = ""
+		codex_detail_body.text = ""
+		return
+	_selected_medal_idx = clampi(_selected_medal_idx, 0, GameData.FIELD_MEDALS.size() - 1)
+	for i in range(GameData.FIELD_MEDALS.size()):
+		var medal: Dictionary = GameData.FIELD_MEDALS[i]
+		var medal_id := str(medal["id"])
+		var unlocked := medal_id in GameData.unlocked_medals
+		var col := Color(str(medal.get("color", "#F59E0B")))
+		var btn := Button.new()
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0, 30)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.add_theme_font_size_override("font_size", 11)
+		var badge := "[OK] " if unlocked else "[--] "
+		btn.text = badge + GameData.t(str(medal["title_en"]), str(medal["title_vi"]))
+		var sel := (i == _selected_medal_idx)
+		UITheme.style_button(
+			btn,
+			Color("#1E293B") if sel else UITheme.CARD_BG,
+			col if sel else (UITheme.BORDER if unlocked else Color("#1E293B")),
+			UITheme.TEXT if (unlocked or sel) else UITheme.MUTED
+		)
+		_style_codex_list_button(btn)
+		var cap_i := i
+		btn.pressed.connect(func():
+			SoundFX.play("click")
+			_selected_medal_idx = cap_i
+			_render_medals()
+		)
+		codex_list.add_child(btn)
+
+	var active: Dictionary = GameData.FIELD_MEDALS[_selected_medal_idx]
+	var active_id := str(active["id"])
+	var active_unlocked := active_id in GameData.unlocked_medals
+	var active_col := Color(str(active.get("color", "#F59E0B")))
+	var reward_val := int(active.get("reward", 20))
+	var status_tag := GameData.t("EARNED", "ĐÃ ĐẠT") if active_unlocked else GameData.t("LOCKED", "CHƯA MỞ")
+	codex_detail_title.text = "%s  [%s]" % [GameData.t(str(active["title_en"]), str(active["title_vi"])).to_upper(), status_tag]
+	codex_detail_title.add_theme_color_override("font_color", active_col if active_unlocked else UITheme.MUTED)
+	codex_detail_body.text = GameData.t(
+		"OBJECTIVE: %s\nREWARD: +%d META SCRAP\nSTATUS: %s (%d / %d FIELD MEDALS EARNED)",
+		"MỤC TIÊU: %s\nPHẦN THƯỞNG: +%d PHẾ TRẠI\nTRẠNG THÁI: %s (%d / %d HUY CHƯƠNG)"
+	) % [
+		GameData.t(str(active["desc_en"]), str(active["desc_vi"])),
+		reward_val,
+		GameData.t("CREDITED TO CAMP", "ĐÃ CỘNG VÀO TRẠI") if active_unlocked else GameData.t("INCOMPLETE", "CHƯA HOÀN THÀNH"),
+		GameData.unlocked_medals.size(),
+		GameData.FIELD_MEDALS.size()
+	]
+	_set_codex_portrait_style(active_col if active_unlocked else UITheme.BORDER, false)
+	if is_instance_valid(codex_portrait):
+		codex_portrait.texture = UITheme.get_codec_portrait(GameData.selected_operator if active_unlocked else "vanguard")
+		codex_portrait.modulate = Color.WHITE if active_unlocked else Color(0.42, 0.48, 0.56, 0.78)
 
 func _on_next() -> void:
 	SoundFX.play("powerup", 0.1, -8.0)

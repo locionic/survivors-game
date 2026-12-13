@@ -16,9 +16,13 @@ var bullet_color: Color = Color("#FACC15")
 var is_flame: bool = false
 var is_incendiary: bool = false
 var is_flare: bool = false
+var is_sawblade: bool = false
+var max_range: float = 500.0
 var bounces_left: int = 0
 var _hit_ids: Dictionary = {}
 var _age: float = 0.0
+var _traveled: float = 0.0
+var _bounces_used: int = 0
 var _trail: Line2D = null
 var _flare_detonated: bool = false
 var _using_pixel_sprite: bool = false
@@ -79,7 +83,11 @@ func _setup_pixel_projectile_sprite() -> void:
 		return
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var tex: Texture2D = null
-	if explosion_radius > 0.0:
+	if is_flare:
+		tex = _get_fx_texture("flare", "res://assets/textures/fx/proj_flare.png")
+		sprite.modulate = Color.WHITE
+		sprite.scale = Vector2(1.05, 1.05)
+	elif explosion_radius > 0.0:
 		tex = _get_fx_texture("rocket", "res://assets/textures/fx/proj_rocket.png")
 		sprite.modulate = Color.WHITE
 		sprite.scale = Vector2(1.05, 1.05)
@@ -87,11 +95,7 @@ func _setup_pixel_projectile_sprite() -> void:
 		tex = _get_fx_texture("flame", "res://assets/textures/fx/proj_flame.png")
 		sprite.modulate = Color(1.0, 0.94, 0.86, 0.92)
 		sprite.scale = Vector2(0.7, 0.7)
-	elif is_flare:
-		tex = _get_fx_texture("flare", "res://assets/textures/fx/proj_flare.png")
-		sprite.modulate = Color.WHITE
-		sprite.scale = Vector2(1.05, 1.05)
-	elif bounces_left > 0 or bullet_color == Color("#38BDF8"):
+	elif is_sawblade:
 		tex = _get_fx_texture("sawblade", "res://assets/textures/fx/proj_sawblade.png")
 		sprite.modulate = Color.WHITE
 		sprite.scale = Vector2(1.0, 1.0)
@@ -110,25 +114,25 @@ func _setup_pixel_projectile_sprite() -> void:
 func _draw() -> void:
 	if _using_pixel_sprite:
 		return
-	if explosion_radius > 0.0:
+	if is_flare:
+		draw_circle(Vector2.ZERO, 8.5, Color(1.0, 0.35, 0.45, 0.45))
+		draw_circle(Vector2.ZERO, 4.5, Color("#FFF1F2"))
+	elif explosion_radius > 0.0:
 		# RPG Rocket warhead + exhaust glow
 		draw_circle(Vector2(-8, 0), 6.0, Color(1.0, 0.45, 0.1, 0.85))
 		draw_rect(Rect2(-6, -3.5, 14, 7), Color("#94A3B8"))
 		draw_polygon(PackedVector2Array([Vector2(8, -4), Vector2(15, 0), Vector2(8, 4)]), PackedColorArray([Color("#EF4444"), Color("#EF4444"), Color("#EF4444")]))
 	elif is_flame:
 		# Expanding napalm fireball
-		var r := lerpf(6.0, 15.0, clampf(_age * 2.2, 0.0, 1.0))
-		var alpha := clampf(1.0 - _age * 1.6, 0.15, 0.9)
+		var r: float = lerpf(6.0, 15.0, clampf(_age * 2.2, 0.0, 1.0))
+		var alpha: float = clampf(1.0 - _age * 1.6, 0.15, 0.9)
 		draw_circle(Vector2.ZERO, r, Color(bullet_color.r, bullet_color.g, bullet_color.b, alpha * 0.45))
 		draw_circle(Vector2.ZERO, r * 0.55, Color(1.0, 0.92, 0.55, alpha))
-	elif is_flare:
-		draw_circle(Vector2.ZERO, 8.5, Color(1.0, 0.35, 0.45, 0.45))
-		draw_circle(Vector2.ZERO, 4.5, Color("#FFF1F2"))
-	elif bounces_left > 0 or bullet_color == Color("#38BDF8"):
-		var spin := _age * 22.0
+	elif is_sawblade:
+		var spin: float = _age * 22.0
 		draw_circle(Vector2.ZERO, 7.5, Color("#94A3B8"))
 		for ti in range(6):
-			var ang := spin + float(ti) * (TAU / 6.0)
+			var ang: float = spin + float(ti) * (TAU / 6.0)
 			draw_line(Vector2.from_angle(ang) * 5.0, Vector2.from_angle(ang) * 10.5, Color("#E2E8F0"), 2.2, true)
 		draw_circle(Vector2.ZERO, 3.0, Color("#38BDF8"))
 	else:
@@ -173,21 +177,34 @@ func _physics_process(delta: float) -> void:
 					next_position = Vector2(rhit["position"]) + normal * 3.0
 					bounced = true
 		if not bounced:
-			if absf(next_position.x) > 980.0:
+			var arena_node: Node = get_tree().current_scene if get_tree() else null
+			var bounds: Rect2 = Rect2(Vector2(-1756.0, -1006.0), Vector2(3512.0, 1812.0))
+			if is_instance_valid(arena_node) and arena_node.has_method("get_playable_rect"):
+				bounds = arena_node.get_playable_rect()
+			elif is_instance_valid(arena_node) and arena_node.get("ARENA_PLAYABLE_RECT") is Rect2:
+				bounds = arena_node.get("ARENA_PLAYABLE_RECT") as Rect2
+			if next_position.x < bounds.position.x or next_position.x > bounds.end.x:
 				direction.x = -direction.x
-				next_position.x = clampf(next_position.x, -978.0, 978.0)
+				next_position.x = clampf(next_position.x, bounds.position.x + 2.0, bounds.end.x - 2.0)
 				bounced = true
-			elif absf(next_position.y) > 980.0:
+			elif next_position.y < bounds.position.y or next_position.y > bounds.end.y:
 				direction.y = -direction.y
-				next_position.y = clampf(next_position.y, -978.0, 978.0)
+				next_position.y = clampf(next_position.y, bounds.position.y + 2.0, bounds.end.y - 2.0)
 				bounced = true
 		if bounced:
 			_apply_ricochet_bounce()
 			if bounces_left < 0:
 				queue_free()
 				return
+	_traveled += previous_position.distance_to(next_position)
 	global_position = next_position
-	if bounces_left > 0 or bullet_color == Color("#38BDF8"):
+	var effective_max_range: float = max_range * (1.0 + 0.35 * float(_bounces_used))
+	if max_range > 0.0 and _traveled >= effective_max_range:
+		if is_flare:
+			_detonate_flare()
+		queue_free()
+		return
+	if is_sawblade:
 		if _using_pixel_sprite and is_instance_valid(sprite):
 			sprite.rotation = _age * 22.0
 		else:
@@ -296,7 +313,7 @@ func _on_body_entered(body: Node2D) -> void:
 			_explode()
 			queue_free()
 			return
-		body.take_damage(damage, global_position, is_crit, knockback_force)
+		body.take_damage(damage, global_position, is_crit, knockback_force, pierce, explosion_radius > 0.0)
 		if not is_flame:
 			SoundFX.play("hit", 0.10, -4.5 if is_crit else -6.5, 1.14 if is_crit else 1.0)
 		if is_flame and body.has_method("apply_burn"):
@@ -331,7 +348,7 @@ func _chain_to_nearby(primary: Node2D) -> void:
 		if zombie == primary or not is_instance_valid(zombie):
 			continue
 		if zombie.global_position.distance_squared_to(primary.global_position) <= 150.0 * 150.0 and zombie.has_method("take_damage"):
-			zombie.take_damage(damage * 0.4, primary.global_position, false, 30.0)
+			zombie.take_damage(damage * 0.4, primary.global_position, false, 30.0, pierce, false)
 
 func _consume_pierce() -> void:
 	pierce -= 1
@@ -340,6 +357,7 @@ func _consume_pierce() -> void:
 
 func _apply_ricochet_bounce(fallback_normal: Vector2 = Vector2.ZERO) -> void:
 	bounces_left -= 1
+	_bounces_used += 1
 	if fallback_normal.length_squared() > 0.01:
 		direction = direction.bounce(fallback_normal.normalized()).normalized()
 	rotation = direction.angle()
@@ -361,7 +379,7 @@ func _detonate_flare() -> void:
 			if z.has_method("apply_burn"):
 				z.apply_burn(3.5, 16.0)
 			if z.has_method("take_damage"):
-				z.take_damage(damage, global_position, is_crit, 80.0)
+				z.take_damage(damage, global_position, is_crit, 80.0, pierce, true)
 	if is_instance_valid(arena_scene):
 		var flare_pool := Node2D.new()
 		flare_pool.global_position = global_position
@@ -389,7 +407,7 @@ func _explode() -> void:
 	for z in zombies:
 		if is_instance_valid(z) and z.global_position.distance_to(global_position) <= explosion_radius:
 			if z.has_method("take_damage"):
-				z.take_damage(damage, global_position, is_crit)
+				z.take_damage(damage, global_position, is_crit, 180.0, pierce, true)
 	var crates := get_tree().get_nodes_in_group("crates")
 	for c in crates:
 		if is_instance_valid(c) and c.global_position.distance_to(global_position) <= explosion_radius:

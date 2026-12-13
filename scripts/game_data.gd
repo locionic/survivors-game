@@ -15,7 +15,10 @@ signal noise_updated(noise_rating: float)
 signal survival_resources_updated
 signal fever_updated(fever_level: float, antibiotics: int)
 signal clock_updated(day: int, hour: float, is_night: bool)
+signal medal_unlocked(medal_id: String, reward_scrap: int)
+signal input_mode_changed(mode: String)
 
+const GAME_VERSION: String = "2.4.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -169,9 +172,9 @@ const SAFEHOUSE_UPGRADES: Array[Dictionary] = [
 		"id": "field_vest",
 		"name_en": "Field Vest",
 		"name_vi": "Áo Giáp Dã Chiến",
-		"desc_en": "+10 starting max HP per rank",
-		"desc_vi": "+10 máu tối đa khởi đầu mỗi cấp",
-		"max_rank": 4,
+		"desc_en": "+8 starting max HP per rank",
+		"desc_vi": "+8 máu tối đa khởi đầu mỗi cấp",
+		"max_rank": 3,
 		"base_cost": 30,
 		"cost_step": 25
 	},
@@ -208,7 +211,7 @@ var run_materials: Dictionary = {
 	"food_rations": 0,
 	"wood_planks": 0
 }
-var ammo_reserve: Dictionary = {"9mm": 0, "shells": 0, "rifle": 0, "bolts": 0}
+var ammo_reserve: Dictionary = {"9mm": 0, "shells": 0, "rifle": 0, "bolts": 0, "heavy": 0}
 var bandage_count: int = 1
 var shown_dawn_dilemma_ids: Array[String] = []
 var starting_firearm: String = "pistol"
@@ -239,6 +242,50 @@ var dawn_choices_compassion: int = 0
 var dawn_choices_pragmatic: int = 0
 var touch_interact_held: bool = false
 var touch_barricade_held: bool = false
+var gamepad_interact_held: bool = false
+var gamepad_barricade_held: bool = false
+var active_input_mode: String = "kbm"
+var unlocked_medals: Array[String] = []
+
+func set_input_mode(mode: String) -> void:
+	if not (mode in ["kbm", "gamepad", "touch"]):
+		return
+	if active_input_mode == mode:
+		return
+	active_input_mode = mode
+	input_mode_changed.emit(mode)
+
+func prompt_key(action_name: String) -> String:
+	var is_pad: bool = active_input_mode == "gamepad"
+	match action_name:
+		"interact":
+			return "X" if is_pad else "F"
+		"barricade":
+			return "B"
+		"reload":
+			return "Y" if is_pad else "R"
+		"heal":
+			return "R3" if is_pad else "Q"
+		"tool":
+			return "RB" if is_pad else "E"
+		"map":
+			return "BACK" if is_pad else "M"
+		"crouch", "stealth":
+			return "L3" if is_pad else "C"
+		"dash", "shove":
+			return "A" if is_pad else "SPACE"
+		"swap":
+			return "LB" if is_pad else "X"
+		"antibiotics":
+			return "D-DOWN" if is_pad else "H"
+		_:
+			return action_name.to_upper()
+
+func is_interact_held() -> bool:
+	return Input.is_key_pressed(KEY_F) or touch_interact_held or gamepad_interact_held
+
+func is_barricade_held() -> bool:
+	return Input.is_key_pressed(KEY_B) or touch_barricade_held or gamepad_barricade_held
 
 const SECTORS: Dictionary = {
 	"sector7": {
@@ -263,7 +310,7 @@ const DISTRICTS: Dictionary = {
 		"name_en": "SECTOR 7 — SUBURBS",
 		"name_vi": "KHU 7 — NGOẠI Ô",
 		"summary_en": "Balanced loot • open sightlines • 5 shelters",
-		"summary_vi": "Lược đồ cân bằng • tầm nhìn rộng • 5 nơi trú",
+		"summary_vi": "Vật phẩm cân bằng • tầm nhìn rộng • 5 nơi trú",
 		"loot_badge_en": "BALANCED LOOT",
 		"loot_badge_vi": "VẬT PHẨM CÂN BẰNG",
 		"threat_badge_en": "STANDARD THREAT",
@@ -276,7 +323,7 @@ const DISTRICTS: Dictionary = {
 			{"pos": [ -340, -260 ], "size": [280, 220], "label_en": "SAFEHOUSE", "label_vi": "NHÀ AN TOÀN", "hint_en": "WORKBENCH & SCRAP", "hint_vi": "BÀN SỬA & PHẾ LIỆU", "theme": "safehouse", "roof": "#3D3532"},
 			{"pos": [380, -240], "size": [260, 200], "label_en": "CLINIC", "label_vi": "PHÒNG KHÁM", "hint_en": "MEDKITS & STIMS", "hint_vi": "TÚI CỨU THƯƠNG & HỒI SỨC", "theme": "clinic", "roof": "#323C44"},
 			{"pos": [-360, 310], "size": [270, 210], "label_en": "DINER", "label_vi": "QUÁN ĂN", "hint_en": "FOOD & SPEED", "hint_vi": "THỨC ĂN & TỐC ĐỘ", "theme": "diner", "roof": "#42332F"},
-			{"pos": [390, 320], "size": [290, 220], "label_en": "HARDWARE", "label_vi": "PHÂN PHỐI CƠ KHÍ", "hint_en": "BOMBS & HEAVY", "hint_vi": "BOM & VŨ KHÍ NẶNG", "theme": "hardware", "roof": "#363B42"},
+			{"pos": [390, 320], "size": [290, 220], "label_en": "HARDWARE", "label_vi": "TIỆM SỬA CHỮA", "hint_en": "BOMBS & HEAVY", "hint_vi": "BOM & VŨ KHÍ NẶNG", "theme": "hardware", "roof": "#363B42"},
 			{"pos": [0, -560], "size": [310, 220], "label_en": "POLICE POST", "label_vi": "ĐỒN CẢNH SÁT", "hint_en": "GUNS & ARMOR", "hint_vi": "SÚNG & GIÁP", "theme": "police", "roof": "#2C3546"}
 		],
 		"barrel_spots": [[-320, 95], [245, 135], [-65, 295]]
@@ -284,7 +331,7 @@ const DISTRICTS: Dictionary = {
 	"industrial_yard": {
 		"id": "industrial_yard",
 		"name_en": "SECTOR 9 — INDUSTRIAL YARD",
-		"name_vi": "KHU 9 — KHU CÔNG NGHIỆP",
+		"name_vi": "KHU 9 — XƯỞNG CÔNG NGHIỆP",
 		"summary_en": "Heavy horde • tight alleys • scrap bias",
 		"summary_vi": "Bầy mạnh • hẻm chật • thiên về phế liệu",
 		"loot_badge_en": "SCRAP + PLANKS",
@@ -315,7 +362,7 @@ const DISTRICTS: Dictionary = {
 		"threat_badge_vi": "NGUY CƠ SINH HỌC",
 		"palette": "#192632",
 		"road_tint": "#8EA6BE",
-		"loot_bias": {"scrap": 1.25, "planks": 1.2, "barrels": 5},
+		"loot_bias": {"scrap": 1.45, "planks": 1.25, "barrels": 5, "meds": 1.5},
 		"threat_pressure": 1.45,
 		"houses": [
 			{"pos": [-340, -260], "size": [290, 220], "label_en": "SAFEHOUSE", "label_vi": "NHÀ AN TOÀN", "hint_en": "WORKBENCH & SCRAP", "hint_vi": "BÀN SỬA & PHẾ LIỆU", "theme": "safehouse", "roof": "#2E3B42"},
@@ -500,7 +547,7 @@ func unlock_intel_log(log_id: String) -> bool:
 
 func get_district_short_name() -> String:
 	if selected_district == "industrial_yard":
-		return t("Sector 9 — Industrial Yard", "Khu 9 — Khu Công Nghiệp")
+		return t("Sector 9 — Industrial Yard", "Khu 9 — Xưởng Công Nghiệp")
 	if selected_district == "quarantine_lab":
 		return t("Sector 12 — Cryo Lab", "Khu 12 — Phòng Thí Nghiệm")
 	return t("Sector 7", "Khu 7")
@@ -636,7 +683,7 @@ const OPERATORS: Dictionary = {
 		"desc_en": "+20% Melee • +1 Molotov • Wildfire Burn Spread",
 		"desc_vi": "+20% Cận Chiến • +1 Molotov • Lửa Lan Khi Hạ Địch",
 		"texture": "res://assets/textures/hero_pyro.png",
-		"starter_melee": "fire_axe", "starter_weapon": "sawed_off", "starting_ammo": 4, "starting_reserve": 10,
+		"starter_melee": "fire_axe", "starter_weapon": "sawed_off", "starting_ammo": 2, "starting_reserve": 12,
 		"hp_bonus": 0.0, "armor": 0, "damage_mult": 1.0, "firearm_damage_mult": 1.0,
 		"speed_mult": 1.0, "max_stamina_bonus": 0.0, "search_speed_mult": 1.0,
 		"melee_mult": 1.2, "fire_damage_mult": 1.15, "starting_bandages": 0, "heal_mult": 1.0, "bleed_resist": 0.0,
@@ -669,7 +716,7 @@ const WEAPONS: Dictionary = {
 		"price": 30,
 		"damage": 24.0,
 		"noise_rating": 3,
-		"cooldown": 0.42,
+		"cooldown": 0.36,
 		"mag_size": 12,
 		"reload_time": 1.0,
 		"range": 430.0,
@@ -679,7 +726,8 @@ const WEAPONS: Dictionary = {
 		"pierce": 1,
 		"explosion_radius": 0.0,
 		"bullet_color": Color("#FACC15"),
-		"sfx": "gunshot"
+		"sfx": "gunshot",
+		"crit_bonus": 0.15
 	},
 	"smg": {
 		"id": "smg",
@@ -689,10 +737,10 @@ const WEAPONS: Dictionary = {
 		"desc_vi": "Tốc độ xả đạn cực nhanh tiêu diệt zombie chạy.",
 		"texture": "res://assets/textures/gun_smg.png",
 		"price": 38,
-		"damage": 13.0,
-		"noise_rating": 4,
-		"cooldown": 0.17,
-		"mag_size": 28,
+		"damage": 14.0,
+		"noise_rating": 6,
+		"cooldown": 0.15,
+		"mag_size": 30,
 		"reload_time": 1.2,
 		"range": 380.0,
 		"pellets": 1,
@@ -711,11 +759,11 @@ const WEAPONS: Dictionary = {
 		"desc_vi": "Bắn 5 viên đạn chùm đẩy lùi cả bầy zombie.",
 		"texture": "res://assets/textures/gun_shotgun.png",
 		"price": 45,
-		"damage": 16.0,
+		"damage": 17.0,
 		"noise_rating": 24,
-		"cooldown": 0.84,
+		"cooldown": 0.78,
 		"mag_size": 6,
-		"reload_time": 1.4,
+		"reload_time": 1.35,
 		"range": 310.0,
 		"pellets": 5,
 		"spread_deg": 28.0,
@@ -733,11 +781,11 @@ const WEAPONS: Dictionary = {
 		"desc_vi": "Đạn xuyên phá tầm xa sát thương ổn định.",
 		"texture": "res://assets/textures/gun_rifle.png",
 		"price": 50,
-		"damage": 30.0,
+		"damage": 42.0,
 		"noise_rating": 30,
-		"cooldown": 0.30,
-		"mag_size": 24,
-		"reload_time": 1.3,
+		"cooldown": 0.52,
+		"mag_size": 10,
+		"reload_time": 1.45,
 		"range": 500.0,
 		"pellets": 1,
 		"spread_deg": 3.0,
@@ -745,7 +793,8 @@ const WEAPONS: Dictionary = {
 		"pierce": 2,
 		"explosion_radius": 0.0,
 		"bullet_color": Color("#4ADE80"),
-		"sfx": "rifle_shot"
+		"sfx": "rifle_shot",
+		"crit_bonus": 0.12
 	},
 	"flamer": {
 		"id": "flamer",
@@ -755,10 +804,10 @@ const WEAPONS: Dictionary = {
 		"desc_vi": "Luồng lửa napalm tầm gần xuyên thấu mọi mục tiêu.",
 		"texture": "res://assets/textures/gun_flamer.png",
 		"price": 52,
-		"damage": 9.0,
+		"damage": 14.0,
 		"noise_rating": 20,
-		"cooldown": 0.18,
-		"mag_size": 40,
+		"cooldown": 0.20,
+		"mag_size": 20,
 		"reload_time": 1.5,
 		"range": 240.0,
 		"pellets": 2,
@@ -798,15 +847,15 @@ const WEAPONS: Dictionary = {
 		"desc_en": "Close-range buckshot with heavy recoil.",
 		"desc_vi": "Đạn chùm tầm gần, độ giật mạnh.",
 		"texture": "res://assets/textures/gun_sawed_off.png",
-		"price": 42,
-		"damage": 15.0,
+		"price": 38,
+		"damage": 13.0,
 		"noise_rating": 26,
-		"cooldown": 0.85,
-		"mag_size": 4,
-		"reload_time": 1.15,
-		"range": 250.0,
-		"pellets": 7,
-		"spread_deg": 38.0,
+		"cooldown": 0.55,
+		"mag_size": 2,
+		"reload_time": 1.25,
+		"range": 220.0,
+		"pellets": 6,
+		"spread_deg": 34.0,
 		"speed": 560.0,
 		"pierce": 1,
 		"explosion_radius": 0.0,
@@ -823,11 +872,11 @@ const WEAPONS: Dictionary = {
 		"price": 75,
 		"airdrop_only": true,
 		"is_flare": true,
-		"damage": 58.0,
+		"damage": 66.0,
 		"noise_rating": 12,
-		"cooldown": 0.92,
-		"mag_size": 2,
-		"reload_time": 1.6,
+		"cooldown": 0.85,
+		"mag_size": 3,
+		"reload_time": 1.45,
 		"range": 520.0,
 		"pellets": 1,
 		"spread_deg": 0.0,
@@ -913,15 +962,15 @@ const WEAPONS: Dictionary = {
 	"crossbow": {
 		"id": "crossbow", "name_en": "Hunting Crossbow", "name_vi": "Nỏ Săn",
 		"desc_en": "Silent piercing bolt with high critical damage.", "desc_vi": "Nỏ im lặng, xuyên phá và chí mạng cao.",
-		"texture": "res://assets/textures/gun_crossbow.png", "price": 62, "mode": "ranged",
-		"damage": 64.0, "noise_rating": 0, "cooldown": 0.88, "mag_size": 1, "reload_time": 1.6,
+		"texture": "res://assets/textures/gun_crossbow.png", "price": 54, "mode": "ranged",
+		"damage": 78.0, "noise_rating": 0, "cooldown": 0.55, "mag_size": 2, "reload_time": 1.20,
 		"range": 520.0, "pellets": 1, "spread_deg": 0.5, "speed": 900.0, "pierce": 4,
-		"explosion_radius": 0.0, "bullet_color": Color("#E2E8F0"), "sfx": "crossbow_shot", "crit_bonus": 0.3
+		"explosion_radius": 0.0, "bullet_color": Color("#E2E8F0"), "sfx": "crossbow_shot", "crit_bonus": 0.35
 	}
 }
 
 const SHOP_ITEMS: Array[Dictionary] = [
-	{"id": "ration", "name_en": "Combat Rations", "name_vi": "Lương Khô Quân Nhu", "desc_en": "+20 Max HP & Instant Full Heal", "desc_vi": "+20 Máu Tối Đa & Hồi Đầy Máu", "price": 32, "stat": "hp", "val": 20.0},
+	{"id": "ration", "name_en": "Combat Rations", "name_vi": "Lương Khô Quân Nhu", "desc_en": "+20 Max HP & Heal 45 HP", "desc_vi": "+20 Máu Tối Đa & Hồi 45 Máu", "price": 32, "stat": "hp", "val": 20.0},
 	{"id": "hollow_pt", "name_en": "Hollow-Point Ammo", "name_vi": "Đạn Đầu Rỗng", "desc_en": "+18% Gun Damage", "desc_vi": "+18% Sát Thương Súng", "price": 38, "stat": "damage", "val": 0.18},
 	{"id": "trigger", "name_en": "Hair Trigger", "name_vi": "Cò Súng Nhạy", "desc_en": "+18% Attack Speed", "desc_vi": "+18% Tốc Độ Bắn", "price": 38, "stat": "fire_rate", "val": 0.18},
 	{"id": "kevlar", "name_en": "Kevlar Vest", "name_vi": "Áo Giáp Kevlar", "desc_en": "+3 Armor, -5% Move Speed", "desc_vi": "+3 Giáp, -5% Tốc Chạy", "price": 36, "stat": "armor", "val": 3.0},
@@ -933,25 +982,38 @@ const SHOP_ITEMS: Array[Dictionary] = [
 ]
 
 const SYNERGY_PERKS: Array[Dictionary] = [
-	{"id": "shockwave_stomp", "name_en": "Seismic Boot", "name_vi": "Ủng Địa Chấn", "desc_en": "Stomping a downed zombie unleashes a 130px shockwave knocking down nearby zombies + 22 DMG.", "desc_vi": "Giẫm zombie tạo sóng xung kích 130px đánh ngã xung quanh + 22 ST.", "price": 48, "tag": "STOMP", "icon_hint": "boot"},
+	{"id": "shockwave_stomp", "name_en": "Seismic Boot", "name_vi": "Ủng Địa Chấn", "desc_en": "Stomping a downed zombie unleashes a 115px shockwave knocking down up to 3 zombies + 22 DMG.", "desc_vi": "Giẫm zombie tạo sóng xung kích 115px đánh ngã tối đa 3 zombie + 22 ST.", "price": 48, "tag": "STOMP", "icon_hint": "boot"},
 	{"id": "incendiary_rounds", "name_en": "Dragon's Breath", "name_vi": "Đạn Hơi Rồng", "desc_en": "Firearms ignite zombies (6 DPS for 3s) and deal 2x damage to vehicles & barrels.", "desc_vi": "Súng gây cháy (6 ST/s trong 3s) và gấp đôi sát thương lên xe & thùng nổ.", "price": 52, "tag": "FIRE", "icon_hint": "gun"},
-	{"id": "corpse_detonation", "name_en": "Volatile Blood", "name_vi": "Máu Dễ Nổ", "desc_en": "Bleeding or burning zombies explode on death (95px, 38 DMG), chaining ignite/bleed.", "desc_vi": "Zombie đang chảy máu hoặc cháy phát nổ khi chết (95px, 38 ST), lan hiệu ứng.", "price": 54, "tag": "CHAIN", "icon_hint": "vial"},
+	{"id": "corpse_detonation", "name_en": "Volatile Blood", "name_vi": "Máu Dễ Nổ", "desc_en": "Bleeding or burning zombies explode on death (95px, 32 DMG scaling with DMG), chaining ignite/bleed.", "desc_vi": "Zombie đang chảy máu hoặc cháy phát nổ khi chết (95px, 32 ST tăng theo ST), lan hiệu ứng.", "price": 54, "tag": "CHAIN", "icon_hint": "vial"},
 	{"id": "arc_alarm", "name_en": "Tesla Alarm", "name_vi": "Còi Điện Tesla", "desc_en": "Active car alarms zap lured zombies with electric arcs (155px, 26 DMG + stun) every 1.2s.", "desc_vi": "Còi xe đang hú phóng tia sét (155px, 26 ST + choáng) mỗi 1.2s vào zombie.", "price": 46, "tag": "TRAP", "icon_hint": "bomb"},
-	{"id": "shatter_shrapnel", "name_en": "Razor Glass", "name_vi": "Mảnh Kính Sắc", "desc_en": "Shattering windows or broken barricades blasts shrapnel (115px, 45 DMG + bleed + knockback).", "desc_vi": "Vỡ kính hoặc sập ván chắn bắn mảnh vỡ (115px, 45 ST + chảy máu + đẩy lùi).", "price": 44, "tag": "DEFENSE", "icon_hint": "shield"},
-	{"id": "adrenaline_reload", "name_en": "Combat Surge", "name_vi": "Xung Kích Chiến Đấu", "desc_en": "Stomp or melee kills refill 50% magazine and grant +25% move speed for 2.5s.", "desc_vi": "Hạ bằng giẫm hoặc cận chiến nạp 50% băng đạn và +25% tốc chạy trong 2.5s.", "price": 50, "tag": "TEMPO", "icon_hint": "food"},
+	{"id": "shatter_shrapnel", "name_en": "Razor Glass", "name_vi": "Mảnh Kính Sắc", "desc_en": "Broken windows/barricades blast shrapnel (115px, 45 DMG + bleed) with 50% chance to salvage +1 plank.", "desc_vi": "Vỡ kính hoặc sập ván bắn mảnh vỡ (115px, 45 ST + chảy máu), 50% thu hồi +1 ván gỗ.", "price": 44, "tag": "DEFENSE", "icon_hint": "shield"},
+	{"id": "adrenaline_reload", "name_en": "Combat Surge", "name_vi": "Xung Kích Chiến Đấu", "desc_en": "Stomp or melee kills refill 50% mag from reserve (25% if empty) and +25% speed for 2.5s.", "desc_vi": "Hạ bằng giẫm hoặc cận chiến nạp 50% băng từ kho (25% nếu cạn) và +25% tốc chạy trong 2.5s.", "price": 50, "tag": "TEMPO", "icon_hint": "food"},
 	{"id": "ricochet_slugs", "name_en": "Ricochet Rounds", "name_vi": "Đạn Nảy Tường", "desc_en": "All firearm bullets gain +1 wall bounce.", "desc_vi": "Mọi viên đạn súng đều được +1 lần nảy tường.", "price": 48, "tag": "BALLISTIC", "icon_hint": "gun"},
-	{"id": "barricade_thorns", "name_en": "Spiked Planks", "name_vi": "Ván Chông Gai", "desc_en": "Zombies hitting doors or barricades take 28 reflected splinter damage and bleed.", "desc_vi": "Zombie đập cửa hoặc ván chắn nhận 28 sát thương gai và chảy máu.", "price": 45, "tag": "DEFENSE", "icon_hint": "shield"},
-	{"id": "fever_mutation", "name_en": "Mutant Strain", "name_vi": "Biến Chủng Sốt", "desc_en": "Every 10% Fever grants +8% DMG & +4% Speed; at >=50% Fever, melee knocks zombies prone.", "desc_vi": "Mỗi 10% Sốt tăng +8% ST & +4% Tốc độ; từ 50% Sốt cận chiến đánh ngã zombie.", "price": 56, "tag": "FEVER", "icon_hint": "vial"},
+	{"id": "barricade_thorns", "name_en": "Spiked Planks", "name_vi": "Ván Chông Gai", "desc_en": "Zombies hitting doors or barricades take 36 armor-piercing splinter DMG and 8 DPS bleed.", "desc_vi": "Zombie đập cửa hoặc ván chắn nhận 36 ST xuyên giáp và chảy máu 8 ST/s.", "price": 45, "tag": "DEFENSE", "icon_hint": "shield"},
+	{"id": "fever_mutation", "name_en": "Mutant Strain", "name_vi": "Biến Chủng Sốt", "desc_en": "Every 10% Fever grants +5% DMG & +2.5% Speed; >=50% melee knocks prone; >=75% takes +15% DMG.", "desc_vi": "Mỗi 10% Sốt tăng +5% ST & +2.5% Tốc độ; >=50% cận chiến đánh ngã; >=75% nhận +15% ST.", "price": 56, "tag": "FEVER", "icon_hint": "vial"},
 	{"id": "overclocked_gen", "name_en": "EMP Overdrive", "name_vi": "Quá Tải EMP", "desc_en": "Running Safehouse generator expands light +40% and pulses a 240px -45% slow ring every 2s.", "desc_vi": "Máy phát mở rộng đèn +40% và phát xung làm chậm 240px (-45% tốc) mỗi 2s.", "price": 46, "tag": "BASE", "icon_hint": "magnet"},
-	{"id": "executioner_boot", "name_en": "Vampiric Stomp", "name_vi": "Ủng Hút Huyết", "desc_en": "Stomp kills heal +8 HP, restore +25 stamina, and cut panic by 50%.", "desc_vi": "Giẫm hạ zombie hồi +8 Máu, +25 Thể lực và giảm 50% Hoảng loạn.", "price": 50, "tag": "STOMP", "icon_hint": "vial"},
+	{"id": "executioner_boot", "name_en": "Vampiric Stomp", "name_vi": "Ủng Hút Huyết", "desc_en": "Stomp kills heal +6 HP, restore +16 stamina, and cut panic by 50% (1.5s CD).", "desc_vi": "Giẫm hạ zombie hồi +6 Máu, +16 Thể lực và giảm 50% Hoảng loạn (hồi 1.5s).", "price": 50, "tag": "STOMP", "icon_hint": "vial"},
 	{"id": "chain_barrel", "name_en": "Napalm Fallout", "name_vi": "Bụi Lửa Napalm", "desc_en": "Explosive barrels and vehicles spawn 3 lingering fire pools (4.5s burn) on detonation.", "desc_vi": "Thùng nổ và xe nổ tạo 3 vũng lửa (cháy 4.5s) khi phát nổ.", "price": 48, "tag": "FIRE", "icon_hint": "bomb"}
 ]
 
 const RUN_MUTATORS: Array[Dictionary] = [
-	{"id": "mutant_strain", "name_en": "Mutant Strain", "name_vi": "Biến Chủng Sốt", "desc_en": "Start with Mutant Strain perk + 30% Fever (+25% Meta Scrap).", "desc_vi": "Khởi đầu với Biến Chủng Sốt + 30% Sốt (+25% Phế Trại).", "unlock_hint_en": "Unlock: 25 total kills", "unlock_hint_vi": "Mở: 25 zombie bị hạ", "scrap_bonus": 0.25},
-	{"id": "volatile_streets", "name_en": "Volatile Streets", "name_vi": "Phố Dễ Nổ", "desc_en": "Start with Volatile Blood perk + extra explosive cars (+30% Meta Scrap).", "desc_vi": "Khởi đầu với Máu Dễ Nổ + thêm xe dễ nổ (+30% Phế Trại).", "unlock_hint_en": "Unlock: 10 containers or 1 boss", "unlock_hint_vi": "Mở: 10 thùng đồ hoặc 1 trùm", "scrap_bonus": 0.30},
-	{"id": "horde_surge", "name_en": "Overdrive Horde", "name_vi": "Bầy Đàn Quá Tải", "desc_en": "+35% zombie spawn rate, start with Seismic Boot (+40% Meta Scrap).", "desc_vi": "+35% tốc độ ra zombie, khởi đầu với Ủng Địa Chấn (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 3", "unlock_hint_vi": "Mở: Đạt Đợt 3", "scrap_bonus": 0.40},
-	{"id": "cryo_blackout", "name_en": "Permafrost Blackout", "name_vi": "Đêm Mất Điện Băng Giá", "desc_en": "Start with Dragon's Breath perk + longer night blackouts (+45% Meta Scrap).", "desc_vi": "Khởi đầu với Đạn Hơi Rồng + mất điện đêm lâu hơn (+45% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 5 or slay any Apex Boss", "unlock_hint_vi": "Mở: Đạt Đợt 5 hoặc hạ 1 Trùm Cuối", "scrap_bonus": 0.45}
+	{"id": "mutant_strain", "name_en": "Mutant Strain", "name_vi": "Biến Chủng Sốt", "desc_en": "Start with Mutant Strain + 45% Fever; antibiotics cure -50% (+25% Meta Scrap).", "desc_vi": "Khởi đầu Biến Chủng Sốt + 45% Sốt; kháng sinh chỉ giảm 50% (+25% Phế Trại).", "unlock_hint_en": "Unlock: 25 total kills", "unlock_hint_vi": "Mở: 25 zombie bị hạ", "scrap_bonus": 0.25},
+	{"id": "volatile_streets", "name_en": "Volatile Streets", "name_vi": "Phố Dễ Nổ", "desc_en": "Start with Volatile Blood + extra explosive cars; take +20% damage (+30% Meta Scrap).", "desc_vi": "Khởi đầu Máu Dễ Nổ + thêm xe nổ; nhận +20% sát thương (+30% Phế Trại).", "unlock_hint_en": "Unlock: 10 containers or 1 boss", "unlock_hint_vi": "Mở: 10 thùng đồ hoặc 1 trùm", "scrap_bonus": 0.30},
+	{"id": "horde_surge", "name_en": "Overdrive Horde", "name_vi": "Bầy Đàn Quá Tải", "desc_en": "+35% zombie spawn rate & +8 active cap; +15% stamina regen (+35% Meta Scrap).", "desc_vi": "+35% tốc độ ra zombie & +8 giới hạn bầy; +15% hồi thể lực (+35% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 3", "unlock_hint_vi": "Mở: Đạt Đợt 3", "scrap_bonus": 0.35},
+	{"id": "cryo_blackout", "name_en": "Permafrost Blackout", "name_vi": "Đêm Mất Điện Băng Giá", "desc_en": "Longer guaranteed night blackouts & -10% blackout speed; +1 Molotov (+40% Meta Scrap).", "desc_vi": "Mất điện đêm kéo dài & -10% tốc chạy trong bóng tối; +1 Molotov (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 5 or slay any Apex Boss", "unlock_hint_vi": "Mở: Đạt Đợt 5 hoặc hạ 1 Trùm Cuối", "scrap_bonus": 0.40}
+]
+
+const FIELD_MEDALS: Array[Dictionary] = [
+	{"id": "first_blood", "title_en": "First Blood", "title_vi": "Chiến Công Đầu", "desc_en": "Eliminate 25 infected across all runs.", "desc_vi": "Hạ 25 xác sống qua các lượt chơi.", "reward": 15, "color": "#F59E0B"},
+	{"id": "barricade_eng", "title_en": "Fortification Engineer", "title_vi": "Kỹ Sư Công Sự", "desc_en": "Construct 10 barricades across all runs.", "desc_vi": "Dựng 10 hàng rào phòng thủ.", "reward": 15, "color": "#D97706"},
+	{"id": "squad_savior", "title_en": "Squad Savior", "title_vi": "Người Hùng Giải Cứu", "desc_en": "Rescue all 3 field specialists in a single run.", "desc_vi": "Cứu cả 3 chuyên gia trong cùng một lượt.", "reward": 30, "color": "#38BDF8"},
+	{"id": "streak_breaker", "title_en": "Outbreak Breaker", "title_vi": "Kẻ Phá Vây", "desc_en": "Reach a 12x rapid kill streak.", "desc_vi": "Đạt chuỗi hạ nhanh x12.", "reward": 30, "color": "#EF4444"},
+	{"id": "titan_slayer", "title_en": "Bio-Titan Slayer", "title_vi": "Diệt Bio-Titan", "desc_en": "Defeat the Sector 7 Apex Bio-Titan.", "desc_vi": "Hạ gục Apex Bio-Titan ở Khu 7.", "reward": 45, "color": "#4ADE80"},
+	{"id": "juggernaut_breaker", "title_en": "Juggernaut Breaker", "title_vi": "Phá Giáp Juggernaut", "desc_en": "Defeat the Sector 9 Juggernaut.", "desc_vi": "Hạ gục Juggernaut ở Khu 9.", "reward": 55, "color": "#F97316"},
+	{"id": "cryo_hunter", "title_en": "Cryo-Stalker Hunter", "title_vi": "Thợ Săn Cryo-Stalker", "desc_en": "Defeat the Sector 12 Cryo-Stalker.", "desc_vi": "Hạ gục Cryo-Stalker ở Khu 12.", "reward": 60, "color": "#22D3EE"},
+	{"id": "dawn_survivor", "title_en": "Night 10 Extractor", "title_vi": "Rút Quân Đêm 10", "desc_en": "Survive Night 10 and extract in any district.", "desc_vi": "Sống sót qua Đêm 10 và rút quân an toàn.", "reward": 50, "color": "#22C55E"},
+	{"id": "endless_legend", "title_en": "Endless Legend", "title_vi": "Huyền Thoại Vô Tận", "desc_en": "Reach Wave 15 in Endless survival mode.", "desc_vi": "Đạt Đợt 15 ở chế độ Vô Tận.", "reward": 75, "color": "#C084FC"},
+	{"id": "mutator_veteran", "title_en": "Mutator Tactician", "title_vi": "Chiến Thuật Biến Thể", "desc_en": "Survive to Wave 5 with an active Run Mutator.", "desc_vi": "Sống tới Đợt 5 khi bật Biến Thể.", "reward": 35, "color": "#A855F7"}
 ]
 
 func _ready() -> void:
@@ -1064,7 +1126,10 @@ func use_antibiotics() -> bool:
 	if antibiotics_count <= 0 or fever_level <= 0.0:
 		return false
 	antibiotics_count -= 1
-	fever_level = 0.0
+	if not is_daily_outbreak and has_mutator("mutant_strain"):
+		fever_level = maxf(0.0, fever_level - 50.0)
+	else:
+		fever_level = 0.0
 	emit_signal("fever_updated", fever_level, antibiotics_count)
 	return true
 
@@ -1140,7 +1205,7 @@ func start_new_run() -> void:
 		"gun_parts": 0, "gunpowder": 0, "med_chemicals": 0, "food_rations": 2,
 		"wood_planks": pending_start_planks + get_active_safehouse_rank("reinforced_timber")
 	}
-	ammo_reserve = {"9mm": 0, "shells": 0, "rifle": 0, "bolts": 0}
+	ammo_reserve = {"9mm": 0, "shells": 0, "rifle": 0, "bolts": 0, "heavy": 0}
 	bandage_count = 1
 	day_count = 1
 	time_of_day = 8.0
@@ -1159,6 +1224,8 @@ func start_new_run() -> void:
 	dawn_choices_pragmatic = 0
 	touch_interact_held = false
 	touch_barricade_held = false
+	gamepad_interact_held = false
+	gamepad_barricade_held = false
 	car_alarms_triggered = 0
 	bullets_fired = 0
 	best_kill_streak = 0
@@ -1195,6 +1262,8 @@ func start_new_run() -> void:
 		"throwable_mult": 1.0,
 		"fire_damage_mult": float(op["fire_damage_mult"]),
 		"scrap_mult": 1.0,
+		"gold_mult": 1.0,
+		"stamina_regen_mult": 1.0,
 		"ammo_scavenge_mult": 1.0 + float(meta_upgrades["ammo_scavenge"]) * 0.15,
 		"max_stamina_bonus": float(op["max_stamina_bonus"]) + float(meta_upgrades["stamina"]) * 20.0,
 		"search_speed_mult": float(op["search_speed_mult"]) + float(get_active_safehouse_rank("scavengers_eye")) * 0.15,
@@ -1204,7 +1273,7 @@ func start_new_run() -> void:
 		"hp_regen_inside": 0.0,
 		"fire_rate_mult": 1.0,
 		"speed_mult": float(op["speed_mult"]) + float(meta_upgrades["speed"]) * 0.08,
-		"max_hp_bonus": float(op["hp_bonus"]) + float(meta_upgrades["hp"]) * 20.0 + float(get_active_safehouse_rank("field_vest")) * 10.0,
+		"max_hp_bonus": float(op["hp_bonus"]) + float(meta_upgrades["hp"]) * 10.0 + float(get_active_safehouse_rank("field_vest")) * 8.0,
 		"armor_bonus": int(op["armor"]) + int(meta_upgrades["armor"]),
 		"crit_chance": 0.05,
 		"heal_mult": float(op["heal_mult"]),
@@ -1218,13 +1287,14 @@ func start_new_run() -> void:
 	if not is_daily_outbreak:
 		if has_mutator("mutant_strain"):
 			grant_perk("fever_mutation")
-			fever_level = maxf(fever_level, 30.0)
+			fever_level = maxf(fever_level, 45.0)
 		if has_mutator("volatile_streets"):
 			grant_perk("corpse_detonation")
 		if has_mutator("horde_surge"):
-			grant_perk("shockwave_stomp")
+			run_bonuses["stamina_regen_mult"] = 1.15
 		if has_mutator("cryo_blackout"):
-			grant_perk("incendiary_rounds")
+			bim_max_charges += 1
+			bim_charges = bim_max_charges
 	save_game()
 	emit_signal("run_started")
 	emit_signal("arsenal_updated", equipped_weapons)
@@ -1246,6 +1316,10 @@ func end_run(victory: bool) -> void:
 	if not is_run_active:
 		return
 	is_run_active = false
+	touch_interact_held = false
+	touch_barricade_held = false
+	gamepad_interact_held = false
+	gamepad_barricade_held = false
 	var bonus := 200 if victory else 0
 	total_gold += run_gold + bonus
 	var raw_meta := maxi(0, int(round(float(run_gold) * 0.25))) + (50 if victory else 0)
@@ -1259,6 +1333,7 @@ func end_run(victory: bool) -> void:
 	var district_wave: int = int(best_wave_by_district.get(selected_district, 0))
 	if current_wave > district_wave:
 		best_wave_by_district[selected_district] = current_wave
+	check_field_medals(victory)
 	last_daily_rank = -1
 	if is_daily_outbreak:
 		var lb := get_node_or_null("/root/LeaderboardClient")
@@ -1284,9 +1359,12 @@ func end_run(victory: bool) -> void:
 	emit_signal("run_ended", victory)
 
 func add_gold(amount: int) -> void:
-	var mult := 1.0 + float(meta_upgrades["greed"]) * 0.15
+	var mult: float = 1.0 + float(meta_upgrades["greed"]) * 0.15
 	mult *= float(run_bonuses.get("scrap_mult", 1.0))
-	var gained := maxi(1, int(round(float(amount) * mult)))
+	mult *= float(run_bonuses.get("gold_mult", 1.0))
+	var dist_loot: Dictionary = get_district_data().get("loot_bias", {}) as Dictionary
+	mult *= float(dist_loot.get("scrap", 1.0))
+	var gained: int = maxi(1, int(round(float(amount) * mult)))
 	run_gold += gained
 	emit_signal("gold_updated", total_gold, run_gold)
 
@@ -1328,6 +1406,7 @@ func rescue_survivor(survivor_id: String) -> bool:
 			run_bonuses["throwable_mult"] = float(run_bonuses.get("throwable_mult", 1.0)) * 1.3
 			run_bonuses["scrap_mult"] = float(run_bonuses.get("scrap_mult", 1.0)) * 1.2
 	save_game()
+	check_field_medals()
 	emit_signal("stats_updated")
 	return true
 
@@ -1336,6 +1415,43 @@ func record_zombie_kill(z_kind: String) -> void:
 	if k.is_empty():
 		return
 	zombie_kills_by_kind[k] = int(zombie_kills_by_kind.get(k, 0)) + 1
+	check_field_medals()
+
+func get_medal_data(medal_id: String) -> Dictionary:
+	for entry in FIELD_MEDALS:
+		if str(entry["id"]) == medal_id:
+			return entry
+	return {}
+
+func check_field_medals(victory: bool = false) -> Array[String]:
+	var newly_unlocked: Array[String] = []
+	var rescued_all := bool(rescued_survivors.get("vance", false)) and bool(rescued_survivors.get("ash", false)) and bool(rescued_survivors.get("kuro", false))
+	var conds := {
+		"first_blood": total_kills >= 25,
+		"barricade_eng": total_barricades_built >= 10,
+		"squad_savior": rescued_all,
+		"streak_breaker": best_kill_streak >= 12,
+		"titan_slayer": int(zombie_kills_by_kind.get("boss", 0)) >= 1,
+		"juggernaut_breaker": int(zombie_kills_by_kind.get("juggernaut_boss", 0)) >= 1,
+		"cryo_hunter": int(zombie_kills_by_kind.get("cryo_boss", 0)) >= 1,
+		"dawn_survivor": victory,
+		"endless_legend": (endless_mode and current_wave >= 15) or best_wave >= 15,
+		"mutator_veteran": (not is_daily_outbreak) and (not active_mutators.is_empty()) and current_wave >= 5,
+	}
+	for entry in FIELD_MEDALS:
+		var mid := str(entry["id"])
+		if mid in unlocked_medals:
+			continue
+		if bool(conds.get(mid, false)):
+			unlocked_medals.append(mid)
+			var reward := int(entry.get("reward", 20))
+			meta_scrap += reward
+			newly_unlocked.append(mid)
+			medal_unlocked.emit(mid, reward)
+	if not newly_unlocked.is_empty():
+		save_game()
+		meta_scrap_updated.emit(meta_scrap)
+	return newly_unlocked
 
 func record_container_searched() -> void:
 	total_containers_searched += 1
@@ -1369,6 +1485,7 @@ func get_story_quest_text() -> String:
 
 func record_barricade_built() -> void:
 	total_barricades_built += 1
+	check_field_medals()
 	save_game()
 
 func add_craft_material(material_id: String, amount: int = 1) -> void:
@@ -1383,12 +1500,14 @@ func ammo_type_for_weapon(weapon_id: String) -> String:
 	match weapon_id:
 		"pistol", "smg":
 			return "9mm"
-		"shotgun", "sawed_off", "flare_gun":
+		"shotgun", "sawed_off", "flare_gun", "flamer":
 			return "shells"
 		"rifle":
 			return "rifle"
 		"crossbow", "sawblade":
 			return "bolts"
+		"rpg":
+			return "heavy"
 		_:
 			return ""
 
@@ -1474,17 +1593,44 @@ func _loadout_slot_occupied(slot_index: int) -> bool:
 func buy_weapon(weapon_id: String, price: int, tier: int = 1) -> bool:
 	if run_gold < price:
 		return false
-	var slot_index := _loadout_slot_for_weapon(weapon_id)
+	var slot_index: int = _loadout_slot_for_weapon(weapon_id)
 	if slot_index < equipped_weapons.size():
+		var current_weapon: Dictionary = equipped_weapons[slot_index]
+		if str(current_weapon.get("id", "")) == weapon_id:
+			var owned_tier: int = int(current_weapon.get("tier", 1))
+			if owned_tier < MAX_WEAPON_TIER and _has_merge_parts(owned_tier):
+				var parts_cost: int = _merge_parts_cost(owned_tier)
+				if parts_cost > 0 and not consume_craft_materials({"gun_parts": parts_cost}):
+					return false
+				run_gold -= price
+				equipped_weapons[slot_index]["tier"] = mini(MAX_WEAPON_TIER, maxi(owned_tier, tier) + 1)
+				if weapon_id == "rpg":
+					add_ammo("heavy", 4)
+				emit_signal("arsenal_updated", equipped_weapons)
+				emit_signal("gold_updated", total_gold, run_gold)
+				return true
+			if tier > owned_tier:
+				run_gold -= price
+				equipped_weapons[slot_index]["tier"] = mini(MAX_WEAPON_TIER, tier)
+				if weapon_id == "rpg":
+					add_ammo("heavy", 4)
+				emit_signal("arsenal_updated", equipped_weapons)
+				emit_signal("gold_updated", total_gold, run_gold)
+				return true
+			return false
 		run_gold -= price
 		equipped_weapons[slot_index] = {"id": weapon_id, "tier": tier}
+		if weapon_id == "rpg":
+			add_ammo("heavy", 4)
 		emit_signal("arsenal_updated", equipped_weapons)
 		emit_signal("gold_updated", total_gold, run_gold)
 		return true
 	if equipped_weapons.size() >= MAX_WEAPON_SLOTS:
 		return false
 	run_gold -= price
-	equipped_weapons.insert(slot_index, {"id": weapon_id, "tier": tier})
+	equipped_weapons.insert(mini(slot_index, equipped_weapons.size()), {"id": weapon_id, "tier": tier})
+	if weapon_id == "rpg":
+		add_ammo("heavy", 4)
 	emit_signal("arsenal_updated", equipped_weapons)
 	emit_signal("gold_updated", total_gold, run_gold)
 	return true
@@ -1557,14 +1703,16 @@ func loot_weapon_would_full(weapon_id: String, tier: int = 1) -> bool:
 
 func loot_weapon(weapon_id: String, tier: int = 1, modifier: String = "") -> int:
 	# Returns 1 when the matching loadout slot is free, otherwise 0 for a swap prompt.
-	var slot_index := _loadout_slot_for_weapon(weapon_id)
+	var slot_index: int = _loadout_slot_for_weapon(weapon_id)
 	if _loadout_slot_occupied(slot_index):
 		return 0
 	if equipped_weapons.size() < MAX_WEAPON_SLOTS:
-		var new_weapon := {"id": weapon_id, "tier": tier}
+		var new_weapon: Dictionary = {"id": weapon_id, "tier": tier}
 		if not modifier.is_empty():
 			new_weapon["modifier"] = modifier
 		equipped_weapons.insert(mini(slot_index, equipped_weapons.size()), new_weapon)
+		if weapon_id == "rpg":
+			add_ammo("heavy", 4)
 		emit_signal("arsenal_updated", equipped_weapons)
 		return 1
 	return 0
@@ -1575,7 +1723,7 @@ func can_craft_weapon() -> bool:
 	if equipped_weapons.size() < MAX_WEAPON_SLOTS:
 		return true
 	for weapon in equipped_weapons:
-		var tier := int(weapon.get("tier", 1))
+		var tier: int = int(weapon.get("tier", 1))
 		if tier < MAX_WEAPON_TIER and int(run_materials.get("gun_parts", 0)) >= 2 + _merge_parts_cost(tier):
 			return true
 	return false
@@ -1583,31 +1731,44 @@ func can_craft_weapon() -> bool:
 func craft_random_weapon() -> Dictionary:
 	if not can_craft_weapon():
 		return {}
-	var weapon_id := ""
-	var tier := 1
-	if equipped_weapons.size() >= MAX_WEAPON_SLOTS:
-		var mergeable: Array[Dictionary] = []
-		for weapon in equipped_weapons:
-			var owned_tier := int(weapon.get("tier", 1))
-			if owned_tier < MAX_WEAPON_TIER and int(run_materials.get("gun_parts", 0)) >= 2 + _merge_parts_cost(owned_tier):
-				mergeable.append(weapon)
-		if mergeable.is_empty():
-			return {}
-		var selected: Dictionary = mergeable[randi() % mergeable.size()]
-		weapon_id = str(selected["id"])
-		tier = int(selected["tier"])
-	else:
-		var keys := WEAPONS.keys()
-		weapon_id = str(keys[randi() % keys.size()])
-	var modifiers := ["incendiary", "piercing", "chain_shock", "crit_boost"]
+	var modifiers: Array[String] = ["incendiary", "piercing", "chain_shock", "crit_boost"]
 	var modifier: String = modifiers[randi() % modifiers.size()]
-	var result := loot_weapon(weapon_id, tier, modifier)
+	if equipped_weapons.size() >= MAX_WEAPON_SLOTS:
+		var mergeable_indices: Array[int] = []
+		for i in range(equipped_weapons.size()):
+			var owned_tier: int = int(equipped_weapons[i].get("tier", 1))
+			if owned_tier < MAX_WEAPON_TIER and int(run_materials.get("gun_parts", 0)) >= 2 + _merge_parts_cost(owned_tier):
+				mergeable_indices.append(i)
+		if mergeable_indices.is_empty():
+			return {}
+		var chosen_idx: int = mergeable_indices[randi() % mergeable_indices.size()]
+		var cur_tier: int = int(equipped_weapons[chosen_idx].get("tier", 1))
+		var total_parts: int = 2 + _merge_parts_cost(cur_tier)
+		if not consume_craft_materials({"gun_parts": total_parts, "gunpowder": 1}):
+			return {}
+		run_gold -= 40
+		var next_tier: int = mini(MAX_WEAPON_TIER, cur_tier + 1)
+		equipped_weapons[chosen_idx]["tier"] = next_tier
+		equipped_weapons[chosen_idx]["modifier"] = modifier
+		var upgraded_id: String = str(equipped_weapons[chosen_idx].get("id", ""))
+		emit_signal("arsenal_updated", equipped_weapons)
+		emit_signal("gold_updated", total_gold, run_gold)
+		return {"id": upgraded_id, "tier": next_tier, "modifier": modifier, "result": 2}
+	var free_candidates: Array[String] = []
+	for wid in WEAPONS.keys():
+		var wid_s: String = str(wid)
+		if not _loadout_slot_occupied(_loadout_slot_for_weapon(wid_s)):
+			free_candidates.append(wid_s)
+	if free_candidates.is_empty():
+		return {}
+	var weapon_id: String = free_candidates[randi() % free_candidates.size()]
+	var result: int = loot_weapon(weapon_id, 1, modifier)
 	if result == 0:
 		return {}
 	consume_craft_materials({"gun_parts": 2, "gunpowder": 1})
 	run_gold -= 40
 	emit_signal("gold_updated", total_gold, run_gold)
-	return {"id": weapon_id, "tier": tier, "modifier": modifier, "result": result}
+	return {"id": weapon_id, "tier": 1, "modifier": modifier, "result": result}
 
 func can_craft_gadget() -> bool:
 	return run_gold >= 25 and has_craft_materials({"gunpowder": 2})
@@ -1713,19 +1874,26 @@ func swap_lowest_weapon(weapon_id: String, tier: int = 1) -> int:
 	var base_price := int(WEAPONS.get(old_id, {}).get("price", 30))
 	var refund := int(float(base_price) * pow(1.6, old_tier - 1) * 0.5)
 	equipped_weapons[slot_index] = {"id": weapon_id, "tier": tier}
+	if weapon_id == "rpg":
+		add_ammo("heavy", 4)
 	run_gold += refund
 	emit_signal("arsenal_updated", equipped_weapons)
 	emit_signal("gold_updated", total_gold, run_gold)
 	return refund
 
-func apply_gear_item(item: Dictionary) -> void:
-	var val := float(item.get("val", 0.0))
-	match item.get("stat", ""):
+func _apply_stat_bonus(stat: String, val: float) -> void:
+	match stat:
 		"hp":
+			var p: Node = get_tree().get_first_node_in_group("player")
+			var prev_hp: float = float(p.get("hp")) if is_instance_valid(p) and p.get("hp") != null else -1.0
 			run_bonuses["max_hp_bonus"] += val
-			var p := get_tree().get_first_node_in_group("player")
-			if p and p.has_method("heal"):
-				p.heal(999.0)
+			emit_signal("stats_updated")
+			if is_instance_valid(p):
+				if prev_hp >= 0.0:
+					p.set("hp", prev_hp)
+				if p.has_method("heal"):
+					p.heal(45.0)
+			return
 		"damage":
 			run_bonuses["damage_mult"] += val
 		"fire_rate":
@@ -1744,38 +1912,17 @@ func apply_gear_item(item: Dictionary) -> void:
 		"magnet":
 			run_bonuses["magnet_mult"] += val
 	emit_signal("stats_updated")
+
+func apply_gear_item(item: Dictionary) -> void:
+	_apply_stat_bonus(str(item.get("stat", "")), float(item.get("val", 0.0)))
 
 func apply_shop_item(item: Dictionary) -> bool:
 	var price := int(item.get("price", 0))
 	if run_gold < price:
 		return false
 	run_gold -= price
-	var val := float(item.get("val", 0.0))
-	match item.get("stat", ""):
-		"hp":
-			run_bonuses["max_hp_bonus"] += val
-			var p := get_tree().get_first_node_in_group("player")
-			if p and p.has_method("heal"):
-				p.heal(999.0)
-		"damage":
-			run_bonuses["damage_mult"] += val
-		"fire_rate":
-			run_bonuses["fire_rate_mult"] += val
-		"armor":
-			run_bonuses["armor_bonus"] += int(val)
-			run_bonuses["speed_mult"] = maxf(0.65, run_bonuses["speed_mult"] - 0.05)
-		"speed":
-			run_bonuses["speed_mult"] += val
-		"crit":
-			run_bonuses["crit_chance"] = minf(0.85, run_bonuses["crit_chance"] + val)
-		"lifesteal":
-			run_bonuses["lifesteal"] += val
-		"healing":
-			run_bonuses["heal_mult"] += val
-		"magnet":
-			run_bonuses["magnet_mult"] += val
+	_apply_stat_bonus(str(item.get("stat", "")), float(item.get("val", 0.0)))
 	emit_signal("gold_updated", total_gold, run_gold)
-	emit_signal("stats_updated")
 	return true
 
 func get_perk_data(perk_id: String) -> Dictionary:
@@ -1816,12 +1963,12 @@ func buy_perk(perk_id: String, custom_price: int = -1) -> bool:
 func get_fever_damage_mult() -> float:
 	if not has_perk("fever_mutation"):
 		return 1.0
-	return 1.0 + floorf(clampf(fever_level, 0.0, 100.0) / 10.0) * 0.08
+	return 1.0 + floorf(clampf(fever_level, 0.0, 100.0) / 10.0) * 0.05
 
 func get_fever_speed_mult() -> float:
 	if not has_perk("fever_mutation"):
 		return 1.0
-	return 1.0 + floorf(clampf(fever_level, 0.0, 100.0) / 10.0) * 0.04
+	return 1.0 + floorf(clampf(fever_level, 0.0, 100.0) / 10.0) * 0.025
 
 func is_mutator_unlocked(mut_id: String) -> bool:
 	match mut_id:
@@ -1852,12 +1999,12 @@ func toggle_mutator(mut_id: String) -> bool:
 func get_mutator_meta_scrap_mult() -> float:
 	if is_daily_outbreak:
 		return 1.0
-	var mult := 1.0
+	var mult: float = 1.0
 	for m in RUN_MUTATORS:
-		var mid := str(m["id"])
+		var mid: String = str(m["id"])
 		if has_mutator(mid):
 			mult += float(m.get("scrap_bonus", 0.0))
-	return mult
+	return minf(2.25, mult)
 
 func get_meta_cost(stat_key: String) -> int:
 	return 40 + int(meta_upgrades.get(stat_key, 0)) * 35
@@ -1971,6 +2118,7 @@ func save_game() -> void:
 	cfg.set_value("meta", "danger_level", danger_level)
 	cfg.set_value("meta", "unlocked_intel_logs", unlocked_intel_logs)
 	cfg.set_value("meta", "active_mutators", active_mutators)
+	cfg.set_value("meta", "unlocked_medals", unlocked_medals)
 	for k in meta_upgrades.keys():
 		cfg.set_value("upgrades", k, meta_upgrades[k])
 	for sk in camp_upgrades.keys():
@@ -2007,6 +2155,7 @@ func save_game() -> void:
 			"danger_level": danger_level,
 			"unlocked_intel_logs": unlocked_intel_logs,
 			"active_mutators": active_mutators,
+			"unlocked_medals": unlocked_medals,
 			"meta_upgrades": meta_upgrades,
 			"camp_upgrades": camp_upgrades,
 			"quest_claimed": quest_claimed,
@@ -2073,6 +2222,13 @@ func load_save() -> void:
 							var mid_s := str(mid)
 							if not mid_s.is_empty() and not (mid_s in active_mutators):
 								active_mutators.append(mid_s)
+					unlocked_medals.clear()
+					var saved_web_medals: Variant = saved.get("unlocked_medals", [])
+					if saved_web_medals is Array:
+						for md_id in saved_web_medals:
+							var md_s := str(md_id)
+							if not md_s.is_empty() and not (md_s in unlocked_medals):
+								unlocked_medals.append(md_s)
 					for k in meta_upgrades.keys():
 						meta_upgrades[k] = int(saved.get("meta_upgrades", {}).get(k, 0))
 					var saved_camp: Dictionary = saved.get("camp_upgrades", {}) as Dictionary
@@ -2133,6 +2289,13 @@ func load_save() -> void:
 			var mid_s := str(mid)
 			if not mid_s.is_empty() and not (mid_s in active_mutators):
 				active_mutators.append(mid_s)
+	unlocked_medals.clear()
+	var saved_medals: Variant = cfg.get_value("meta", "unlocked_medals", [])
+	if saved_medals is Array:
+		for md_id in saved_medals:
+			var md_s := str(md_id)
+			if not md_s.is_empty() and not (md_s in unlocked_medals):
+				unlocked_medals.append(md_s)
 	meta_upgrades["ammo_scavenge"] = int(cfg.get_value("upgrades", "ammo_scavenge", cfg.get_value("upgrades", "damage", 0)))
 	meta_upgrades["stamina"] = int(cfg.get_value("upgrades", "stamina", cfg.get_value("upgrades", "magnet", 0)))
 	for k in ["hp", "speed", "armor", "greed"]:

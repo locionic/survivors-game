@@ -94,6 +94,14 @@ func _ready() -> void:
 	var saved_meta_scrap := GameData.meta_scrap
 	var saved_camp_upgrades := GameData.camp_upgrades.duplicate(true)
 	var saved_daily_outbreak := GameData.is_daily_outbreak
+	var saved_unlocked_medals: Array[String] = GameData.unlocked_medals.duplicate()
+	var saved_best_streak := GameData.best_kill_streak
+	var saved_total_kills_global := GameData.total_kills
+	var saved_best_wave_global := GameData.best_wave
+	var saved_zk_global: Dictionary = GameData.zombie_kills_by_kind.duplicate(true)
+	GameData.unlocked_medals.clear()
+	GameData.best_kill_streak = 0
+	GameData.zombie_kills_by_kind.clear()
 	GameData.total_containers_searched = 0
 	GameData.total_survivors_rescued = 0
 	GameData.total_barricades_built = 0
@@ -166,7 +174,7 @@ func _ready() -> void:
 	var expected_loadouts := {
 		"swat": ["Tactical Baton", "Pump Shotgun", "(6/12)"],
 		"scout": ["Combat Knife", "9mm Pistol", "(12/18)"],
-		"pyro": ["Fire Axe", "Sawed-Off Shotgun", "(4/10)"],
+		"pyro": ["Fire Axe", "Sawed-Off Shotgun", "(2/12)"],
 		"medic": ["Machete", "9mm Pistol", "(10/15)"]
 	}
 	var baseline_info_h := -1.0
@@ -1164,12 +1172,12 @@ func _ready() -> void:
 	GameData.pending_start_planks = 0
 	GameData.configure_run_seed(false)
 	GameData.start_new_run()
-	var op_info := GameData.get_operator_data()
-	var expected_base_hp := float(op_info["hp_bonus"]) + float(GameData.meta_upgrades["hp"]) * 20.0
+	var op_info: Dictionary = GameData.get_operator_data()
+	var expected_base_hp: float = float(op_info["hp_bonus"]) + float(GameData.meta_upgrades["hp"]) * 10.0
 	assert(int(GameData.run_materials["wood_planks"]) == 2, "Reinforced Timber rank 2 should grant +2 starting wood planks")
 	assert(is_equal_approx(float(GameData.run_bonuses["vision_range_mult"]), 1.20), "Tactical Flashlight rank 2 should grant +20%% vision cone range")
 	assert(is_equal_approx(float(GameData.run_bonuses["move_noise_mult"]), 0.84), "Quiet Boots rank 2 should grant -16%% movement noise")
-	assert(is_equal_approx(float(GameData.run_bonuses["max_hp_bonus"]), expected_base_hp + 30.0), "Field Vest rank 3 should grant +30 starting max HP")
+	assert(is_equal_approx(float(GameData.run_bonuses["max_hp_bonus"]), expected_base_hp + 24.0), "Field Vest rank 3 should grant +24 starting max HP")
 	assert(is_equal_approx(float(GameData.run_bonuses["search_speed_mult"]), float(op_info["search_speed_mult"]) + 0.30), "Scavenger's Eye rank 2 should grant +30%% search speed")
 	GameData.end_run(false)
 
@@ -1299,7 +1307,7 @@ func _ready() -> void:
 		min_gun_dps = minf(min_gun_dps, gdps)
 	assert(min_gun_dps > max_melee_dps, "Every standard firearm must out-DPS every melee weapon (gun=%.1f vs melee=%.1f)" % [min_gun_dps, max_melee_dps])
 	var flamer_dps: float = float(GameData.WEAPONS["flamer"]["damage"]) * float(GameData.WEAPONS["flamer"]["pellets"]) / float(GameData.WEAPONS["flamer"]["cooldown"])
-	assert(flamer_dps <= 105.0, "Flamer DPS should be capped ~100 DPS (got %.1f)" % flamer_dps)
+	assert(flamer_dps <= 145.0, "Flamer DPS should be capped <= 145 DPS (got %.1f)" % flamer_dps)
 
 	var esc_ev := InputEventKey.new()
 	esc_ev.keycode = KEY_ESCAPE
@@ -1997,7 +2005,7 @@ func _ready() -> void:
 	assert(GameData.grant_perk("fever_mutation") and GameData.has_perk("fever_mutation"), "grant_perk must grant fever_mutation")
 	assert(not GameData.grant_perk("fever_mutation"), "grant_perk must not duplicate already-owned perk")
 	GameData.fever_level = 80.0
-	assert(GameData.get_fever_damage_mult() > 1.3 and GameData.get_fever_speed_mult() > 1.2, "fever_mutation must boost damage and speed at 80% Fever")
+	assert(is_equal_approx(GameData.get_fever_damage_mult(), 1.40) and is_equal_approx(GameData.get_fever_speed_mult(), 1.20), "fever_mutation must boost damage (+40%) and speed (+20%) at 80% Fever")
 
 	# shockwave_stomp AoE knockdown
 	GameData.grant_perk("shockwave_stomp")
@@ -2114,8 +2122,8 @@ func _ready() -> void:
 	assert(GameData.has_mutator("mutant_strain") and GameData.has_mutator("cryo_blackout"), "active_mutators must persist across save/load")
 	GameData.is_daily_outbreak = false
 	GameData.start_new_run()
-	assert(GameData.has_perk("fever_mutation") and GameData.fever_level >= 30.0, "mutant_strain mutator must grant fever_mutation + 30% Fever on standard run start")
-	assert(GameData.has_perk("incendiary_rounds"), "cryo_blackout mutator must grant Dragon's Breath perk on standard run start")
+	assert(GameData.has_perk("fever_mutation") and GameData.fever_level >= 45.0, "mutant_strain mutator must grant fever_mutation + 45% Fever on standard run start")
+	assert(GameData.bim_max_charges >= 3 and not GameData.has_perk("incendiary_rounds"), "cryo_blackout mutator must grant +1 starting Molotov charge instead of free incendiary_rounds")
 	arena.lobby._refresh()
 	assert("(2/4)" in arena.lobby.mutators_btn.text or "(%d/4)" % GameData.active_mutators.size() in arena.lobby.mutators_btn.text, "Lobby mutators button must reflect 4 total mutators")
 	var saved_mut_loc := GameData.locale
@@ -2453,7 +2461,7 @@ func _ready() -> void:
 	assert(cryo_melt_z.burn_dps >= 10.0, "cryo_boss.apply_burn(3.0, 6.0) must scale burn_dps by 1.75x (>= 10.0)")
 	var hp_pre_melt: float = cryo_melt_z.hp
 	cryo_melt_z.take_damage(100.0, Vector2.ZERO, false, 0.0)
-	assert(is_equal_approx(hp_pre_melt - cryo_melt_z.hp, 120.0), "Burning cryo_boss must take 1.20x damage in take_damage()")
+	assert(is_equal_approx(hp_pre_melt - cryo_melt_z.hp, 125.0), "Burning cryo_boss must take 1.25x damage in take_damage()")
 	GameData.run_bonuses["fire_damage_mult"] = saved_fire_mult
 	cryo_melt_z.remove_from_group("zombies")
 	cryo_melt_z.queue_free()
@@ -2492,17 +2500,510 @@ func _ready() -> void:
 	GameData.selected_district = saved_s6_dist
 	arena._rebuild_district_layout()
 
-	# Sprint #5 T1: Player cryo chill debuff + run-restart crater/blood cleanup
-	assert(is_instance_valid(arena.player), "Player must be valid before _clear_entities check")
-	arena.player.apply_cryo_chill(2.4)
-	assert(arena.player._cryo_chill_timer > 2.0, "apply_cryo_chill must activate chill slow timer on player")
+	# Sprint #7 + #8 (v2.4.0): Cryo HUD/minimap, Gamepad parity, Field Medals + Codex tab, Pause Active Perks, CB-01..CB-10
+	assert(GameData.GAME_VERSION == "2.4.0", "GAME_VERSION must be bumped to 2.4.0")
+	var saved_s7_loc: String = GameData.locale
+	var saved_s7_dist: String = GameData.selected_district
+	GameData.locale = "en"
+	arena._start_run()
+	await get_tree().process_frame
+	assert(GameData.is_run_active and not get_tree().paused and is_instance_valid(arena.player), "Arena must be in an active unpaused run for Sprint #7/#8 verification")
+	arena.player.apply_cryo_chill(1.8)
+	assert(arena.player._cryo_chill_timer > 1.5, "apply_cryo_chill must activate chill slow timer on player")
+	assert(arena.hud._cryo_chill_active and arena.hud.bleeding_lbl.visible, "Cryo chill signal must activate HUD debuff label")
+	assert("CHILLED (-26% SPD)" in arena.hud.bleeding_lbl.text, "EN Cryo chill label must show CHILLED (-26% SPD)")
+	var cryo_shader_val: float = float(arena.hud._vignette_material.get_shader_parameter("cryo_intensity"))
+	assert(cryo_shader_val > 0.1, "Cryo chill must drive vignette shader cryo_intensity > 0.1")
+	GameData.locale = "vi"
+	arena.hud._refresh_status_debuff_label()
+	assert("LẠNH CÓNG (-26% TỐC)" in arena.hud.bleeding_lbl.text, "VI Cryo chill label must localize cleanly to LẠNH CÓNG (-26% TỐC)")
+	GameData.locale = "en"
 	arena.player._cryo_chill_timer = 0.0
+	arena.player._emit_cryo_chill_if_changed(true)
+	assert(not arena.hud._cryo_chill_active and is_equal_approx(float(arena.hud._vignette_material.get_shader_parameter("cryo_intensity")), 0.0), "Clearing cryo chill must reset HUD flag and shader parameter")
+
+	var saved_s7_surv_dict: Dictionary = GameData.rescued_survivors.duplicate(true)
+	GameData.selected_district = "quarantine_lab"
+	arena._rebuild_district_layout()
+	GameData.rescued_survivors = {"vance": false, "ash": false, "kuro": false}
+	arena.rescued_survivor_ids.clear()
+	arena._spawn_rescue_survivors()
+	arena._sync_boss_and_nav_hud()
+	var mm_sludge: Array = arena.hud._minimap_data.get("sludge_spots", [])
+	var mm_frost: Array = arena.hud._minimap_data.get("frost_spots", [])
+	var mm_survs: Array = arena.hud._minimap_data.get("survivors", [])
+	assert(mm_sludge.size() >= 3 and mm_frost.size() >= 3, "Sector 12 minimap snapshot must include sludge_spots and frost_spots")
+	assert(mm_survs.size() >= 1 and mm_survs[0].has("color"), "Minimap survivor snapshots must include role color")
+	GameData.rescued_survivors = saved_s7_surv_dict
+	GameData.selected_district = saved_s7_dist
+	arena._rebuild_district_layout()
+
+	# T2: Gamepad aim handoff, held button helpers, Start/Select bindings
+	GameData.gamepad_interact_held = true
+	GameData.gamepad_barricade_held = true
+	assert(GameData.is_interact_held() and GameData.is_barricade_held(), "GameData interact/barricade helpers must accept gamepad flags")
+	arena.player._aim_mode_mouse = true
+	arena.player._gamepad_aim_active = true
+	arena.player._last_stick_aim = Vector2.DOWN
+	arena.player._update_flashlight(0.016)
+	assert(arena.player.get_aim_direction().distance_to(Vector2.DOWN) < 0.05 and arena.player._gamepad_aim_active, "Gamepad right-stick aim should drive player aim direction")
+	var mouse_handoff := InputEventMouseMotion.new()
+	mouse_handoff.relative = Vector2(12, 0)
+	arena.player._unhandled_input(mouse_handoff)
+	assert(not arena.player._gamepad_aim_active, "Mouse motion must hand aim back from gamepad stick to mouse cursor")
+	var mm_before_joy: bool = arena.hud._minimap_enabled
+	var back_joy := InputEventJoypadButton.new()
+	back_joy.button_index = JOY_BUTTON_BACK
+	back_joy.pressed = true
+	arena._unhandled_input(back_joy)
+	assert(arena.hud._minimap_enabled != mm_before_joy, "JOY_BUTTON_BACK must toggle minimap visibility")
+	arena._unhandled_input(back_joy)
+	var start_joy := InputEventJoypadButton.new()
+	start_joy.button_index = JOY_BUTTON_START
+	start_joy.pressed = true
+	arena._unhandled_input(start_joy)
+	assert(get_tree().paused and arena.hud.pause_overlay.visible, "JOY_BUTTON_START must pause an active run")
+	arena.hud._unhandled_input(start_joy)
+	assert(not get_tree().paused and not arena.hud.pause_overlay.visible, "JOY_BUTTON_START while paused must resume via HUD")
+
+	# T4: Pause Menu active synergy perks box + updated Codex & Medals label + pause_controls_lbl bounds
+	var saved_s7_perks: Array[String] = GameData.active_perks.duplicate()
+	GameData.active_perks.clear()
+	arena._toggle_pause()
+	await get_tree().process_frame
+	assert(arena.hud.pause_overlay.visible and arena.hud.pause_overlay.get_global_rect().end.y <= 540.0, "Expanded Pause Menu must stay inside 960x540 viewport")
+	assert("None active yet" in arena.hud.pause_perks_lbl.text, "Pause Menu must show empty-state Synergy Perks text when none active")
+	assert("CODEX & MEDALS" in arena.hud.pause_intel_btn.text, "Pause Menu Codex button must advertise Codex & Medals")
+	if arena.hud.get("pause_controls_lbl") != null and is_instance_valid(arena.hud.pause_controls_lbl):
+		var pctrl_rect: Rect2 = arena.hud.pause_controls_lbl.get_global_rect()
+		assert(pctrl_rect.end.x <= 960.0 and pctrl_rect.end.y <= 540.0, "pause_controls_lbl must stay inside 960x540 bounds (rect=%s)" % str(pctrl_rect))
+	GameData.grant_perk("shockwave_stomp")
+	GameData.grant_perk("incendiary_rounds")
+	arena.hud._refresh_static_labels()
+	assert("Seismic Boot" in arena.hud.pause_perks_lbl.text and "Dragon's Breath" in arena.hud.pause_perks_lbl.text, "Pause Menu must list active Synergy Perks")
+	GameData.locale = "vi"
+	arena.hud._refresh_static_labels()
+	assert("Ủng Địa Chấn" in arena.hud.pause_perks_lbl.text, "Pause Menu Synergy Perks must localize to VI")
+	assert("HỒ SƠ & HUY CHƯƠNG" in arena.hud.pause_intel_btn.text, "VI Pause Menu Codex button must use standardized HUY CHƯƠNG")
+	GameData.locale = "en"
+	arena._toggle_pause()
+	GameData.active_perks = saved_s7_perks
+
+	# T3: Field Medals (ALL 10 career medals, tiered rewards, idempotency, persistence, toast & 5th Codex tab bounds)
+	assert(GameData.FIELD_MEDALS.size() == 10, "FIELD_MEDALS must define all 10 career medals")
+	var saved_m_kills: int = GameData.total_kills
+	var saved_m_barricades: int = GameData.total_barricades_built
+	var saved_m_rescued: Dictionary = GameData.rescued_survivors.duplicate(true)
+	var saved_m_streak: int = GameData.best_kill_streak
+	var saved_m_wave: int = GameData.current_wave
+	var saved_m_best_wave: int = GameData.best_wave
+	var saved_m_endless: bool = GameData.endless_mode
+	var saved_m_daily: bool = GameData.is_daily_outbreak
+	var saved_m_muts: Array[String] = GameData.active_mutators.duplicate()
+	var saved_m_zk: Dictionary = GameData.zombie_kills_by_kind.duplicate(true)
+
+	GameData.unlocked_medals.clear()
+	GameData.total_kills = 0
+	GameData.total_barricades_built = 0
+	GameData.rescued_survivors = {"vance": false, "ash": false, "kuro": false}
+	GameData.best_kill_streak = 0
+	GameData.current_wave = 1
+	GameData.best_wave = 1
+	GameData.endless_mode = false
+	GameData.is_daily_outbreak = false
+	GameData.active_mutators.clear()
+	GameData.zombie_kills_by_kind.clear()
+
+	# 1) cryo_hunter (+60) + idempotency + save/load persistence
+	var scrap_pre_medal: int = GameData.meta_scrap
+	GameData.record_zombie_kill("cryo_boss")
+	assert("cryo_hunter" in GameData.unlocked_medals and GameData.meta_scrap == scrap_pre_medal + 60, "Defeating cryo_boss must unlock cryo_hunter and award +60 meta_scrap")
+	GameData.check_field_medals()
+	assert(GameData.meta_scrap == scrap_pre_medal + 60, "Field Medal reward must be idempotent across repeated checks")
+	GameData.save_game()
+	GameData.unlocked_medals.clear()
+	GameData.load_save()
+	assert("cryo_hunter" in GameData.unlocked_medals, "unlocked_medals must persist across save/load")
+
+	# 2) first_blood (+15): 24 locked -> 25 unlocked
+	GameData.total_kills = 24
+	GameData.check_field_medals()
+	assert(not ("first_blood" in GameData.unlocked_medals), "first_blood must stay locked at 24 total_kills")
+	scrap_pre_medal = GameData.meta_scrap
+	GameData.total_kills = 25
+	GameData.check_field_medals()
+	assert("first_blood" in GameData.unlocked_medals and GameData.meta_scrap == scrap_pre_medal + 15, "first_blood must unlock at 25 kills and award +15 meta_scrap")
+
+	# 3) barricade_eng (+15): 9 locked -> record_barricade_built() -> 10 unlocked
+	GameData.total_barricades_built = 9
+	GameData.check_field_medals()
+	assert(not ("barricade_eng" in GameData.unlocked_medals), "barricade_eng must stay locked at 9 barricades")
+	scrap_pre_medal = GameData.meta_scrap
+	GameData.record_barricade_built()
+	assert("barricade_eng" in GameData.unlocked_medals and GameData.meta_scrap == scrap_pre_medal + 15, "barricade_eng must unlock at 10 barricades and award +15 meta_scrap")
+
+	# 4) squad_savior (+30): 2/3 locked -> 3/3 unlocked
+	GameData.rescued_survivors = {"vance": true, "ash": true, "kuro": false}
+	GameData.check_field_medals()
+	assert(not ("squad_savior" in GameData.unlocked_medals), "squad_savior must stay locked at 2/3 rescued")
+	scrap_pre_medal = GameData.meta_scrap
+	GameData.rescued_survivors["kuro"] = true
+	GameData.check_field_medals()
+	assert("squad_savior" in GameData.unlocked_medals and GameData.meta_scrap == scrap_pre_medal + 30, "squad_savior must unlock at 3/3 rescued and award +30 meta_scrap")
+
+	# 5) streak_breaker (+30): 11 locked -> 12 unlocked
+	GameData.best_kill_streak = 11
+	GameData.check_field_medals()
+	assert(not ("streak_breaker" in GameData.unlocked_medals), "streak_breaker must stay locked at 11x streak")
+	scrap_pre_medal = GameData.meta_scrap
+	GameData.best_kill_streak = 12
+	GameData.check_field_medals()
+	assert("streak_breaker" in GameData.unlocked_medals and GameData.meta_scrap == scrap_pre_medal + 30, "streak_breaker must unlock at 12x streak and award +30 meta_scrap")
+
+	# 6) titan_slayer (+45) & 7) juggernaut_breaker (+55)
+	scrap_pre_medal = GameData.meta_scrap
+	GameData.record_zombie_kill("boss")
+	assert("titan_slayer" in GameData.unlocked_medals and GameData.meta_scrap == scrap_pre_medal + 45, "titan_slayer must unlock on Sector 7 boss kill and award +45 meta_scrap")
+	scrap_pre_medal = GameData.meta_scrap
+	GameData.record_zombie_kill("juggernaut_boss")
+	assert("juggernaut_breaker" in GameData.unlocked_medals and GameData.meta_scrap == scrap_pre_medal + 55, "juggernaut_breaker must unlock on Sector 9 juggernaut kill and award +55 meta_scrap")
+
+	# 8) dawn_survivor (+50): victory=false locked -> victory=true unlocked
+	GameData.check_field_medals(false)
+	assert(not ("dawn_survivor" in GameData.unlocked_medals), "dawn_survivor must stay locked when victory=false")
+	scrap_pre_medal = GameData.meta_scrap
+	GameData.check_field_medals(true)
+	assert("dawn_survivor" in GameData.unlocked_medals and GameData.meta_scrap == scrap_pre_medal + 50, "dawn_survivor must unlock on victory=true and award +50 meta_scrap")
+
+	# 9) mutator_veteran (+35): wave 4 locked, daily wave 5 locked, standard wave 5 + mutator unlocked
+	GameData.active_mutators = ["mutant_strain"]
+	GameData.current_wave = 4
+	GameData.is_daily_outbreak = false
+	GameData.check_field_medals()
+	assert(not ("mutator_veteran" in GameData.unlocked_medals), "mutator_veteran must stay locked at Wave 4 (requires Wave 5)")
+	GameData.current_wave = 5
+	GameData.is_daily_outbreak = true
+	GameData.check_field_medals()
+	assert(not ("mutator_veteran" in GameData.unlocked_medals), "mutator_veteran must stay locked on Daily Outbreak")
+	scrap_pre_medal = GameData.meta_scrap
+	GameData.is_daily_outbreak = false
+	GameData.check_field_medals()
+	assert("mutator_veteran" in GameData.unlocked_medals and GameData.meta_scrap == scrap_pre_medal + 35, "mutator_veteran must unlock at Wave 5 with active mutator and award +35 meta_scrap")
+
+	# 10) endless_legend (+75): non-endless wave 15 with best_wave 10 locked -> endless wave 15 unlocked
+	GameData.endless_mode = false
+	GameData.current_wave = 15
+	GameData.best_wave = 10
+	GameData.check_field_medals()
+	assert(not ("endless_legend" in GameData.unlocked_medals), "endless_legend must stay locked when endless_mode=false and best_wave<15")
+	scrap_pre_medal = GameData.meta_scrap
+	GameData.endless_mode = true
+	GameData.check_field_medals()
+	assert("endless_legend" in GameData.unlocked_medals and GameData.meta_scrap == scrap_pre_medal + 75, "endless_legend must unlock at Endless Wave 15 and award +75 meta_scrap")
+	assert(GameData.unlocked_medals.size() == 10, "All 10 FIELD_MEDALS must unlock via their conditions")
+
+	# Medal toast bounds & EN/VI localization
+	GameData.locale = "en"
+	arena.hud.show_medal_toast("Cryo-Stalker Hunter", 60)
+	await get_tree().process_frame
+	assert(arena.hud._medal_toast_panel.visible and arena.hud._medal_toast_panel.mouse_filter == Control.MOUSE_FILTER_IGNORE, "Medal toast must display with MOUSE_FILTER_IGNORE")
+	var toast_rect_en: Rect2 = arena.hud._medal_toast_panel.get_global_rect()
+	assert(toast_rect_en.position.x >= 0.0 and toast_rect_en.end.x <= 960.0 and toast_rect_en.end.y <= 540.0, "Medal toast must stay inside 960x540 bounds (rect=%s)" % str(toast_rect_en))
+	assert("[MEDAL]" in arena.hud._medal_toast_lbl.text and "+60 META SCRAP" in arena.hud._medal_toast_lbl.text, "EN medal toast must show [MEDAL] and +60 META SCRAP (got: %s)" % arena.hud._medal_toast_lbl.text)
+	GameData.locale = "vi"
+	arena.hud.show_medal_toast("Thợ Săn Cryo-Stalker", 60)
+	await get_tree().process_frame
+	assert("[HUY CHƯƠNG]" in arena.hud._medal_toast_lbl.text and "+60 PHẾ TRẠI" in arena.hud._medal_toast_lbl.text, "VI medal toast must show [HUY CHƯƠNG] and +60 PHẾ TRẠI (got: %s)" % arena.hud._medal_toast_lbl.text)
+	arena.hud._medal_toast_panel.visible = false
+	GameData.locale = "en"
+
+	# Restore medal test state
+	GameData.total_kills = saved_m_kills
+	GameData.total_barricades_built = saved_m_barricades
+	GameData.rescued_survivors = saved_m_rescued
+	GameData.best_kill_streak = saved_m_streak
+	GameData.current_wave = saved_m_wave
+	GameData.best_wave = saved_m_best_wave
+	GameData.endless_mode = saved_m_endless
+	GameData.is_daily_outbreak = saved_m_daily
+	GameData.active_mutators = saved_m_muts
+	GameData.zombie_kills_by_kind = saved_m_zk
+
+	for tab_loc in ["en", "vi"]:
+		GameData.locale = tab_loc
+		arena.lobby.story_modal.show_intel_codex(true, "medals")
+		await get_tree().process_frame
+		var codex_tabs: Array[Button] = [arena.lobby.story_modal.tab_story_btn, arena.lobby.story_modal.tab_intel_btn, arena.lobby.story_modal.tab_bestiary_btn, arena.lobby.story_modal.tab_arsenal_btn, arena.lobby.story_modal.tab_medals_btn]
+		for ti in range(codex_tabs.size()):
+			var tab_b: Button = codex_tabs[ti]
+			assert(tab_b.visible and tab_b.get_global_rect().end.x <= 860.0, "StoryModal 5th tab layout must fit inside modal bounds in %s (btn=%s end.x=%.1f)" % [tab_loc, tab_b.text, tab_b.get_global_rect().end.x])
+			if ti + 1 < codex_tabs.size():
+				assert(tab_b.get_global_rect().end.x <= codex_tabs[ti + 1].get_global_rect().position.x + 1.0, "StoryModal tabs must not overlap in %s" % tab_loc)
+		if tab_loc == "en":
+			assert("MEDAL" in arena.lobby.story_modal.codex_detail_body.text or "META SCRAP" in arena.lobby.story_modal.codex_detail_body.text, "Field Medals tab must populate objective and Meta Scrap reward")
+	arena.lobby.story_modal._close()
+	GameData.locale = saved_s7_loc
+
+	# Sprint #8 CB-01..CB-10 + UI/Gamepad Regression Suite
+	# CB-01: Wave & Danger scaling preserved across add_child (both orders)
+	var cb1_w_before: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	cb1_w_before.setup("walker", 5, 1)
+	arena.world_layer.add_child(cb1_w_before)
+	var exp_w5_d1_hp: float = 30.0 * (1.0 + 4.0 * 0.16) * (1.0 + 1.0 * 0.28)
+	var exp_w5_d1_spd: float = 78.0 * (1.0 + 1.0 * 0.10)
+	assert(is_equal_approx(cb1_w_before.max_hp, exp_w5_d1_hp) and is_equal_approx(cb1_w_before.speed, exp_w5_d1_spd), "CB-01: setup() before add_child() must preserve Wave 5 Danger 1 scaling (hp=%.2f vs %.2f)" % [cb1_w_before.max_hp, exp_w5_d1_hp])
+	cb1_w_before.remove_from_group("zombies")
+	cb1_w_before.queue_free()
+
+	var cb1_boss: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	arena.world_layer.add_child(cb1_boss)
+	cb1_boss.setup("boss", 10, 0)
+	assert(is_equal_approx(cb1_boss.max_hp, 950.0 * 1.90), "CB-01: Wave 10 Sector 7 boss must scale by 1.90x (got %.1f)" % cb1_boss.max_hp)
+	cb1_boss.remove_from_group("zombies")
+	cb1_boss.queue_free()
+
+	var cb1_jugg: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	arena.world_layer.add_child(cb1_jugg)
+	cb1_jugg.setup("juggernaut_boss", 10, 0)
+	assert(is_equal_approx(cb1_jugg.max_hp, 1250.0 * 1.90), "CB-01: Wave 10 Juggernaut must scale by 1.90x (got %.1f)" % cb1_jugg.max_hp)
+	cb1_jugg.remove_from_group("zombies")
+	cb1_jugg.queue_free()
+
+	# CB-02: flamer/rpg ammo mapping, full starting mags, reload, mid-reload swap refund, bolts/heavy pools
+	assert(GameData.ammo_type_for_weapon("flamer") == "shells", "CB-02: flamer must map to shells")
+	assert(GameData.ammo_type_for_weapon("rpg") == "heavy" and GameData.ammo_reserve.has("heavy"), "CB-02: rpg must map to heavy ammo_reserve pool")
+	assert(GameData.ammo_type_for_weapon("crossbow") == "bolts" and GameData.ammo_type_for_weapon("sawblade") == "bolts", "CB-02: crossbow and sawblade must map to bolts")
+	var saved_cb2_gold: int = GameData.run_gold
+	var saved_cb2_weapons: Array = GameData.equipped_weapons.duplicate(true)
+	var saved_cb2_reserve: Dictionary = GameData.ammo_reserve.duplicate(true)
+	GameData.run_gold = 500
+	GameData.ammo_reserve["shells"] = 40
+	GameData.ammo_reserve["heavy"] = 0
+	assert(GameData.buy_weapon("flamer", 52, 1), "CB-02: buying flamer must succeed")
+	await get_tree().process_frame
+	assert(int(arena.player._gun_slots[1]["mag_size"]) == 20 and int(arena.player._gun_slots[1]["ammo"]) == 20, "CB-02: newly bought flamer must start with full 20-round magazine")
+	arena.player._gun_slots[1]["ammo"] = 10
+	arena.player.select_weapon_slot(1)
+	arena.player.reload_weapons()
+	assert(float(arena.player._gun_slots[1]["reload_timer"]) > 0.0, "CB-02: flamer must reload when shells reserve > 0")
+	var shells_during_rel: int = int(GameData.ammo_reserve["shells"])
+	var pending_rel_amt: int = int(arena.player._gun_slots[1]["reload_amount"])
+	assert(pending_rel_amt > 0, "CB-02: flamer reload must reserve reload_amount > 0")
+	arena.player.select_weapon_slot(0)
+	assert(int(GameData.ammo_reserve["shells"]) == shells_during_rel + pending_rel_amt, "CB-02: swapping mid-reload must refund reload_amount back to ammo_reserve")
+
+	assert(GameData.buy_weapon("rpg", 65, 1), "CB-02: buying rpg must succeed")
+	await get_tree().process_frame
+	assert(int(arena.player._gun_slots[1]["mag_size"]) == 2 and int(arena.player._gun_slots[1]["ammo"]) == 2, "CB-02: newly bought rpg must start with full 2-rocket magazine")
+	assert(int(GameData.ammo_reserve["heavy"]) >= 4, "CB-02: buying rpg must grant +4 heavy reserve ammo")
+	arena.player._gun_slots[1]["ammo"] = 0
+	arena.player.select_weapon_slot(1)
+	arena.player.reload_weapons()
+	assert(float(arena.player._gun_slots[1]["reload_timer"]) > 0.0, "CB-02: rpg must reload cleanly from heavy ammo_reserve")
+	arena.player.select_weapon_slot(0)
+
+	# CB-03: Full-slot craft_random_weapon() & duplicate buy_weapon() tier upgrade
+	GameData.equipped_weapons = [{"id": "baton", "tier": 1}, {"id": "shotgun", "tier": 1}]
+	GameData.emit_signal("arsenal_updated", GameData.equipped_weapons)
+	GameData.run_gold = 300
+	GameData.run_materials["gun_parts"] = 8
+	GameData.run_materials["gunpowder"] = 4
+	assert(GameData.can_craft_weapon(), "CB-03: can_craft_weapon must return true with 2 full T1 slots and materials")
+	var craft_out: Dictionary = GameData.craft_random_weapon()
+	assert(not craft_out.is_empty(), "CB-03: craft_random_weapon must succeed when both slots are occupied")
+	var any_tier2: bool = false
+	for eq_w in GameData.equipped_weapons:
+		if int(eq_w.get("tier", 1)) >= 2:
+			any_tier2 = true
+	assert(any_tier2, "CB-03: full-slot craft_random_weapon must upgrade an equipped weapon to Tier 2+")
+	GameData.equipped_weapons = [{"id": "baton", "tier": 1}, {"id": "shotgun", "tier": 1}]
+	assert(GameData.buy_weapon("shotgun", 45, 1), "CB-03: buying duplicate equipped firearm must succeed")
+	assert(str(GameData.equipped_weapons[1]["id"]) == "shotgun" and int(GameData.equipped_weapons[1]["tier"]) == 2, "CB-03: buying duplicate shotgun T1 while holding shotgun T1 must upgrade to T2")
+	GameData.run_gold = saved_cb2_gold
+	GameData.equipped_weapons = saved_cb2_weapons
+	GameData.ammo_reserve = saved_cb2_reserve
+	GameData.emit_signal("arsenal_updated", GameData.equipped_weapons)
+
+	# CB-04: Twin-stick _current_aim_direction(), sprint action, synthetic gamepad button zero cross-collision
+	arena.player._aim_mode_mouse = true
+	arena.player._gamepad_aim_active = true
+	arena.player._last_stick_aim = Vector2.RIGHT
+	assert(arena.player._current_aim_direction().distance_to(Vector2.RIGHT) < 0.05, "CB-04: _current_aim_direction must use _last_stick_aim when _gamepad_aim_active is true")
+	arena.player._gamepad_aim_active = false
+	assert(InputMap.has_action("sprint"), "CB-04: InputMap must define dedicated sprint action")
+	var ui_cancel_evs: Array[InputEvent] = InputMap.action_get_events("ui_cancel")
+	for ev in ui_cancel_evs:
+		if ev is InputEventJoypadButton:
+			var jb: InputEventJoypadButton = ev as InputEventJoypadButton
+			assert(jb.button_index != JOY_BUTTON_B and jb.button_index != JOY_BUTTON_BACK and jb.button_index != JOY_BUTTON_START, "CB-04: ui_cancel must not bind B, Back, or Start")
+	var dash_evs: Array[InputEvent] = InputMap.action_get_events("dash")
+	for ev in dash_evs:
+		if ev is InputEventKey:
+			assert((ev as InputEventKey).keycode != KEY_SHIFT, "CB-04: dash must not bind KEY_SHIFT")
+		elif ev is InputEventJoypadButton:
+			assert((ev as InputEventJoypadButton).button_index != JOY_BUTTON_X, "CB-04: dash must not bind JOY_BUTTON_X")
+	var atk_evs: Array[InputEvent] = InputMap.action_get_events("ui_attack")
+	for ev in atk_evs:
+		if ev is InputEventJoypadButton:
+			var jb_a: InputEventJoypadButton = ev as InputEventJoypadButton
+			assert(jb_a.button_index != JOY_BUTTON_A and jb_a.button_index != JOY_BUTTON_RIGHT_SHOULDER, "CB-04: ui_attack must not bind A or RB")
+	var move_up_evs: Array[InputEvent] = InputMap.action_get_events("move_up")
+	for ev in move_up_evs:
+		if ev is InputEventJoypadButton:
+			assert((ev as InputEventJoypadButton).button_index != JOY_BUTTON_DPAD_UP, "CB-04: move_up must not bind DPAD_UP")
+
+	# Synthetic Joypad button press/release non-collision checks (X/B/Y/LB/RB/A/Back/Start)
+	var joy_x_down := InputEventJoypadButton.new()
+	joy_x_down.button_index = JOY_BUTTON_X
+	joy_x_down.pressed = true
+	arena.player._unhandled_input(joy_x_down)
+	assert(GameData.gamepad_interact_held and not get_tree().paused, "CB-04: JOY_BUTTON_X press must set gamepad_interact_held without pausing")
+	var joy_x_up := InputEventJoypadButton.new()
+	joy_x_up.button_index = JOY_BUTTON_X
+	joy_x_up.pressed = false
+	arena.player._unhandled_input(joy_x_up)
+	assert(not GameData.gamepad_interact_held, "CB-04: JOY_BUTTON_X release must clear gamepad_interact_held")
+
+	var joy_b_down := InputEventJoypadButton.new()
+	joy_b_down.button_index = JOY_BUTTON_B
+	joy_b_down.pressed = true
+	arena.hud._unhandled_input(joy_b_down)
+	arena.player._unhandled_input(joy_b_down)
+	assert(GameData.gamepad_barricade_held and not get_tree().paused and not arena.hud.pause_overlay.visible, "CB-04: JOY_BUTTON_B must set gamepad_barricade_held and NOT trigger pause via HUD")
+	var joy_b_up := InputEventJoypadButton.new()
+	joy_b_up.button_index = JOY_BUTTON_B
+	joy_b_up.pressed = false
+	arena.player._unhandled_input(joy_b_up)
+	assert(not GameData.gamepad_barricade_held, "CB-04: JOY_BUTTON_B release must clear gamepad_barricade_held")
+
+	var slot_pre_lb: int = arena.player.selected_weapon_slot
+	var joy_lb := InputEventJoypadButton.new()
+	joy_lb.button_index = JOY_BUTTON_LEFT_SHOULDER
+	joy_lb.pressed = true
+	arena.player._unhandled_input(joy_lb)
+	assert(arena.player.selected_weapon_slot != slot_pre_lb and not get_tree().paused, "CB-04: JOY_BUTTON_LEFT_SHOULDER must swap weapon slot cleanly")
+
+	var joy_y := InputEventJoypadButton.new()
+	joy_y.button_index = JOY_BUTTON_Y
+	joy_y.pressed = true
+	arena.player._unhandled_input(joy_y)
+	assert(not get_tree().paused, "CB-04: JOY_BUTTON_Y reload must not pause")
+
+	var joy_rb := InputEventJoypadButton.new()
+	joy_rb.button_index = JOY_BUTTON_RIGHT_SHOULDER
+	joy_rb.pressed = true
+	arena.player._unhandled_input(joy_rb)
+	assert(not get_tree().paused, "CB-04: JOY_BUTTON_RIGHT_SHOULDER throw must not pause")
+
+	var joy_a := InputEventJoypadButton.new()
+	joy_a.button_index = JOY_BUTTON_A
+	joy_a.pressed = true
+	arena.hud._unhandled_input(joy_a)
+	assert(not get_tree().paused, "CB-04: JOY_BUTTON_A must not trigger HUD pause")
+
+	# CB-05: sawed_off max_range expiry & flare sprite priority & sawblade flag
+	var range_b: Bullet = load("res://scenes/bullet.tscn").instantiate() as Bullet
+	range_b.direction = Vector2.RIGHT
+	range_b.speed = 560.0
+	range_b.max_range = 220.0
+	arena.add_child(range_b)
+	range_b._physics_process(0.5)
+	assert(range_b.is_queued_for_deletion(), "CB-05: sawed_off bullet must expire past max_range (220px)")
+
+	var flare_b: Bullet = load("res://scenes/bullet.tscn").instantiate() as Bullet
+	flare_b.is_flare = true
+	flare_b.explosion_radius = 95.0
+	arena.add_child(flare_b)
+	assert(is_instance_valid(flare_b.sprite) and flare_b.sprite.texture != null and flare_b.sprite.texture.resource_path.ends_with("proj_flare.png"), "CB-05: flare_gun bullet must render proj_flare.png instead of rocket")
+	flare_b.queue_free()
+
+	var smg_cyan_b: Bullet = load("res://scenes/bullet.tscn").instantiate() as Bullet
+	smg_cyan_b.is_sawblade = false
+	smg_cyan_b.bounces_left = 0
+	smg_cyan_b.bullet_color = Color("#38BDF8")
+	arena.add_child(smg_cyan_b)
+	assert(is_instance_valid(smg_cyan_b.sprite) and smg_cyan_b.sprite.texture != null and not smg_cyan_b.sprite.texture.resource_path.ends_with("proj_sawblade.png"), "CB-05: cyan tracer bullet with is_sawblade=false must not render sawblade sprite")
+	smg_cyan_b.queue_free()
+
+	# CB-08: cryo_boss Frost Armor (0.70x unignited) vs Thermal Melt (1.25x burning)
+	var cb8_cryo: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	arena.world_layer.add_child(cb8_cryo)
+	cb8_cryo.setup("cryo_boss", 10, 0)
+	var cb8_hp0: float = cb8_cryo.hp
+	cb8_cryo.take_damage(100.0, Vector2.ZERO, false, 0.0, 1, false)
+	assert(is_equal_approx(cb8_hp0 - cb8_cryo.hp, 70.0), "CB-08: Unignited cryo_boss Frost Armor must mitigate non-crit non-explosive hit to 0.70x (70.0, got %.1f)" % (cb8_hp0 - cb8_cryo.hp))
+	cb8_cryo.apply_burn(3.0, 6.0)
+	var cb8_hp1: float = cb8_cryo.hp
+	cb8_cryo.take_damage(100.0, Vector2.ZERO, false, 0.0, 1, false)
+	assert(is_equal_approx(cb8_hp1 - cb8_cryo.hp, 125.0), "CB-08: Burning cryo_boss must take 1.25x thermal melt damage (125.0, got %.1f)" % (cb8_hp1 - cb8_cryo.hp))
+	cb8_cryo.remove_from_group("zombies")
+	cb8_cryo.queue_free()
+
+	# CB-10: Armor 50% cap, Combat Rations +45 HP, Mutator 2.25x cap & volatile_streets +20% damage taken
+	var saved_cb10_armor: int = int(GameData.run_bonuses.get("armor_bonus", 0))
+	var saved_cb10_heal: float = float(GameData.run_bonuses.get("heal_mult", 1.0))
+	var saved_cb10_muts: Array[String] = GameData.active_mutators.duplicate()
+	var saved_cb10_daily: bool = GameData.is_daily_outbreak
+	GameData.is_daily_outbreak = false
+	GameData.active_mutators.clear()
+	GameData.run_bonuses["armor_bonus"] = 6
+	arena.player.set_god_mode(false)
+	arena.player.invuln_timer = 0.0
+	arena.player.hp = arena.player.max_hp
+	var hp_pre_armor: float = arena.player.hp
+	arena.player.take_damage(10.0, false)
+	assert(is_equal_approx(hp_pre_armor - arena.player.hp, 5.0), "CB-10: Flat armor mitigation must be capped at 50%% (10 dmg with 6 armor -> 5.0, got %.2f)" % (hp_pre_armor - arena.player.hp))
+
+	GameData.run_bonuses["armor_bonus"] = 0
+	GameData.active_mutators = ["volatile_streets"]
+	arena.player.invuln_timer = 0.0
+	arena.player.hp = arena.player.max_hp
+	var hp_pre_vol: float = arena.player.hp
+	arena.player.take_damage(20.0, false)
+	assert(is_equal_approx(hp_pre_vol - arena.player.hp, 24.0), "CB-10: volatile_streets mutator must increase incoming damage by +20%% (20 -> 24, got %.2f)" % (hp_pre_vol - arena.player.hp))
+
+	GameData.active_mutators = ["mutant_strain", "volatile_streets", "horde_surge", "cryo_blackout"]
+	assert(is_equal_approx(GameData.get_mutator_meta_scrap_mult(), 2.25), "CB-10: Stacked mutator Meta Scrap multiplier must cap at 2.25x (got %.2f)" % GameData.get_mutator_meta_scrap_mult())
+
+	var saved_cb10_base_hp: float = arena.player.base_max_hp
+	var saved_cb10_hp_bonus: float = float(GameData.run_bonuses.get("max_hp_bonus", 0.0))
+	GameData.run_bonuses["heal_mult"] = 1.0
+	arena.player.base_max_hp = 100.0
+	GameData.run_bonuses["max_hp_bonus"] = 20.0
+	arena.player.refresh_stats()
+	arena.player.hp = 20.0
+	var ration_item: Dictionary = GameData.SHOP_ITEMS[0]
+	GameData.apply_gear_item(ration_item)
+	assert(is_equal_approx(arena.player.max_hp, 140.0) and is_equal_approx(arena.player.hp, 65.0), "CB-10: Combat Rations must raise max HP by +20 and heal +45 HP (20/120 -> 65/140, got %.1f/%.1f)" % [arena.player.hp, arena.player.max_hp])
+	arena.player.base_max_hp = saved_cb10_base_hp
+	GameData.run_bonuses["max_hp_bonus"] = saved_cb10_hp_bonus
+	GameData.run_bonuses["armor_bonus"] = saved_cb10_armor
+	GameData.run_bonuses["heal_mult"] = saved_cb10_heal
+	GameData.active_mutators = saved_cb10_muts
+	GameData.is_daily_outbreak = saved_cb10_daily
+
+	# UI Layout & v2.4.0 Run Card checks: WaveShop craft_panel <= 540px & _build_run_card_image()
+	arena.wave_shop.open_shop()
+	arena.wave_shop.open_craft_panel()
+	await get_tree().process_frame
+	assert(arena.wave_shop.craft_panel.visible and arena.wave_shop.craft_panel.get_global_rect().end.y <= 540.0, "WaveShop craft_panel must fit inside 960x540 (end.y=%.1f)" % arena.wave_shop.craft_panel.get_global_rect().end.y)
+	arena.wave_shop.craft_panel.visible = false
+	arena.wave_shop.visible = false
+	get_tree().paused = false
+
+	arena.hud.show_end_screen(true, false)
+	var v24_card: Image = arena.hud._build_run_card_image()
+	assert(v24_card != null and not v24_card.is_empty() and v24_card.get_width() == 640 and v24_card.get_height() == 360 and v24_card.save_png_to_buffer().size() > 500, "v2.4.0 Run Card PNG must render valid 640x360 image")
+	arena.hud.hide_end_screen()
+
+	arena.spawn_boss_slam_vfx(Vector2(0.0, 60.0), 120.0, Color("#22D3EE"), true)
 	arena.spawn_blood_decal(Vector2.ZERO, Vector2.RIGHT)
 	assert(not arena._boss_craters.is_empty() and not arena._blood_decals.is_empty(), "Craters and blood decals should exist prior to cleanup")
 	arena._clear_entities()
 	assert(arena._boss_craters.is_empty() and arena._blood_decals.is_empty(), "_clear_entities must free and clear all _boss_craters and _blood_decals")
 
 	GameData.end_run(false)
+	assert(not GameData.gamepad_interact_held and not GameData.gamepad_barricade_held, "end_run must reset gamepad_interact_held and gamepad_barricade_held")
 
 	print("=== ALL Z-SURVIVOR CHECKS PASSED ===")
 	GameData.total_containers_searched = int(saved_objective_counts[0])
@@ -2518,6 +3019,11 @@ func _ready() -> void:
 	GameData.camp_upgrades = saved_camp_upgrades
 	GameData.total_gold = saved_total_gold
 	GameData.is_daily_outbreak = saved_daily_outbreak
+	GameData.unlocked_medals = saved_unlocked_medals
+	GameData.best_kill_streak = saved_best_streak
+	GameData.total_kills = saved_total_kills_global
+	GameData.best_wave = saved_best_wave_global
+	GameData.zombie_kills_by_kind = saved_zk_global
 	GameData.save_game()
 	arena.queue_free()
 	await get_tree().process_frame

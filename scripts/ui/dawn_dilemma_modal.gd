@@ -4,6 +4,7 @@ extends CanvasLayer
 signal dilemma_resolved
 
 var title_lbl: Label
+var ration_pill: PanelContainer
 var ration_lbl: Label
 var body_lbl: Label
 var btn_a: Button
@@ -16,7 +17,7 @@ const DILEMMAS: Array[Dictionary] = [
 		"title_en": "DAWN AT SAFEHOUSE — WOUNDED NEWCOMER",
 		"title_vi": "BÌNH MINH — NGƯỜI BỊ THƯƠNG NGOÀI CỔNG",
 		"body_en": "A wounded scavenger knocks on the Safehouse gate begging for food and shelter.",
-		"body_vi": "Một người sống sót bị thương gõ cửa Safehouse xin thức ăn và nơi trú ẩn.",
+		"body_vi": "Một người sống sót bị thương gõ cửa Nhà An Toàn xin thức ăn và nơi trú ẩn.",
 		"a_en": "Share Food (-2 FOOD -> +25 SCRAP, +10 MAX HP)",
 		"a_vi": "Chia Thức Ăn (-2 THỨC ĂN -> +25 PHẾ LIỆU, +10 MÁU TỐI ĐA)",
 		"b_en": "Turn Away (Conserve Food)",
@@ -27,9 +28,9 @@ const DILEMMAS: Array[Dictionary] = [
 		"title_en": "DAWN AT SAFEHOUSE — GENERATOR REPAIR",
 		"title_vi": "BÌNH MINH — SỬA MÁY PHÁT ĐIỆN",
 		"body_en": "The backup generator can power Safehouse floodlights, but testing it will draw walkers.",
-		"body_vi": "Máy phát dự phòng có thể thắp sáng Safehouse ban đêm, nhưng tiếng nổ sẽ thu hút zombie.",
+		"body_vi": "Máy phát dự phòng có thể thắp sáng Nhà An Toàn ban đêm, nhưng tiếng nổ sẽ thu hút zombie.",
 		"a_en": "Fire Up Generator (+40 NOISE -> +30 SCRAP, +15 HP)",
-		"a_vi": "Chạy Máy Phát (+40 TIẾNG ĐỘNG -> +30 PHẾ LIỆU, +15 HP)",
+		"a_vi": "Chạy Máy Phát (+40 TIẾNG ĐỘNG -> +30 PHẾ LIỆU, +15 MÁU)",
 		"b_en": "Stay Silent in the Dark (0 Noise)",
 		"b_vi": "Giữ Im Lặng Trong Bóng Tối (0 Tiếng Động)"
 	},
@@ -53,7 +54,7 @@ const DILEMMAS: Array[Dictionary] = [
 		"a_en": "Triage the Sick (-2 BANDAGES -> -25 FEVER, +1 ANTIBIOTIC)",
 		"a_vi": "Sơ Cứu Người Ốm (-2 BĂNG GẠC -> -25 SỐT, +1 KHÁNG SINH)",
 		"b_en": "Save Supplies (Keep Fever)",
-		"b_vi": "Giữ Vật Tư (Để Sốt Được Tiếp Tục)"
+		"b_vi": "Giữ Vật Tư (Mặc Kệ Cơn Sốt)"
 	},
 	{
 		"id": "burned_bus",
@@ -93,7 +94,7 @@ const DILEMMAS: Array[Dictionary] = [
 		"title_en": "DAWN — PHARMACY NIGHT WINDOW",
 		"title_vi": "BÌNH MINH — CỬA SỔ HIỆU THUỐC",
 		"body_en": "A pharmacist offers antibiotics for a barrel of ammunition, but the exchange may expose the clinic.",
-		"body_vi": "Nhà dược đề nghị đổi kháng sinh lấy đạn, nhưng cuộc trao đổi có thể lộ phòng khám.",
+		"body_vi": "Dược sĩ đề nghị đổi kháng sinh lấy đạn, nhưng cuộc trao đổi có thể lộ phòng khám.",
 		"a_en": "Trade Ammo (-12 AMMO -> +2 ANTIBIOTICS)",
 		"a_vi": "Đổi Đạn (-12 ĐẠN -> +2 KHÁNG SINH)",
 		"b_en": "Keep the Ammo (+1 BANDAGE)",
@@ -124,9 +125,9 @@ const DILEMMAS: Array[Dictionary] = [
 	{
 		"id": "police_armory",
 		"title_en": "DAWN — POLICE ARMORY LOCK",
-		"title_vi": "BÌNH MINH — KÉT TIỆM KHO CẢNH SÁT",
+		"title_vi": "BÌNH MINH — KHÓA KHO VŨ KHÍ CẢNH SÁT",
 		"body_en": "The armory lock is intact. Breaking it may yield shells and parts, but will increase the horde's awareness.",
-		"body_vi": "Ổ khóa kho cảnh sát vẫn nguyên. Đập khóa có thể lấy vỏ đạn và linh kiện, nhưng sẽ tăng nhận thức của bầy xác sống.",
+		"body_vi": "Ổ khóa kho cảnh sát vẫn nguyên. Đập khóa có thể lấy vỏ đạn và linh kiện, nhưng sẽ khiến bầy xác sống cảnh giác hơn.",
 		"a_en": "Breach It (+12 AMMO, +2 GUN PARTS -> +15 NOISE)",
 		"a_vi": "Đập Cửa (+12 ĐẠN, +2 LINH KIỆN -> +15 TIẾNG ĐỘNG)",
 		"b_en": "Mark and Move On (+20 SCRAP)",
@@ -139,7 +140,7 @@ const DILEMMAS: Array[Dictionary] = [
 		"body_en": "Emergency freezer latches jammed with medical stores inside. Prying the frost-welded seal costs bandages.",
 		"body_vi": "Chốt tủ đông khẩn cấp bị kẹt với thuốc bên trong. Cậy niêm phong đóng băng sẽ tốn băng gạc.",
 		"a_en": "Crack Cryo Vault (-1 BANDAGE -> +2 ANTIBIOTICS, +25 SCRAP, +15 NOISE)",
-		"a_vi": "Cậy Kho Lạnh (-1 BĂNG GẠC -> +2 KHÁNG SINH, +25 PHẾ LIỆU, +15 ỒN)",
+		"a_vi": "Cậy Kho Lạnh (-1 BĂNG GẠC -> +2 KHÁNG SINH, +25 PHẾ LIỆU, +15 TIẾNG ĐỘNG)",
 		"b_en": "Salvage Med-Chems (+2 MED CHEMS)",
 		"b_vi": "Gom Hóa Chất Y Tế (+2 HÓA CHẤT)"
 	},
@@ -166,7 +167,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
 	var is_esc: bool = event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE)
-	if is_esc:
+	var is_pad_cancel: bool = event is InputEventJoypadButton and event.pressed and (event as InputEventJoypadButton).button_index == JOY_BUTTON_B
+	if is_esc or is_pad_cancel:
 		_choose(false)
 		get_viewport().set_input_as_handled()
 
@@ -200,7 +202,7 @@ func _build_ui() -> void:
 		title_lbl.add_theme_font_override("font", UITheme.bold_font())
 	vb.add_child(title_lbl)
 
-	var ration_pill := PanelContainer.new()
+	ration_pill = PanelContainer.new()
 	ration_pill.name = "DawnRationPill"
 	ration_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var ration_sb := StyleBoxFlat.new()
@@ -233,19 +235,21 @@ func _build_ui() -> void:
 	btn_a.custom_minimum_size = Vector2(0, 46)
 	btn_a.add_theme_font_size_override("font_size", 14)
 	UITheme.style_button(btn_a, Color("#543410"), Color("#FBBF24"), Color("#FFFBEB"))
-	var sb_a := btn_a.get_theme_stylebox("normal") as StyleBoxFlat
+	var sb_a: StyleBoxFlat = btn_a.get_theme_stylebox("normal") as StyleBoxFlat
 	if sb_a:
 		sb_a.set_border_width_all(2)
+		sb_a.border_width_bottom = 3
 	btn_a.pressed.connect(func(): _choose(true))
 	vb.add_child(btn_a)
 
 	btn_b = Button.new()
 	btn_b.custom_minimum_size = Vector2(0, 46)
 	btn_b.add_theme_font_size_override("font_size", 14)
-	UITheme.style_button(btn_b, Color("#1C3650"), Color("#60A5FA"), Color("#F8FAFC"))
-	var sb_b := btn_b.get_theme_stylebox("normal") as StyleBoxFlat
+	UITheme.style_button(btn_b, Color("#24496E"), Color("#7DD3FC"), Color("#F8FAFC"))
+	var sb_b: StyleBoxFlat = btn_b.get_theme_stylebox("normal") as StyleBoxFlat
 	if sb_b:
 		sb_b.set_border_width_all(2)
+		sb_b.border_width_bottom = 3
 	btn_b.pressed.connect(func(): _choose(false))
 	vb.add_child(btn_b)
 
@@ -276,21 +280,31 @@ func open_dilemma(ration_report: Dictionary) -> void:
 	var consumed := int(ration_report.get("consumed", 0))
 	var surv := int(ration_report.get("survivors", 1))
 	var surv_word := "SURVIVOR" if surv == 1 else "SURVIVORS"
+	var pill_sb: StyleBoxFlat = ration_pill.get_theme_stylebox("panel") as StyleBoxFlat if is_instance_valid(ration_pill) else null
 	if starved > 0:
 		ration_lbl.text = GameData.t("DAWN RATIONS: %d/%d FED • HUNGER: -%d MAX HP!", "KHẨU PHẦN SÁNG: %d/%d NO • ĐÓI: -%d MÁU TỐI ĐA!") % [consumed, surv, starved * 10]
-		ration_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
+		ration_lbl.add_theme_color_override("font_color", Color("#FCA5A5"))
+		if pill_sb:
+			pill_sb.bg_color = Color("#2A0F14")
+			pill_sb.border_color = UITheme.CRIMSON
 	elif consumed == 0:
 		ration_lbl.text = GameData.t(
 			"DAWN RATIONS: 0 FOOD USED (%d %s FED)" % [surv, surv_word],
 			"KHẨU PHẦN SÁNG: 0 THỨC ĂN (%d NGƯỜI ĐÃ ĂN)" % [surv]
 		)
-		ration_lbl.add_theme_color_override("font_color", UITheme.GREEN)
+		ration_lbl.add_theme_color_override("font_color", Color("#86EFAC"))
+		if pill_sb:
+			pill_sb.bg_color = Color("#0B2536")
+			pill_sb.border_color = UITheme.CYAN
 	else:
 		ration_lbl.text = GameData.t(
 			"DAWN RATIONS: -%d FOOD (%d %s FED)" % [consumed, surv, surv_word],
 			"KHẨU PHẦN SÁNG: -%d THỨC ĂN (%d NGƯỜI ĐÃ ĂN)" % [consumed, surv]
 		)
-		ration_lbl.add_theme_color_override("font_color", UITheme.GREEN)
+		ration_lbl.add_theme_color_override("font_color", Color("#86EFAC"))
+		if pill_sb:
+			pill_sb.bg_color = Color("#0B2536")
+			pill_sb.border_color = UITheme.CYAN
 	var body_text := GameData.t(d["body_en"], d["body_vi"])
 	if str(d.get("id", "")) == "alarm_test":
 		var district_name := GameData.get_district_short_name()
@@ -302,6 +316,8 @@ func open_dilemma(ration_report: Dictionary) -> void:
 	btn_a.text = "> " + GameData.t(d["a_en"], d["a_vi"])
 	btn_b.text = "> " + GameData.t(d["b_en"], d["b_vi"])
 	visible = true
+	if is_instance_valid(btn_a):
+		btn_a.grab_focus()
 	get_tree().paused = true
 	AdManager.notify_gameplay_stop()
 

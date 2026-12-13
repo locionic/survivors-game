@@ -67,6 +67,7 @@ var _shell_casings: Array[ColorRect] = []
 var _kill_streak: int = 0
 var _kill_streak_timer: float = 0.0
 var _boss_kill_cam_active: bool = false
+var _hitstop_cd: float = 0.0
 var _streetlamp_lights: Array[PointLight2D] = []
 var _light_clock: float = 0.0
 var _houses: Array[HouseBuilding] = []
@@ -188,6 +189,7 @@ func _ready() -> void:
 			player.trigger_shove()
 	)
 	hud.return_lobby_pressed.connect(_return_to_lobby)
+	GameData.medal_unlocked.connect(_on_medal_unlocked)
 	add_child(hud)
 	hud.add_to_group("game_hud")
 	_build_fog_of_war()
@@ -1516,6 +1518,9 @@ func _clear_entities() -> void:
 	_kill_streak = 0
 	_kill_streak_timer = 0.0
 	_boss_kill_cam_active = false
+	_hitstop_cd = 0.0
+	if is_instance_valid(hud) and hud.has_method("update_cryo_chill"):
+		hud.update_cryo_chill(0.0)
 	Engine.time_scale = 1.0
 	for survivor in get_tree().get_nodes_in_group("survivors"):
 		survivor.queue_free()
@@ -1588,8 +1593,12 @@ func _start_run() -> void:
 	if GameData.selected_district == "industrial_yard":
 		GameData.run_gold = int(round(float(GameData.run_gold) + 12.0))
 		GameData.add_wood_planks(2)
+	elif GameData.selected_district == "quarantine_lab":
+		GameData.run_gold = int(round(float(GameData.run_gold) + 15.0))
+		GameData.add_antibiotics(1)
+		GameData.add_craft_material("med_chemicals", 1)
 	if GameData.selected_sector == "sector4":
-		GameData.run_bonuses["gold_mult"] = float(GameData.run_bonuses.get("gold_mult", 1.0)) + 0.15
+		GameData.run_bonuses["scrap_mult"] = float(GameData.run_bonuses.get("scrap_mult", 1.0)) + 0.15
 	_set_sector4_active(GameData.selected_sector == "sector4")
 	if OS.has_feature("web"):
 		_qa_visual_mode = bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_visual') === '1'"))
@@ -1615,8 +1624,10 @@ func _start_run() -> void:
 	player.active_weapon_changed.connect(hud.set_active_weapon_slot)
 	player.aim_mode_changed.connect(hud.update_aim_mode)
 	player.panic_changed.connect(hud.update_panic)
+	player.cryo_chill_changed.connect(hud.update_cryo_chill)
 	hud.update_aim_mode(player.is_mouse_aim_enabled())
 	hud.update_panic(0.0, 0.0)
+	hud.update_cryo_chill(0.0)
 
 	# Supplies are tucked into themed buildings and vehicle trunks rather than scattered as street drops.
 	for hd in _house_defs:
@@ -1680,8 +1691,8 @@ func _spawn_opening_ambush() -> void:
 	for off in ambush_offsets:
 		var z: Zombie = ZOMBIE_SCENE.instantiate() as Zombie
 		z.global_position = _resolve_valid_spawn_pos(player.global_position + off, player.global_position, off.length())
-		z.setup("walker", 1, GameData.danger_level)
 		world_layer.add_child(z)
+		z.setup("walker", 1, GameData.danger_level)
 		z.enter_investigate(player.global_position, 2, 10.0, false)
 	if is_instance_valid(hud) and hud.has_method("show_event_banner"):
 		hud.show_event_banner(
@@ -1837,14 +1848,17 @@ func _apply_qa_visual_state() -> void:
 			_sync_boss_and_nav_hud()
 
 func _spawn_demo_zombie(kind: String, pos: Vector2) -> Zombie:
-	var z := ZOMBIE_SCENE.instantiate() as Zombie
+	var z: Zombie = ZOMBIE_SCENE.instantiate() as Zombie
 	z.global_position = clamp_to_playable_arena(pos)
-	z.setup(kind, maxi(1, GameData.current_wave), GameData.danger_level)
 	world_layer.add_child(z)
+	z.setup(kind, maxi(1, GameData.current_wave), GameData.danger_level)
 	return z
 
+func get_playable_rect() -> Rect2:
+	return ARENA_PLAYABLE_RECT
+
 func clamp_to_playable_arena(pos: Vector2, margin: float = 0.0) -> Vector2:
-	var r := ARENA_PLAYABLE_RECT.grow(-margin)
+	var r: Rect2 = ARENA_PLAYABLE_RECT.grow(-margin)
 	return Vector2(
 		clampf(pos.x, r.position.x, r.end.x),
 		clampf(pos.y, r.position.y, r.end.y)
@@ -1877,6 +1891,7 @@ func _resolve_valid_spawn_pos(desired_pos: Vector2, origin_pos: Vector2, dist: f
 
 func _begin_wave(wave_num: int, announce_survival: bool = false, survived_wave: int = 0) -> void:
 	GameData.current_wave = wave_num
+	GameData.check_field_medals()
 	if not _qa_visual_mode:
 		_spawn_crates_and_barrels(10 + wave_num)
 	_begin_scavenge_phase(announce_survival, survived_wave)
@@ -2046,11 +2061,12 @@ func _begin_scavenge_phase(announce_survival: bool, survived_wave: int = 0) -> v
 		if GameData.current_wave >= 2:
 			_spawn_house_sleepers()
 	if announce_survival and is_instance_valid(player):
+		var scav_secs: int = int(round(phase_time_left))
 		FloatingText.spawn(
 			player.global_position + Vector2(0, -70),
 			GameData.t(
-				"NIGHT %d SURVIVED — SCAVENGE & REGROUP (15s)" % survived_wave,
-				"ĐÃ SỐNG SÓT ĐÊM %d — LỤC SOÁT & TẬP HỢP (15s)" % survived_wave
+				"NIGHT %d SURVIVED — SCAVENGE & REGROUP (%ds)" % [survived_wave, scav_secs],
+				"ĐÃ SỐNG SÓT ĐÊM %d — LỤC SOÁT & TẬP HỢP (%ds)" % [survived_wave, scav_secs]
 			),
 			UITheme.CYAN,
 			19
@@ -2063,6 +2079,8 @@ func _begin_horde_phase() -> void:
 	phase = "horde"
 	if not GameData.is_night_time():
 		GameData.time_of_day = 19.5
+	if not GameData.is_daily_outbreak and GameData.has_mutator("mutant_strain"):
+		GameData.add_fever(8.0)
 	phase_time_left = clampf(30.0 + float(GameData.current_wave) * 1.5, 30.0, 45.0)
 	wave_time_left = phase_time_left
 	spawn_timer = 0.2
@@ -2072,7 +2090,8 @@ func _begin_horde_phase() -> void:
 	_set_phase_environment(true)
 	SoundFX.play("boss_alarm", 0.0, -1.0)
 	hud.update_phase("horde", GameData.current_wave, phase_time_left)
-	if GameData.current_wave >= 2 and randf() < (0.42 if GameData.current_wave == 2 else 0.52):
+	var blackout_chance: float = 1.0 if (not GameData.is_daily_outbreak and GameData.has_mutator("cryo_blackout")) else (0.42 if GameData.current_wave == 2 else 0.52)
+	if GameData.current_wave >= 2 and randf() < blackout_chance:
 		_blackout_pending = true
 		_blackout_delay_timer = randf_range(3.5, 7.0)
 
@@ -2308,6 +2327,8 @@ func _process(delta: float) -> void:
 			_spawn_zombie("walker", randf_range(500.0, 660.0))
 
 	_light_clock += delta
+	if _hitstop_cd > 0.0:
+		_hitstop_cd = maxf(0.0, _hitstop_cd - delta)
 	if _blackout_pending and phase == "horde":
 		_blackout_delay_timer -= delta
 		if _blackout_delay_timer <= 0.0:
@@ -2407,24 +2428,43 @@ func _process(delta: float) -> void:
 		_sector12_hazard_timer -= delta
 		if _sector12_hazard_timer <= 0.0:
 			_sector12_hazard_timer = 0.25
+			var now_sec: float = float(Time.get_ticks_msec()) * 0.001
 			if GameData.selected_operator != "pyro":
 				for fr_pos in _sector12_frost_spots:
-					if player.global_position.distance_to(fr_pos) <= 34.0:
+					if player.global_position.distance_to(fr_pos) <= 44.0:
 						if player.has_method("apply_cryo_chill"):
-							player.apply_cryo_chill(0.45)
+							player.apply_cryo_chill(0.9)
 						break
-			var now_sec := float(Time.get_ticks_msec()) * 0.001
+			for sl_pos in _sector12_sludge_spots:
+				if player.global_position.distance_to(sl_pos) <= 44.0:
+					var last_pl_sl: float = float(player.get_meta("sludge_tick_t", -9.0))
+					if now_sec - last_pl_sl >= 0.75:
+						player.set_meta("sludge_tick_t", now_sec)
+						if player.has_method("take_damage"):
+							player.take_damage(3.0, false)
+						GameData.add_fever(2.0 if GameData.selected_operator == "medic" else 4.0)
+					break
 			for z in get_tree().get_nodes_in_group("zombies"):
-				if not is_instance_valid(z) or z.get("is_dead") or z.get("is_boss") or str(z.get("kind")) == "bloater":
+				if not is_instance_valid(z) or bool(z.get("is_dead")):
 					continue
-				var zpos: Vector2 = z.global_position
+				var z_node: Node2D = z as Node2D
+				var zpos: Vector2 = z_node.global_position
+				var z_kind_str: String = str(z.get("kind"))
+				if z_kind_str != "cryo_boss":
+					for fr_pos in _sector12_frost_spots:
+						if zpos.distance_to(fr_pos) <= 44.0:
+							if z.has_method("apply_emp_slow"):
+								z.apply_emp_slow(0.6)
+							break
+				if bool(z.get("is_boss")) or z_kind_str == "bloater":
+					continue
 				for sl_pos in _sector12_sludge_spots:
-					if zpos.distance_to(sl_pos) <= 40.0:
-						var last_sl := float(z.get_meta("sludge_tick_t", -9.0))
+					if zpos.distance_to(sl_pos) <= 44.0:
+						var last_sl: float = float(z.get_meta("sludge_tick_t", -9.0))
 						if now_sec - last_sl >= 0.60:
 							z.set_meta("sludge_tick_t", now_sec)
 							if z.has_method("take_damage"):
-								z.take_damage(5.0, sl_pos, false, 0.0)
+								z.take_damage(6.0, sl_pos, false, 0.0, 99, true)
 						break
 
 	hud.update_clock(GameData.day_count, GameData.time_of_day, is_night)
@@ -2470,9 +2510,11 @@ func _process(delta: float) -> void:
 			if spawn_timer <= 0.0:
 				var noise_spawn_mult := 1.25 if GameData.noiseRating > 50.0 else 1.0
 				var endless_scale := 1.35 if GameData.endless_mode else 1.0
-				var mut_scale := 1.35 if (GameData.has_mutator("horde_surge") and not GameData.is_daily_outbreak) else 1.0
-				spawn_timer = maxf(0.14, (0.58 - float(GameData.current_wave) * 0.04) / (noise_spawn_mult * endless_scale * mut_scale))
-				var batch := 2 + int(GameData.current_wave / 2)
+				var mut_scale: float = 1.35 if (GameData.has_mutator("horde_surge") and not GameData.is_daily_outbreak) else 1.0
+				var dist_data: Dictionary = GameData.get_district_data()
+				var dist_threat: float = lerpf(1.0, float(dist_data.get("threat_pressure", 1.0)), 0.55)
+				spawn_timer = maxf(0.14, (0.58 - float(GameData.current_wave) * 0.04) / (noise_spawn_mult * endless_scale * mut_scale * dist_threat))
+				var batch: int = 2 + int(GameData.current_wave / 2)
 				if GameData.endless_mode:
 					batch += 1 + int(GameData.current_wave / 5)
 				for _b in range(batch):
@@ -2762,6 +2804,7 @@ func _on_zombie_killed() -> void:
 	_kill_streak_timer = 2.2
 	if _kill_streak > GameData.best_kill_streak:
 		GameData.best_kill_streak = _kill_streak
+	GameData.check_field_medals()
 	var streak_title := ""
 	var bonus_scrap := 0
 	if _kill_streak == 3:
@@ -2780,7 +2823,8 @@ func _on_zombie_killed() -> void:
 		GameData.add_gold(bonus_scrap)
 		if is_instance_valid(hud) and hud.has_method("show_streak_callout"):
 			hud.show_streak_callout(streak_title, bonus_scrap)
-	while not _zombie_spawn_queue.is_empty() and _get_live_zombie_count() < MAX_ACTIVE_ZOMBIES:
+	var max_active: int = _get_max_active_zombies()
+	while not _zombie_spawn_queue.is_empty() and _get_live_zombie_count() < max_active:
 		var next_spawn: Dictionary = _zombie_spawn_queue.pop_front()
 		_spawn_zombie(str(next_spawn["kind"]), float(next_spawn["distance"]), true)
 
@@ -2788,8 +2832,9 @@ func _complete_night() -> void:
 	hud.update_boss_bar(false, 0.0, 1.0)
 	SoundFX.stop_boss_bgm()
 	if GameData.endless_mode:
-		var next_endless_wave := GameData.current_wave + 1
+		var next_endless_wave: int = GameData.current_wave + 1
 		GameData.current_wave = next_endless_wave
+		GameData.check_field_medals()
 		_begin_horde_phase()
 		phase_time_left = clampf(42.0 + float(next_endless_wave - 11) * 1.5, 42.0, 60.0)
 		wave_time_left = phase_time_left
@@ -2945,7 +2990,7 @@ func _transition_to_sector4() -> void:
 	GameData.selected_sector = "sector4"
 	GameData.story_sector4_entered = true
 	GameData.story_quest_stage = 4
-	GameData.run_bonuses["gold_mult"] = float(GameData.run_bonuses.get("gold_mult", 1.0)) + 0.15
+	GameData.run_bonuses["scrap_mult"] = float(GameData.run_bonuses.get("scrap_mult", 1.0)) + 0.15
 	GameData.add_gold(50)
 	_set_sector4_active(true)
 	for z in get_tree().get_nodes_in_group("zombies"):
@@ -3080,9 +3125,11 @@ func _sync_boss_and_nav_hud() -> void:
 		var mm_survivors: Array[Dictionary] = []
 		for s in get_tree().get_nodes_in_group("survivors"):
 			if is_instance_valid(s) and s.is_active_rescue():
+				var s_role_col: Color = s.get_role_color() if s.has_method("get_role_color") else UITheme.AMBER
 				mm_survivors.append({
 					"pos": s.global_position,
-					"following": str(s.get("state")) == SurvivorRescue.STATE_FOLLOWING
+					"following": str(s.get("state")) == SurvivorRescue.STATE_FOLLOWING,
+					"color": s_role_col
 				})
 		var mm_airdrops: Array[Vector2] = []
 		for a in get_tree().get_nodes_in_group("airdrops"):
@@ -3101,6 +3148,8 @@ func _sync_boss_and_nav_hud() -> void:
 			"gate_open": gate_open_flag,
 			"survivors": mm_survivors,
 			"airdrops": mm_airdrops,
+			"sludge_spots": _sector12_sludge_spots if GameData.selected_district == "quarantine_lab" else [],
+			"frost_spots": _sector12_frost_spots if GameData.selected_district == "quarantine_lab" else [],
 			"boss_pos": live_boss.global_position if is_instance_valid(live_boss) else Vector2.INF,
 			"district_tag": "SEC-12" if GameData.selected_district == "quarantine_lab" else ("SEC-9" if GameData.selected_district == "industrial_yard" else ("SEC-4" if GameData.story_sector4_entered else "SEC-7"))
 		})
@@ -3181,39 +3230,45 @@ func _spawn_house_sleepers() -> Array[Zombie]:
 		spawned.append(z)
 	return spawned
 
+func _get_max_active_zombies() -> int:
+	var base_cap: int = 44 if GameData.selected_district == "industrial_yard" else (40 if GameData.selected_district == "quarantine_lab" else 38)
+	if not GameData.is_daily_outbreak and GameData.has_mutator("horde_surge"):
+		base_cap += 8
+	return base_cap
+
 func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0, from_queue: bool = false) -> void:
-	var kind := forced_kind
+	var kind: String = forced_kind
 	if kind == "":
-		var r := randf()
-		var industrial := GameData.selected_district == "industrial_yard"
-		var is_lab := GameData.selected_district == "quarantine_lab"
-		var endless_breacher := 0.10 if GameData.endless_mode else 0.0
-		var endless_screamer := 0.10 if GameData.endless_mode else 0.0
-		if GameData.current_wave >= 4 and r < (0.19 + endless_breacher if industrial else (0.10 + endless_breacher if is_lab else 0.12 + endless_breacher)):
+		var r: float = randf()
+		var industrial: bool = GameData.selected_district == "industrial_yard"
+		var is_lab: bool = GameData.selected_district == "quarantine_lab"
+		var endless_breacher: float = 0.10 if GameData.endless_mode else 0.0
+		var endless_screamer: float = 0.10 if GameData.endless_mode else 0.0
+		if GameData.current_wave >= 4 and r < ((0.22 if industrial else (0.08 if is_lab else 0.10)) + endless_breacher):
 			kind = "breacher"
-		elif GameData.current_wave >= 3 and r < (0.38 + endless_screamer if industrial else (0.24 + endless_screamer if is_lab else 0.28 + endless_screamer)):
+		elif GameData.current_wave >= 3 and r < ((0.38 if industrial else (0.20 if is_lab else 0.22)) + endless_screamer):
 			kind = "screamer"
-		elif GameData.current_wave >= 4 and r < (0.58 if industrial else (0.54 if is_lab else 0.52)):
+		elif GameData.current_wave >= 4 and r < (0.56 if industrial else (0.40 if is_lab else 0.40)):
 			kind = "bloater"
-		elif GameData.current_wave >= 3 and r < (0.72 if industrial else (0.76 if is_lab else 0.66)):
+		elif GameData.current_wave >= 3 and r < (0.64 if industrial else (0.64 if is_lab else 0.54)):
 			kind = "spitter"
-		elif GameData.current_wave >= 2 and r < (0.86 if industrial else (0.91 if is_lab else 0.82)):
+		elif GameData.current_wave >= 2 and r < (0.80 if industrial else (0.86 if is_lab else 0.74)):
 			kind = "runner"
 		else:
 			kind = "walker"
 
-	var is_boss_kind := kind in ["alpha", "boss", "juggernaut_boss", "cryo_boss"]
-	if not is_boss_kind and _get_live_zombie_count() >= MAX_ACTIVE_ZOMBIES:
+	var is_boss_kind: bool = kind in ["alpha", "boss", "juggernaut_boss", "cryo_boss"]
+	if not is_boss_kind and _get_live_zombie_count() >= _get_max_active_zombies():
 		if not from_queue:
 			_zombie_spawn_queue.append({"kind": kind, "distance": forced_dist})
 		return
-	var z: Zombie = ZOMBIE_SCENE.instantiate()
-	var angle := randf() * TAU
-	var dist := forced_dist if forced_dist > 0.0 else randf_range(440.0, 600.0)
-	var raw_pos := player.global_position + Vector2.from_angle(angle) * dist
+	var z: Zombie = ZOMBIE_SCENE.instantiate() as Zombie
+	var angle: float = randf() * TAU
+	var dist: float = forced_dist if forced_dist > 0.0 else randf_range(440.0, 600.0)
+	var raw_pos: Vector2 = player.global_position + Vector2.from_angle(angle) * dist
 	z.global_position = _resolve_valid_spawn_pos(raw_pos, player.global_position, dist)
-	z.setup(kind, GameData.current_wave, GameData.danger_level)
 	world_layer.add_child(z)
+	z.setup(kind, GameData.current_wave, GameData.danger_level)
 	if (phase == "horde" or phase == "clear" or _extraction_active or is_boss_kind) and z.has_method("set_horde_sector_alert"):
 		z.set_horde_sector_alert(player.global_position)
 
@@ -3271,45 +3326,60 @@ func spawn_boss_slam_vfx(pos: Vector2, radius: float, ring_col: Color, is_cryo: 
 	## Spawns multi-ring shockwave, debris/frost ember bursts, and a persistent blast crater on boss slam impact.
 	if not is_instance_valid(props_layer):
 		return
-	var wave_ring := Line2D.new()
-	wave_ring.width = 4.0
-	wave_ring.default_color = Color(ring_col.r, ring_col.g, ring_col.b, 0.92)
+	var wave_ring: Line2D = Line2D.new()
+	wave_ring.width = 4.2 if is_cryo else 4.0
+	wave_ring.default_color = Color("#67E8F9", 0.92) if is_cryo else Color(ring_col.r, ring_col.g, ring_col.b, 0.92)
 	wave_ring.closed = true
 	for i in range(32):
 		wave_ring.add_point(Vector2.from_angle((TAU / 32.0) * float(i)) * (radius * 0.45))
 	wave_ring.global_position = pos
 	wave_ring.z_index = 4
 	world_layer.add_child(wave_ring)
-	var wtw := wave_ring.create_tween()
+	var wtw: Tween = wave_ring.create_tween()
 	wtw.tween_property(wave_ring, "scale", Vector2(2.35, 2.35), 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	wtw.parallel().tween_property(wave_ring, "modulate:a", 0.0, 0.34)
 	wtw.tween_callback(wave_ring.queue_free)
 
+	if is_cryo:
+		var inner_flash: Line2D = Line2D.new()
+		inner_flash.width = 2.6
+		inner_flash.default_color = Color("#E0F2FE", 0.95)
+		inner_flash.closed = true
+		for i in range(28):
+			inner_flash.add_point(Vector2.from_angle((TAU / 28.0) * float(i)) * (radius * 0.28))
+		inner_flash.global_position = pos
+		inner_flash.z_index = 5
+		world_layer.add_child(inner_flash)
+		var itw: Tween = inner_flash.create_tween()
+		itw.tween_property(inner_flash, "scale", Vector2(1.95, 1.95), 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		itw.parallel().tween_property(inner_flash, "modulate:a", 0.0, 0.26)
+		itw.tween_callback(inner_flash.queue_free)
+
 	spawn_impact_sparks(pos, Vector2.UP, Color("#7DD3FC") if is_cryo else Color("#FB923C"), 10)
 
-	var crater := Node2D.new()
+	var crater: Node2D = Node2D.new()
 	crater.global_position = pos
 	crater.z_index = -5
-	var rim := Polygon2D.new()
-	var cpts := PackedVector2Array()
-	var cr_r := minf(66.0, radius * 0.36)
+	var rim: Polygon2D = Polygon2D.new()
+	var cpts: PackedVector2Array = PackedVector2Array()
+	var cr_r: float = minf(66.0, radius * 0.36)
 	for ci in range(24):
-		var jitter := 0.92 + 0.08 * sin(float(ci) * 1.7)
+		var jitter: float = 0.92 + 0.08 * sin(float(ci) * 1.7)
 		cpts.append(Vector2.from_angle((TAU / 24.0) * float(ci)) * (cr_r * jitter))
 	rim.polygon = cpts
 	rim.color = Color(0.07, 0.24, 0.34, 0.56) if is_cryo else Color(0.10, 0.08, 0.08, 0.58)
 	crater.add_child(rim)
-	var inner := Polygon2D.new()
-	var ipts := PackedVector2Array()
+	var inner: Polygon2D = Polygon2D.new()
+	var ipts: PackedVector2Array = PackedVector2Array()
 	for ci in range(20):
 		ipts.append(Vector2.from_angle((TAU / 20.0) * float(ci)) * (cr_r * 0.62))
 	inner.polygon = ipts
-	inner.color = Color(0.18, 0.72, 0.88, 0.32) if is_cryo else Color(0.90, 0.34, 0.10, 0.28)
+	inner.color = Color(0.24, 0.82, 0.96, 0.42) if is_cryo else Color(0.90, 0.34, 0.10, 0.28)
 	crater.add_child(inner)
-	var edge_ring := Line2D.new()
-	edge_ring.width = 2.0
+	var edge_ring: Line2D = Line2D.new()
+	edge_ring.width = 2.6 if is_cryo else 2.0
 	edge_ring.closed = true
-	edge_ring.default_color = Color(0.40, 0.90, 1.0, 0.68) if is_cryo else Color(0.98, 0.56, 0.22, 0.58)
+	edge_ring.default_color = Color("#67E8F9", 0.92) if is_cryo else Color(0.98, 0.56, 0.22, 0.58)
 	for pt in cpts:
 		edge_ring.add_point(pt)
 	crater.add_child(edge_ring)
@@ -3513,12 +3583,13 @@ func trigger_boss_kill_cam(boss_pos: Vector2) -> void:
 func trigger_hitstop(duration: float = 0.028) -> void:
 	if DisplayServer.get_name() == "headless" or _boss_kill_cam_active:
 		return
-	if Engine.time_scale < 0.1:
+	if _hitstop_cd > 0.0 or Engine.time_scale < 0.1:
 		return
-	var clamped_duration := clampf(duration, 0.020, 0.035)
-	var previous_scale := Engine.time_scale
+	_hitstop_cd = 0.15
+	var clamped_duration: float = clampf(duration, 0.020, 0.035)
+	var previous_scale: float = Engine.time_scale
 	Engine.time_scale = 0.08
-	var timer := get_tree().create_timer(clamped_duration, true, false, true)
+	var timer: SceneTreeTimer = get_tree().create_timer(clamped_duration, true, false, true)
 	timer.timeout.connect(func(): Engine.time_scale = previous_scale)
 
 func _init_onboarding() -> void:
@@ -3629,8 +3700,30 @@ func handle_focus_lost() -> void:
 		hud.set_pause_menu_visible(true)
 	AdManager.notify_gameplay_stop()
 
+func _on_medal_unlocked(medal_id: String, reward_scrap: int) -> void:
+	if not is_instance_valid(hud) or not hud.has_method("show_medal_toast"):
+		return
+	var medal := GameData.get_medal_data(medal_id)
+	var title := GameData.t(str(medal.get("title_en", medal_id)), str(medal.get("title_vi", medal_id)))
+	hud.show_medal_toast(title, reward_scrap)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not GameData.is_run_active:
+		return
+	if event is InputEventJoypadButton and event.pressed:
+		if event.button_index == JOY_BUTTON_START:
+			if not (is_instance_valid(hud) and is_instance_valid(hud.end_overlay) and hud.end_overlay.visible):
+				_toggle_pause()
+				get_viewport().set_input_as_handled()
+		elif event.button_index == JOY_BUTTON_BACK and not get_tree().paused:
+			if is_instance_valid(hud) and hud.has_method("toggle_minimap"):
+				hud.toggle_minimap()
+				get_viewport().set_input_as_handled()
+
 func _toggle_pause() -> void:
 	if not GameData.is_run_active or wave_shop.visible or (is_instance_valid(dawn_modal) and dawn_modal.visible):
+		return
+	if is_instance_valid(hud) and is_instance_valid(hud.end_overlay) and hud.end_overlay.visible:
 		return
 	var next_paused := not get_tree().paused
 	get_tree().paused = next_paused
@@ -3688,6 +3781,7 @@ func _start_endless_mode() -> void:
 	GameData.endless_mode = true
 	GameData.is_run_active = true
 	GameData.current_wave = 11
+	GameData.check_field_medals()
 	boss_spawned_for_wave = 0
 	if is_instance_valid(_lz_node):
 		_lz_node.queue_free()

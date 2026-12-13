@@ -124,9 +124,9 @@ func take_damage(amount: float, attacker: Node = null) -> void:
 	hp -= amount
 	if is_instance_valid(attacker) and GameData.has_perk("barricade_thorns") and not bool(attacker.get("is_dead")):
 		if attacker.has_method("apply_bleed"):
-			attacker.apply_bleed(4.0, 4.0)
+			attacker.apply_bleed(4.0, 8.0)
 		if attacker.has_method("take_damage"):
-			attacker.take_damage(28.0, global_position, false, 60.0)
+			attacker.take_damage(36.0, global_position, false, 60.0, 2, false)
 		FloatingText.spawn(global_position + Vector2(0, -24), GameData.t("THORNS!", "GAI NHỌN!"), UITheme.AMBER, 12)
 	if is_instance_valid(_hp_bar):
 		_hp_bar.value = maxf(0.0, hp)
@@ -155,6 +155,9 @@ func take_damage(amount: float, attacker: Node = null) -> void:
 						z.apply_bleed(4.0, 4.0)
 					if z.has_method("take_damage"):
 						z.take_damage(45.0, global_position, true, 220.0)
+			if randf() < 0.50:
+				GameData.add_wood_planks(1)
+				FloatingText.spawn(global_position + Vector2(0, -44), GameData.t("+1 PLANK SALVAGED", "+1 VÁN THU HỒI"), UITheme.AMBER, 12)
 			FloatingText.spawn(global_position + Vector2(0, -28), GameData.t("RAZOR SHRAPNEL!", "MẢNH VỠ SẮC!"), UITheme.CYAN, 13)
 		emit_signal("destroyed")
 		queue_free()

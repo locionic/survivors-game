@@ -262,15 +262,17 @@ func _build_house() -> void:
 	_roof_node.add_child(_hint_label)
 	_refresh_house_labels()
 
-	_door_prompt = _make_prompt(GameData.t("[HOLD B/F] BARRICADE (3 PLANKS + 15 SCRAP)", "[GIỮ B/F] ĐÓNG VÁN (3 TẤM GỖ + 15 PHẾ LIỆU)"), Vector2(-140.0, hh + 15.0))
+	var ik_init: String = GameData.prompt_key("interact")
+	var bk_init: String = GameData.prompt_key("barricade")
+	_door_prompt = _make_prompt(GameData.t("[HOLD %s] BARRICADE (3 PLANKS + 15 SCRAP)" % bk_init, "[GIỮ %s] ĐÓNG VÁN (3 TẤM GỖ + 15 PHẾ LIỆU)" % bk_init), Vector2(-140.0, hh + 15.0))
 	_door_prompt.visible = false
 	add_child(_door_prompt)
 
 	if is_safehouse():
-		_bench_prompt = _make_prompt("[F] OPEN WORKBENCH", _workbench_position + Vector2(-95.0, -35.0))
+		_bench_prompt = _make_prompt(GameData.t("[%s] OPEN WORKBENCH" % ik_init, "[%s] MỞ BÀN CHẾ TẠO" % ik_init), _workbench_position + Vector2(-95.0, -35.0))
 		_bench_prompt.visible = false
 		add_child(_bench_prompt)
-		_generator_prompt = _make_prompt("[F] START GENERATOR", _generator_position + Vector2(-120.0, -44.0), 320.0)
+		_generator_prompt = _make_prompt(GameData.t("[%s] START GENERATOR" % ik_init, "[%s] BẬT MÁY PHÁT" % ik_init), _generator_position + Vector2(-120.0, -44.0), 320.0)
 		_generator_prompt.visible = false
 		add_child(_generator_prompt)
 
@@ -1498,9 +1500,9 @@ func damage_window(idx: int, amount: float, from_pos: Vector2 = Vector2.ZERO, at
 		return
 	if is_instance_valid(attacker) and GameData.has_perk("barricade_thorns") and not bool(attacker.get("is_dead")):
 		if attacker.has_method("apply_bleed"):
-			attacker.apply_bleed(4.0, 4.0)
+			attacker.apply_bleed(4.0, 8.0)
 		if attacker.has_method("take_damage"):
-			attacker.take_damage(28.0, to_global(win["local_pos"]), false, 60.0)
+			attacker.take_damage(36.0, to_global(win["local_pos"]), false, 60.0, 2, false)
 	win["hp"] = float(win["hp"]) - amount
 	if float(win["hp"]) <= 0.0:
 		win["hp"] = 0.0
@@ -1543,6 +1545,9 @@ func _trigger_shatter_shrapnel(origin: Vector2) -> void:
 		rtw.tween_property(ring, "scale", Vector2.ONE, 0.18)
 		rtw.parallel().tween_property(ring, "modulate:a", 0.0, 0.22)
 		rtw.tween_callback(ring.queue_free)
+	if randf() < 0.50:
+		GameData.add_wood_planks(1)
+		FloatingText.spawn(origin + Vector2(0, -40), GameData.t("+1 PLANK SALVAGED", "+1 VÁN THU HỒI"), UITheme.AMBER, 12)
 	FloatingText.spawn(origin + Vector2(0, -24), GameData.t("RAZOR SHRAPNEL!", "MẢNH VỠ SẮC!"), UITheme.CYAN, 13)
 
 func _get_arena_node() -> Node:
@@ -1644,7 +1649,7 @@ func _process(delta: float) -> void:
 		var is_barricaded := is_instance_valid(win.get("barricade"))
 		var near_win := not is_barricaded and player.global_position.distance_to(win_pos) <= 56.0
 		w_prompt.visible = near_win
-		if near_win and (Input.is_key_pressed(KEY_B) or GameData.touch_barricade_held):
+		if near_win and GameData.is_barricade_held():
 			any_window_building = true
 			if GameData.run_gold < WINDOW_BARRICADE_SCRAP or int(GameData.run_materials.get("wood_planks", 0)) < WINDOW_BARRICADE_PLANKS:
 				win["build_progress"] = 0.0
@@ -1660,13 +1665,15 @@ func _process(delta: float) -> void:
 		else:
 			win["build_progress"] = 0.0
 			if near_win:
-				var st := str(win["state"])
-				var w_act := GameData.t("[F] OPEN", "[F] MỞ")
+				var st: String = str(win["state"])
+				var ik: String = GameData.prompt_key("interact")
+				var bk: String = GameData.prompt_key("barricade")
+				var w_act: String = GameData.t("[%s] OPEN" % ik, "[%s] MỞ" % ik)
 				if st == "open" or st == "cleared":
-					w_act = GameData.t("[F] VAULT", "[F] TRÈO QUA")
+					w_act = GameData.t("[%s] VAULT" % ik, "[%s] TRÈO QUA" % ik)
 				elif st == "broken":
-					w_act = GameData.t("[F] VAULT (GLASS!)  |  [MELEE] CLEAR", "[F] TRÈO QUA (KÍNH!)  |  [CẬN CHIẾN] DỌN")
-				w_prompt.set_prompt("%s  |  %s" % [w_act, GameData.t("[HOLD B] BARRICADE (2+8)", "[GIỮ B] ĐÓNG VÁN (2+8)")])
+					w_act = GameData.t("[%s] VAULT (GLASS!)  |  [MELEE] CLEAR" % ik, "[%s] TRÈO QUA (KÍNH!)  |  [CẬN CHIẾN] DỌN" % ik)
+				w_prompt.set_prompt("%s  |  %s" % [w_act, GameData.t("[HOLD %s] BARRICADE (2+8)" % bk, "[GIỮ %s] ĐÓNG VÁN (2+8)" % bk)])
 	if any_window_building:
 		queue_redraw()
 	if _door_prompt:
@@ -1675,7 +1682,7 @@ func _process(delta: float) -> void:
 			not is_instance_valid(_barricade)
 			and player.global_position.distance_to(door_position) <= 62.0
 		)
-		_building_barricade = _door_prompt.visible and (Input.is_key_pressed(KEY_B) or GameData.touch_barricade_held)
+		_building_barricade = _door_prompt.visible and GameData.is_barricade_held()
 		if _building_barricade:
 			if GameData.run_gold < 15 or int(GameData.run_materials.get("wood_planks", 0)) < 3:
 				_barricade_build_progress = 0.0
@@ -1697,14 +1704,19 @@ func _process(delta: float) -> void:
 						player.set_searching(false)
 		else:
 			_barricade_build_progress = 0.0
-			if not any_window_building and player.has_method("set_searching") and bool(player.get("is_searching")) and not (Input.is_key_pressed(KEY_F) or GameData.touch_interact_held):
+			if not any_window_building and player.has_method("set_searching") and bool(player.get("is_searching")) and not GameData.is_interact_held():
 				player.set_searching(false)
 			if _door_prompt.visible:
-				var door_act := GameData.t("[F] CLOSE DOOR", "[F] ĐÓNG CỬA") if door_open else GameData.t("[F] OPEN DOOR", "[F] MỞ CỬA")
-				_door_prompt.set_prompt("%s  |  %s" % [door_act, GameData.t("[HOLD B] BARRICADE (3 PLANKS + 15 SCRAP)", "[GIỮ B] ĐÓNG VÁN (3 GỖ + 15 PHẾ LIỆU)")])
+				var ik_d: String = GameData.prompt_key("interact")
+				var bk_d: String = GameData.prompt_key("barricade")
+				var door_act: String = GameData.t("[%s] CLOSE DOOR" % ik_d, "[%s] ĐÓNG CỬA" % ik_d) if door_open else GameData.t("[%s] OPEN DOOR" % ik_d, "[%s] MỞ CỬA" % ik_d)
+				_door_prompt.set_prompt("%s  |  %s" % [door_act, GameData.t("[HOLD %s] BARRICADE (3 PLANKS + 15 SCRAP)" % bk_d, "[GIỮ %s] ĐÓNG VÁN (3 GỖ + 15 PHẾ LIỆU)" % bk_d)])
 		queue_redraw()
 	if _bench_prompt:
 		_bench_prompt.visible = workbench_enabled and player.global_position.distance_to(to_global(_workbench_position)) <= 64.0
+		if _bench_prompt.visible:
+			var ik_b: String = GameData.prompt_key("interact")
+			_bench_prompt.set_prompt(GameData.t("[%s] OPEN WORKBENCH" % ik_b, "[%s] MỞ BÀN CHẾ TẠO" % ik_b))
 	if is_safehouse():
 		_update_safehouse_generator(delta, player)
 
@@ -1756,16 +1768,17 @@ func _update_safehouse_generator(delta: float, player: Node2D) -> void:
 		var near_gen := is_instance_valid(player) and player.global_position.distance_to(get_generator_world_pos()) <= 64.0
 		_generator_prompt.visible = near_gen
 		if near_gen:
-			var pct := int(round(generator_fuel))
+			var pct: int = int(round(generator_fuel))
+			var ik_g: String = GameData.prompt_key("interact")
 			if not generator_running:
 				if generator_fuel <= 5.0:
-					_generator_prompt.set_prompt(GameData.t("[F] FUEL & START GEN (10 SCRAP)", "[F] ĐỔ XĂNG & BẬT MÁY PHÁT (10 PL)"), UITheme.AMBER)
+					_generator_prompt.set_prompt(GameData.t("[%s] FUEL & START GEN (10 SCRAP)" % ik_g, "[%s] ĐỔ XĂNG & BẬT MÁY PHÁT (10 PL)" % ik_g), UITheme.AMBER)
 				else:
-					_generator_prompt.set_prompt(GameData.t("[F] START GENERATOR (%d%% FUEL)", "[F] BẬT MÁY PHÁT (%d%% XĂNG)") % pct, UITheme.GREEN)
+					_generator_prompt.set_prompt(GameData.t("[%s] START GENERATOR (%d%% FUEL)" % [ik_g, pct], "[%s] BẬT MÁY PHÁT (%d%% XĂNG)" % [ik_g, pct]), UITheme.GREEN)
 			elif generator_fuel < 80.0:
-				_generator_prompt.set_prompt(GameData.t("[F] REFUEL GEN (%d%% • 10 SCRAP)", "[F] NẠP XĂNG MÁY PHÁT (%d%% • 10 PL)") % pct, UITheme.CYAN)
+				_generator_prompt.set_prompt(GameData.t("[%s] REFUEL GEN (%d%% • 10 SCRAP)" % [ik_g, pct], "[%s] NẠP XĂNG MÁY PHÁT (%d%% • 10 PL)" % [ik_g, pct]), UITheme.CYAN)
 			else:
-				_generator_prompt.set_prompt(GameData.t("[F] STOP GENERATOR (%d%% ON)", "[F] TẮT MÁY PHÁT (%d%% ĐANG BẬT)") % pct, UITheme.AMBER)
+				_generator_prompt.set_prompt(GameData.t("[%s] STOP GENERATOR (%d%% ON)" % [ik_g, pct], "[%s] TẮT MÁY PHÁT (%d%% ĐANG BẬT)" % [ik_g, pct]), UITheme.AMBER)
 
 func _draw() -> void:
 	if is_safehouse() and _roof_alpha < 0.75:
@@ -1852,9 +1865,9 @@ func take_door_damage(amount: float, attacker: Node = null) -> void:
 		return
 	if is_instance_valid(attacker) and GameData.has_perk("barricade_thorns") and not bool(attacker.get("is_dead")):
 		if attacker.has_method("apply_bleed"):
-			attacker.apply_bleed(4.0, 4.0)
+			attacker.apply_bleed(4.0, 8.0)
 		if attacker.has_method("take_damage"):
-			attacker.take_damage(28.0, get_door_center(), false, 60.0)
+			attacker.take_damage(36.0, get_door_center(), false, 60.0, 2, false)
 		FloatingText.spawn(get_door_center() + Vector2(0, -24), GameData.t("THORNS!", "GAI NHỌN!"), UITheme.AMBER, 12)
 	door_hp -= amount
 	SoundFX.play("zombie_hit", 0.12, -5.0)
@@ -1872,6 +1885,8 @@ func take_door_damage(amount: float, attacker: Node = null) -> void:
 		door_hp = 90.0
 		if arena and arena.has_method("spawn_wood_splinters"):
 			arena.spawn_wood_splinters(get_door_center(), Vector2.DOWN, 14)
+		if GameData.has_perk("shatter_shrapnel"):
+			_trigger_shatter_shrapnel(get_door_center())
 		toggle_door()
 		FloatingText.spawn(get_door_center(), GameData.t("DOOR BROKEN!", "CỬA BỊ PHÁ!"), UITheme.CRIMSON, 14)
 

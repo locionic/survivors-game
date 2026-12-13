@@ -61,9 +61,12 @@ var lb_save_callsign_btn: Button
 var lb_play_daily_btn: Button
 var lb_close_btn: Button
 var lb_header_lbl: Label
+var lb_header_cols: Dictionary = {}
 var lb_rows_vb: VBoxContainer
 var lb_empty_lbl: Label
 var lb_last_is_online: bool = false
+var gamepad_chip_panel: PanelContainer
+var gamepad_chip_lbl: Label
 
 func _ready() -> void:
 	layer = 20
@@ -71,25 +74,31 @@ func _ready() -> void:
 	GameData.locale_changed.connect(_on_locale_changed)
 	GameData.gold_updated.connect(func(_t, _r): _refresh())
 	GameData.meta_scrap_updated.connect(func(_s): _refresh())
-	var lb := get_node_or_null("/root/LeaderboardClient")
+	var lb: Node = get_node_or_null("/root/LeaderboardClient")
 	if lb and lb.has_signal("leaderboard_updated"):
 		lb.leaderboard_updated.connect(_on_leaderboard_updated)
+	Input.joy_connection_changed.connect(func(_device: int, _connected: bool) -> void:
+		_refresh_gamepad_chip()
+	)
 	_refresh()
+	if is_instance_valid(deploy_btn):
+		deploy_btn.grab_focus()
 	AdManager.notify_loading_finished()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
 	var is_esc: bool = event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE)
-	if is_esc and is_instance_valid(leaderboard_modal) and leaderboard_modal.visible:
+	var is_pad_cancel: bool = event is InputEventJoypadButton and event.pressed and (event as InputEventJoypadButton).button_index == JOY_BUTTON_B
+	if (is_esc or is_pad_cancel) and is_instance_valid(leaderboard_modal) and leaderboard_modal.visible:
 		leaderboard_modal.visible = false
 		get_viewport().set_input_as_handled()
 		return
-	if is_esc and is_instance_valid(mutators_modal) and mutators_modal.visible:
+	if (is_esc or is_pad_cancel) and is_instance_valid(mutators_modal) and mutators_modal.visible:
 		mutators_modal.visible = false
 		get_viewport().set_input_as_handled()
 		return
-	if is_esc and is_instance_valid(camp_modal) and camp_modal.visible:
+	if (is_esc or is_pad_cancel) and is_instance_valid(camp_modal) and camp_modal.visible:
 		camp_modal.visible = false
 		get_viewport().set_input_as_handled()
 
@@ -116,7 +125,7 @@ func _build_ui() -> void:
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 20)
 	margin.add_theme_constant_override("margin_right", 20)
-	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_top", 16)
 	margin.add_theme_constant_override("margin_bottom", 8)
 	root.add_child(margin)
 
@@ -394,7 +403,7 @@ func _build_ui() -> void:
 	armory_panel = PanelContainer.new()
 	armory_panel.name = "LobbyArmoryPanel"
 	armory_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	armory_panel.add_theme_stylebox_override("panel", _make_lobby_panel(Color(0.09, 0.08, 0.105, 0.94), Color("#D97706", 0.72)))
+	armory_panel.add_theme_stylebox_override("panel", _make_lobby_panel(Color(0.06, 0.065, 0.095, 0.95), Color("#F59E0B", 0.78)))
 	body.add_child(armory_panel)
 
 	var right_vb := VBoxContainer.new()
@@ -512,17 +521,19 @@ func _build_ui() -> void:
 		var badge_pill := PanelContainer.new()
 		var badge_style := StyleBoxFlat.new()
 		badge_style.bg_color = Color("#10251D")
-		badge_style.border_color = Color("#28543C")
+		badge_style.border_color = Color("#22C55E", 0.70)
 		badge_style.set_border_width_all(1)
 		badge_style.set_corner_radius_all(6)
-		badge_style.content_margin_left = 4
-		badge_style.content_margin_right = 4
+		badge_style.content_margin_left = 5
+		badge_style.content_margin_right = 5
 		badge_style.content_margin_top = 2
 		badge_style.content_margin_bottom = 2
 		badge_pill.add_theme_stylebox_override("panel", badge_style)
 		var badge := Label.new()
 		badge.add_theme_font_size_override("font_size", 12)
-		badge.add_theme_color_override("font_color", UITheme.GREEN)
+		badge.add_theme_color_override("font_color", Color("#86EFAC"))
+		if UITheme.bold_font():
+			badge.add_theme_font_override("font", UITheme.bold_font())
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		npc_reward_badges.append(badge)
 		badge_pill.add_child(badge)
@@ -601,13 +612,43 @@ func _build_ui() -> void:
 	cta_row.add_child(daily_btn)
 
 	build_stamp_lbl = Label.new()
-	build_stamp_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	build_stamp_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	build_stamp_lbl.offset_left = -220
+	build_stamp_lbl.offset_right = -20
+	build_stamp_lbl.offset_top = 2
+	build_stamp_lbl.offset_bottom = 14
 	build_stamp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	build_stamp_lbl.add_theme_font_size_override("font_size", 11)
+	build_stamp_lbl.add_theme_font_size_override("font_size", 10)
 	build_stamp_lbl.add_theme_color_override("font_color", Color("#CBD5E1", 0.95))
-	build_stamp_lbl.position = Vector2(420, 45)
-	build_stamp_lbl.size = Vector2(242, 12)
 	root.add_child(build_stamp_lbl)
+
+	gamepad_chip_panel = PanelContainer.new()
+	gamepad_chip_panel.name = "GamepadConnectedChip"
+	gamepad_chip_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	gamepad_chip_panel.offset_left = -165
+	gamepad_chip_panel.offset_right = 165
+	gamepad_chip_panel.offset_top = 1
+	gamepad_chip_panel.offset_bottom = 16
+	gamepad_chip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gp_sb := StyleBoxFlat.new()
+	gp_sb.bg_color = Color(0.05, 0.16, 0.24, 0.92)
+	gp_sb.border_color = UITheme.CYAN
+	gp_sb.set_border_width_all(1)
+	gp_sb.set_corner_radius_all(4)
+	gp_sb.content_margin_left = 8
+	gp_sb.content_margin_right = 8
+	gp_sb.content_margin_top = 1
+	gp_sb.content_margin_bottom = 1
+	gamepad_chip_panel.add_theme_stylebox_override("panel", gp_sb)
+	gamepad_chip_panel.visible = false
+	root.add_child(gamepad_chip_panel)
+
+	gamepad_chip_lbl = Label.new()
+	gamepad_chip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gamepad_chip_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	UITheme.apply_label(gamepad_chip_lbl, true, 9, Color("#BAE6FD"))
+	gamepad_chip_panel.add_child(gamepad_chip_lbl)
+
 	_build_camp_modal()
 	_build_mutators_modal()
 	_build_leaderboard_modal()
@@ -1001,13 +1042,39 @@ func _build_leaderboard_modal() -> void:
 	)
 	profile_bar.add_child(lb_play_daily_btn)
 
-	# Column header
-	lb_header_lbl = Label.new()
-	lb_header_lbl.add_theme_font_size_override("font_size", 11)
-	lb_header_lbl.add_theme_color_override("font_color", UITheme.AMBER)
-	if UITheme.bold_font():
-		lb_header_lbl.add_theme_font_override("font", UITheme.bold_font())
-	vb.add_child(lb_header_lbl)
+	# Column header (aligned to _render_leaderboard_rows column widths)
+	var hdr_margin := MarginContainer.new()
+	hdr_margin.add_theme_constant_override("margin_left", 10)
+	hdr_margin.add_theme_constant_override("margin_right", 10)
+	vb.add_child(hdr_margin)
+
+	var lb_header_row := HBoxContainer.new()
+	lb_header_row.name = "LeaderboardHeaderRow"
+	lb_header_row.add_theme_constant_override("separation", 8)
+	hdr_margin.add_child(lb_header_row)
+
+	lb_header_cols.clear()
+	var col_specs: Array[Dictionary] = [
+		{"key": "rank", "width": 44, "expand": false, "align": HORIZONTAL_ALIGNMENT_LEFT},
+		{"key": "callsign", "width": 0, "expand": true, "align": HORIZONTAL_ALIGNMENT_LEFT},
+		{"key": "op", "width": 64, "expand": false, "align": HORIZONTAL_ALIGNMENT_LEFT},
+		{"key": "sector", "width": 88, "expand": false, "align": HORIZONTAL_ALIGNMENT_LEFT},
+		{"key": "result", "width": 68, "expand": false, "align": HORIZONTAL_ALIGNMENT_LEFT},
+		{"key": "kills", "width": 72, "expand": false, "align": HORIZONTAL_ALIGNMENT_LEFT},
+		{"key": "score", "width": 84, "expand": false, "align": HORIZONTAL_ALIGNMENT_RIGHT}
+	]
+	for spec: Dictionary in col_specs:
+		var col_lbl := Label.new()
+		var col_w: int = int(spec["width"])
+		if col_w > 0:
+			col_lbl.custom_minimum_size = Vector2(float(col_w), 0.0)
+		if bool(spec["expand"]):
+			col_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col_lbl.horizontal_alignment = int(spec["align"]) as HorizontalAlignment
+		UITheme.apply_label(col_lbl, true, 11, UITheme.AMBER)
+		lb_header_row.add_child(col_lbl)
+		lb_header_cols[str(spec["key"])] = col_lbl
+	lb_header_lbl = lb_header_cols["rank"] as Label
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1090,40 +1157,50 @@ func _render_leaderboard_rows(date_label: String, entries: Array, is_online: boo
 
 		var cs_lbl := Label.new()
 		cs_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cs_lbl.text = str(item.get("callsign", "SURVIVOR")) + (" (YOU)" if is_self else "")
+		cs_lbl.clip_text = true
+		cs_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		cs_lbl.text = str(item.get("callsign", "SURVIVOR")) + (GameData.t(" (YOU)", " (BẠN)") if is_self else "")
 		UITheme.apply_label(cs_lbl, is_self, 12, UITheme.TEXT if is_self else Color("#E2E8F0"))
 		hb.add_child(cs_lbl)
 
 		var op_lbl := Label.new()
 		op_lbl.custom_minimum_size = Vector2(64, 0)
-		op_lbl.text = str(item.get("operator", "swat")).to_upper()
+		var op_key: String = str(item.get("operator", "swat")).to_lower()
+		var op_short_map: Dictionary = {
+			"swat": GameData.t("SWAT", "SWAT"),
+			"scout": GameData.t("SCOUT", "TR.SÁT"),
+			"pyro": GameData.t("PYRO", "HỎA"),
+			"medic": GameData.t("MEDIC", "QUÂN Y")
+		}
+		op_lbl.text = str(op_short_map.get(op_key, op_key.to_upper()))
 		UITheme.apply_label(op_lbl, false, 11, UITheme.CYAN)
 		hb.add_child(op_lbl)
 
 		var dist_lbl := Label.new()
 		dist_lbl.custom_minimum_size = Vector2(88, 0)
-		var dist_code := str(item.get("district", ""))
-		dist_lbl.text = "SEC-12" if dist_code == "quarantine_lab" else ("SEC-9" if dist_code == "industrial_yard" else "SEC-7")
+		var dist_code: String = str(item.get("district", ""))
+		dist_lbl.text = GameData.t("SEC-12", "KHU 12") if dist_code == "quarantine_lab" else (GameData.t("SEC-9", "KHU 9") if dist_code == "industrial_yard" else GameData.t("SEC-7", "KHU 7"))
 		UITheme.apply_label(dist_lbl, false, 11, UITheme.MUTED)
 		hb.add_child(dist_lbl)
 
 		var wave_lbl := Label.new()
 		wave_lbl.custom_minimum_size = Vector2(68, 0)
-		var cleared := bool(item.get("victory", false))
-		wave_lbl.text = ("WIN W%d" % int(item.get("wave", 1))) if cleared else ("WAVE %d" % int(item.get("wave", 1)))
+		var cleared: bool = bool(item.get("victory", false))
+		var w_num: int = int(item.get("wave", 1))
+		wave_lbl.text = (GameData.t("WIN W%d", "THẮNG Đ%d") % w_num) if cleared else (GameData.t("WAVE %d", "ĐỢT %d") % w_num)
 		UITheme.apply_label(wave_lbl, cleared, 11, UITheme.GREEN if cleared else UITheme.TEXT)
 		hb.add_child(wave_lbl)
 
 		var kills_lbl := Label.new()
 		kills_lbl.custom_minimum_size = Vector2(72, 0)
-		kills_lbl.text = "%d KILLS" % int(item.get("kills", 0))
+		kills_lbl.text = GameData.t("%d KILLS", "%d HẠ") % int(item.get("kills", 0))
 		UITheme.apply_label(kills_lbl, false, 11, UITheme.MUTED)
 		hb.add_child(kills_lbl)
 
 		var score_lbl := Label.new()
 		score_lbl.custom_minimum_size = Vector2(84, 0)
 		score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		score_lbl.text = "%d PTS" % int(item.get("score", 0))
+		score_lbl.text = GameData.t("%d PTS", "%d ĐIỂM") % int(item.get("score", 0))
 		UITheme.apply_label(score_lbl, true, 12, UITheme.AMBER)
 		hb.add_child(score_lbl)
 
@@ -1147,24 +1224,51 @@ func _make_compact_panel(bg: Color, border: Color) -> StyleBoxFlat:
 	panel.shadow_size = 0
 	return panel
 
-func _style_meta_card(button: Button) -> void:
-	var normal := UITheme.make_btn(Color("#162030"), Color("#384C66"), 4)
-	normal.border_width_bottom = 1
+func _refresh_gamepad_chip() -> void:
+	if not is_instance_valid(gamepad_chip_panel) or not is_instance_valid(gamepad_chip_lbl):
+		return
+	var connected: bool = not Input.get_connected_joypads().is_empty()
+	gamepad_chip_panel.visible = connected
+	if connected:
+		gamepad_chip_lbl.text = GameData.t(
+			"GAMEPAD CONNECTED • RS AIM • START PAUSE",
+			"ĐÃ KẾT NỐI TAY CẦM • CẦN PHẢI NGẮM • START TẠM DỪNG"
+		)
+
+func _style_meta_card(button: Button, can_afford: bool = true) -> void:
+	var normal: StyleBoxFlat = UITheme.make_btn(
+		Color("#1B283A") if can_afford else Color("#111824"),
+		Color("#D97706") if can_afford else Color("#273447"),
+		6
+	)
+	normal.border_width_bottom = 2
+	normal.shadow_color = Color(0, 0, 0, 0.42)
+	normal.shadow_size = 3
+	normal.shadow_offset = Vector2(0, 2)
 	normal.content_margin_left = 8
 	normal.content_margin_right = 8
 	normal.content_margin_top = 5
 	normal.content_margin_bottom = 5
-	var hover := UITheme.make_btn(Color("#1E293B"), UITheme.AMBER, 7)
-	hover.border_width_bottom = 1
+	var hover: StyleBoxFlat = UITheme.make_btn(Color("#24354D"), UITheme.AMBER, 6)
+	hover.border_width_bottom = 2
+	hover.shadow_color = Color(0, 0, 0, 0.45)
+	hover.shadow_size = 3
+	hover.shadow_offset = Vector2(0, 2)
 	hover.content_margin_left = 8
 	hover.content_margin_right = 8
 	hover.content_margin_top = 5
 	hover.content_margin_bottom = 5
+	var disabled_sb: StyleBoxFlat = UITheme.make_btn(Color("#111824"), Color("#273447"), 6)
+	disabled_sb.border_width_bottom = 1
+	disabled_sb.content_margin_left = 8
+	disabled_sb.content_margin_right = 8
+	disabled_sb.content_margin_top = 5
+	disabled_sb.content_margin_bottom = 5
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", hover)
-	button.add_theme_stylebox_override("disabled", normal)
-	button.add_theme_color_override("font_disabled_color", Color("#94A3B8"))
+	button.add_theme_stylebox_override("disabled", disabled_sb)
+	button.add_theme_color_override("font_disabled_color", Color("#7A8BA3"))
 
 func _refresh() -> void:
 	title_lbl.text = "Z-SURVIVOR: OUTBREAK"
@@ -1191,11 +1295,15 @@ func _refresh() -> void:
 		lb_play_daily_btn.text = GameData.t("PLAY DAILY RUN", "CHƠI DỊCH NGÀY")
 	if is_instance_valid(lb_close_btn):
 		lb_close_btn.text = GameData.t("CLOSE", "ĐÓNG")
-	if is_instance_valid(lb_header_lbl):
-		lb_header_lbl.text = GameData.t(
-			"   RANK      CALLSIGN                                            OP         SECTOR      RESULT      KILLS          SCORE",
-			"   HẠNG      BIỆT DANH                                          ĐN         KHU VỰC     KẾT QUẢ     HẠ GỤC         ĐIỂM"
-		)
+	if not lb_header_cols.is_empty():
+		(lb_header_cols["rank"] as Label).text = GameData.t("RANK", "HẠNG")
+		(lb_header_cols["callsign"] as Label).text = GameData.t("CALLSIGN", "BIỆT DANH")
+		(lb_header_cols["op"] as Label).text = GameData.t("OP", "ĐN")
+		(lb_header_cols["sector"] as Label).text = GameData.t("SECTOR", "KHU VỰC")
+		(lb_header_cols["result"] as Label).text = GameData.t("RESULT", "KẾT QUẢ")
+		(lb_header_cols["kills"] as Label).text = GameData.t("KILLS", "HẠ GỤC")
+		(lb_header_cols["score"] as Label).text = GameData.t("SCORE", "ĐIỂM")
+	_refresh_gamepad_chip()
 
 	op_header_lbl.text = GameData.t("SELECT OPERATOR", "CHỌN ĐẶC NHIỆM")
 	meta_header_lbl.text = GameData.t("PERMANENT ARMORY UPGRADES", "NÂNG CẤP VĨNH VIỄN")
@@ -1215,7 +1323,7 @@ func _refresh() -> void:
 		)
 	var dist_short := {
 		"sector_7": GameData.t("SEC 7 • SUBURBS", "KHU 7 • NGOẠI Ô"),
-		"industrial_yard": GameData.t("SEC 9 • YARD", "KHU 9 • CÔNG NGHIỆP"),
+		"industrial_yard": GameData.t("SEC 9 • YARD", "KHU 9 • XƯỞNG CÔNG NGHIỆP"),
 		"quarantine_lab": GameData.t("SEC 12 • CRYO LAB", "KHU 12 • PHÒNG LAB")
 	}
 	for did in district_buttons.keys():
@@ -1229,6 +1337,13 @@ func _refresh() -> void:
 			d_accent if d_sel else UITheme.BORDER,
 			d_accent if d_sel else UITheme.TEXT
 		)
+		for st: String in ["normal", "hover", "pressed", "disabled"]:
+			var d_sb: StyleBoxFlat = d_btn.get_theme_stylebox(st) as StyleBoxFlat
+			if d_sb:
+				d_sb.content_margin_left = 4
+				d_sb.content_margin_right = 4
+				d_sb.content_margin_top = 4
+				d_sb.content_margin_bottom = 4
 	if is_instance_valid(district_summary_lbl):
 		var district: Dictionary = GameData.get_district_data()
 		var best_wave: int = int(GameData.best_wave_by_district.get(GameData.selected_district, 0))
@@ -1255,6 +1370,13 @@ func _refresh() -> void:
 			UITheme.AMBER if selected else UITheme.BORDER,
 			UITheme.AMBER if selected else UITheme.TEXT
 		)
+		for op_st: String in ["normal", "hover"]:
+			var op_sb: StyleBoxFlat = btn.get_theme_stylebox(op_st) as StyleBoxFlat
+			if op_sb:
+				op_sb.shadow_color = Color(0, 0, 0, 0.45)
+				op_sb.shadow_size = 3
+				op_sb.shadow_offset = Vector2(0, 2)
+				op_sb.border_width_bottom = 2
 
 	var op := GameData.get_operator_data()
 	var codec_tex := UITheme.get_codec_portrait(GameData.selected_operator)
@@ -1306,7 +1428,7 @@ func _refresh() -> void:
 
 	var meta_labels := {
 		"ammo_scavenge": GameData.t("Ammo Scavenge +15%", "Đạn Lục Soát +15%"),
-		"hp": GameData.t("Max HP +20", "Máu Tối Đa +20"),
+		"hp": GameData.t("Max HP +10", "Máu Tối Đa +10"),
 		"speed": GameData.t("Move Speed +8%", "Tốc Chạy +8%"),
 		"stamina": GameData.t("Max Stamina +20", "Thể Lực Tối Đa +20"),
 		"armor": GameData.t("Armor +1", "Giáp +1"),
@@ -1317,15 +1439,18 @@ func _refresh() -> void:
 		var m_btn: Button = meta_card["button"]
 		var lv: int = int(GameData.meta_upgrades.get(sk, 0))
 		var cost := GameData.get_meta_cost(sk)
-		(meta_card["title"] as Label).text = meta_labels[sk]
+		var title_lbl_card: Label = meta_card["title"] as Label
+		title_lbl_card.text = meta_labels[sk]
 		var pips: Array = meta_card["pips"]
 		for i in range(pips.size()):
 			(pips[i] as ColorRect).color = UITheme.AMBER if i < lv else Color("#334155")
 		var cost_label: Label = meta_card["cost"]
 		cost_label.text = GameData.t("MAX", "TỐI ĐA") if lv >= 5 else GameData.t("%d SCRAP", "%d PHẾ") % cost
 		m_btn.disabled = lv >= 5 or GameData.total_gold < cost
-		cost_label.add_theme_color_override("font_color", UITheme.AMBER if not m_btn.disabled else Color("#94A3B8"))
-		_style_meta_card(m_btn)
+		var can_buy_meta: bool = not m_btn.disabled
+		title_lbl_card.add_theme_color_override("font_color", UITheme.TEXT if can_buy_meta else Color("#CBD5E1"))
+		cost_label.add_theme_color_override("font_color", UITheme.AMBER if can_buy_meta else Color("#94A3B8"))
+		_style_meta_card(m_btn, can_buy_meta)
 
 	if is_instance_valid(deploy_btn):
 		deploy_btn.text = GameData.t("PLAY NOW", "CHƠI NGAY")
@@ -1406,7 +1531,7 @@ func _refresh() -> void:
 		var buy_btn: Button = row_ui["buy"]
 		var is_max: bool = rank >= max_rank
 		var can_afford: bool = not is_max and GameData.meta_scrap >= cost
-		buy_btn.text = GameData.t("MAX", "TỐI ĐA") if is_max else GameData.t("%d META", "%d TRẠI") % cost
+		buy_btn.text = GameData.t("MAX", "TỐI ĐA") if is_max else GameData.t("%d META", "%d PHẾ TRẠI") % cost
 		buy_btn.disabled = not can_afford
 		UITheme.style_button(
 			buy_btn,

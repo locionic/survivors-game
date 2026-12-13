@@ -233,7 +233,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _refresh_prompt() -> void:
 	if not is_instance_valid(prompt) or state != STATE_TRAPPED:
 		return
-	prompt.set_prompt(GameData.t("[F] HELP %s" % survivor_name.to_upper(), "[F] CỨU %s" % survivor_name.to_upper()))
+	var ik: String = GameData.prompt_key("interact")
+	prompt.set_prompt(GameData.t("[%s] HELP %s" % [ik, survivor_name.to_upper()], "[%s] CỨU %s" % [ik, survivor_name.to_upper()]))
 
 func _is_single_pose_frames(sf: SpriteFrames) -> bool:
 	if sf == null:

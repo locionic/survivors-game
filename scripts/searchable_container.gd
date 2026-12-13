@@ -73,9 +73,10 @@ func _build_visual() -> void:
 		latch.z_index = 2
 		add_child(latch)
 
+	var ik_init: String = GameData.prompt_key("interact")
 	_prompt = WorldInteractionPrompt.new()
 	_prompt.position = Vector2(0, -44)
-	_prompt.configure(GameData.t("[F] SEARCH %s" % display_name, "[F] LỤC SOÁT %s" % _localized_name()), 230.0)
+	_prompt.configure(GameData.t("[%s] SEARCH %s" % [ik_init, display_name], "[%s] LỤC SOÁT %s" % [ik_init, _localized_name()]), 230.0)
 	_prompt.visible = false
 	add_child(_prompt)
 
@@ -135,7 +136,7 @@ func _process(delta: float) -> void:
 				rescue_blocking = true
 				break
 	_prompt.visible = not rescue_blocking and _label_fits_viewport()
-	if not rescue_blocking and (Input.is_key_pressed(KEY_F) or GameData.touch_interact_held):
+	if not rescue_blocking and GameData.is_interact_held():
 		if _progress > 0.0 and not player.is_searching:
 			_progress = 0.0
 		player.set_searching(true)
@@ -160,15 +161,17 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 func _idle_prompt_text(player: Player) -> String:
+	var ik: String = GameData.prompt_key("interact")
+	var ck: String = GameData.prompt_key("crouch")
 	if is_instance_valid(linked_vehicle) and linked_vehicle.has_method("get_alarm_risk"):
-		var is_stealth := is_instance_valid(player) and player.is_stealthing()
-		var risk := float(linked_vehicle.get_alarm_risk(is_stealth))
+		var is_stealth: bool = is_instance_valid(player) and player.is_stealthing()
+		var risk: float = float(linked_vehicle.get_alarm_risk(is_stealth))
 		if risk > 0.0:
-			var pct := int(round(risk * 100.0))
+			var pct: int = int(round(risk * 100.0))
 			if is_stealth:
-				return GameData.t("[F] PRY %s (%d%% ALARM)" % [display_name, pct], "[F] CẠY %s (%d%% CÒI)" % [_localized_name(), pct])
-			return GameData.t("[F] PRY %s (%d%% • C:QUIET)" % [display_name, pct], "[F] CẠY %s (%d%% • C:ÊM)" % [_localized_name(), pct])
-	return GameData.t("[F] SEARCH %s" % display_name, "[F] LỤC SOÁT %s" % _localized_name())
+				return GameData.t("[%s] PRY %s (%d%% ALARM)" % [ik, display_name, pct], "[%s] CẠY %s (%d%% CÒI)" % [ik, _localized_name(), pct])
+			return GameData.t("[%s] PRY %s (%d%% • %s:QUIET)" % [ik, display_name, pct, ck], "[%s] CẠY %s (%d%% • %s:ÊM)" % [ik, _localized_name(), pct, ck])
+	return GameData.t("[%s] SEARCH %s" % [ik, display_name], "[%s] LỤC SOÁT %s" % [ik, _localized_name()])
 
 func _localized_name() -> String:
 	var names := {

@@ -53,6 +53,9 @@ var _sector7_landmarks_node: Node2D = null
 var _sector9_landmarks_node: Node2D = null
 var _sector12_landmarks_node: Node2D = null
 var _boss_craters: Array[Node2D] = []
+var _sector12_sludge_spots: Array[Vector2] = []
+var _sector12_frost_spots: Array[Vector2] = []
+var _sector12_hazard_timer: float = 0.0
 var active_decoys: Array = []
 var rescued_survivor_ids: Array[String] = []
 var second_wind_used: bool = false
@@ -858,9 +861,12 @@ func _spawn_sector_landmarks() -> void:
 			s12_sp.modulate = Color(0.84, 0.96, 1.0, 0.92)
 			s12_sp.z_index = -7
 			_sector12_landmarks_node.add_child(s12_sp)
+	_sector12_sludge_spots.clear()
+	_sector12_frost_spots.clear()
 	if bio_sludge_tex:
 		var s_idx := 0
 		for sp_pos in [Vector2(180.0, -120.0), Vector2(-195.0, 145.0), Vector2(215.0, 175.0)]:
+			_sector12_sludge_spots.append(sp_pos)
 			var sl_sp := Sprite2D.new()
 			sl_sp.name = "CryoSludgePool_%d" % s_idx
 			sl_sp.texture = bio_sludge_tex
@@ -880,6 +886,7 @@ func _spawn_sector_landmarks() -> void:
 	if cryo_frost_tex:
 		var f_idx := 0
 		for fr_pos in [Vector2(285.0, -110.0), Vector2(-245.0, 170.0), Vector2(260.0, 150.0)]:
+			_sector12_frost_spots.append(fr_pos)
 			var fr_sp := Sprite2D.new()
 			fr_sp.name = "CryoFrostCluster_%d" % f_idx
 			fr_sp.texture = cryo_frost_tex
@@ -1919,6 +1926,11 @@ func _trigger_wave_story_dispatch(wave_num: int) -> void:
 				"VANGUARD-01",
 				(
 					GameData.t(
+						"Coolant sensors spiking beneath Sector 12 Cryo Bay. Craft Molotovs or incendiary gear to melt frost armor.",
+						"Cảm biến đông lạnh tăng vọt dưới Kho Đông Lạnh Khu 12. Hãy chế tạo Molotov hoặc vũ khí lửa để phá giáp băng."
+					)
+					if is_lab else (
+					GameData.t(
 						"Substation seismic sensors spiking under Sector 9. Craft nail bombs at the Safehouse workbench.",
 						"Cảm biến địa chấn Trạm Điện tăng vọt dưới Khu 9. Hãy chế tạo bom đinh tại bàn chế tạo Nhà An Toàn."
 					)
@@ -1927,15 +1939,16 @@ func _trigger_wave_story_dispatch(wave_num: int) -> void:
 						"Recon detects heavy seismic movement beneath the central plaza. Craft explosives at the Safehouse.",
 						"Trinh sát phát hiện rung chấn lớn dưới quảng trường trung tâm. Hãy chế tạo chất nổ tại Safehouse."
 					)
-				),
+				)),
 				UITheme.AMBER
 			)
 		5:
+			var mid_boss := GameData.get_final_boss_name()
 			hud.show_radio_dispatch(
 				"OVERWATCH",
 				GameData.t(
-					"Midpoint alert: an Apex Bio-Titan is converging on %s tonight. Watch the Safehouse flank!" % district_tag,
-					"Cảnh báo giữa chiến dịch: Quái vật Bio-Titan đang tiến vào %s đêm nay!" % district_tag
+					"Midpoint alert: %s activity converging on %s tonight. Watch the Safehouse flank!" % [mid_boss, district_tag],
+					"Cảnh báo giữa chiến dịch: %s đang tiến vào %s đêm nay!" % [mid_boss, district_tag]
 				),
 				UITheme.CRIMSON
 			)
@@ -2066,7 +2079,10 @@ func _begin_horde_phase() -> void:
 func trigger_grid_blackout(duration: float = -1.0) -> void:
 	_blackout_active = true
 	_blackout_pending = false
-	_blackout_timer = duration if duration > 0.0 else randf_range(16.0, 20.0)
+	var blk_dur := duration if duration > 0.0 else randf_range(16.0, 20.0)
+	if not GameData.is_daily_outbreak and GameData.has_mutator("cryo_blackout"):
+		blk_dur *= 1.45
+	_blackout_timer = blk_dur
 	_lightning_timer = randf_range(2.0, 3.8)
 	for i in range(_streetlamp_lights.size()):
 		if is_instance_valid(_streetlamp_lights[i]):
@@ -2386,6 +2402,30 @@ func _process(delta: float) -> void:
 			(Color(0.30, 0.38, 0.52) if _blackout_active else (Color(0.46, 0.54, 0.70) if is_night else Color(1.06, 1.04, 0.99)))
 		))
 		_canvas_modulate.color = _canvas_modulate.color.lerp(target_mod, clampf(1.5 * delta, 0.0, 1.0))
+
+	if GameData.selected_district == "quarantine_lab" and is_instance_valid(player) and player.hp > 0.0:
+		_sector12_hazard_timer -= delta
+		if _sector12_hazard_timer <= 0.0:
+			_sector12_hazard_timer = 0.25
+			if GameData.selected_operator != "pyro":
+				for fr_pos in _sector12_frost_spots:
+					if player.global_position.distance_to(fr_pos) <= 34.0:
+						if player.has_method("apply_cryo_chill"):
+							player.apply_cryo_chill(0.45)
+						break
+			var now_sec := float(Time.get_ticks_msec()) * 0.001
+			for z in get_tree().get_nodes_in_group("zombies"):
+				if not is_instance_valid(z) or z.get("is_dead") or z.get("is_boss") or str(z.get("kind")) == "bloater":
+					continue
+				var zpos: Vector2 = z.global_position
+				for sl_pos in _sector12_sludge_spots:
+					if zpos.distance_to(sl_pos) <= 40.0:
+						var last_sl := float(z.get_meta("sludge_tick_t", -9.0))
+						if now_sec - last_sl >= 0.60:
+							z.set_meta("sludge_tick_t", now_sec)
+							if z.has_method("take_damage"):
+								z.take_damage(5.0, sl_pos, false, 0.0)
+						break
 
 	hud.update_clock(GameData.day_count, GameData.time_of_day, is_night)
 	hud.update_kills(GameData.run_kills)
@@ -3146,22 +3186,23 @@ func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0, from_que
 	if kind == "":
 		var r := randf()
 		var industrial := GameData.selected_district == "industrial_yard"
+		var is_lab := GameData.selected_district == "quarantine_lab"
 		var endless_breacher := 0.10 if GameData.endless_mode else 0.0
 		var endless_screamer := 0.10 if GameData.endless_mode else 0.0
-		if GameData.current_wave >= 4 and r < (0.19 + endless_breacher if industrial else 0.12 + endless_breacher):
+		if GameData.current_wave >= 4 and r < (0.19 + endless_breacher if industrial else (0.10 + endless_breacher if is_lab else 0.12 + endless_breacher)):
 			kind = "breacher"
-		elif GameData.current_wave >= 3 and r < (0.38 + endless_screamer if industrial else 0.28 + endless_screamer):
+		elif GameData.current_wave >= 3 and r < (0.38 + endless_screamer if industrial else (0.24 + endless_screamer if is_lab else 0.28 + endless_screamer)):
 			kind = "screamer"
-		elif GameData.current_wave >= 4 and r < (0.58 if industrial else 0.52):
+		elif GameData.current_wave >= 4 and r < (0.58 if industrial else (0.54 if is_lab else 0.52)):
 			kind = "bloater"
-		elif GameData.current_wave >= 3 and r < (0.72 if industrial else 0.66):
+		elif GameData.current_wave >= 3 and r < (0.72 if industrial else (0.76 if is_lab else 0.66)):
 			kind = "spitter"
-		elif GameData.current_wave >= 2 and r < (0.86 if industrial else 0.82):
+		elif GameData.current_wave >= 2 and r < (0.86 if industrial else (0.91 if is_lab else 0.82)):
 			kind = "runner"
 		else:
 			kind = "walker"
 
-	var is_boss_kind := kind in ["alpha", "boss", "juggernaut_boss"]
+	var is_boss_kind := kind in ["alpha", "boss", "juggernaut_boss", "cryo_boss"]
 	if not is_boss_kind and _get_live_zombie_count() >= MAX_ACTIVE_ZOMBIES:
 		if not from_queue:
 			_zombie_spawn_queue.append({"kind": kind, "distance": forced_dist})
@@ -3181,12 +3222,29 @@ func _spawn_rescue_survivors() -> void:
 	for node in get_tree().get_nodes_in_group("survivors"):
 		if is_instance_valid(node):
 			existing_ids[str(node.get("survivor_id"))] = true
-	var definitions := [
-		{"id": "vance", "name": "Dr. Vance", "building": Vector2(380, -240)},
-		{"id": "ash", "name": "Ash", "building": Vector2(0, -560)},
-		{"id": "kuro", "name": "Kuro", "building": Vector2(390, 320)}
-	]
-	var safehouse_pad := Vector2(-340, -260) + Vector2(-55, 24)
+	var definitions: Array[Dictionary] = []
+	var safehouse_pad := Vector2(-340.0, -260.0) + Vector2(-55.0, 24.0)
+	match GameData.selected_district:
+		"industrial_yard":
+			definitions = [
+				{"id": "vance", "name": "Dr. Vance", "building": Vector2(350.0, -260.0)},
+				{"id": "ash", "name": "Ash", "building": Vector2(-350.0, 300.0)},
+				{"id": "kuro", "name": "Kuro", "building": Vector2(360.0, 310.0)}
+			]
+			safehouse_pad = Vector2(-330.0, -250.0) + Vector2(-55.0, 24.0)
+		"quarantine_lab":
+			definitions = [
+				{"id": "vance", "name": "Dr. Vance", "building": Vector2(360.0, -250.0)},
+				{"id": "ash", "name": "Ash", "building": Vector2(-350.0, 300.0)},
+				{"id": "kuro", "name": "Kuro", "building": Vector2(360.0, 300.0)}
+			]
+			safehouse_pad = Vector2(-340.0, -260.0) + Vector2(-55.0, 24.0)
+		_:
+			definitions = [
+				{"id": "vance", "name": "Dr. Vance", "building": Vector2(380.0, -240.0)},
+				{"id": "ash", "name": "Ash", "building": Vector2(0.0, -560.0)},
+				{"id": "kuro", "name": "Kuro", "building": Vector2(390.0, 320.0)}
+			]
 	for definition in definitions:
 		var sid := str(definition["id"])
 		if sid in rescued_survivor_ids or bool(GameData.rescued_survivors.get(sid, false)) or existing_ids.has(sid):

@@ -131,6 +131,28 @@ const DILEMMAS: Array[Dictionary] = [
 		"a_vi": "Đập Cửa (+12 ĐẠN, +2 LINH KIỆN -> +15 TIẾNG ĐỘNG)",
 		"b_en": "Mark and Move On (+20 SCRAP)",
 		"b_vi": "Ghi Lại Rồi Đi (+20 PHẾ LIỆU)"
+	},
+	{
+		"id": "cryo_vault",
+		"title_en": "DAWN — CRYO VAULT SEAL",
+		"title_vi": "BÌNH MINH — NIÊM PHONG KHO LẠNH",
+		"body_en": "Emergency freezer latches jammed with medical stores inside. Prying the frost-welded seal costs bandages.",
+		"body_vi": "Chốt tủ đông khẩn cấp bị kẹt với thuốc bên trong. Cậy niêm phong đóng băng sẽ tốn băng gạc.",
+		"a_en": "Crack Cryo Vault (-1 BANDAGE -> +2 ANTIBIOTICS, +25 SCRAP, +15 NOISE)",
+		"a_vi": "Cậy Kho Lạnh (-1 BĂNG GẠC -> +2 KHÁNG SINH, +25 PHẾ LIỆU, +15 ỒN)",
+		"b_en": "Salvage Med-Chems (+2 MED CHEMS)",
+		"b_vi": "Gom Hóa Chất Y Tế (+2 HÓA CHẤT)"
+	},
+	{
+		"id": "reactor_coolant",
+		"title_en": "DAWN — REACTOR COOLANT FLUSH",
+		"title_vi": "BÌNH MINH — XẢ LÀM MÁT LÕI PHẢN ỨNG",
+		"body_en": "Venting coolant steam clears the Reactor Core munition rack, but the hiss will echo across Sector 12.",
+		"body_vi": "Xả hơi làm mát mở giá đạn Lõi Phản Ứng, nhưng tiếng rít sẽ vang khắp Khu 12.",
+		"a_en": "Flush Coolant Vents (+25 NOISE -> +14 AMMO, +2 GUN PARTS)",
+		"a_vi": "Xả Van Làm Mát (+25 TIẾNG ĐỘNG -> +14 ĐẠN, +2 LINH KIỆN)",
+		"b_en": "Reinforce Safehouse (+2 PLANKS)",
+		"b_vi": "Gia Cố Nhà An Toàn (+2 VÁN GỖ)"
 	}
 ]
 
@@ -236,7 +258,16 @@ func open_dilemma(ration_report: Dictionary) -> void:
 	if remaining.is_empty():
 		GameData.shown_dawn_dilemma_ids.clear()
 		remaining = DILEMMAS.duplicate(true)
-	var selected: Dictionary = remaining[randi() % remaining.size()]
+	var pool: Array[Dictionary] = remaining
+	if GameData.selected_district == "quarantine_lab":
+		var lab_priority: Array[Dictionary] = []
+		for d_opt in remaining:
+			var did := str(d_opt.get("id", ""))
+			if did == "cryo_vault" or did == "reactor_coolant":
+				lab_priority.append(d_opt)
+		if not lab_priority.is_empty():
+			pool = lab_priority
+	var selected: Dictionary = pool[randi() % pool.size()]
 	_dilemma_idx = DILEMMAS.find(selected)
 	GameData.shown_dawn_dilemma_ids.append(str(selected["id"]))
 	var d: Dictionary = DILEMMAS[_dilemma_idx]
@@ -347,6 +378,18 @@ func _choose(take_risk: bool) -> void:
 				GameData.add_ammo(ammo_type, 12)
 				GameData.add_craft_material("gun_parts", 2)
 				GameData.add_noise(15.0)
+			"cryo_vault":
+				if GameData.bandage_count >= 1:
+					GameData.bandage_count -= 1
+					GameData.add_antibiotics(2)
+					GameData.add_gold(25)
+					GameData.add_noise(15.0)
+					GameData.emit_signal("survival_resources_updated")
+			"reactor_coolant":
+				var ammo_type := GameData.ammo_type_for_weapon(str(GameData.starting_firearm))
+				GameData.add_ammo(ammo_type, 14)
+				GameData.add_craft_material("gun_parts", 2)
+				GameData.add_noise(25.0)
 	else:
 		match dilemma_id:
 			"wounded_newcomer":
@@ -374,6 +417,10 @@ func _choose(take_risk: bool) -> void:
 				GameData.emit_signal("gold_updated", GameData.total_gold, GameData.run_gold)
 			"police_armory":
 				GameData.add_gold(20)
+			"cryo_vault":
+				GameData.add_craft_material("med_chemicals", 2)
+			"reactor_coolant":
+				GameData.add_wood_planks(2)
 	SoundFX.play("click")
 	visible = false
 	get_tree().paused = false

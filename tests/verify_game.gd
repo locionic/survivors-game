@@ -1136,12 +1136,15 @@ func _ready() -> void:
 	assert(not GameData.buy_safehouse_upgrade("field_vest") and GameData.get_safehouse_upgrade_rank("field_vest") == 0, "Purchase with insufficient meta_scrap must fail")
 
 	# End-run meta_scrap banking
+	var saved_bank_muts: Array[String] = GameData.active_mutators.duplicate()
+	GameData.active_mutators.clear()
 	GameData.configure_run_seed(false)
 	GameData.start_new_run()
 	GameData.run_gold = 100
 	var scrap_before_bank := GameData.meta_scrap
 	GameData.end_run(false)
 	assert(GameData.meta_scrap == scrap_before_bank + 25, "Ending a run should bank 25%% of run scrap into meta_scrap")
+	GameData.active_mutators = saved_bank_muts
 
 	# Save/load persistence
 	GameData.meta_scrap = 240
@@ -2086,24 +2089,55 @@ func _ready() -> void:
 	assert(arena._kill_streak >= 5 and GameData.best_kill_streak >= 5, "Multi-kill streak tracker must update _kill_streak and best_kill_streak")
 
 	# RUN_MUTATORS unlock checks, save/load persistence, and start_new_run() perks
-	assert(GameData.RUN_MUTATORS.size() == 3, "Must define 3 RUN_MUTATORS")
+	assert(GameData.RUN_MUTATORS.size() == 4, "Must define 4 RUN_MUTATORS")
 	GameData.total_kills = 0
 	GameData.total_containers_searched = 0
 	GameData.story_alpha_slain = false
 	GameData.best_wave = 1
+	var saved_v18_boss_zk := int(GameData.zombie_kills_by_kind.get("boss", 0))
+	var saved_v18_jugg_zk := int(GameData.zombie_kills_by_kind.get("juggernaut_boss", 0))
+	var saved_v18_cryo_zk := int(GameData.zombie_kills_by_kind.get("cryo_boss", 0))
+	GameData.zombie_kills_by_kind["boss"] = 0
+	GameData.zombie_kills_by_kind["juggernaut_boss"] = 0
+	GameData.zombie_kills_by_kind["cryo_boss"] = 0
 	assert(not GameData.is_mutator_unlocked("mutant_strain"), "mutant_strain must stay locked under 25 total kills")
+	assert(not GameData.is_mutator_unlocked("cryo_blackout"), "cryo_blackout must stay locked under Wave 5 with 0 boss kills")
 	GameData.total_kills = 30
-	GameData.best_wave = 4
-	assert(GameData.is_mutator_unlocked("mutant_strain") and GameData.is_mutator_unlocked("horde_surge"), "Mutators must unlock from career milestones")
+	GameData.best_wave = 5
+	assert(GameData.is_mutator_unlocked("mutant_strain") and GameData.is_mutator_unlocked("horde_surge") and GameData.is_mutator_unlocked("cryo_blackout"), "Mutators must unlock from career milestones")
 	GameData.active_mutators.clear()
 	assert(GameData.toggle_mutator("mutant_strain") and GameData.has_mutator("mutant_strain"), "Unlocked mutator must toggle on cleanly")
+	assert(GameData.toggle_mutator("cryo_blackout") and GameData.has_mutator("cryo_blackout"), "cryo_blackout mutator must toggle on cleanly")
 	GameData.save_game()
 	GameData.active_mutators.clear()
 	GameData.load_save()
-	assert(GameData.has_mutator("mutant_strain"), "active_mutators must persist across save/load")
+	assert(GameData.has_mutator("mutant_strain") and GameData.has_mutator("cryo_blackout"), "active_mutators must persist across save/load")
 	GameData.is_daily_outbreak = false
 	GameData.start_new_run()
 	assert(GameData.has_perk("fever_mutation") and GameData.fever_level >= 30.0, "mutant_strain mutator must grant fever_mutation + 30% Fever on standard run start")
+	assert(GameData.has_perk("incendiary_rounds"), "cryo_blackout mutator must grant Dragon's Breath perk on standard run start")
+	arena.lobby._refresh()
+	assert("(2/4)" in arena.lobby.mutators_btn.text or "(%d/4)" % GameData.active_mutators.size() in arena.lobby.mutators_btn.text, "Lobby mutators button must reflect 4 total mutators")
+	var saved_mut_loc := GameData.locale
+	var was_lobby_vis: bool = arena.lobby.visible
+	arena.lobby.visible = true
+	arena.lobby.open_mutators_modal()
+	for mut_loc in ["en", "vi"]:
+		GameData.locale = mut_loc
+		arena.lobby._refresh()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		for mut_entry in GameData.RUN_MUTATORS:
+			var mut_card: PanelContainer = arena.lobby.mutators_rows[str(mut_entry["id"])]["card"]
+			var mr: Rect2 = mut_card.get_global_rect()
+			assert(mr.position.y >= 0.0 and mr.end.y <= 540.0 and mr.size.y >= 48.0, "Mutator card %s clipped in %s: %s" % [str(mut_entry["id"]), mut_loc, str(mr)])
+	arena.lobby.close_mutators_modal()
+	arena.lobby.visible = was_lobby_vis
+	GameData.locale = saved_mut_loc
+	arena.lobby._refresh()
+	GameData.zombie_kills_by_kind["boss"] = saved_v18_boss_zk
+	GameData.zombie_kills_by_kind["juggernaut_boss"] = saved_v18_jugg_zk
+	GameData.zombie_kills_by_kind["cryo_boss"] = saved_v18_cryo_zk
 
 	# PNG Autopsy Run Card generation + Boss Kill-Cam headless safety
 	arena.hud.show_end_screen(false, false)
@@ -2379,6 +2413,84 @@ func _ready() -> void:
 	assert(arena.lobby.story_modal.codex_box.visible and not arena.lobby.story_modal.codex_detail_body.text.is_empty(), "Arsenal & Crew Codex tab must populate weapons & survivor dossiers")
 	arena.lobby.story_modal._close()
 	GameData.zombie_kills_by_kind = saved_zk_test
+
+	# Sprint #6 T1-T3: District survivor placement, cryo_boss cap bypass, Cryo-Stalker thermal melt & Sector 12 hazards/dilemmas
+	var saved_s6_dist := GameData.selected_district
+	var saved_s6_rescued_ids: Array[String] = arena.rescued_survivor_ids.duplicate()
+	var saved_s6_rescued_dict := GameData.rescued_survivors.duplicate(true)
+	for test_dist in ["industrial_yard", "quarantine_lab"]:
+		GameData.selected_district = test_dist
+		arena._rebuild_district_layout()
+		arena.rescued_survivor_ids.clear()
+		GameData.rescued_survivors = {"vance": false, "ash": false, "kuro": false}
+		for s_old in get_tree().get_nodes_in_group("survivors"):
+			if is_instance_valid(s_old):
+				s_old.remove_from_group("survivors")
+				s_old.queue_free()
+		arena._spawn_rescue_survivors()
+		var s6_survs := get_tree().get_nodes_in_group("survivors")
+		assert(s6_survs.size() == 3, "District %s must spawn all 3 rescue survivors" % test_dist)
+		for s_node in s6_survs:
+			var spos: Vector2 = s_node.global_position
+			var inside_any_house := false
+			for hd in arena._house_defs:
+				var hpos: Vector2 = hd["pos"]
+				var hsize: Vector2 = hd["size"]
+				if absf(spos.x - hpos.x) <= hsize.x * 0.5 and absf(spos.y - hpos.y) <= hsize.y * 0.5:
+					inside_any_house = true
+					break
+			assert(inside_any_house, "Survivor %s in %s must spawn inside a district house footprint (pos=%s)" % [str(s_node.get("survivor_id")), test_dist, str(spos)])
+	arena.rescued_survivor_ids = saved_s6_rescued_ids
+	GameData.rescued_survivors = saved_s6_rescued_dict
+
+	assert(arena._sector12_sludge_spots.size() >= 3 and arena._sector12_frost_spots.size() >= 3, "Sector 12 hazards must record at least 3 sludge spots and 3 frost spots")
+	var cryo_melt_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	arena.world_layer.add_child(cryo_melt_z)
+	cryo_melt_z.setup("cryo_boss", 10, 1)
+	var saved_fire_mult := float(GameData.run_bonuses.get("fire_damage_mult", 1.0))
+	GameData.run_bonuses["fire_damage_mult"] = 1.0
+	cryo_melt_z.apply_burn(3.0, 6.0)
+	assert(cryo_melt_z.burn_dps >= 10.0, "cryo_boss.apply_burn(3.0, 6.0) must scale burn_dps by 1.75x (>= 10.0)")
+	var hp_pre_melt: float = cryo_melt_z.hp
+	cryo_melt_z.take_damage(100.0, Vector2.ZERO, false, 0.0)
+	assert(is_equal_approx(hp_pre_melt - cryo_melt_z.hp, 120.0), "Burning cryo_boss must take 1.20x damage in take_damage()")
+	GameData.run_bonuses["fire_damage_mult"] = saved_fire_mult
+	cryo_melt_z.remove_from_group("zombies")
+	cryo_melt_z.queue_free()
+
+	# Verify cryo_boss bypasses MAX_ACTIVE_ZOMBIES cap while standard zombies queue
+	var cap_fillers: Array[Zombie] = []
+	while arena._get_live_zombie_count() < arena.MAX_ACTIVE_ZOMBIES:
+		var filler: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+		arena.world_layer.add_child(filler)
+		filler.setup("walker", 1, 1)
+		cap_fillers.append(filler)
+	var q_pre: int = arena._zombie_spawn_queue.size()
+	arena._spawn_zombie("walker", 460.0)
+	assert(arena._zombie_spawn_queue.size() == q_pre + 1, "Standard zombie must queue at MAX_ACTIVE_ZOMBIES")
+	var live_pre: int = arena._get_live_zombie_count()
+	arena._spawn_zombie("cryo_boss", 460.0)
+	assert(arena._get_live_zombie_count() == live_pre + 1, "cryo_boss must bypass MAX_ACTIVE_ZOMBIES cap")
+	arena._zombie_spawn_queue.clear()
+	for z_cap in cap_fillers:
+		if is_instance_valid(z_cap):
+			z_cap.remove_from_group("zombies")
+			z_cap.queue_free()
+
+	# Verify Sector 12 Dawn Dilemmas are prioritized & resolve cleanly in EN/VI
+	GameData.selected_district = "quarantine_lab"
+	GameData.shown_dawn_dilemma_ids.clear()
+	var s12_seen: Array[String] = []
+	for _s12_i in range(2):
+		arena.dawn_modal.open_dilemma({"survivors": 1, "consumed": 0, "starved": 0})
+		var chosen_id := str(dilemma_script.get_script_constant_map()["DILEMMAS"][arena.dawn_modal._dilemma_idx]["id"])
+		assert(chosen_id == "cryo_vault" or chosen_id == "reactor_coolant", "Sector 12 must prioritize Cryo Lab Dawn Dilemmas (got %s)" % chosen_id)
+		assert(not chosen_id in s12_seen, "Sector 12 Dawn Dilemmas must not repeat consecutively")
+		s12_seen.append(chosen_id)
+		arena.dawn_modal._choose(false)
+	GameData.shown_dawn_dilemma_ids.clear()
+	GameData.selected_district = saved_s6_dist
+	arena._rebuild_district_layout()
 
 	# Sprint #5 T1: Player cryo chill debuff + run-restart crater/blood cleanup
 	assert(is_instance_valid(arena.player), "Player must be valid before _clear_entities check")

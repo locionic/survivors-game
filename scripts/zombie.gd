@@ -94,6 +94,7 @@ var is_sleeper: bool = false
 var sleeper_house: HouseBuilding = null
 var burn_timer: float = 0.0
 var burn_dps: float = 0.0
+var _cryo_melt_callout_ms: int = -2000
 var _burn_tick_t: float = 0.0
 var bleed_timer: float = 0.0
 var bleed_dps: float = 4.0
@@ -982,6 +983,12 @@ func apply_burn(duration: float, dps: float) -> void:
 	if is_dead:
 		return
 	var fire_mult := float(GameData.run_bonuses.get("fire_damage_mult", 1.0))
+	if kind == "cryo_boss":
+		fire_mult *= 1.75
+		var now_ms := Time.get_ticks_msec()
+		if now_ms - _cryo_melt_callout_ms >= 900:
+			_cryo_melt_callout_ms = now_ms
+			FloatingText.spawn(global_position + Vector2(0.0, -44.0), GameData.t("MELT!", "TAN BĂNG!"), UITheme.AMBER, 14)
 	burn_timer = maxf(burn_timer, duration)
 	burn_dps = maxf(burn_dps, dps * fire_mult)
 	if _burn_tick_t <= 0.0:
@@ -1390,6 +1397,8 @@ func take_stomp_damage(amount: float, from_pos: Vector2, is_crit: bool = false) 
 func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool = false, knockback_force: float = 140.0) -> void:
 	if is_dead:
 		return
+	if kind == "cryo_boss" and burn_timer > 0.0:
+		amount *= 1.20
 	hp -= amount
 	if from_pos != Vector2.ZERO:
 		_death_direction = (global_position - from_pos).normalized()

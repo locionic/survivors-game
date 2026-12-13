@@ -535,12 +535,12 @@ func get_final_boss_name() -> String:
 
 func record_dawn_choice(dilemma_id: String, take_risk: bool) -> void:
 	match dilemma_id:
-		"wounded_newcomer", "clinic_surgery", "storm_rations", "diner_brew":
+		"wounded_newcomer", "clinic_surgery", "storm_rations", "diner_brew", "cryo_vault":
 			if take_risk:
 				dawn_choices_compassion += 1
 			else:
 				dawn_choices_pragmatic += 1
-		"burned_bus", "alarm_test", "police_armory", "generator_repair":
+		"burned_bus", "alarm_test", "police_armory", "generator_repair", "reactor_coolant":
 			if take_risk:
 				dawn_choices_pragmatic += 1
 			else:
@@ -950,7 +950,8 @@ const SYNERGY_PERKS: Array[Dictionary] = [
 const RUN_MUTATORS: Array[Dictionary] = [
 	{"id": "mutant_strain", "name_en": "Mutant Strain", "name_vi": "Biến Chủng Sốt", "desc_en": "Start with Mutant Strain perk + 30% Fever (+25% Meta Scrap).", "desc_vi": "Khởi đầu với Biến Chủng Sốt + 30% Sốt (+25% Phế Trại).", "unlock_hint_en": "Unlock: 25 total kills", "unlock_hint_vi": "Mở: 25 zombie bị hạ", "scrap_bonus": 0.25},
 	{"id": "volatile_streets", "name_en": "Volatile Streets", "name_vi": "Phố Dễ Nổ", "desc_en": "Start with Volatile Blood perk + extra explosive cars (+30% Meta Scrap).", "desc_vi": "Khởi đầu với Máu Dễ Nổ + thêm xe dễ nổ (+30% Phế Trại).", "unlock_hint_en": "Unlock: 10 containers or 1 boss", "unlock_hint_vi": "Mở: 10 thùng đồ hoặc 1 trùm", "scrap_bonus": 0.30},
-	{"id": "horde_surge", "name_en": "Overdrive Horde", "name_vi": "Bầy Đàn Quá Tải", "desc_en": "+35% zombie spawn rate, start with Seismic Boot (+40% Meta Scrap).", "desc_vi": "+35% tốc độ ra zombie, khởi đầu với Ủng Địa Chấn (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 3", "unlock_hint_vi": "Mở: Đạt Đợt 3", "scrap_bonus": 0.40}
+	{"id": "horde_surge", "name_en": "Overdrive Horde", "name_vi": "Bầy Đàn Quá Tải", "desc_en": "+35% zombie spawn rate, start with Seismic Boot (+40% Meta Scrap).", "desc_vi": "+35% tốc độ ra zombie, khởi đầu với Ủng Địa Chấn (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 3", "unlock_hint_vi": "Mở: Đạt Đợt 3", "scrap_bonus": 0.40},
+	{"id": "cryo_blackout", "name_en": "Permafrost Blackout", "name_vi": "Đêm Mất Điện Băng Giá", "desc_en": "Start with Dragon's Breath perk + longer night blackouts (+45% Meta Scrap).", "desc_vi": "Khởi đầu với Đạn Hơi Rồng + mất điện đêm lâu hơn (+45% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 5 or slay any Apex Boss", "unlock_hint_vi": "Mở: Đạt Đợt 5 hoặc hạ 1 Trùm Cuối", "scrap_bonus": 0.45}
 ]
 
 func _ready() -> void:
@@ -1222,6 +1223,8 @@ func start_new_run() -> void:
 			grant_perk("corpse_detonation")
 		if has_mutator("horde_surge"):
 			grant_perk("shockwave_stomp")
+		if has_mutator("cryo_blackout"):
+			grant_perk("incendiary_rounds")
 	save_game()
 	emit_signal("run_started")
 	emit_signal("arsenal_updated", equipped_weapons)
@@ -1828,6 +1831,8 @@ func is_mutator_unlocked(mut_id: String) -> bool:
 			return total_containers_searched >= 10 or story_alpha_slain or best_wave >= 2
 		"horde_surge":
 			return best_wave >= 3
+		"cryo_blackout":
+			return best_wave >= 5 or int(zombie_kills_by_kind.get("boss", 0)) + int(zombie_kills_by_kind.get("juggernaut_boss", 0)) + int(zombie_kills_by_kind.get("cryo_boss", 0)) > 0
 		_:
 			return false
 

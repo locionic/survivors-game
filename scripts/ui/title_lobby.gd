@@ -690,6 +690,7 @@ func _build_camp_modal() -> void:
 		card.add_child(row)
 
 		var text_vb := VBoxContainer.new()
+		text_vb.custom_minimum_size = Vector2(410, 0)
 		text_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		text_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 		text_vb.add_theme_constant_override("separation", 2)
@@ -775,10 +776,11 @@ func _build_mutators_modal() -> void:
 
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -360
-	panel.offset_right = 360
-	panel.offset_top = -195
-	panel.offset_bottom = 195
+	panel.offset_left = -380
+	panel.offset_right = 380
+	panel.offset_top = -215
+	panel.offset_bottom = 215
+	panel.custom_minimum_size = Vector2(760, 430)
 	panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, Color("#C084FC"), 12, 2))
 	dim.add_child(panel)
 
@@ -816,6 +818,7 @@ func _build_mutators_modal() -> void:
 	hdr.add_child(mutators_close_btn)
 
 	mutators_hint_lbl = Label.new()
+	mutators_hint_lbl.custom_minimum_size = Vector2(720, 0)
 	mutators_hint_lbl.add_theme_font_size_override("font_size", 11)
 	mutators_hint_lbl.add_theme_color_override("font_color", UITheme.MUTED)
 	mutators_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -838,6 +841,7 @@ func _build_mutators_modal() -> void:
 		card.add_child(row)
 
 		var text_vb := VBoxContainer.new()
+		text_vb.custom_minimum_size = Vector2(410, 0)
 		text_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		text_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 		text_vb.add_theme_constant_override("separation", 2)
@@ -1328,7 +1332,7 @@ func _refresh() -> void:
 	if is_instance_valid(camp_upgrades_btn):
 		camp_upgrades_btn.text = GameData.t("CAMP UPGRADES (%d)", "NÂNG CẤP TRẠI (%d)") % GameData.meta_scrap
 	if is_instance_valid(mutators_btn):
-		mutators_btn.text = GameData.t("MUTATORS (%d/3)", "BIẾN THỂ (%d/3)") % GameData.active_mutators.size()
+		mutators_btn.text = GameData.t("MUTATORS (%d/%d)", "BIẾN THỂ (%d/%d)") % [GameData.active_mutators.size(), GameData.RUN_MUTATORS.size()]
 	if is_instance_valid(mutators_modal_title_lbl):
 		mutators_modal_title_lbl.text = GameData.t("OUTBREAK RUN MUTATORS", "BIẾN THỂ ĐỢT DỊCH")
 	if is_instance_valid(mutators_bonus_lbl):

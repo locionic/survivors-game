@@ -42,7 +42,9 @@ const MODIFIER_LABELS: Dictionary = {
 	"incendiary": ["INCENDIARY", "ĐỐT CHÁY"],
 	"piercing": ["PIERCING", "XUYÊN GIÁP"],
 	"chain_shock": ["CHAIN SHOCK", "GIẬT LAN"],
-	"crit_boost": ["CRIT BOOST", "CHÍ MẠNG"]
+	"crit_boost": ["CRIT BOOST", "CHÍ MẠNG"],
+	"cryo_tipped": ["Cryo-Tipped", "Đầu Đạn Băng"],
+	"vampiric": ["Vampiric", "Hút Huyết"]
 }
 
 var offers: Array[Dictionary] = []
@@ -298,7 +300,7 @@ func _craft_recipe(recipe_id: String) -> void:
 				var w_name: String = GameData.t(str(w_entry.get("name_en", wid)), str(w_entry.get("name_vi", wid))).to_upper()
 				var mod_id: String = str(result.get("modifier", ""))
 				var mod_pair: Array = MODIFIER_LABELS.get(mod_id, [mod_id.to_upper(), mod_id.to_upper()]) as Array
-				var mod_name: String = GameData.t(str(mod_pair[0]), str(mod_pair[1]))
+				var mod_name: String = GameData.t(str(mod_pair[0]), str(mod_pair[1])).to_upper()
 				FloatingText.spawn(Vector2(480, 250), "%s • %s" % [w_name, mod_name], UITheme.AMBER, 16)
 		"gadget":
 			if GameData.craft_gadget():
@@ -871,11 +873,14 @@ func _refresh() -> void:
 		var is_synergy := false
 
 		if offer["type"] == "weapon":
-			var w: Dictionary = GameData.WEAPONS[offer["id"]]
+			var w: Dictionary = GameData.WEAPONS[offer["id"]] as Dictionary
 			offer_tex = load(w["texture"]) if ResourceLoader.exists(w["texture"]) else null
 			name_lbl.text = "%s (T%d)" % [GameData.t(w["name_en"], w["name_vi"]), tier]
 			name_lbl.add_theme_color_override("font_color", rarity_color)
-			var rof := 1.0 / maxf(0.05, float(w["cooldown"]))
+			var rof: float = 1.0 / maxf(0.05, float(w["cooldown"]))
+			desc_lbl.add_theme_font_size_override("font_size", 13)
+			if UITheme.bold_font():
+				desc_lbl.add_theme_font_override("font", UITheme.bold_font())
 			desc_lbl.text = GameData.t("%d DMG • %.1f/s • %d PIERCE", "%d ST • %.1f/s • XUYÊN %d") % [
 				int(w["damage"]) * int(w["pellets"]), rof, int(w["pierce"])
 			]

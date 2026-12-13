@@ -17,6 +17,7 @@ var is_flame: bool = false
 var is_incendiary: bool = false
 var is_flare: bool = false
 var is_sawblade: bool = false
+var is_cryo: bool = false
 var max_range: float = 500.0
 var bounces_left: int = 0
 var _hit_ids: Dictionary = {}
@@ -320,7 +321,9 @@ func _on_body_entered(body: Node2D) -> void:
 			body.apply_burn(3.0, maxf(10.0, damage * 0.55))
 		elif is_incendiary and body.has_method("apply_burn"):
 			body.apply_burn(3.0, 6.0)
-		var arena_z := get_tree().current_scene
+		if is_cryo and str(body.get("kind")) != "cryo_boss" and body.has_method("apply_emp_slow"):
+			body.apply_emp_slow(1.6)
+		var arena_z: Node = get_tree().current_scene
 		if arena_z:
 			if arena_z.has_method("spawn_impact_sparks"):
 				arena_z.spawn_impact_sparks(global_position, direction, Color("#FEF08A") if is_crit else bullet_color, 4 if is_crit else 2)

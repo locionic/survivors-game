@@ -376,34 +376,40 @@ func hear_noise(noise_pos: Vector2, radius: float, priority: int = 1) -> void:
 		return
 	enter_investigate(noise_pos, priority, 10.0 if priority >= 3 else (7.0 if priority >= 2 else 5.0), true)
 
+func _get_active_night_condition() -> String:
+	var cond_val: Variant = GameData.get("active_night_condition")
+	return str(cond_val) if cond_val != null else "clear_storm"
+
 func _can_see_player(player: Node2D, dist: float, arena: Node) -> bool:
 	## Checks unobstructed zombie vision cone (~210px, 65 deg half-angle; ~120px vs crouched/dark player) or 45px bump radius.
 	if not is_instance_valid(player):
 		return false
-	var has_los := true
+	var has_los: bool = true
 	if is_instance_valid(arena) and arena.has_method("has_unobstructed_sight"):
 		has_los = arena.has_unobstructed_sight(global_position, player.global_position)
 	else:
-		var q := PhysicsRayQueryParameters2D.create(global_position, player.global_position, 16)
+		var q: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(global_position, player.global_position, 16)
 		has_los = get_world_2d().direct_space_state.intersect_ray(q).is_empty()
 	if not has_los:
 		return false
-	if dist <= 45.0:
+	var fog_mult: float = 0.80 if _get_active_night_condition() == "dense_fog" else 1.0
+	if dist <= 45.0 * fog_mult:
 		return true
 	var stealthing: bool = player.has_method("is_stealthing") and player.is_stealthing()
-	var effective_range := 120.0 if stealthing else 210.0
+	var effective_range: float = 120.0 if stealthing else 210.0
 	if GameData.is_night_time() and not stealthing:
-		var lit_by_barrel := false
+		var lit_by_barrel: bool = false
 		for barrel in get_tree().get_nodes_in_group("burning_barrels"):
 			if is_instance_valid(barrel) and (barrel as Node2D).global_position.distance_to(player.global_position) <= 160.0:
 				lit_by_barrel = true
 				break
 		if not lit_by_barrel:
 			effective_range = 155.0
+	effective_range *= fog_mult
 	if dist > effective_range or dist <= 0.001:
 		return false
-	var forward := _last_dir.normalized() if _last_dir.length_squared() > 0.01 else Vector2.DOWN
-	var to_player := (player.global_position - global_position) / dist
+	var forward: Vector2 = _last_dir.normalized() if _last_dir.length_squared() > 0.01 else Vector2.DOWN
+	var to_player: Vector2 = (player.global_position - global_position) / dist
 	return forward.dot(to_player) >= cos(deg_to_rad(65.0))
 
 func _physics_process(delta: float) -> void:
@@ -621,7 +627,7 @@ func _physics_process(delta: float) -> void:
 		if p_dist < 24.0 and p_dist > 0.01:
 			dir = (p_off / p_dist) * 1.2
 
-	var move_speed := speed * (0.55 if emp_slow_timer > 0.0 else 1.0)
+	var move_speed: float = speed * (0.55 if emp_slow_timer > 0.0 else 1.0)
 	if not is_instance_valid(_cached_decoy):
 		if ai_state == AIState.IDLE:
 			move_speed = 0.0
@@ -629,6 +635,8 @@ func _physics_process(delta: float) -> void:
 			move_speed = speed * 0.38
 		elif ai_state == AIState.INVESTIGATE:
 			move_speed = speed * (0.92 if _noise_priority >= 3 else 0.80)
+	if _get_active_night_condition() == "blood_moon":
+		move_speed *= 1.15
 
 	var desired_vel := Vector2.ZERO
 	if stagger_t > 0.0:
@@ -1027,10 +1035,12 @@ func _spawn_runner_dust() -> void:
 func apply_burn(duration: float, dps: float) -> void:
 	if is_dead:
 		return
-	var fire_mult := float(GameData.run_bonuses.get("fire_damage_mult", 1.0))
+	var fire_mult: float = float(GameData.run_bonuses.get("fire_damage_mult", 1.0))
+	if _get_active_night_condition() == "acid_rain":
+		fire_mult *= 1.15
 	if kind == "cryo_boss":
 		fire_mult *= 1.75
-		var now_ms := Time.get_ticks_msec()
+		var now_ms: int = Time.get_ticks_msec()
 		if now_ms - _cryo_melt_callout_ms >= 900:
 			_cryo_melt_callout_ms = now_ms
 			FloatingText.spawn(global_position + Vector2(0.0, -44.0), GameData.t("MELT!", "TAN BĂNG!"), UITheme.AMBER, 14)

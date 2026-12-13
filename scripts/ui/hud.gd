@@ -38,6 +38,8 @@ var lv_lbl: Label
 var wave_lbl: Label
 var timer_lbl: Label
 var phase_lbl: Label
+var night_cond_lbl: Label
+var _last_night_cond: String = "clear_storm"
 var planks_lbl: Label
 var resource_separator_lbl: Label
 var kills_lbl: Label
@@ -180,6 +182,7 @@ func _ready() -> void:
 		_refresh_status_debuff_label()
 		if not _last_bounty.is_empty():
 			update_bounty(_last_bounty)
+		update_night_condition(_last_night_cond)
 	)
 	if GameData.has_signal("input_mode_changed"):
 		GameData.connect("input_mode_changed", func(_m: String) -> void:
@@ -190,6 +193,9 @@ func _ready() -> void:
 	var cur_bounty: Variant = GameData.get("active_bounty")
 	if cur_bounty is Dictionary and not (cur_bounty as Dictionary).is_empty():
 		update_bounty(cur_bounty as Dictionary)
+	var cur_cond: Variant = GameData.get("active_night_condition")
+	if cur_cond is String and not (cur_cond as String).is_empty():
+		update_night_condition(cur_cond as String)
 
 func _current_input_mode() -> String:
 	var val: Variant = GameData.get("active_input_mode")
@@ -473,9 +479,10 @@ func _build_ui() -> void:
 	# Center: 24h Survival Clock centered around x = 445
 	var center_vb := VBoxContainer.new()
 	center_vb.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	center_vb.position = Vector2(295, 8)
-	center_vb.size = Vector2(300, 34)
+	center_vb.position = Vector2(295, 5)
+	center_vb.size = Vector2(300, 36)
 	center_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	center_vb.add_theme_constant_override("separation", 0)
 	center_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(center_vb)
 
@@ -495,6 +502,19 @@ func _build_ui() -> void:
 	if UITheme.bold_font():
 		timer_lbl.add_theme_font_override("font", UITheme.bold_font())
 	center_vb.add_child(timer_lbl)
+
+	night_cond_lbl = Label.new()
+	night_cond_lbl.name = "NightConditionLabel"
+	night_cond_lbl.visible = false
+	night_cond_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	night_cond_lbl.add_theme_font_size_override("font_size", 10)
+	night_cond_lbl.add_theme_color_override("font_color", Color("#EF4444"))
+	night_cond_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+	night_cond_lbl.add_theme_constant_override("outline_size", 2)
+	if UITheme.bold_font():
+		night_cond_lbl.add_theme_font_override("font", UITheme.bold_font())
+	night_cond_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center_vb.add_child(night_cond_lbl)
 
 	# Wave 1 Guided Onboarding Strip (top-center below survival clock, non-blocking)
 	onboarding_panel = PanelContainer.new()
@@ -769,8 +789,8 @@ func _build_ui() -> void:
 	boss_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	boss_panel.offset_left = -142
 	boss_panel.offset_right = 142
-	boss_panel.offset_top = 44
-	boss_panel.offset_bottom = 78
+	boss_panel.offset_top = 46
+	boss_panel.offset_bottom = 80
 	var boss_sb: StyleBoxFlat = UITheme.make_panel(UITheme.PANEL_BG, UITheme.CRIMSON, 6, 1)
 	boss_sb.content_margin_top = 4
 	boss_sb.content_margin_bottom = 5
@@ -1199,8 +1219,8 @@ func _build_ui() -> void:
 	perks_box.name = "PausePerksBox"
 	perks_box.custom_minimum_size = Vector2(348, 52)
 	var perks_sb := StyleBoxFlat.new()
-	perks_sb.bg_color = Color("#18102B")
-	perks_sb.border_color = Color("#A855F7")
+	perks_sb.bg_color = Color("#101B2E")
+	perks_sb.border_color = Color("#38BDF8")
 	perks_sb.set_border_width_all(2)
 	perks_sb.set_corner_radius_all(6)
 	perks_sb.content_margin_left = 8
@@ -1221,7 +1241,7 @@ func _build_ui() -> void:
 	pause_perks_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	pause_perks_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pause_perks_lbl.add_theme_font_size_override("font_size", 11)
-	pause_perks_lbl.add_theme_color_override("font_color", Color("#E9D5FF"))
+	pause_perks_lbl.add_theme_color_override("font_color", Color("#E0F2FE"))
 	perks_scroll.add_child(pause_perks_lbl)
 
 	pause_resume_btn = Button.new()
@@ -1426,7 +1446,7 @@ func _refresh_static_labels() -> void:
 				if not pdata.is_empty():
 					perk_names.append(GameData.t(str(pdata["name_en"]), str(pdata["name_vi"])))
 			pause_perks_lbl.text = GameData.t("PERKS (%d): %s", "CỘNG HƯỞNG (%d): %s") % [perk_names.size(), ", ".join(perk_names)]
-			pause_perks_lbl.add_theme_color_override("font_color", Color("#E9D5FF"))
+			pause_perks_lbl.add_theme_color_override("font_color", Color("#E0F2FE"))
 	if is_instance_valid(pause_restart_btn):
 		pause_restart_btn.text = GameData.t("RESTART RUN", "CHƠI LẠI")
 	if is_instance_valid(pause_lobby_btn):
@@ -1624,6 +1644,37 @@ func update_clock(day: int, hour_float: float, is_night: bool) -> void:
 	else:
 		wave_lbl.text = GameData.t("DAY %d • %02d:%02d — SCAVENGE", "NGÀY %d • %02d:%02d — LỤC SOÁT") % [day, h, m]
 		wave_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+
+func update_night_condition(cond_id: String) -> void:
+	_last_night_cond = cond_id
+	if not is_instance_valid(night_cond_lbl):
+		return
+	if cond_id.is_empty() or cond_id == "clear_storm":
+		night_cond_lbl.visible = false
+		night_cond_lbl.text = ""
+		return
+	var fallback_conds: Dictionary = {
+		"blood_moon": {"name_en": "BLOOD MOON", "name_vi": "TRĂNG MÁU", "color": "#EF4444"},
+		"acid_rain": {"name_en": "ACID RAIN", "name_vi": "MƯA AXIT", "color": "#84CC16"},
+		"dense_fog": {"name_en": "CRYO FOG", "name_vi": "SƯƠNG MÙ ĐẶC", "color": "#94A3B8"}
+	}
+	var cdata: Dictionary = {}
+	if GameData.has_method("get_night_condition_data"):
+		var res: Variant = GameData.call("get_night_condition_data", cond_id)
+		if res is Dictionary:
+			cdata = res as Dictionary
+	if cdata.is_empty() and fallback_conds.has(cond_id):
+		cdata = fallback_conds[cond_id] as Dictionary
+	if cdata.is_empty():
+		night_cond_lbl.visible = false
+		night_cond_lbl.text = ""
+		return
+	var name_en: String = str(cdata.get("name_en", cond_id.to_upper()))
+	var name_vi: String = str(cdata.get("name_vi", name_en))
+	var accent_hex: String = str(cdata.get("color", "#38BDF8"))
+	night_cond_lbl.text = "[%s]" % GameData.t(name_en, name_vi)
+	night_cond_lbl.add_theme_color_override("font_color", Color(accent_hex))
+	night_cond_lbl.visible = true
 
 func update_wave_overtime(wave_num: int) -> void:
 	wave_lbl.text = GameData.t("WAVE %d — OVERTIME", "ĐỢT %d — BÙ GIỜ") % wave_num
@@ -1915,13 +1966,13 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 		edge_pos.x = clampf(edge_pos.x, min_x, max_x)
 		edge_pos.y = clampf(edge_pos.y, min_y, max_y)
 		# Keep off-screen arrows outside top-left HUD safe box
-		var tl_safe_y := 162.0
+		var tl_safe_y: float = 168.0
 		if is_instance_valid(rescue_panel) and rescue_panel.visible:
-			tl_safe_y = maxf(tl_safe_y, rescue_panel.get_global_rect().end.y + 18.0)
+			tl_safe_y = maxf(tl_safe_y, rescue_panel.get_global_rect().end.y + 24.0)
 		if is_instance_valid(bounty_panel) and bounty_panel.visible:
-			tl_safe_y = maxf(tl_safe_y, bounty_panel.get_global_rect().end.y + 18.0)
+			tl_safe_y = maxf(tl_safe_y, bounty_panel.get_global_rect().end.y + 24.0)
 		if is_instance_valid(onboarding_panel) and onboarding_panel.visible:
-			tl_safe_y = maxf(tl_safe_y, onboarding_panel.get_global_rect().end.y + 12.0)
+			tl_safe_y = maxf(tl_safe_y, onboarding_panel.get_global_rect().end.y + 18.0)
 		if edge_pos.x < 252.0 and edge_pos.y < tl_safe_y:
 			if absf(dir.x) >= absf(dir.y):
 				edge_pos = Vector2(min_x, tl_safe_y + 12.0)

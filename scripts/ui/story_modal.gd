@@ -252,13 +252,13 @@ func _build_ui() -> void:
 
 	codex_list = VBoxContainer.new()
 	codex_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	codex_list.add_theme_constant_override("separation", 6)
+	codex_list.add_theme_constant_override("separation", 5)
 	list_scroll.add_child(codex_list)
 
 	var detail_panel := PanelContainer.new()
 	detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	detail_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.CARD_BG, UITheme.BORDER, 6, 1))
+	detail_panel.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.10, 0.14, 0.21, 0.94), UITheme.BORDER, 6, 1))
 	codex_split.add_child(detail_panel)
 
 	var detail_vb := VBoxContainer.new()
@@ -856,12 +856,12 @@ func _render_medals() -> void:
 		btn.add_theme_font_size_override("font_size", 11)
 		var badge := "[OK] " if unlocked else "[--] "
 		btn.text = badge + GameData.t(str(medal["title_en"]), str(medal["title_vi"]))
-		var sel := (i == _selected_medal_idx)
+		var sel: bool = (i == _selected_medal_idx)
 		UITheme.style_button(
 			btn,
-			Color("#1E293B") if sel else UITheme.CARD_BG,
-			col if sel else (UITheme.BORDER if unlocked else Color("#1E293B")),
-			UITheme.TEXT if (unlocked or sel) else UITheme.MUTED
+			Color("#1E293B") if sel else Color(0.10, 0.14, 0.21, 0.94),
+			col if sel else (UITheme.BORDER if unlocked else Color("#334155")),
+			UITheme.TEXT if (unlocked or sel) else Color("#CBD5E1")
 		)
 		_style_codex_list_button(btn)
 		var cap_i := i
@@ -879,13 +879,13 @@ func _render_medals() -> void:
 	var reward_val: int = int(active.get("reward", 20))
 	var status_tag: String = GameData.t("EARNED", "ĐÃ ĐẠT") if active_unlocked else GameData.t("LOCKED", "CHƯA MỞ")
 	codex_detail_title.text = "%s  [%s]" % [GameData.t(str(active["title_en"]), str(active["title_vi"])).to_upper(), status_tag]
-	codex_detail_title.add_theme_color_override("font_color", active_col if active_unlocked else UITheme.MUTED)
+	codex_detail_title.add_theme_color_override("font_color", active_col if active_unlocked else Color("#CBD5E1"))
 	if is_instance_valid(medal_banner_box):
 		medal_banner_box.visible = true
 		var mb_sb: StyleBoxFlat = medal_banner_box.get_theme_stylebox("panel") as StyleBoxFlat
 		if mb_sb:
-			mb_sb.border_color = active_col if active_unlocked else UITheme.BORDER
-			mb_sb.bg_color = Color(active_col.r * 0.16, active_col.g * 0.14, active_col.b * 0.08, 0.94) if active_unlocked else Color(0.08, 0.10, 0.14, 0.92)
+			mb_sb.border_color = active_col if active_unlocked else Color("#475569")
+			mb_sb.bg_color = Color(active_col.r * 0.16, active_col.g * 0.14, active_col.b * 0.08, 0.94) if active_unlocked else Color(0.10, 0.14, 0.21, 0.94)
 		_medal_crest_color = active_col
 		_medal_crest_unlocked = active_unlocked
 		if is_instance_valid(medal_crest_canvas):

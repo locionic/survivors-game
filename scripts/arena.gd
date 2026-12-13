@@ -194,6 +194,8 @@ func _ready() -> void:
 		GameData.connect("bounty_updated", Callable(hud, "update_bounty"))
 	if GameData.has_signal("bounty_completed"):
 		GameData.connect("bounty_completed", Callable(self, "_on_bounty_completed"))
+	if GameData.has_signal("night_condition_changed") and hud.has_method("update_night_condition"):
+		GameData.connect("night_condition_changed", Callable(hud, "update_night_condition"))
 	add_child(hud)
 	hud.add_to_group("game_hud")
 	_build_fog_of_war()
@@ -2067,6 +2069,8 @@ func _get_scavenge_duration() -> float:
 
 func _begin_scavenge_phase(announce_survival: bool, survived_wave: int = 0) -> void:
 	_end_grid_blackout()
+	if GameData.has_method("roll_night_condition"):
+		GameData.call("roll_night_condition", 1)
 	phase = "scavenge"
 	phase_time_left = _get_scavenge_duration()
 	wave_time_left = phase_time_left
@@ -2099,6 +2103,31 @@ func _begin_scavenge_phase(announce_survival: bool, survived_wave: int = 0) -> v
 		)
 	hud.update_phase("scavenge", GameData.current_wave, phase_time_left)
 
+func _announce_night_condition(cond_id: String) -> void:
+	if cond_id == "clear_storm" or cond_id.is_empty():
+		return
+	if not is_instance_valid(hud) or not hud.has_method("show_event_banner"):
+		return
+	match cond_id:
+		"blood_moon":
+			hud.show_event_banner(
+				GameData.t("BLOOD MOON — +15% CRIT & +25% SCRAP", "TRĂNG MÁU — +15% CHÍ MẠNG & +25% PHẾ"),
+				Color("#EF4444"),
+				4.0
+			)
+		"acid_rain":
+			hud.show_event_banner(
+				GameData.t("ACID RAIN — +15% BURN DMG", "MƯA AXIT — +15% SÁT THƯƠNG LỬA"),
+				Color("#84CC16"),
+				4.0
+			)
+		"dense_fog":
+			hud.show_event_banner(
+				GameData.t("CRYO FOG — -20% VISION & STEALTH CRIT", "SƯƠNG MÙ ĐẶC — -20% TẦM NHÌN & CHÍ MẠNG ẨN"),
+				Color("#94A3B8"),
+				4.0
+			)
+
 func _begin_horde_phase() -> void:
 	if not GameData.is_run_active or phase != "scavenge":
 		return
@@ -2116,6 +2145,9 @@ func _begin_horde_phase() -> void:
 	_set_phase_environment(true)
 	SoundFX.play("boss_alarm", 0.0, -1.0)
 	hud.update_phase("horde", GameData.current_wave, phase_time_left)
+	if not _qa_visual_mode and GameData.has_method("roll_night_condition"):
+		var cond_id: String = str(GameData.call("roll_night_condition", GameData.current_wave))
+		_announce_night_condition(cond_id)
 	var blackout_chance: float = 1.0 if (not GameData.is_daily_outbreak and GameData.has_mutator("cryo_blackout")) else (0.42 if GameData.current_wave == 2 else 0.52)
 	if GameData.current_wave >= 2 and randf() < blackout_chance:
 		_blackout_pending = true
@@ -2439,16 +2471,37 @@ func _process(delta: float) -> void:
 		var report := GameData.consume_dawn_rations()
 		if DisplayServer.get_name() != "headless" and not dawn_modal.visible:
 			dawn_modal.open_dilemma(report)
+	var active_cond_var: Variant = GameData.get("active_night_condition")
+	var active_cond: String = str(active_cond_var) if active_cond_var != null else "clear_storm"
 	if is_instance_valid(_canvas_modulate):
-		var cur_dist := GameData.selected_district
-		var target_mod := (
+		var cur_dist: String = GameData.selected_district
+		var target_mod: Color = (
 			(Color(0.24, 0.36, 0.46) if _blackout_active else (Color(0.36, 0.50, 0.64) if is_night else Color(0.95, 1.01, 1.06)))
 			if cur_dist == "quarantine_lab" else (
 			(Color(0.28, 0.34, 0.44) if _blackout_active else (Color(0.40, 0.46, 0.58) if is_night else Color(0.98, 1.00, 1.04)))
 			if cur_dist == "industrial_yard" else
 			(Color(0.30, 0.38, 0.52) if _blackout_active else (Color(0.46, 0.54, 0.70) if is_night else Color(1.06, 1.04, 0.99)))
 		))
+		if is_night or phase == "horde":
+			match active_cond:
+				"blood_moon":
+					target_mod = target_mod.lerp(Color(0.62, 0.28, 0.34), 0.35)
+				"acid_rain":
+					target_mod = target_mod.lerp(Color(0.38, 0.56, 0.34), 0.32)
+				"dense_fog":
+					target_mod = target_mod.lerp(Color(0.48, 0.58, 0.68), 0.32)
 		_canvas_modulate.color = _canvas_modulate.color.lerp(target_mod, clampf(1.5 * delta, 0.0, 1.0))
+	if is_instance_valid(_rain_particles):
+		var target_rain: Color = Color(0.74, 0.84, 0.98, 0.36) if _blackout_active else Color(0.72, 0.82, 0.96, 0.32 if (is_night or phase == "horde") else 0.20)
+		if is_night or phase == "horde":
+			match active_cond:
+				"blood_moon":
+					target_rain = Color(0.94, 0.36, 0.40, 0.36)
+				"acid_rain":
+					target_rain = Color(0.56, 0.88, 0.26, 0.38)
+				"dense_fog":
+					target_rain = Color(0.68, 0.82, 0.90, 0.34)
+		_rain_particles.color = _rain_particles.color.lerp(target_rain, clampf(2.0 * delta, 0.0, 1.0))
 
 	if GameData.selected_district == "quarantine_lab" and is_instance_valid(player) and player.hp > 0.0:
 		_sector12_hazard_timer -= delta
@@ -2866,6 +2919,9 @@ func _complete_night() -> void:
 		if GameData.has_method("roll_wave_bounty"):
 			GameData.call("roll_wave_bounty", GameData.current_wave)
 		_begin_horde_phase()
+		if not _qa_visual_mode and GameData.has_method("roll_night_condition"):
+			var endless_cond: String = str(GameData.call("roll_night_condition", GameData.current_wave))
+			_announce_night_condition(endless_cond)
 		phase_time_left = clampf(42.0 + float(next_endless_wave - 11) * 1.5, 42.0, 60.0)
 		wave_time_left = phase_time_left
 		boss_spawned_for_wave = 0

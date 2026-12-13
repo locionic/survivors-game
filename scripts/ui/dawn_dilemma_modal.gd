@@ -267,7 +267,7 @@ func _build_ui() -> void:
 	btn_b = Button.new()
 	btn_b.custom_minimum_size = Vector2(0, 46)
 	btn_b.add_theme_font_size_override("font_size", 14)
-	UITheme.style_button(btn_b, Color("#28527A"), Color("#7DD3FC"), Color("#F8FAFC"))
+	UITheme.style_button(btn_b, Color("#2C5B87"), Color("#93C5FD"), Color("#F8FAFC"))
 	for st: String in ["normal", "hover", "pressed"]:
 		var sb_b: StyleBoxFlat = btn_b.get_theme_stylebox(st) as StyleBoxFlat
 		if sb_b:

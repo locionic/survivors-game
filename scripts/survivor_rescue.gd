@@ -26,6 +26,11 @@ var _anim_t: float = 0.0
 var _follow_offset: Vector2 = Vector2(-24.0, 18.0)
 var _speech_cd: float = 0.0
 var _speech_lbl: Label = null
+var _hp_flash_t: float = 0.0
+var _hp_flash_col: Color = Color.WHITE
+var _medic_heal_fx_cd: float = 0.0
+var _medic_aura_active: bool = false
+var _last_drawn_hp: float = -1.0
 
 func setup(id: String, display_name: String, building: String, spawn_position: Vector2, safehouse_pad: Vector2) -> void:
 	survivor_id = id
@@ -148,18 +153,31 @@ func _process(delta: float) -> void:
 		_animate_npc(delta, move_spd)
 		_damage_cooldown = maxf(0.0, _damage_cooldown - delta)
 		_speech_cd = maxf(0.0, _speech_cd - delta)
-		var medic_aura := GameData.selected_operator == "medic" and player.global_position.distance_to(global_position) <= 140.0
+		_medic_heal_fx_cd = maxf(0.0, _medic_heal_fx_cd - delta)
+		var prev_flash: float = _hp_flash_t
+		_hp_flash_t = maxf(0.0, _hp_flash_t - delta)
+		var prev_aura: bool = _medic_aura_active
+		var medic_aura: bool = GameData.selected_operator == "medic" and player.global_position.distance_to(global_position) <= 140.0
+		_medic_aura_active = medic_aura
 		if medic_aura and hp < 100.0:
 			hp = minf(100.0, hp + 4.0 * delta)
+			if _medic_heal_fx_cd <= 0.0:
+				_medic_heal_fx_cd = 1.25
+				_hp_flash_t = 0.28
+				_hp_flash_col = Color("#4ADE80")
+				FloatingText.spawn(global_position + Vector2(0.0, -44.0), "+HP", Color("#4ADE80"), 10)
 		for z_node in get_tree().get_nodes_in_group("zombies"):
-			var zombie := z_node as Node2D
-			if not is_instance_valid(zombie) or zombie.get("is_dead"):
+			var zombie: Node2D = z_node as Node2D
+			if not is_instance_valid(zombie) or bool(zombie.get("is_dead")):
 				continue
 			var zd: float = zombie.global_position.distance_to(global_position)
 			if zd < 24.0 and _damage_cooldown <= 0.0:
-				var bite_dmg := 9.75 if medic_aura else 15.0
+				var bite_dmg: float = 9.75 if medic_aura else 15.0
 				hp = maxf(0.0, hp - bite_dmg)
 				_damage_cooldown = 0.8
+				_hp_flash_t = 0.35
+				_hp_flash_col = UITheme.CRIMSON
+				FloatingText.spawn(global_position + Vector2(0.0, -42.0), "-%d" % int(round(bite_dmg)), UITheme.CRIMSON, 11)
 				speak("MY LEG—HELP!", "CHÂN TÔI—CỨU!", UITheme.CRIMSON, 1.8)
 				if hp <= 0.0:
 					hp = 25.0
@@ -168,6 +186,15 @@ func _process(delta: float) -> void:
 				_speech_cd = 6.0
 				speak("BEHIND YOU!", "SAU LƯNG KÌA!", UITheme.AMBER, 1.6)
 				break
+		if is_instance_valid(anim_sprite):
+			if _hp_flash_t > 0.0:
+				var tint_w: float = clampf(_hp_flash_t / 0.35, 0.0, 1.0) * 0.45
+				anim_sprite.modulate = Color.WHITE.lerp(_hp_flash_col, tint_w)
+			else:
+				anim_sprite.modulate = Color.WHITE
+		if not is_equal_approx(hp, _last_drawn_hp) or prev_flash > 0.0 or _hp_flash_t > 0.0 or prev_aura != _medic_aura_active:
+			_last_drawn_hp = hp
+			queue_redraw()
 		if global_position.distance_to(camp_position) < 52.0:
 			_complete_rescue()
 		return
@@ -202,6 +229,11 @@ func _complete_rescue() -> void:
 		portrait.color = UITheme.GREEN
 	if is_instance_valid(prompt):
 		prompt.set_active(false)
+	if is_instance_valid(anim_sprite):
+		anim_sprite.modulate = Color.WHITE
+	_hp_flash_t = 0.0
+	_medic_aura_active = false
+	queue_redraw()
 	FloatingText.spawn(camp_position, GameData.t("%s SAFE — CAMP BUFF ACTIVE" % survivor_name, "%s AN TOÀN — KÍCH HOẠT HỖ TRỢ" % survivor_name), UITheme.GREEN, 16)
 
 func interact_rescue(player: Node2D) -> bool:
@@ -220,6 +252,8 @@ func interact_rescue(player: Node2D) -> bool:
 		prompt.set_active(false)
 		prompt.queue_free()
 		prompt = null
+	_last_drawn_hp = hp
+	queue_redraw()
 	FloatingText.spawn(global_position, GameData.t("%s JOINED — ESCORT TO SAFEHOUSE" % survivor_name.to_upper(), "%s ĐÃ THAM GIA — HỘ TỐNG VỀ NHÀ AN TOÀN" % survivor_name.to_upper()), UITheme.CYAN, 16)
 	return true
 
@@ -290,5 +324,13 @@ func _animate_npc(delta: float, spd: float) -> void:
 
 func _draw() -> void:
 	if state == STATE_FOLLOWING:
-		draw_rect(Rect2(-13, -34, 26, 4), Color("#1F2937"))
-		draw_rect(Rect2(-12, -33, 24.0 * hp / 100.0, 2), UITheme.GREEN if hp > 35.0 else UITheme.CRIMSON)
+		var ratio: float = clampf(hp / 100.0, 0.0, 1.0)
+		var border_col: Color = _hp_flash_col if _hp_flash_t > 0.0 else (Color("#4ADE80") if (_medic_aura_active and hp < 100.0) else Color("#0B111B"))
+		var fill_col: Color = Color("#4ADE80") if (_medic_aura_active and hp < 100.0) else (UITheme.GREEN if hp > 55.0 else (UITheme.AMBER if hp > 35.0 else UITheme.CRIMSON))
+		draw_rect(Rect2(-15, -36, 30, 6), border_col)
+		draw_rect(Rect2(-14, -35, 28, 4), Color("#1F2937"))
+		if ratio > 0.0:
+			draw_rect(Rect2(-13, -34, 26.0 * ratio, 2), fill_col)
+		if _medic_aura_active and hp < 100.0:
+			draw_rect(Rect2(17, -34, 5, 1), Color("#4ADE80"))
+			draw_rect(Rect2(19, -36, 1, 5), Color("#4ADE80"))

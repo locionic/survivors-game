@@ -37,6 +37,8 @@ var _metrics: Dictionary = {
 	"medals_unlocked": [],
 	"cryo_chill_triggers": 0,
 	"bounties_completed": 0,
+	"night_conditions_seen": [],
+	"thermal_shocks_recorded": 0,
 }
 var _can_capture: bool = false
 
@@ -473,6 +475,9 @@ func _ready() -> void:
 	var saved_operator_stats: Dictionary = GameData.operator_stats.duplicate(true)
 	var saved_active_bounty: Dictionary = GameData.active_bounty.duplicate(true)
 	var saved_bounties_done: int = GameData.run_bounties_completed
+	var saved_total_bounties: int = GameData.total_bounties_completed
+	var saved_total_shocks: int = GameData.total_thermal_shocks
+	var saved_night_cond: String = GameData.active_night_condition
 
 	var main_scene := load("res://scenes/main.tscn") as PackedScene
 	var arena := main_scene.instantiate()
@@ -676,6 +681,13 @@ func _ready() -> void:
 		arena._begin_horde_phase()
 		await get_tree().process_frame
 		arena.player.set_god_mode(true)
+		if wave_i == 4:
+			GameData.roll_night_condition(wave_i, "blood_moon")
+		elif wave_i == 6:
+			GameData.roll_night_condition(wave_i, "acid_rain")
+		var active_nc: String = str(GameData.get("active_night_condition"))
+		if not active_nc.is_empty() and not (active_nc in (_metrics["night_conditions_seen"] as Array)):
+			(_metrics["night_conditions_seen"] as Array).append(active_nc)
 
 		if wave_i == 1:
 			arena.phase_time_left = 15.0
@@ -840,6 +852,10 @@ func _ready() -> void:
 	assert("CRYO-STALKER" in arena.hud.boss_lbl.text, "Sector 12 boss HUD must show CRYO-STALKER")
 	arena.player.apply_cryo_chill(1.8)
 	_metrics["cryo_chill_triggers"] = int(_metrics["cryo_chill_triggers"]) + 1
+	var shocks_before_soak: int = GameData.total_thermal_shocks
+	if GameData.has_method("record_thermal_shock"):
+		GameData.record_thermal_shock()
+	_metrics["thermal_shocks_recorded"] = int(_metrics["thermal_shocks_recorded"]) + maxi(0, GameData.total_thermal_shocks - shocks_before_soak)
 	arena.spawn_boss_slam_vfx(cryo.global_position, 165.0, Color("#22D3EE"), true)
 	await _record_frame("s12_night_cryoboss", "Sector 12 Night — Cryo-Stalker Boss & Slam VFX", 3)
 	arena.player._cryo_chill_timer = 0.0
@@ -924,6 +940,9 @@ func _ready() -> void:
 	GameData.operator_stats = saved_operator_stats
 	GameData.active_bounty = saved_active_bounty
 	GameData.run_bounties_completed = saved_bounties_done
+	GameData.total_bounties_completed = saved_total_bounties
+	GameData.total_thermal_shocks = saved_total_shocks
+	GameData.active_night_condition = saved_night_cond
 	GameData.save_game()
 
 	arena._clear_entities()

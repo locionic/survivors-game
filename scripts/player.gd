@@ -1779,8 +1779,9 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 		dmg *= float(GameData.run_bonuses.get("fire_damage_mult", 1.0))
 	var pellets := int(wdata["pellets"]) + int(GameData.run_bonuses.get("extra_projectiles", 0))
 	var spread := deg_to_rad(float(wdata["spread_deg"]) + get_panic_spread_bonus_deg(wid))
-	var crit_chance := maxf(0.02, float(GameData.run_bonuses.get("crit_chance", 0.05)) + float(wdata.get("crit_bonus", 0.0)) + (0.15 if modifier == "crit_boost" else 0.0) - panic_level * 0.08)
-	var lifesteal := float(GameData.run_bonuses.get("lifesteal", 0.0))
+	var night_crit_bonus: float = 0.15 if (GameData.active_night_condition == "blood_moon" or (GameData.active_night_condition == "dense_fog" and is_stealthing())) else 0.0
+	var crit_chance: float = maxf(0.02, float(GameData.run_bonuses.get("crit_chance", 0.05)) + float(wdata.get("crit_bonus", 0.0)) + (0.15 if modifier == "crit_boost" else 0.0) + night_crit_bonus - panic_level * 0.08)
+	var lifesteal: float = float(GameData.run_bonuses.get("lifesteal", 0.0)) + (0.06 if modifier == "vampiric" else 0.0)
 
 	for p_idx in range(pellets):
 		var b := BULLET_SCENE.instantiate()
@@ -1802,7 +1803,11 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 		b.explosion_radius = float(wdata["explosion_radius"])
 		b.lifesteal = lifesteal
 		b.knockback_force = 260.0 if wid == "shotgun" or wid == "sawed_off" else 140.0
-		b.bullet_color = wdata["bullet_color"]
+		if modifier == "cryo_tipped":
+			b.set("is_cryo", true)
+			b.bullet_color = Color("#38BDF8")
+		else:
+			b.bullet_color = wdata["bullet_color"]
 		b.global_position = barrel_tip
 		b.rotation = b_dir.angle()
 		get_tree().current_scene.add_child(b)
@@ -1813,8 +1818,10 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 	var wid_str: String = str(wdata.get("id", ""))
 	var is_axe: bool = wid_str == "fire_axe"
 	var tier_mult: float = pow(1.35, float(maxi(1, int(slot.get("tier", 1))) - 1))
-	var melee_crit_chance: float = clampf(float(GameData.run_bonuses.get("crit_chance", 0.05)) + 0.07, 0.05, 0.85)
-	var lifesteal: float = float(GameData.run_bonuses.get("lifesteal", 0.0))
+	var modifier: String = str(slot.get("modifier", ""))
+	var night_crit_bonus: float = 0.15 if (GameData.active_night_condition == "blood_moon" or (GameData.active_night_condition == "dense_fog" and is_stealthing())) else 0.0
+	var melee_crit_chance: float = clampf(float(GameData.run_bonuses.get("crit_chance", 0.05)) + 0.07 + night_crit_bonus, 0.05, 0.85)
+	var lifesteal: float = float(GameData.run_bonuses.get("lifesteal", 0.0)) + (0.06 if modifier == "vampiric" else 0.0)
 	_lunge_offset = direction * 6.5
 	_squash_scale = Vector2(1.08, 0.92)
 	var arena: Node = get_tree().current_scene
@@ -1846,6 +1853,8 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 				hit_crit = true
 			var dealt_dmg: float = damage * (1.5 if is_crit else 1.0)
 			zombie.take_damage(dealt_dmg, global_position, is_crit, kb_force)
+			if modifier == "cryo_tipped" and not bool(zombie.get("is_dead")) and str(zombie.get("kind")) != "cryo_boss" and zombie.has_method("apply_emp_slow"):
+				zombie.apply_emp_slow(1.6)
 			if lifesteal > 0.0:
 				heal(dealt_dmg * lifesteal)
 			if zombie.get("is_dead"):

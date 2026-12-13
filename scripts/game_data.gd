@@ -19,8 +19,9 @@ signal medal_unlocked(medal_id: String, reward_scrap: int)
 signal input_mode_changed(mode: String)
 signal bounty_updated(bounty: Dictionary)
 signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
+signal night_condition_changed(cond_id: String)
 
-const GAME_VERSION: String = "2.6.0"
+const GAME_VERSION: String = "2.7.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -45,6 +46,8 @@ var total_barricades_built: int = 0
 var total_survivors_rescued: int = 0
 var total_bims_thrown: int = 0
 var total_kills: int = 0
+var total_bounties_completed: int = 0
+var total_thermal_shocks: int = 0
 var quest_claimed: Dictionary = {
 	"vanguard_radio": false, "broadcast": false, "shelter": false,
 	"maya": false,
@@ -709,6 +712,14 @@ var active_perks: Array[String] = []
 var active_mutators: Array[String] = []
 var active_bounty: Dictionary = {}
 var run_bounties_completed: int = 0
+var active_night_condition: String = "clear_storm"
+
+const NIGHT_CONDITIONS: Dictionary = {
+	"clear_storm": {"id": "clear_storm", "name_en": "STORM FRONT", "name_vi": "BÃO ĐÊM", "desc_en": "Standard night storm.", "desc_vi": "Cơn bão đêm tiêu chuẩn.", "color": "#38BDF8"},
+	"blood_moon": {"id": "blood_moon", "name_en": "BLOOD MOON", "name_vi": "TRĂNG MÁU", "desc_en": "+15% zombie SPD • +15% Crit & +25% Scrap.", "desc_vi": "+15% tốc zombie • +15% Chí mạng & +25% Phế.", "color": "#EF4444"},
+	"acid_rain": {"id": "acid_rain", "name_en": "ACID RAIN", "name_vi": "MƯA AXIT", "desc_en": "+15% burn & corrosive damage.", "desc_vi": "+15% sát thương lửa & ăn mòn.", "color": "#84CC16"},
+	"dense_fog": {"id": "dense_fog", "name_en": "CRYO FOG", "name_vi": "SƯƠNG MÙ ĐẶC", "desc_en": "-20% zombie vision • +15% Stealth Crit.", "desc_vi": "-20% tầm nhìn zombie • +15% Chí mạng ẩn.", "color": "#94A3B8"}
+}
 
 const WAVE_BOUNTIES: Array[Dictionary] = [
 	{"id": "slayer_10", "event": "kill", "target": 10, "reward_run": 30, "reward_meta": 10, "title_en": "Eliminate 10 infected", "title_vi": "Hạ 10 xác sống"},
@@ -1120,7 +1131,9 @@ const FIELD_MEDALS: Array[Dictionary] = [
 	{"id": "cryo_hunter", "title_en": "Cryo-Stalker Hunter", "title_vi": "Thợ Săn Cryo-Stalker", "desc_en": "Defeat the Sector 12 Cryo-Stalker.", "desc_vi": "Hạ gục Cryo-Stalker ở Khu 12.", "reward": 60, "color": "#22D3EE"},
 	{"id": "dawn_survivor", "title_en": "Night 10 Extractor", "title_vi": "Rút Quân Đêm 10", "desc_en": "Survive Night 10 and extract in any district.", "desc_vi": "Sống sót qua Đêm 10 và rút quân an toàn.", "reward": 50, "color": "#22C55E"},
 	{"id": "endless_legend", "title_en": "Endless Legend", "title_vi": "Huyền Thoại Vô Tận", "desc_en": "Reach Wave 15 in Endless survival mode.", "desc_vi": "Đạt Đợt 15 ở chế độ Vô Tận.", "reward": 75, "color": "#C084FC"},
-	{"id": "mutator_veteran", "title_en": "Mutator Tactician", "title_vi": "Chiến Thuật Biến Thể", "desc_en": "Survive to Wave 5 with an active Run Mutator.", "desc_vi": "Sống tới Đợt 5 khi bật Biến Thể.", "reward": 35, "color": "#A855F7"}
+	{"id": "mutator_veteran", "title_en": "Mutator Tactician", "title_vi": "Chiến Thuật Biến Thể", "desc_en": "Survive to Wave 5 with an active Run Mutator.", "desc_vi": "Sống tới Đợt 5 khi bật Biến Thể.", "reward": 35, "color": "#A855F7"},
+	{"id": "bounty_hunter", "title_en": "Contract Hunter", "title_vi": "Thợ Săn Nhiệm Vụ", "desc_en": "Complete 3 Wave Tactical Bounties across all runs.", "desc_vi": "Hoàn thành 3 Nhiệm Vụ Đợt qua các lượt chơi.", "reward": 35, "color": "#A855F7"},
+	{"id": "thermal_alchemist", "title_en": "Thermal Alchemist", "title_vi": "Giả Kim Nhiệt Băng", "desc_en": "Trigger 5 Cryo Thermal Shock shatters across all runs.", "desc_vi": "Kích hoạt 5 cú Vỡ Băng Sốc Nhiệt qua các lượt chơi.", "reward": 40, "color": "#22D3EE"}
 ]
 
 func _ready() -> void:
@@ -1339,6 +1352,7 @@ func start_new_run() -> void:
 	active_perks.clear()
 	active_bounty = {}
 	run_bounties_completed = 0
+	active_night_condition = "clear_storm"
 	run_cause_of_death = ""
 	if run_seed == 0:
 		var info := get_utc_daily_seed_info()
@@ -1435,6 +1449,7 @@ func start_new_run() -> void:
 	emit_signal("noise_updated", noiseRating)
 	emit_signal("gold_updated", total_gold, run_gold)
 	emit_signal("bounty_updated", active_bounty)
+	emit_signal("night_condition_changed", active_night_condition)
 	emit_signal("stats_updated")
 
 func has_scavenged_draft() -> bool:
@@ -1500,6 +1515,8 @@ func add_gold(amount: int) -> void:
 	mult *= float(run_bonuses.get("gold_mult", 1.0))
 	var dist_loot: Dictionary = get_district_data().get("loot_bias", {}) as Dictionary
 	mult *= float(dist_loot.get("scrap", 1.0))
+	if active_night_condition == "blood_moon":
+		mult *= 1.25
 	var gained: int = maxi(1, int(round(float(amount) * mult)))
 	run_gold += gained
 	emit_signal("gold_updated", total_gold, run_gold)
@@ -1575,6 +1592,8 @@ func check_field_medals(victory: bool = false) -> Array[String]:
 		"dawn_survivor": victory,
 		"endless_legend": (endless_mode and current_wave >= 15) or best_wave >= 15,
 		"mutator_veteran": (not is_daily_outbreak) and (not active_mutators.is_empty()) and current_wave >= 5,
+		"bounty_hunter": total_bounties_completed >= 3,
+		"thermal_alchemist": total_thermal_shocks >= 5,
 	}
 	for entry in FIELD_MEDALS:
 		var mid := str(entry["id"])
@@ -1620,6 +1639,35 @@ func get_story_quest_text() -> String:
 			if selected_district == "quarantine_lab":
 				return t("CH5: SLAY CRYO-STALKER", "CH5: DIỆT CRYO-STALKER")
 			return t("CH5: SLAY BIO-TITAN", "CH5: DIỆT BIO-TITAN")
+
+func get_night_condition_data(cond_id: String = "") -> Dictionary:
+	var cid: String = cond_id if not cond_id.is_empty() else active_night_condition
+	if NIGHT_CONDITIONS.has(cid):
+		return NIGHT_CONDITIONS[cid] as Dictionary
+	return NIGHT_CONDITIONS["clear_storm"] as Dictionary
+
+func roll_night_condition(wave_num: int, forced_id: String = "") -> String:
+	var next_cond: String = "clear_storm"
+	if not forced_id.is_empty() and NIGHT_CONDITIONS.has(forced_id):
+		next_cond = forced_id
+	elif wave_num < 3:
+		next_cond = "clear_storm"
+	else:
+		var pool: Array[String] = ["blood_moon", "acid_rain", "dense_fog", "clear_storm"]
+		if is_daily_outbreak:
+			var idx: int = absi(run_seed + wave_num * 31) % 4
+			next_cond = pool[idx]
+		else:
+			next_cond = pool[randi() % 4]
+	active_night_condition = next_cond
+	night_condition_changed.emit(active_night_condition)
+	return active_night_condition
+
+func record_thermal_shock() -> void:
+	total_thermal_shocks += 1
+	report_bounty_event("thermal_shock", 1)
+	check_field_medals()
+	save_game()
 
 func roll_wave_bounty(wave_num: int, forced_id: String = "") -> Dictionary:
 	if wave_num < 2 and forced_id.is_empty():
@@ -1675,6 +1723,8 @@ func report_bounty_event(event_key: String, amount: int = 1, set_max: bool = fal
 		add_gold(reward_run)
 		meta_scrap += reward_meta
 		run_bounties_completed += 1
+		total_bounties_completed += 1
+		check_field_medals()
 		save_game()
 		meta_scrap_updated.emit(meta_scrap)
 		bounty_updated.emit(active_bounty)
@@ -1932,7 +1982,7 @@ func can_craft_weapon() -> bool:
 func craft_random_weapon() -> Dictionary:
 	if not can_craft_weapon():
 		return {}
-	var modifiers: Array[String] = ["incendiary", "piercing", "chain_shock", "crit_boost"]
+	var modifiers: Array[String] = ["incendiary", "piercing", "chain_shock", "crit_boost", "cryo_tipped", "vampiric"]
 	var modifier: String = modifiers[randi() % modifiers.size()]
 	if equipped_weapons.size() >= MAX_WEAPON_SLOTS:
 		var mergeable_indices: Array[int] = []
@@ -2331,6 +2381,8 @@ func save_game() -> void:
 	cfg.set_value("meta", "total_survivors_rescued", total_survivors_rescued)
 	cfg.set_value("meta", "total_bims_thrown", total_bims_thrown)
 	cfg.set_value("meta", "total_kills", total_kills)
+	cfg.set_value("meta", "total_bounties_completed", total_bounties_completed)
+	cfg.set_value("meta", "total_thermal_shocks", total_thermal_shocks)
 	cfg.set_value("meta", "zombie_kills_by_kind", zombie_kills_by_kind)
 	cfg.set_value("meta", "selected_operator", selected_operator)
 	cfg.set_value("meta", "selected_district", selected_district)
@@ -2371,6 +2423,8 @@ func save_game() -> void:
 			"total_survivors_rescued": total_survivors_rescued,
 			"total_bims_thrown": total_bims_thrown,
 			"total_kills": total_kills,
+			"total_bounties_completed": total_bounties_completed,
+			"total_thermal_shocks": total_thermal_shocks,
 			"zombie_kills_by_kind": zombie_kills_by_kind,
 			"selected_operator": selected_operator,
 			"selected_district": selected_district,
@@ -2418,6 +2472,8 @@ func load_save() -> void:
 					total_survivors_rescued = int(saved.get("total_survivors_rescued", 0))
 					total_bims_thrown = int(saved.get("total_bims_thrown", 0))
 					total_kills = int(saved.get("total_kills", 0))
+					total_bounties_completed = maxi(0, int(saved.get("total_bounties_completed", 0)))
+					total_thermal_shocks = maxi(0, int(saved.get("total_thermal_shocks", 0)))
 					var saved_zk: Variant = saved.get("zombie_kills_by_kind", {})
 					if saved_zk is Dictionary:
 						for zk_key in saved_zk.keys():
@@ -2489,6 +2545,8 @@ func load_save() -> void:
 	total_survivors_rescued = int(cfg.get_value("meta", "total_survivors_rescued", 0))
 	total_bims_thrown = int(cfg.get_value("meta", "total_bims_thrown", 0))
 	total_kills = int(cfg.get_value("meta", "total_kills", 0))
+	total_bounties_completed = maxi(0, int(cfg.get_value("meta", "total_bounties_completed", 0)))
+	total_thermal_shocks = maxi(0, int(cfg.get_value("meta", "total_thermal_shocks", 0)))
 	var saved_zk_cfg: Variant = cfg.get_value("meta", "zombie_kills_by_kind", {})
 	if saved_zk_cfg is Dictionary:
 		for zk_key in saved_zk_cfg.keys():

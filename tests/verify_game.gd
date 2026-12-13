@@ -104,6 +104,9 @@ func _ready() -> void:
 	var saved_dmg_pref: bool = GameData.damage_numbers_enabled
 	var saved_active_bounty_global: Dictionary = GameData.active_bounty.duplicate(true)
 	var saved_bounties_completed_global: int = GameData.run_bounties_completed
+	var saved_total_bounties_global: int = GameData.total_bounties_completed
+	var saved_total_shocks_global: int = GameData.total_thermal_shocks
+	var saved_night_cond_global: String = GameData.active_night_condition
 	GameData._normalize_operator_stats(null)
 	GameData.unlocked_medals.clear()
 	GameData.best_kill_streak = 0
@@ -2507,7 +2510,7 @@ func _ready() -> void:
 	arena._rebuild_district_layout()
 
 	# Sprint #7 + #8 (v2.4.0+): Cryo HUD/minimap, Gamepad parity, Field Medals + Codex tab, Pause Active Perks, CB-01..CB-10
-	assert(GameData.GAME_VERSION == "2.6.0", "GAME_VERSION must be bumped to 2.6.0")
+	assert(GameData.GAME_VERSION == "2.7.0", "GAME_VERSION must be bumped to 2.7.0")
 	var saved_s7_loc: String = GameData.locale
 	var saved_s7_dist: String = GameData.selected_district
 	GameData.locale = "en"
@@ -2595,8 +2598,8 @@ func _ready() -> void:
 	arena._toggle_pause()
 	GameData.active_perks = saved_s7_perks
 
-	# T3: Field Medals (ALL 10 career medals, tiered rewards, idempotency, persistence, toast & 5th Codex tab bounds)
-	assert(GameData.FIELD_MEDALS.size() == 10, "FIELD_MEDALS must define all 10 career medals")
+	# T3: Field Medals (career medals, tiered rewards, idempotency, persistence, toast & 5th Codex tab bounds)
+	assert(GameData.FIELD_MEDALS.size() == 12, "FIELD_MEDALS must define all 12 career medals")
 	var saved_m_kills: int = GameData.total_kills
 	var saved_m_barricades: int = GameData.total_barricades_built
 	var saved_m_rescued: Dictionary = GameData.rescued_survivors.duplicate(true)
@@ -2607,10 +2610,14 @@ func _ready() -> void:
 	var saved_m_daily: bool = GameData.is_daily_outbreak
 	var saved_m_muts: Array[String] = GameData.active_mutators.duplicate()
 	var saved_m_zk: Dictionary = GameData.zombie_kills_by_kind.duplicate(true)
+	var saved_m_tot_bounties: int = GameData.total_bounties_completed
+	var saved_m_tot_shocks: int = GameData.total_thermal_shocks
 
 	GameData.unlocked_medals.clear()
 	GameData.total_kills = 0
 	GameData.total_barricades_built = 0
+	GameData.total_bounties_completed = 0
+	GameData.total_thermal_shocks = 0
 	GameData.rescued_survivors = {"vance": false, "ash": false, "kuro": false}
 	GameData.best_kill_streak = 0
 	GameData.current_wave = 1
@@ -2734,6 +2741,8 @@ func _ready() -> void:
 	GameData.is_daily_outbreak = saved_m_daily
 	GameData.active_mutators = saved_m_muts
 	GameData.zombie_kills_by_kind = saved_m_zk
+	GameData.total_bounties_completed = saved_m_tot_bounties
+	GameData.total_thermal_shocks = saved_m_tot_shocks
 
 	for tab_loc in ["en", "vi"]:
 		GameData.locale = tab_loc
@@ -3003,7 +3012,7 @@ func _ready() -> void:
 	arena.hud.hide_end_screen()
 
 	# Sprint #9 (v2.5.0+) T1: Cryo Canister, Thermal Shock, 7-recipe Craft Fit & Cyan HUD Slot
-	assert(GameData.GAME_VERSION == "2.6.0" and GameData.BIMS.has("cryo_grenade"), "v2.6.0 must bump GAME_VERSION and register cryo_grenade in BIMS")
+	assert(GameData.GAME_VERSION == "2.7.0" and GameData.BIMS.has("cryo_grenade"), "v2.7.0 must bump GAME_VERSION and register cryo_grenade in BIMS")
 	GameData.run_materials["med_chemicals"] = int(GameData.run_materials.get("med_chemicals", 0)) + 2
 	GameData.run_materials["gunpowder"] = int(GameData.run_materials.get("gunpowder", 0)) + 2
 	GameData.run_gold += 60
@@ -3113,8 +3122,8 @@ func _ready() -> void:
 		get_tree().paused = false
 	GameData.locale = "en"
 
-	# Sprint #10 (v2.6.0): Mastery Passives, Dynamic Wave Bounties, Cryo Resonance & Tactical Salvage, Explosive Parity, Sector 9 Dilemmas & Layout Bounds
-	assert(GameData.GAME_VERSION == "2.6.0", "Sprint #10: GAME_VERSION must be 2.6.0")
+	# Sprint #10 (v2.6.0+): Mastery Passives, Dynamic Wave Bounties, Cryo Resonance & Tactical Salvage, Explosive Parity, Sector 9 Dilemmas & Layout Bounds
+	assert(GameData.GAME_VERSION == "2.7.0", "Sprint #10+: GAME_VERSION must be 2.7.0")
 	assert(GameData.SYNERGY_PERKS.size() == 14, "Sprint #10: SYNERGY_PERKS must include cryo_shatter & scavenger_surge (14 total)")
 	assert(not GameData.get_perk_data("cryo_shatter").is_empty() and not GameData.get_perk_data("scavenger_surge").is_empty(), "Sprint #10: cryo_shatter and scavenger_surge must exist in SYNERGY_PERKS")
 
@@ -3392,6 +3401,295 @@ func _ready() -> void:
 	GameData.total_barricades_built = s10_saved_barricades
 	GameData.roll_wave_bounty(1)
 
+	# Sprint #11 (v2.7.0): Dynamic Night Weather Events, 12 Career Field Medals, Cryo/Vampiric Modifiers & Layout Bounds
+	assert(GameData.GAME_VERSION == "2.7.0", "Sprint #11: GAME_VERSION must be 2.7.0")
+	assert(GameData.FIELD_MEDALS.size() == 12, "Sprint #11: FIELD_MEDALS must define 12 career medals")
+	assert(GameData.NIGHT_CONDITIONS.size() == 4, "Sprint #11: NIGHT_CONDITIONS must define 4 weather conditions")
+
+	var s11_saved_daily: bool = GameData.is_daily_outbreak
+	var s11_saved_seed: int = GameData.run_seed
+	var s11_saved_night_cond: String = GameData.active_night_condition
+	var s11_saved_gold: int = GameData.run_gold
+	var s11_saved_meta: int = GameData.meta_scrap
+	var s11_saved_medals: Array[String] = GameData.unlocked_medals.duplicate()
+	var s11_saved_tot_bounties: int = GameData.total_bounties_completed
+	var s11_saved_tot_shocks: int = GameData.total_thermal_shocks
+	var s11_saved_active_bounty: Dictionary = GameData.active_bounty.duplicate(true)
+	var s11_saved_run_bounties: int = GameData.run_bounties_completed
+	var s11_saved_dist: String = GameData.selected_district
+	var s11_saved_bonuses: Dictionary = GameData.run_bonuses.duplicate(true)
+	var s11_saved_weapons: Array = GameData.equipped_weapons.duplicate(true)
+	var s11_saved_p_pos: Vector2 = arena.player.global_position
+	var s11_saved_p_hp: float = arena.player.hp
+	var s11_saved_p_crouch: bool = arena.player.is_crouching
+
+	# (a) roll_night_condition() Wave 1-2 clamp, deterministic Daily Outbreak, weather effects & HUD update_night_condition()
+	GameData.is_daily_outbreak = false
+	assert(GameData.roll_night_condition(1) == "clear_storm", "Sprint #11 (a): Wave 1 must clamp to clear_storm")
+	assert(GameData.roll_night_condition(2) == "clear_storm", "Sprint #11 (a): Wave 2 must clamp to clear_storm")
+	GameData.configure_run_seed(true)
+	var daily_cond_a: String = GameData.roll_night_condition(4)
+	var daily_cond_b: String = GameData.roll_night_condition(4)
+	var daily_cond_pool: Array[String] = ["blood_moon", "acid_rain", "dense_fog", "clear_storm"]
+	var expected_daily_cond: String = daily_cond_pool[absi(GameData.run_seed + 4 * 31) % 4]
+	assert(daily_cond_a == daily_cond_b and daily_cond_a == expected_daily_cond, "Sprint #11 (a): Daily Outbreak roll_night_condition(4) must be deterministic (%s vs %s)" % [daily_cond_a, expected_daily_cond])
+	GameData.is_daily_outbreak = false
+	GameData.run_seed = s11_saved_seed
+
+	# blood_moon: +25% scrap in add_gold() & +15% zombie move speed
+	GameData.selected_district = "sector_7"
+	GameData.roll_night_condition(3, "clear_storm")
+	var g_pre_clear: int = GameData.run_gold
+	GameData.add_gold(100)
+	var g_gain_clear: int = GameData.run_gold - g_pre_clear
+	GameData.roll_night_condition(3, "blood_moon")
+	var g_pre_bm: int = GameData.run_gold
+	GameData.add_gold(100)
+	var g_gain_bm: int = GameData.run_gold - g_pre_bm
+	assert(g_gain_bm > g_gain_clear and absf(float(g_gain_bm) / maxf(1.0, float(g_gain_clear)) - 1.25) < 0.04, "Sprint #11 (a): blood_moon must boost add_gold() by +25%% (clear=%d, blood_moon=%d)" % [g_gain_clear, g_gain_bm])
+
+	var bm_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	bm_z.global_position = arena.player.global_position + Vector2(220.0, 0.0)
+	arena.world_layer.add_child(bm_z)
+	bm_z.setup("walker", 1, 0)
+	bm_z.ai_state = Zombie.AIState.CHASE
+	bm_z.alert_target_pos = arena.player.global_position
+	bm_z._cached_move_target = arena.player.global_position
+	bm_z._target_query_timer = 5.0
+	bm_z._vision_check_timer = 5.0
+	bm_z.stagger_t = 0.0
+	bm_z.knockback = Vector2.ZERO
+	GameData.roll_night_condition(3, "clear_storm")
+	bm_z.velocity = Vector2.ZERO
+	bm_z._physics_process(0.25)
+	var z_spd_clear: float = bm_z.velocity.length()
+	GameData.roll_night_condition(3, "blood_moon")
+	bm_z.global_position = arena.player.global_position + Vector2(220.0, 0.0)
+	bm_z.velocity = Vector2.ZERO
+	bm_z.knockback = Vector2.ZERO
+	bm_z._physics_process(0.25)
+	var z_spd_bm: float = bm_z.velocity.length()
+	assert(z_spd_clear > 40.0 and z_spd_bm > z_spd_clear * 1.12, "Sprint #11 (a): blood_moon must boost zombie move speed by +15%% (clear=%.1f vs bm=%.1f)" % [z_spd_clear, z_spd_bm])
+	bm_z.remove_from_group("zombies")
+	bm_z.queue_free()
+
+	# acid_rain: +15% burn DPS boost
+	GameData.run_bonuses["fire_damage_mult"] = 1.0
+	GameData.roll_night_condition(3, "clear_storm")
+	var ar_z1: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	arena.world_layer.add_child(ar_z1)
+	ar_z1.setup("walker", 1, 0)
+	ar_z1.apply_burn(3.0, 10.0)
+	var dps_clear_s11: float = ar_z1.burn_dps
+	GameData.roll_night_condition(3, "acid_rain")
+	var ar_z2: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	arena.world_layer.add_child(ar_z2)
+	ar_z2.setup("walker", 1, 0)
+	ar_z2.apply_burn(3.0, 10.0)
+	var dps_acid_s11: float = ar_z2.burn_dps
+	assert(is_equal_approx(dps_acid_s11, dps_clear_s11 * 1.15), "Sprint #11 (a): acid_rain must boost burn DPS by +15%% (clear=%.2f vs acid=%.2f)" % [dps_clear_s11, dps_acid_s11])
+	ar_z1.remove_from_group("zombies")
+	ar_z1.queue_free()
+	ar_z2.remove_from_group("zombies")
+	ar_z2.queue_free()
+
+	# dense_fog: -20% zombie vision distance & +15% stealth crit bonus
+	arena.player.global_position = Vector2(0.0, 120.0)
+	arena.player.set_crouching(false)
+	var fog_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	arena.world_layer.add_child(fog_z)
+	fog_z.setup("walker", 1, 0)
+	GameData.roll_night_condition(3, "clear_storm")
+	var max_vis_clear: float = 0.0
+	for vis_step: int in range(6, 52):
+		var test_d: float = float(vis_step) * 10.0
+		fog_z.global_position = arena.player.global_position + Vector2(test_d, 0.0)
+		if fog_z._can_see_player(arena.player, test_d, arena):
+			max_vis_clear = test_d
+	GameData.roll_night_condition(3, "dense_fog")
+	var max_vis_fog: float = 0.0
+	for vis_step: int in range(6, 52):
+		var test_d: float = float(vis_step) * 10.0
+		fog_z.global_position = arena.player.global_position + Vector2(test_d, 0.0)
+		if fog_z._can_see_player(arena.player, test_d, arena):
+			max_vis_fog = test_d
+	assert(max_vis_clear >= 100.0 and max_vis_fog < max_vis_clear, "Sprint #11 (a): dense_fog must reduce zombie vision distance by 20%% (clear=%.0f vs fog=%.0f)" % [max_vis_clear, max_vis_fog])
+	fog_z.remove_from_group("zombies")
+	fog_z.queue_free()
+
+	# Stealth crit (+15%) under dense_fog (0.86 base + 0.15 fog stealth = 1.01 guaranteed crit)
+	GameData.run_bonuses["crit_chance"] = 0.86
+	arena.player.panic_level = 0.0
+	arena.player.set_crouching(true)
+	assert(arena.player.is_stealthing(), "Sprint #11 (a): player must be stealthing when crouching for dense_fog crit test")
+	var smg_wdata: Dictionary = GameData.WEAPONS["smg"]
+	var smg_slot: Dictionary = {"id": "smg", "tier": 1, "modifier": "", "ammo": 30}
+	for _fc_i: int in range(8):
+		var b_pre_count: int = get_tree().get_nodes_in_group("bullets").size()
+		arena.player._fire_gun(smg_slot, smg_wdata, arena.player.global_position, Vector2.RIGHT)
+		var b_nodes: Array[Node] = get_tree().get_nodes_in_group("bullets")
+		assert(b_nodes.size() > b_pre_count, "Sprint #11 (a): _fire_gun must spawn bullet")
+		var spawned_fog_b: Bullet = b_nodes[b_nodes.size() - 1] as Bullet
+		assert(spawned_fog_b.is_crit, "Sprint #11 (a): dense_fog stealth crit (+15%%) with 0.86 base crit must guarantee critical hits")
+		spawned_fog_b.remove_from_group("bullets")
+		spawned_fog_b.queue_free()
+	arena.player.set_crouching(false)
+
+	# HUD update_night_condition() visibility & EN/VI localization
+	var cond_checks: Array[Dictionary] = [
+		{"id": "blood_moon", "en": "BLOOD MOON", "vi": "TRĂNG MÁU"},
+		{"id": "acid_rain", "en": "ACID RAIN", "vi": "MƯA AXIT"},
+		{"id": "dense_fog", "en": "CRYO FOG", "vi": "SƯƠNG MÙ ĐẶC"}
+	]
+	for cc: Dictionary in cond_checks:
+		var cid: String = str(cc["id"])
+		GameData.locale = "en"
+		GameData.roll_night_condition(3, cid)
+		arena.hud.update_night_condition(cid)
+		await get_tree().process_frame
+		assert(arena.hud.night_cond_lbl.visible and str(cc["en"]) in arena.hud.night_cond_lbl.text, "Sprint #11 (a): HUD night_cond_lbl must display %s in EN (got: %s)" % [str(cc["en"]), arena.hud.night_cond_lbl.text])
+		var nc_rect: Rect2 = arena.hud.night_cond_lbl.get_global_rect()
+		assert(nc_rect.end.x <= 960.0 and nc_rect.end.y <= 540.0, "Sprint #11 (a): night_cond_lbl must stay inside 960x540 bounds")
+		GameData.locale = "vi"
+		arena.hud.update_night_condition(cid)
+		await get_tree().process_frame
+		assert(arena.hud.night_cond_lbl.visible and str(cc["vi"]) in arena.hud.night_cond_lbl.text, "Sprint #11 (a): HUD night_cond_lbl must display %s in VI (got: %s)" % [str(cc["vi"]), arena.hud.night_cond_lbl.text])
+	GameData.locale = "en"
+	GameData.roll_night_condition(1, "clear_storm")
+	arena.hud.update_night_condition("clear_storm")
+	await get_tree().process_frame
+	assert(not arena.hud.night_cond_lbl.visible, "Sprint #11 (a): night_cond_lbl must hide during clear_storm")
+
+	# (b) New Career Field Medals: bounty_hunter (+35 at 3 bounties) & thermal_alchemist (+40 at 5 thermal shocks) + save/load persistence
+	GameData.unlocked_medals.erase("bounty_hunter")
+	GameData.unlocked_medals.erase("thermal_alchemist")
+	GameData.total_bounties_completed = 2
+	GameData.total_thermal_shocks = 0
+	GameData.check_field_medals()
+	assert(not ("bounty_hunter" in GameData.unlocked_medals), "Sprint #11 (b): bounty_hunter must stay locked at 2 completed bounties")
+	var pre_bh_meta: int = GameData.meta_scrap
+	GameData.roll_wave_bounty(2, "slayer_10")
+	assert(GameData.report_bounty_event("kill", 10), "Sprint #11 (b): 3rd bounty completion must succeed")
+	assert(GameData.total_bounties_completed == 3 and "bounty_hunter" in GameData.unlocked_medals and GameData.meta_scrap == pre_bh_meta + 10 + 35, "Sprint #11 (b): bounty_hunter must unlock on 3rd bounty and award +35 Meta Scrap (+10 bounty reward)")
+
+	GameData.roll_wave_bounty(1)
+	for _ts_i: int in range(4):
+		GameData.record_thermal_shock()
+	assert(GameData.total_thermal_shocks == 4 and not ("thermal_alchemist" in GameData.unlocked_medals), "Sprint #11 (b): thermal_alchemist must stay locked at 4 thermal shocks")
+	var pre_ta_meta: int = GameData.meta_scrap
+	GameData.record_thermal_shock()
+	assert(GameData.total_thermal_shocks == 5 and "thermal_alchemist" in GameData.unlocked_medals and GameData.meta_scrap == pre_ta_meta + 40, "Sprint #11 (b): thermal_alchemist must unlock at 5 thermal shocks via record_thermal_shock() and award +40 Meta Scrap")
+
+	GameData.save_game()
+	GameData.total_bounties_completed = 0
+	GameData.total_thermal_shocks = 0
+	GameData.unlocked_medals.clear()
+	GameData.load_save()
+	assert(GameData.total_bounties_completed == 3 and GameData.total_thermal_shocks == 5, "Sprint #11 (b): total_bounties_completed and total_thermal_shocks must persist across save/load")
+	assert("bounty_hunter" in GameData.unlocked_medals and "thermal_alchemist" in GameData.unlocked_medals, "Sprint #11 (b): bounty_hunter and thermal_alchemist must persist in unlocked_medals across save/load")
+
+	# (c) Crafted weapon modifiers: cryo_tipped (slows non-cryo zombie, skips cryo_boss) & vampiric (+0.06 lifesteal)
+	GameData.run_bonuses["lifesteal"] = 0.0
+	GameData.run_bonuses["heal_mult"] = 1.0
+	GameData.run_bonuses["crit_chance"] = 0.0
+	var ct_slot: Dictionary = {"id": "pistol", "tier": 1, "modifier": "cryo_tipped", "ammo": 12}
+	var b_pre_ct: int = get_tree().get_nodes_in_group("bullets").size()
+	arena.player._fire_gun(ct_slot, GameData.WEAPONS["pistol"], arena.player.global_position, Vector2.RIGHT)
+	var b_after_ct: Array[Node] = get_tree().get_nodes_in_group("bullets")
+	assert(b_after_ct.size() > b_pre_ct, "Sprint #11 (c): cryo_tipped _fire_gun must spawn bullet")
+	var ct_bullet: Bullet = b_after_ct[b_after_ct.size() - 1] as Bullet
+	assert(bool(ct_bullet.get("is_cryo")) and ct_bullet.bullet_color == Color("#38BDF8"), "Sprint #11 (c): cryo_tipped modifier must set bullet is_cryo=true and cyan tint")
+	ct_bullet.pierce = 3
+	var ct_walker: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	ct_walker.global_position = arena.player.global_position + Vector2(180.0, 0.0)
+	arena.world_layer.add_child(ct_walker)
+	ct_walker.setup("walker", 1, 0)
+	ct_walker.max_hp = 400.0
+	ct_walker.hp = 400.0
+	ct_walker.emp_slow_timer = 0.0
+	var ct_boss: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	ct_boss.global_position = arena.player.global_position + Vector2(210.0, 0.0)
+	arena.world_layer.add_child(ct_boss)
+	ct_boss.setup("cryo_boss", 1, 0)
+	ct_boss.emp_slow_timer = 0.0
+	ct_bullet._on_body_entered(ct_walker)
+	ct_bullet._on_body_entered(ct_boss)
+	assert(ct_walker.emp_slow_timer > 0.0, "Sprint #11 (c): cryo_tipped bullet must apply emp_slow_timer > 0.0 to non-cryo zombie")
+	assert(is_equal_approx(ct_boss.emp_slow_timer, 0.0), "Sprint #11 (c): cryo_tipped bullet must not slow cryo_boss")
+	ct_bullet.remove_from_group("bullets")
+	ct_bullet.queue_free()
+
+	var vamp_slot: Dictionary = {"id": "pistol", "tier": 1, "modifier": "vampiric", "ammo": 12}
+	var b_pre_vamp: int = get_tree().get_nodes_in_group("bullets").size()
+	arena.player._fire_gun(vamp_slot, GameData.WEAPONS["pistol"], arena.player.global_position, Vector2.RIGHT)
+	var b_after_vamp: Array[Node] = get_tree().get_nodes_in_group("bullets")
+	assert(b_after_vamp.size() > b_pre_vamp, "Sprint #11 (c): vampiric _fire_gun must spawn bullet")
+	var vamp_bullet: Bullet = b_after_vamp[b_after_vamp.size() - 1] as Bullet
+	assert(is_equal_approx(vamp_bullet.lifesteal, 0.06), "Sprint #11 (c): vampiric firearm modifier must add +0.06 lifesteal (got %.3f)" % vamp_bullet.lifesteal)
+	vamp_bullet.remove_from_group("bullets")
+	vamp_bullet.queue_free()
+
+	ct_walker.global_position = arena.player.global_position + Vector2(36.0, 0.0)
+	ct_walker.hp = 400.0
+	arena.player.hp = maxf(10.0, arena.player.max_hp - 25.0)
+	var hp_pre_vamp_melee: float = arena.player.hp
+	var vamp_melee_slot: Dictionary = {"id": "machete", "tier": 1, "modifier": "vampiric"}
+	arena.player._swing_melee(vamp_melee_slot, GameData.WEAPONS["machete"], arena.player.global_position, Vector2.RIGHT, 1.0)
+	assert(arena.player.hp > hp_pre_vamp_melee, "Sprint #11 (c): vampiric melee modifier must heal player via +0.06 lifesteal (before=%.2f, after=%.2f)" % [hp_pre_vamp_melee, arena.player.hp])
+	ct_walker.remove_from_group("zombies")
+	ct_walker.queue_free()
+	ct_boss.remove_from_group("zombies")
+	ct_boss.queue_free()
+
+	# (d) Layout bounds in EN & VI: pause_overlay <= 536.0, craft_panel <= 540.0, StoryModal 5-tab layout with 12 medals
+	for s11_loc: String in ["en", "vi"]:
+		GameData.locale = s11_loc
+		get_tree().paused = true
+		arena.hud.set_pause_menu_visible(true)
+		await get_tree().process_frame
+		assert(arena.hud.pause_overlay.get_global_rect().end.y <= 536.0, "Sprint #11 (d): pause_overlay.end.y must stay <= 536.0 in %s (got %.1f)" % [s11_loc, arena.hud.pause_overlay.get_global_rect().end.y])
+		arena.hud.set_pause_menu_visible(false)
+		get_tree().paused = false
+
+		arena.wave_shop.open_shop()
+		arena.wave_shop.open_craft_panel()
+		await get_tree().process_frame
+		assert(arena.wave_shop.craft_panel.get_global_rect().end.y <= 540.0, "Sprint #11 (d): craft_panel.end.y must stay <= 540.0 in %s (got %.1f)" % [s11_loc, arena.wave_shop.craft_panel.get_global_rect().end.y])
+		arena.wave_shop.craft_panel.visible = false
+		arena.wave_shop.visible = false
+		get_tree().paused = false
+
+		arena.lobby.story_modal.show_intel_codex(true, "medals")
+		await get_tree().process_frame
+		assert(arena.lobby.story_modal.codex_list.get_child_count() >= 12, "Sprint #11 (d): StoryModal medals tab must list all 12 medals in %s (got %d)" % [s11_loc, arena.lobby.story_modal.codex_list.get_child_count()])
+		var s11_tabs: Array[Button] = [arena.lobby.story_modal.tab_story_btn, arena.lobby.story_modal.tab_intel_btn, arena.lobby.story_modal.tab_bestiary_btn, arena.lobby.story_modal.tab_arsenal_btn, arena.lobby.story_modal.tab_medals_btn]
+		for ti_s11: int in range(s11_tabs.size()):
+			var tb_s11: Button = s11_tabs[ti_s11]
+			assert(tb_s11.visible and tb_s11.get_global_rect().end.x <= 860.0, "Sprint #11 (d): StoryModal 5-tab layout must fit bounds with 12 medals in %s (btn=%s end.x=%.1f)" % [s11_loc, tb_s11.text, tb_s11.get_global_rect().end.x])
+			if ti_s11 + 1 < s11_tabs.size():
+				assert(tb_s11.get_global_rect().end.x <= s11_tabs[ti_s11 + 1].get_global_rect().position.x + 1.0, "Sprint #11 (d): StoryModal tabs must not overlap with 12 medals in %s" % s11_loc)
+		arena.lobby.story_modal._close()
+	GameData.locale = "en"
+
+	# Restore Sprint #11 mutated state
+	arena.player.global_position = s11_saved_p_pos
+	arena.player.hp = s11_saved_p_hp
+	arena.player.set_crouching(s11_saved_p_crouch)
+	GameData.is_daily_outbreak = s11_saved_daily
+	GameData.run_seed = s11_saved_seed
+	GameData.active_night_condition = s11_saved_night_cond
+	arena.hud.update_night_condition(s11_saved_night_cond)
+	GameData.run_gold = s11_saved_gold
+	GameData.meta_scrap = s11_saved_meta
+	GameData.unlocked_medals = s11_saved_medals
+	GameData.total_bounties_completed = s11_saved_tot_bounties
+	GameData.total_thermal_shocks = s11_saved_tot_shocks
+	GameData.active_bounty = s11_saved_active_bounty
+	GameData.run_bounties_completed = s11_saved_run_bounties
+	GameData.selected_district = s11_saved_dist
+	GameData.run_bonuses = s11_saved_bonuses
+	GameData.equipped_weapons = s11_saved_weapons
+
 	arena.spawn_boss_slam_vfx(Vector2(0.0, 60.0), 120.0, Color("#22D3EE"), true)
 	arena.spawn_blood_decal(Vector2.ZERO, Vector2.RIGHT)
 	assert(not arena._boss_craters.is_empty() and not arena._blood_decals.is_empty(), "Craters and blood decals should exist prior to cleanup")
@@ -3425,6 +3723,9 @@ func _ready() -> void:
 	GameData.damage_numbers_enabled = saved_dmg_pref
 	GameData.active_bounty = saved_active_bounty_global
 	GameData.run_bounties_completed = saved_bounties_completed_global
+	GameData.total_bounties_completed = saved_total_bounties_global
+	GameData.total_thermal_shocks = saved_total_shocks_global
+	GameData.active_night_condition = saved_night_cond_global
 	GameData.save_game()
 	arena.queue_free()
 	await get_tree().process_frame

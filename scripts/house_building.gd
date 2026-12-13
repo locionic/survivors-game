@@ -118,9 +118,12 @@ func _build_house() -> void:
 	var floor_theme := _resolved_theme()
 	var floor_tex_path := "res://assets/textures/env/floor_wood_pixel.png"
 	var floor_tint := Color(0.92, 0.88, 0.82)
-	if floor_theme == "clinic":
+	if floor_theme in ["clinic"]:
 		floor_tex_path = "res://assets/textures/env/floor_clinic_tile.png"
 		floor_tint = Color(0.94, 0.98, 0.98)
+	elif floor_theme in ["cryo", "lab"]:
+		floor_tex_path = "res://assets/textures/env/floor_lab_tile.png"
+		floor_tint = Color(0.88, 0.96, 1.02)
 	elif floor_theme in ["hardware", "warehouse", "power", "police"]:
 		floor_tex_path = "res://assets/textures/env/floor_industrial_concrete.png"
 		floor_tint = Color(0.88, 0.91, 0.95)
@@ -424,6 +427,12 @@ func _add_neon_signage(hh: float) -> void:
 		"clinic":
 			sign_path = "res://assets/textures/env/sign_neon_clinic.png"
 			glow_col = Color("#4ADE80")
+		"cryo":
+			sign_path = "res://assets/textures/env/sign_neon_clinic.png"
+			glow_col = Color("#22D3EE")
+		"lab":
+			sign_path = "res://assets/textures/env/sign_neon_industrial.png"
+			glow_col = Color("#38BDF8")
 		"diner":
 			sign_path = "res://assets/textures/env/sign_neon_diner.png"
 			glow_col = Color("#FB7185")
@@ -667,7 +676,13 @@ func _localized_house_label() -> String:
 		"POLICE POST": ["POLICE POST", "ĐỒN CẢNH SÁT"],
 		"WAREHOUSE": ["WAREHOUSE", "KHO HÀNG"],
 		"HARDWARE DEPOT": ["HARDWARE DEPOT", "KHO CƠ KHÍ"],
-		"POWER STATION": ["POWER STATION", "TRẠM ĐIỆN"]
+		"POWER STATION": ["POWER STATION", "TRẠM ĐIỆN"],
+		"CRYO BAY": ["CRYO BAY", "KHO ĐÔNG LẠNH"],
+		"KHO ĐÔNG LẠNH": ["CRYO BAY", "KHO ĐÔNG LẠNH"],
+		"RESEARCH LAB": ["RESEARCH LAB", "VIỆN NGHIÊN CỨU"],
+		"VIỆN NGHIÊN CỨU": ["RESEARCH LAB", "VIỆN NGHIÊN CỨU"],
+		"REACTOR CORE": ["REACTOR CORE", "LÕI PHẢN ỨNG"],
+		"LÕI PHẢN ỨNG": ["REACTOR CORE", "LÕI PHẢN ỨNG"]
 	}
 	var localized: Array = names.get(house_label, [house_label, house_label])
 	return GameData.t(localized[0], localized[1])
@@ -681,7 +696,13 @@ func _localized_loot_hint() -> String:
 		"POLICE POST": ["GUNS & ARMOR", "SÚNG & GIÁP"],
 		"WAREHOUSE": ["SCRAP & PLANKS", "PHẾ LIỆU & VÁN GỖ"],
 		"HARDWARE DEPOT": ["BIMs & EXPLOSIVES", "BIM & CHẤT NỔ"],
-		"POWER STATION": ["GENERATORS & AMMO", "MÁY PHÁT & ĐẠN"]
+		"POWER STATION": ["GENERATORS & AMMO", "MÁY PHÁT & ĐẠN"],
+		"CRYO BAY": ["MEDS & ANTIBIOTICS", "THUỐC & KHÁNG SINH"],
+		"KHO ĐÔNG LẠNH": ["MEDS & ANTIBIOTICS", "THUỐC & KHÁNG SINH"],
+		"RESEARCH LAB": ["CHEMS & PLASMA TECH", "HÓA CHẤT & VŨ KHÍ"],
+		"VIỆN NGHIÊN CỨU": ["CHEMS & PLASMA TECH", "HÓA CHẤT & VŨ KHÍ"],
+		"REACTOR CORE": ["AMMO & FUEL CELLS", "ĐẠN & PIN NĂNG LƯỢNG"],
+		"LÕI PHẢN ỨNG": ["AMMO & FUEL CELLS", "ĐẠN & PIN NĂNG LƯỢNG"]
 	}
 	var localized: Array = hints.get(house_label, [loot_hint, loot_hint])
 	return GameData.t(localized[0], localized[1])
@@ -704,6 +725,9 @@ func _house_accent_color() -> Color:
 		"HARDWARE DEPOT": return Color("#E6A85C")
 		"WAREHOUSE": return Color("#B87333")
 		"POWER STATION": return Color("#67A6B8")
+		"CRYO BAY", "KHO ĐÔNG LẠNH": return Color("#22D3EE")
+		"RESEARCH LAB", "VIỆN NGHIÊN CỨU": return Color("#38BDF8")
+		"REACTOR CORE", "LÕI PHẢN ỨNG": return Color("#67E8F9")
 		_: return accent_color if accent_color != Color("#64748B") else Color("#FFB86B")
 
 func _add_doorway_highlight(house_half_height: float) -> void:
@@ -784,7 +808,9 @@ func _resolved_theme() -> String:
 		"DINER", "QUÁN ĂN": return "diner"
 		"HARDWARE", "HARDWARE DEPOT", "CỬA HÀNG ĐỒ NGHỀ", "PHÂN PHỐI CƠ KHÍ", "KHO CƠ KHÍ": return "hardware"
 		"WAREHOUSE", "KHO HÀNG": return "warehouse"
-		"POWER STATION", "TRẠM ĐIỆN", "TRẠM ĐiỆN": return "power"
+		"POWER STATION", "REACTOR CORE", "TRẠM ĐIỆN", "TRẠM ĐiỆN", "LÕI PHẢN ỨNG": return "power"
+		"CRYO BAY", "KHO ĐÔNG LẠNH": return "cryo"
+		"RESEARCH LAB", "VIỆN NGHIÊN CỨU": return "lab"
 		"POLICE POST", "ĐỒN CẢNH SÁT": return "police"
 		_: return ""
 
@@ -895,6 +921,31 @@ func _add_thematic_props(hw: float, hh: float) -> void:
 			_add_sprite_prop("res://assets/textures/env/prop_metal_shelf.png", Vector2(-hw + 56.0, -hh + 40.0), Vector2.ONE, -3, "PoliceArmoryRack")
 			_add_sprite_prop("res://assets/textures/env/prop_table.png", Vector2(hw - 58.0, -hh + 44.0), Vector2.ONE, -3, "PoliceDispatchDesk")
 			_add_sprite_prop("res://assets/textures/env/prop_cot_bed.png", Vector2(-hw + 56.0, hh - 52.0), Vector2.ONE, -3, "PoliceCot")
+		"cryo":
+			_add_sprite_prop("res://assets/textures/env/prop_clinic_gurney.png", Vector2(-hw + 62.0, -hh + 52.0), Vector2.ONE, -3, "CryoPodGurney")
+			_add_sprite_prop("res://assets/textures/env/prop_med_cabinet.png", Vector2(hw - 42.0, -hh + 46.0), Vector2.ONE, -3, "CryoMedCabinet")
+			_add_sprite_prop("res://assets/textures/env/prop_metal_shelf.png", Vector2(-hw + 58.0, hh - 50.0), Vector2.ONE, -3, "CryoTankRack")
+			var cryo_glow := PointLight2D.new()
+			cryo_glow.texture = UITheme.radial_light_texture()
+			cryo_glow.color = Color("#22D3EE")
+			cryo_glow.energy = 0.65
+			cryo_glow.height = 60.0
+			cryo_glow.texture_scale = 1.15
+			cryo_glow.position = Vector2(0.0, -hh + 54.0)
+			add_child(cryo_glow)
+		"lab":
+			_add_sprite_prop("res://assets/textures/env/prop_metal_shelf.png", Vector2(-hw + 58.0, -hh + 42.0), Vector2.ONE, -3, "LabReagentRack")
+			_add_sprite_prop("res://assets/textures/env/prop_table.png", Vector2(hw - 58.0, -hh + 46.0), Vector2.ONE, -3, "LabAnalysisBench")
+			_add_sprite_prop("res://assets/textures/env/prop_med_cabinet.png", Vector2(-hw + 44.0, hh - 52.0), Vector2.ONE, -3, "LabBioLocker")
+			_add_sprite_prop("res://assets/textures/env/prop_generator.png", Vector2(hw - 56.0, hh - 52.0), Vector2.ONE, -3, "LabSeparator")
+			var lab_glow := PointLight2D.new()
+			lab_glow.texture = UITheme.radial_light_texture()
+			lab_glow.color = Color("#38BDF8")
+			lab_glow.energy = 0.58
+			lab_glow.height = 58.0
+			lab_glow.texture_scale = 1.1
+			lab_glow.position = Vector2(0.0, 0.0)
+			add_child(lab_glow)
 		_:
 			_add_sprite_prop("res://assets/textures/env/prop_table.png", Vector2(-hw + 54.0, -hh + 44.0), Vector2.ONE, -3, "InteriorTable")
 

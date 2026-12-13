@@ -56,6 +56,7 @@ gpu_image = (
 
 CLINIC_SPEC: Dict[str, Any] = {
     "id": "floor_clinic_tile",
+    "pack": "v3",
     "diff_rel": "assets/textures/env/floor_clinic_tile.png",
     "norm_rel": "assets/textures/normals/env/floor_clinic_tile_n.png",
     "grid_w": 64,
@@ -74,6 +75,30 @@ CLINIC_SPEC: Dict[str, Any] = {
         "lighting, zero perspective, no furniture, no blood, no borders"
     ),
 }
+
+LAB_TILE_SPEC: Dict[str, Any] = {
+    "id": "floor_lab_tile",
+    "pack": "sector12",
+    "diff_rel": "assets/textures/env/floor_lab_tile.png",
+    "norm_rel": "assets/textures/normals/env/floor_lab_tile_n.png",
+    "grid_w": 64,
+    "grid_h": 64,
+    "scale": 2,
+    "seed": 9501,
+    "target_luma": 74.0,
+    "target_std": 10.5,
+    "tint": (0.86, 0.98, 1.12),
+    "sat_keep": 0.78,
+    "n_colors": 24,
+    "norm_strength": 2.45,
+    "prompt": (
+        "Macro overhead photograph straight down at cold industrial steel and frost-dusted teal containment "
+        "laboratory floor plates with fine diamond grip wear, flat even diffuse overhead lighting, "
+        "zero perspective, no pipes, no border"
+    ),
+}
+
+TILE_SPECS: List[Dict[str, Any]] = [CLINIC_SPEC, LAB_TILE_SPEC]
 
 DECAL_SPECS: List[Dict[str, Any]] = [
     {
@@ -152,6 +177,46 @@ DECAL_SPECS: List[Dict[str, Any]] = [
             "fissure veins tapering cleanly toward tips, wide clean empty margin around all sides, no text"
         ),
     },
+    {
+        "id": "decal_bio_sludge",
+        "pack": "sector12",
+        "diff_rel": "assets/textures/env/decal_bio_sludge.png",
+        "norm_rel": "assets/textures/normals/env/decal_bio_sludge_n.png",
+        "grid_w": 48,
+        "grid_h": 32,
+        "scale": 2,
+        "gen_w": 1024,
+        "gen_h": 704,
+        "seed": 9502,
+        "n_colors": 22,
+        "norm_strength": 2.05,
+        "kind": "sludge",
+        "prompt": (
+            "Overhead top-down 16-bit pixel art single irregular leaked glowing cyan-emerald biohazard chemical "
+            "puddle spill isolated in the center on a plain flat uniform pure white background, crisp bubbly "
+            "mutagenic liquid rim with bright cyan highlights, wide empty white margin, no text"
+        ),
+    },
+    {
+        "id": "decal_cryo_frost",
+        "pack": "sector12",
+        "diff_rel": "assets/textures/env/decal_cryo_frost.png",
+        "norm_rel": "assets/textures/normals/env/decal_cryo_frost_n.png",
+        "grid_w": 40,
+        "grid_h": 28,
+        "scale": 2,
+        "gen_w": 1024,
+        "gen_h": 720,
+        "seed": 9503,
+        "n_colors": 22,
+        "norm_strength": 2.70,
+        "kind": "frost",
+        "prompt": (
+            "Overhead top-down 16-bit pixel art jagged crystalline blue-cyan frozen cryo ice patch and frozen "
+            "frost shards fanning outward isolated on a plain flat uniform dark-navy background, sharp crystal "
+            "facets with bright pale-cyan highlights, wide clean margin, no circle, no text"
+        ),
+    },
 ]
 
 
@@ -161,7 +226,7 @@ DECAL_SPECS: List[Dict[str, Any]] = [
     volumes={CACHE_DIR: vol},
     timeout=900,
 )
-def generate_surfaces_v3(only: str = "") -> Dict[str, Any]:
+def generate_surfaces_v3(only: str = "", pack: str = "v3") -> Dict[str, Any]:
     import numpy as np
     import torch
     from diffusers import FluxPipeline
@@ -303,6 +368,36 @@ def generate_surfaces_v3(only: str = "") -> Dict[str, Any]:
             cov = float(fg.mean())
             if cov < 0.08 or cov > 0.72:
                 fg = r <= (wobble * 0.80)
+        elif kind == "sludge":
+            chroma = raw_rgb.max(axis=2) - raw_rgb.min(axis=2)
+            fg = ((bg_dist > 34.0) | (chroma > 26.0)) & (fg_luma < 232.0) & (r <= (wobble * 1.08))
+            fg = binary_fill_holes(fg)
+            labeled, n_comp = label(fg)
+            if n_comp > 0:
+                counts = np.bincount(labeled.ravel())
+                counts[0] = 0
+                best_lbl = int(np.argmax(counts))
+                fg = labeled == best_lbl
+            cov = float(fg.mean())
+            if cov < 0.10 or cov > 0.72:
+                fg = r <= (wobble * 0.82)
+        elif kind == "frost":
+            fg = ((bg_dist > 38.0) | ((fg_luma - bg_luma) > 36.0)) & (r <= (wobble * 1.15))
+            fg = binary_fill_holes(fg)
+            mask_img = Image.fromarray((fg.astype(np.uint8) * 255), mode="L").resize((gw, gh), Image.Resampling.BILINEAR)
+            m_arr = np.array(mask_img, dtype=np.float32) > 120.0
+            labeled, n_comp = label(m_arr)
+            if n_comp > 0:
+                counts = np.bincount(labeled.ravel())
+                counts[0] = 0
+                keep = counts >= 4
+                keep[0] = False
+                m_arr = keep[labeled]
+            m_arr[:2, :] = False
+            m_arr[-2:, :] = False
+            m_arr[:, :2] = False
+            m_arr[:, -2:] = False
+            return binary_fill_holes(m_arr)
         else:
             # White/light-grey paper backdrop -> keep colored/shaded litter or jagged foliage clusters without halos
             chroma = raw_rgb.max(axis=2) - raw_rgb.min(axis=2)
@@ -333,18 +428,20 @@ def generate_surfaces_v3(only: str = "") -> Dict[str, Any]:
         return binary_fill_holes(m_arr)
 
     only_ids = {part.strip() for part in only.split(",") if part.strip()}
-    run_clinic = not only_ids or CLINIC_SPEC["id"] in only_ids
-    clinic_grid: Image.Image | None = None
-    clinic_meta: Dict[str, Any] = {}
+    active_tiles = [
+        s for s in TILE_SPECS
+        if (s["id"] in only_ids if only_ids else s.get("pack", "v3") == pack)
+    ]
+    tile_grids: List[Tuple[Dict[str, Any], Image.Image, Dict[str, Any]]] = []
 
-    if run_clinic:
+    for tile_spec in active_tiles:
         best_arr = None
         best_band = 999.0
         for attempt in range(3):
-            cur_seed = int(CLINIC_SPEC["seed"]) + attempt * 17
+            cur_seed = int(tile_spec["seed"]) + attempt * 17
             gen = torch.Generator(device).manual_seed(cur_seed)
             raw = pipe(
-                prompt=CLINIC_SPEC["prompt"],
+                prompt=tile_spec["prompt"],
                 width=1024,
                 height=1024,
                 num_inference_steps=4,
@@ -356,7 +453,7 @@ def generate_surfaces_v3(only: str = "") -> Dict[str, Any]:
             cluma = 0.299 * cand[:, :, 0] + 0.587 * cand[:, :, 1] + 0.114 * cand[:, :, 2]
             rm, cm = cluma.mean(axis=1), cluma.mean(axis=0)
             band = max(float(rm.max() - rm.min()), float(cm.max() - cm.min())) / max(1.0, float(cluma.mean()))
-            print(f"[modal_surfaces_v3] {CLINIC_SPEC['id']} seed={cur_seed} band_variation={band:.3f}")
+            print(f"[modal_surfaces_v3] {tile_spec['id']} seed={cur_seed} band_variation={band:.3f}")
             if band < best_band:
                 best_band = band
                 best_arr = cand
@@ -366,20 +463,20 @@ def generate_surfaces_v3(only: str = "") -> Dict[str, Any]:
         wrapped = Image.fromarray(best_arr.astype(np.uint8), mode="RGB")
         wrapped = ImageEnhance.Contrast(wrapped).enhance(1.16)
         wrapped = ImageEnhance.Sharpness(wrapped).enhance(1.20)
-        small = wrapped.resize((CLINIC_SPEC["grid_w"], CLINIC_SPEC["grid_h"]), Image.Resampling.LANCZOS)
+        small = wrapped.resize((tile_spec["grid_w"], tile_spec["grid_h"]), Image.Resampling.LANCZOS)
         arr = np.array(small, dtype=np.float32)
 
         luma = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
         cur_mean = max(12.0, float(luma.mean()))
         cur_std = max(2.0, float(luma.std()))
-        l_adj = (luma - cur_mean) * np.clip(float(CLINIC_SPEC["target_std"]) / cur_std, 0.70, 1.45) + float(
-            CLINIC_SPEC["target_luma"]
+        l_adj = (luma - cur_mean) * np.clip(float(tile_spec["target_std"]) / cur_std, 0.70, 1.45) + float(
+            tile_spec["target_luma"]
         )
-        l_adj = np.clip(l_adj, 48.0, 132.0)
+        l_adj = np.clip(l_adj, 44.0, 132.0)
         arr = arr * (l_adj / np.maximum(luma, 1.0))[:, :, None]
         l_now = (0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2])[:, :, None]
-        arr = l_now + (arr - l_now) * float(CLINIC_SPEC["sat_keep"])
-        tr, tg, tb = CLINIC_SPEC["tint"]
+        arr = l_now + (arr - l_now) * float(tile_spec["sat_keep"])
+        tr, tg, tb = tile_spec["tint"]
         arr[:, :, 0] *= tr
         arr[:, :, 1] *= tg
         arr[:, :, 2] *= tb
@@ -390,14 +487,17 @@ def generate_surfaces_v3(only: str = "") -> Dict[str, Any]:
         ey = 0.5 * (arr[0, :, :] + arr[-1, :, :])
         arr[0, :, :], arr[-1, :, :] = ey, ey
 
-        clinic_grid = Image.fromarray(np.clip(arr, 44, 134).astype(np.uint8), mode="RGB").quantize(
-            colors=int(CLINIC_SPEC["n_colors"]),
+        t_grid = Image.fromarray(np.clip(arr, 42, 134).astype(np.uint8), mode="RGB").quantize(
+            colors=int(tile_spec["n_colors"]),
             method=Image.Quantize.MEDIANCUT,
             dither=Image.Dither.NONE,
         ).convert("RGB")
-        clinic_meta = {"band_variation": round(best_band, 4)}
+        tile_grids.append((tile_spec, t_grid, {"band_variation": round(best_band, 4)}))
 
-    active_decals = [s for s in DECAL_SPECS if not only_ids or s["id"] in only_ids]
+    active_decals = [
+        s for s in DECAL_SPECS
+        if (s["id"] in only_ids if only_ids else s.get("pack", "v3") == pack)
+    ]
     decal_raw: List[Tuple[Dict[str, Any], Image.Image]] = []
     for spec in active_decals:
         gen = torch.Generator(device).manual_seed(int(spec["seed"]))
@@ -448,6 +548,22 @@ def generate_surfaces_v3(only: str = "") -> Dict[str, Any]:
             rgb_arr[:, :, 0] *= 0.88
             rgb_arr[:, :, 1] *= 1.08
             rgb_arr[:, :, 2] *= 0.82
+        elif kind == "sludge":
+            luma = 0.299 * rgb_arr[:, :, 0] + 0.587 * rgb_arr[:, :, 1] + 0.114 * rgb_arr[:, :, 2]
+            in_l = luma[fg_mask] if fg_mask.any() else luma.ravel()
+            lo, hi = float(np.percentile(in_l, 8)), float(np.percentile(in_l, 92))
+            norm_l = np.clip((luma - lo) / max(8.0, hi - lo), 0.0, 1.0)
+            styled = np.zeros_like(rgb_arr)
+            styled[:, :, 0] = 10.0 + norm_l * 24.0
+            styled[:, :, 1] = 85.0 + norm_l * 135.0
+            styled[:, :, 2] = 95.0 + norm_l * 125.0
+            rgb_arr = styled
+        elif kind == "frost":
+            styled = ImageEnhance.Contrast(Image.fromarray(rgb_arr.astype(np.uint8), mode="RGB")).enhance(1.24)
+            rgb_arr = np.array(styled, dtype=np.float32)
+            rgb_arr[:, :, 0] *= 0.80
+            rgb_arr[:, :, 1] *= 1.04
+            rgb_arr[:, :, 2] *= 1.18
         else:
             styled = ImageEnhance.Contrast(Image.fromarray(rgb_arr.astype(np.uint8), mode="RGB")).enhance(1.20)
             rgb_arr = np.array(styled, dtype=np.float32)
@@ -459,12 +575,12 @@ def generate_surfaces_v3(only: str = "") -> Dict[str, Any]:
             dither=Image.Dither.NONE,
         ).convert("RGB")
         q_rgb = np.array(q_fg, dtype=np.uint8)
-        if kind in ("trash", "foliage"):
+        if kind in ("trash", "foliage", "frost"):
             rim = fg_mask & (~binary_erosion(fg_mask, iterations=1))
             q_rgb[rim] = np.clip(q_rgb[rim].astype(np.float32) * 0.55, 14, 175).astype(np.uint8)
-        elif kind == "oil":
+        elif kind in ("oil", "sludge"):
             rim = fg_mask & (~binary_erosion(fg_mask, iterations=1))
-            q_rgb[rim] = np.array([12, 15, 22], dtype=np.uint8)
+            q_rgb[rim] = np.array([10, 42, 48] if kind == "sludge" else [12, 15, 22], dtype=np.uint8)
 
         rgba_arr = np.zeros((gh, gw, 4), dtype=np.uint8)
         rgba_arr[:, :, :3] = np.where(fg_mask[:, :, None], q_rgb, 0)
@@ -543,13 +659,13 @@ def generate_surfaces_v3(only: str = "") -> Dict[str, Any]:
 
     outputs: List[Dict[str, Any]] = []
 
-    if clinic_grid is not None:
-        gw, gh = clinic_grid.size
-        sc = int(CLINIC_SPEC["scale"])
+    for tile_spec, tile_grid, tile_meta in tile_grids:
+        gw, gh = tile_grid.size
+        sc = int(tile_spec["scale"])
         tiled = Image.new("RGB", (gw * 3, gh * 3))
         for ty in range(3):
             for tx in range(3):
-                tiled.paste(clinic_grid, (tx * gw, ty * gh))
+                tiled.paste(tile_grid, (tx * gw, ty * gh))
         infer_sc = max(1, 256 // max(gw, gh))
         tiled_in = tiled.resize((tiled.width * infer_sc, tiled.height * infer_sc), Image.Resampling.NEAREST) if infer_sc > 1 else tiled
         depth_full = _predict_depth(tiled_in)
@@ -559,15 +675,15 @@ def generate_surfaces_v3(only: str = "") -> Dict[str, Any]:
         neural_h = neural_h - gaussian_filter(neural_h, sigma=max(8.0, gw * 0.14), mode="reflect")
         neural_h = _norm01(gaussian_filter(neural_h, sigma=1.0, mode="wrap"))
 
-        qf = np.array(clinic_grid, dtype=np.float32)
+        qf = np.array(tile_grid, dtype=np.float32)
         micro_h = _norm01(0.299 * qf[:, :, 0] + 0.587 * qf[:, :, 1] + 0.114 * qf[:, :, 2])
         yy_m, xx_m = np.mgrid[0:gh, 0:gw]
         d_edge = np.minimum(np.minimum(xx_m, gw - 1 - xx_m), np.minimum(yy_m, gh - 1 - yy_m)).astype(np.float32)
         w_neu = 0.5 - 0.5 * np.cos(np.pi * np.clip((d_edge - 3.0) / 8.0, 0.0, 1.0))
         height_grid = _norm01((0.35 * w_neu) * neural_h + (1.0 - 0.35 * w_neu) * micro_h)
 
-        norm_grid = _heights_to_normal(height_grid, tileable=True, strength=float(CLINIC_SPEC["norm_strength"]), alpha_mask=None)
-        diff_out = clinic_grid.resize((gw * sc, gh * sc), Image.Resampling.NEAREST)
+        norm_grid = _heights_to_normal(height_grid, tileable=True, strength=float(tile_spec["norm_strength"]), alpha_mask=None)
+        diff_out = tile_grid.resize((gw * sc, gh * sc), Image.Resampling.NEAREST)
         norm_out = norm_grid.resize((gw * sc, gh * sc), Image.Resampling.NEAREST)
 
         d_arr = np.array(diff_out, dtype=np.float32)
@@ -576,9 +692,9 @@ def generate_surfaces_v3(only: str = "") -> Dict[str, Any]:
         diff_out.save(dbuf, "PNG", optimize=True)
         norm_out.save(nbuf, "PNG", optimize=True)
         outputs.append({
-            "id": CLINIC_SPEC["id"],
-            "diff_rel": CLINIC_SPEC["diff_rel"],
-            "norm_rel": CLINIC_SPEC["norm_rel"],
+            "id": tile_spec["id"],
+            "diff_rel": tile_spec["diff_rel"],
+            "norm_rel": tile_spec["norm_rel"],
             "diffuse_bytes": dbuf.getvalue(),
             "normal_bytes": nbuf.getvalue(),
             "metrics": {
@@ -586,7 +702,7 @@ def generate_surfaces_v3(only: str = "") -> Dict[str, Any]:
                 "luma_mean": round(float(dl.mean()), 2),
                 "seam_lr": round(float(np.abs(dl[:, 0] - dl[:, -1]).mean()), 4),
                 "seam_tb": round(float(np.abs(dl[0, :] - dl[-1, :]).mean()), 4),
-                **clinic_meta,
+                **tile_meta,
             },
         })
 
@@ -643,11 +759,12 @@ def generate_surfaces_v3(only: str = "") -> Dict[str, Any]:
     return {"outputs": outputs}
 
 
-def _build_preview(repo_root: Path) -> Path:
+def _build_preview(repo_root: Path, pack: str = "v3") -> Path:
     import numpy as np
     from PIL import Image, ImageDraw, ImageFont
 
-    all_specs = [CLINIC_SPEC] + DECAL_SPECS
+    tile_ids = {s["id"] for s in TILE_SPECS}
+    all_specs = [s for s in (TILE_SPECS + DECAL_SPECS) if s.get("pack", "v3") == pack]
     cell_w, cell_h = 220, 160
     cols = 3
     rows = len(all_specs)
@@ -679,7 +796,7 @@ def _build_preview(repo_root: Path) -> Path:
     for r_idx, spec in enumerate(all_specs):
         diff = Image.open(repo_root / spec["diff_rel"]).convert("RGBA")
         norm = Image.open(repo_root / spec["norm_rel"]).convert("RGB")
-        if spec["id"] == CLINIC_SPEC["id"]:
+        if spec["id"] in tile_ids:
             d_view = Image.new("RGBA", (diff.width * 2, diff.height * 2))
             n_view = Image.new("RGB", (norm.width * 2, norm.height * 2))
             for ty in range(2):
@@ -707,17 +824,18 @@ def _build_preview(repo_root: Path) -> Path:
             py = y0 + 16 + (cell_h - fit.height) // 2
             sheet.paste(fit, (px, py))
 
-    out_path = repo_root / "tools/ai_dev/out/surfaces_v3_preview.png"
+    preview_name = "sector12_art_preview.png" if pack == "sector12" else "surfaces_v3_preview.png"
+    out_path = repo_root / "tools/ai_dev/out" / preview_name
     out_path.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(out_path, "PNG", optimize=True)
     return out_path
 
 
 @app.local_entrypoint()
-def main(only: str = "") -> None:
+def main(only: str = "", pack: str = "v3") -> None:
     repo_root = Path(__file__).resolve().parents[2]
-    print(f"Dispatching Modal Pipeline #6 ({only or 'all 5 surfaces/decals'} + normal maps) to Modal L40S...")
-    res = generate_surfaces_v3.remote(only=only)
+    print(f"Dispatching Modal Surfaces Generator (pack={pack}, {only or 'all matching'} + normal maps) to Modal L40S...")
+    res = generate_surfaces_v3.remote(only=only, pack=pack)
     for item in res["outputs"]:
         dp = repo_root / item["diff_rel"]
         np_path = repo_root / item["norm_rel"]
@@ -726,5 +844,5 @@ def main(only: str = "") -> None:
         dp.write_bytes(item["diffuse_bytes"])
         np_path.write_bytes(item["normal_bytes"])
         print(f"  [OK] {item['id']}: {item['metrics']}")
-    preview = _build_preview(repo_root)
+    preview = _build_preview(repo_root, pack=pack)
     print(f"Saved preview contact sheet: {preview.relative_to(repo_root)}")

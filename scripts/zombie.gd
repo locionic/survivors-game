@@ -162,6 +162,10 @@ func _configure_kind() -> void:
 		"screamer":
 			max_hp = 22.0; speed = 118.0; contact_dmg = 7.0; xp_drop = 16.0; gold_drop = 6
 			sf_id = "zombie_screamer" if ResourceLoader.exists("res://assets/textures/custom/zombie_screamer_spriteframes.tres") else "zombie_runner"
+		"cryo_boss":
+			is_boss = true
+			max_hp = 1150.0; speed = 98.0; contact_dmg = 28.0; xp_drop = 140.0; gold_drop = 52
+			sf_id = "cryo_boss" if ResourceLoader.exists("res://assets/textures/custom/cryo_boss_spriteframes.tres") else "night_boss"
 		"juggernaut_boss":
 			is_boss = true
 			max_hp = 1250.0; speed = 72.0; contact_dmg = 32.0; xp_drop = 150.0; gold_drop = 55
@@ -179,7 +183,7 @@ func _configure_kind() -> void:
 		_apply_zombie_spriteframes(sprite, sf_id)
 
 func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
-	if sf_id in ["night_boss", "juggernaut_boss"]:
+	if sf_id in ["night_boss", "juggernaut_boss", "cryo_boss"]:
 		var boss_sf_path := "res://assets/textures/custom/%s_spriteframes.tres" % sf_id
 		if not ResourceLoader.exists(boss_sf_path):
 			boss_sf_path = "res://assets/textures/custom/night_boss_spriteframes.tres"
@@ -190,19 +194,23 @@ func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
 			return
 		sp.sprite_frames = load(boss_sf_path) as SpriteFrames
 		sp.modulate = Color.WHITE
+		var existing_glow := get_node_or_null("BossBioGlow")
+		if is_instance_valid(existing_glow):
+			existing_glow.queue_free()
 		var boss_glow := PointLight2D.new()
 		boss_glow.name = "BossBioGlow"
 		boss_glow.texture = UITheme.radial_light_texture()
-		boss_glow.texture_scale = 1.6
-		boss_glow.color = Color("#4ADE80")
-		boss_glow.energy = 0.65
+		boss_glow.texture_scale = 1.45
+		boss_glow.color = Color("#22D3EE") if kind == "cryo_boss" else (Color("#F97316") if kind == "juggernaut_boss" else Color("#4ADE80"))
+		boss_glow.energy = 0.52
 		boss_glow.blend_mode = Light2D.BLEND_MODE_ADD
 		boss_glow.range_z_min = -20
 		boss_glow.range_z_max = 250
-		boss_glow.position = Vector2(0.0, -24.0)
+		boss_glow.position = Vector2(0.0, -22.0)
 		add_child(boss_glow)
-		sp.scale = Vector2(1.32, 1.32) if kind == "alpha" else (Vector2(1.85, 1.85) if kind == "juggernaut_boss" else Vector2(1.65, 1.65))
-		sp.position = Vector2(0.0, -40.0 if kind == "alpha" else -50.0)
+		# Boss atlases already bake 128x128px geometry (2x standard zombie grids); crisp ~1.05x scaling preserves clean texels.
+		sp.scale = Vector2(0.86, 0.86) if kind == "alpha" else (Vector2(1.08, 1.08) if kind == "juggernaut_boss" else (Vector2(1.06, 1.06) if kind == "cryo_boss" else Vector2(1.04, 1.04)))
+		sp.position = Vector2(0.0, -32.0 if kind == "alpha" else -42.0)
 		sp.flip_h = false
 		sp.visible = true
 		sp.play("walk_right")
@@ -1280,79 +1288,92 @@ func _spawn_toxic_puddle(pos: Vector2) -> void:
 	tw.tween_property(puddle, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(puddle.queue_free)
 
+func _trigger_boss_slam(player: Node2D, slam_radius: float, dmg: float, ring_col: Color, hit_barricades: bool, chill_target: bool) -> void:
+	_boss_slamming = true
+	var slam_pos := global_position
+	var arena := get_tree().current_scene
+	var outer_ring := Line2D.new()
+	outer_ring.width = 3.0
+	outer_ring.default_color = Color(ring_col.r, ring_col.g, ring_col.b, 0.92)
+	outer_ring.closed = true
+	for i in range(36):
+		outer_ring.add_point(Vector2.from_angle((TAU / 36.0) * float(i)) * slam_radius)
+	outer_ring.global_position = slam_pos
+	outer_ring.z_index = -2
+	arena.add_child(outer_ring)
+
+	var fill_disk := Polygon2D.new()
+	var fpts := PackedVector2Array()
+	for i in range(32):
+		fpts.append(Vector2.from_angle((TAU / 32.0) * float(i)) * slam_radius)
+	fill_disk.polygon = fpts
+	fill_disk.color = Color(ring_col.r, ring_col.g, ring_col.b, 0.28)
+	fill_disk.scale = Vector2(0.15, 0.15)
+	fill_disk.global_position = slam_pos
+	fill_disk.z_index = -2
+	arena.add_child(fill_disk)
+
+	var dur := 0.68
+	var tw := fill_disk.create_tween()
+	tw.tween_property(fill_disk, "scale", Vector2.ONE, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(fill_disk, "color:a", 0.56, dur)
+	tw.tween_callback(func():
+		if is_instance_valid(outer_ring):
+			outer_ring.queue_free()
+		if is_instance_valid(fill_disk):
+			fill_disk.queue_free()
+		_boss_slamming = false
+		if is_dead:
+			return
+		SoundFX.play("explosion", 0.14, -1.5 if hit_barricades else -3.0)
+		if is_instance_valid(arena):
+			if arena.has_method("add_screen_shake"):
+				arena.add_screen_shake(15.0 if hit_barricades else 12.0)
+			if arena.has_method("spawn_boss_slam_vfx"):
+				arena.spawn_boss_slam_vfx(slam_pos, slam_radius, ring_col, kind == "cryo_boss")
+		if is_instance_valid(player) and player.global_position.distance_to(slam_pos) <= slam_radius + 5.0:
+			if player.has_method("take_damage"):
+				player.take_damage(dmg)
+			if chill_target:
+				if player.has_method("apply_cryo_chill"):
+					player.apply_cryo_chill(2.4)
+				FloatingText.spawn(player.global_position + Vector2(0.0, -34.0), GameData.t("CRYO CHILL!", "ĐÓNG BĂNG!"), Color("#22D3EE"), 13)
+		if hit_barricades:
+			for barricade in get_tree().get_nodes_in_group("barricades"):
+				if is_instance_valid(barricade) and barricade.global_position.distance_to(slam_pos) <= slam_radius + 5.0 and barricade.has_method("take_damage"):
+					barricade.take_damage(85.0)
+	)
+
 func _process_boss_attacks(delta: float, player: Node2D, to_p: Vector2, dist: float) -> void:
 	if _boss_slamming or _boss_charge_t > 0.0:
+		if _boss_charge_t > 0.0 and Engine.get_process_frames() % 4 == 0:
+			var arena := get_tree().current_scene
+			if arena and arena.has_method("spawn_impact_sparks"):
+				var trail_col := Color("#22D3EE") if kind == "cryo_boss" else (Color("#F97316") if kind == "juggernaut_boss" else Color("#4ADE80"))
+				arena.spawn_impact_sparks(global_position, _boss_charge_dir, trail_col, 2)
 		return
 	_boss_cd -= delta
 	if _boss_cd > 0.0:
 		return
-	_boss_cd = 3.6
+	_boss_cd = 3.5
 	if kind == "juggernaut_boss":
 		if dist < 190.0:
-			_boss_slamming = true
-			var slam_pos := global_position
-			var ring := Polygon2D.new()
-			var pts := PackedVector2Array()
-			for i in range(32):
-				pts.append(Vector2.from_angle((TAU / 32.0) * float(i)) * 180.0)
-			ring.polygon = pts
-			ring.color = Color(1.0, 0.38, 0.12, 0.50)
-			ring.global_position = slam_pos
-			ring.z_index = -2
-			get_tree().current_scene.add_child(ring)
-			var tw := ring.create_tween()
-			tw.tween_property(ring, "scale", Vector2(1.25, 1.25), 0.65)
-			tw.parallel().tween_property(ring, "color:a", 0.0, 0.65)
-			tw.tween_callback(func():
-				if is_instance_valid(ring):
-					ring.queue_free()
-				_boss_slamming = false
-				if is_dead:
-					return
-				SoundFX.play("explosion", 0.16, -2.0)
-				var arena := get_tree().current_scene
-				if arena and arena.has_method("add_screen_shake"):
-					arena.add_screen_shake(16.0)
-				if is_instance_valid(player) and player.global_position.distance_to(slam_pos) <= 185.0:
-					if player.has_method("take_damage"):
-						player.take_damage(contact_dmg * 1.5)
-				for barricade in get_tree().get_nodes_in_group("barricades"):
-					if is_instance_valid(barricade) and barricade.global_position.distance_to(slam_pos) <= 185.0 and barricade.has_method("take_damage"):
-						barricade.take_damage(85.0)
-			)
+			_trigger_boss_slam(player, 180.0, contact_dmg * 1.5, Color("#F97316"), true, false)
 			return
 		_boss_charge_dir = to_p.normalized() if dist > 1.0 else Vector2.RIGHT
 		_boss_charge_t = 0.78
 		SoundFX.play("juggernaut_charge", 0.10, -4.0)
 		return
+	if kind == "cryo_boss":
+		if dist < 175.0:
+			_trigger_boss_slam(player, 165.0, contact_dmg * 1.35, Color("#22D3EE"), false, true)
+			return
+		_boss_charge_dir = to_p.normalized() if dist > 1.0 else Vector2.RIGHT
+		_boss_charge_t = 0.68
+		SoundFX.play("zombie_groan", 0.10, -2.0, 1.18)
+		return
 	if dist < 145.0:
-		_boss_slamming = true
-		var slam_pos := global_position
-		var ring := Polygon2D.new()
-		var pts := PackedVector2Array()
-		for i in range(24):
-			pts.append(Vector2.from_angle((TAU / 24.0) * float(i)) * 120.0)
-		ring.polygon = pts
-		ring.color = Color(0.94, 0.27, 0.27, 0.38)
-		ring.global_position = slam_pos
-		ring.z_index = -2
-		get_tree().current_scene.add_child(ring)
-		var tw := ring.create_tween()
-		tw.tween_property(ring, "color:a", 0.72, 0.75)
-		tw.tween_callback(func():
-			if is_instance_valid(ring):
-				ring.queue_free()
-			_boss_slamming = false
-			if is_dead:
-				return
-			SoundFX.play("explosion", 0.08, 0.0)
-			var arena := get_tree().current_scene
-			if arena and arena.has_method("add_screen_shake"):
-				arena.add_screen_shake(12.0)
-			if is_instance_valid(player) and player.global_position.distance_to(slam_pos) <= 125.0:
-				if player.has_method("take_damage"):
-					player.take_damage(30.0)
-		)
+		_trigger_boss_slam(player, 125.0, 30.0, Color("#EF4444"), false, false)
 	else:
 		_boss_charge_dir = to_p.normalized() if dist > 1.0 else Vector2.RIGHT
 		_boss_charge_t = 0.55
@@ -1494,6 +1515,7 @@ func _die() -> void:
 		arena._on_zombie_killed()
 	GameData.run_kills += 1
 	GameData.total_kills += 1
+	GameData.record_zombie_kill(kind)
 	if randf() < 0.45:
 		SoundFX.play("zombie_death", 0.14, -6.0)
 
@@ -1506,7 +1528,7 @@ func _die() -> void:
 				Vector2(-10, -4), Vector2(-3, -11), Vector2(8, -7),
 				Vector2(12, 3), Vector2(3, 10), Vector2(-9, 7)
 			])
-			splat.color = Color(0.28, 0.55, 0.18, 0.55) if kind == "bloater" else Color(0.55, 0.07, 0.09, 0.52)
+			splat.color = Color(0.14, 0.72, 0.88, 0.56) if kind == "cryo_boss" else (Color(0.28, 0.55, 0.18, 0.55) if kind == "bloater" else Color(0.55, 0.07, 0.09, 0.52))
 			splat.global_position = global_position
 			splat.rotation = randf() * TAU
 			splat.scale = Vector2(1.8, 1.8) if is_boss else Vector2(randf_range(0.75, 1.25), randf_range(0.75, 1.25))

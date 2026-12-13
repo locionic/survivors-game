@@ -660,8 +660,8 @@ func _build_ui() -> void:
 	boss_panel = PanelContainer.new()
 	boss_panel.visible = false
 	boss_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	boss_panel.offset_left = -148
-	boss_panel.offset_right = 148
+	boss_panel.offset_left = -132
+	boss_panel.offset_right = 132
 	boss_panel.offset_top = 46
 	boss_panel.offset_bottom = 78
 	boss_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.CRIMSON, 6, 1))
@@ -682,7 +682,7 @@ func _build_ui() -> void:
 	boss_vb.add_child(boss_lbl)
 
 	boss_bar = ProgressBar.new()
-	boss_bar.custom_minimum_size = Vector2(268, 9)
+	boss_bar.custom_minimum_size = Vector2(236, 9)
 	boss_bar.show_percentage = false
 	var bf := StyleBoxFlat.new()
 	bf.bg_color = UITheme.CRIMSON
@@ -1259,15 +1259,39 @@ func update_wave_overtime(wave_num: int) -> void:
 	timer_lbl.text = GameData.t("DEFEAT THE BOSS!", "HẠ GỤC TRÙM!")
 	timer_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
 
-func update_boss_bar(active: bool, cur: float, max_hp: float) -> void:
+func update_boss_bar(active: bool, cur: float, max_hp: float, boss_kind: String = "") -> void:
 	if not boss_panel:
 		return
 	boss_panel.visible = active
 	if active:
 		boss_bar.max_value = max_hp
 		boss_bar.value = cur
-		var b_name := GameData.t("ALPHA BRUTE", "TRÙM ALPHA") if GameData.current_wave == 1 else "BIO-TITAN"
+		var b_name := ""
+		var accent := UITheme.CRIMSON
+		match boss_kind:
+			"cryo_boss":
+				b_name = GameData.t("CRYO-STALKER", "CRYO-STALKER")
+				accent = Color("#22D3EE")
+			"juggernaut_boss":
+				b_name = GameData.t("JUGGERNAUT", "JUGGERNAUT")
+				accent = Color("#F97316")
+			"alpha":
+				b_name = GameData.t("ALPHA BRUTE", "TRÙM ALPHA")
+				accent = UITheme.AMBER
+			"boss":
+				b_name = GameData.t("APEX BIO-TITAN", "BIO-TITAN TỐI THƯỢNG")
+			_:
+				b_name = GameData.t("ALPHA BRUTE", "TRÙM ALPHA") if GameData.current_wave == 1 else GameData.get_final_boss_name().to_upper()
+				if GameData.current_wave > 1 and GameData.selected_district == "quarantine_lab":
+					accent = Color("#22D3EE")
 		boss_lbl.text = "%s  —  %d / %d" % [b_name, int(ceil(cur)), int(ceil(max_hp))]
+		boss_lbl.add_theme_color_override("font_color", accent)
+		var b_fill := boss_bar.get_theme_stylebox("fill") as StyleBoxFlat
+		if b_fill:
+			b_fill.bg_color = accent
+		var b_sb := boss_panel.get_theme_stylebox("panel") as StyleBoxFlat
+		if b_sb:
+			b_sb.border_color = Color(accent.r, accent.g, accent.b, 0.85)
 
 func show_radio_dispatch(speaker: String, message: String, accent: Color = UITheme.AMBER) -> void:
 	if not is_instance_valid(_radio_panel):
@@ -1613,9 +1637,14 @@ func update_survival_resources() -> void:
 	]
 	heal_slot_lbl.text = GameData.t("Q  HEAL\nBANDAGE x%d", "Q  HỒI MÁU\nBĂNG GẠC x%d") % GameData.bandage_count
 
-func update_rescue_objective(display_name: String) -> void:
+func update_rescue_objective(display_name: String, accent: Color = UITheme.AMBER) -> void:
 	rescue_panel.visible = not display_name.is_empty()
 	rescue_lbl.text = GameData.t("RESCUE: %s", "GIẢI CỨU: %s") % display_name if not display_name.is_empty() else ""
+	if not display_name.is_empty():
+		rescue_lbl.add_theme_color_override("font_color", accent)
+		var sb := rescue_panel.get_theme_stylebox("panel") as StyleBoxFlat
+		if sb:
+			sb.border_color = Color(accent.r, accent.g, accent.b, 0.85)
 
 func toggle_minimap() -> void:
 	_minimap_enabled = not _minimap_enabled
@@ -1902,7 +1931,7 @@ func show_touch_controls(active: bool = true) -> void:
 
 func build_run_share_card(victory: bool) -> String:
 	var seed_tag := ("DAILY %s" % GameData.daily_seed_label) if GameData.is_daily_outbreak else ("SEED #%d" % GameData.run_seed)
-	var district_tag := "Sector 9 Industrial" if GameData.selected_district == "industrial_yard" else "Sector 7 Suburbs"
+	var district_tag := "Sector 12 Cryo Lab" if GameData.selected_district == "quarantine_lab" else ("Sector 9 Industrial" if GameData.selected_district == "industrial_yard" else "Sector 7 Suburbs")
 	var op_name := str(GameData.get_operator_data().get("name", GameData.selected_operator.to_upper()))
 	var outcome := "SURVIVED" if victory else "FALLEN"
 	var saved_count := 0
@@ -2032,7 +2061,7 @@ func _build_run_card_image() -> Image:
 			img.blit_rect(p_copy, Rect2i(0, 0, 100, 100), Vector2i(24, 82))
 
 	var op_name := str(GameData.get_operator_data().get("name", GameData.selected_operator.to_upper()))
-	var district_tag := "SECTOR 9 INDUSTRIAL" if GameData.selected_district == "industrial_yard" else "SECTOR 7 SUBURBS"
+	var district_tag := "SECTOR 12 CRYO LAB" if GameData.selected_district == "quarantine_lab" else ("SECTOR 9 INDUSTRIAL" if GameData.selected_district == "industrial_yard" else "SECTOR 7 SUBURBS")
 	_draw_card_text(img, 144, 82, op_name, text_col, 2)
 	_draw_card_text(img, 144, 104, district_tag, muted_col, 2)
 

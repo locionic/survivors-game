@@ -25,13 +25,15 @@ var _metrics: Dictionary = {
 	"extraction_victory": false,
 	"endless_wave_reached": 0,
 	"industrial_yard_verified": false,
+	"quarantine_lab_verified": false,
+	"codex_tabs_verified": false,
 	"normal_death_and_revive_ok": false,
 	"doorway_collisions": [],
 	"ui_overlaps": [],
 	"character_scale_check": {},
 	"animation_audit": {},
 	"weapon_switch_audit": {},
-	"map_buildings_visited": {"sector_7": [], "industrial_yard": []},
+	"map_buildings_visited": {"sector_7": [], "industrial_yard": [], "quarantine_lab": []},
 }
 var _can_capture: bool = false
 
@@ -461,6 +463,7 @@ func _ready() -> void:
 	var saved_total_containers := GameData.total_containers_searched
 	var saved_total_barricades := GameData.total_barricades_built
 	var saved_intel: Array[String] = GameData.unlocked_intel_logs.duplicate()
+	var saved_kills_by_kind: Dictionary = GameData.zombie_kills_by_kind.duplicate(true)
 	var saved_daily := GameData.is_daily_outbreak
 	var saved_intro := GameData.intro_seen
 
@@ -784,6 +787,43 @@ func _ready() -> void:
 	_metrics["industrial_yard_verified"] = true
 
 	# ---------------------------------------------------------
+	# 6B. SECTOR 12 — FLOODED QUARANTINE LAB + CRYO-STALKER + CODEX
+	# ---------------------------------------------------------
+	GameData.selected_district = "quarantine_lab"
+	GameData.selected_operator = "medic"
+	GameData.configure_run_seed(false, 20261213)
+	arena._start_run()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert(not arena.lobby.visible, "_start_run on Sector 12 must hide TitleLobby")
+	arena.player.set_god_mode(true)
+	_audit_map_doorways(arena, "quarantine_lab")
+	arena._sync_boss_and_nav_hud()
+	_audit_hud_ui(arena.hud, "s12_day_hud")
+	await _tour_all_buildings(arena, "s12")
+
+	GameData.current_wave = 10
+	arena._begin_horde_phase()
+	arena.phase_time_left = 17.0
+	arena._process(0.05)
+	var cryo: Zombie = arena._get_live_boss() as Zombie
+	assert(is_instance_valid(cryo) and cryo.kind == "cryo_boss", "Sector 12 Wave 10 boss must be cryo_boss")
+	cryo.global_position = arena.player.global_position + Vector2(120.0, 0.0)
+	arena._sync_boss_and_nav_hud()
+	assert("CRYO-STALKER" in arena.hud.boss_lbl.text, "Sector 12 boss HUD must show CRYO-STALKER")
+	arena.spawn_boss_slam_vfx(cryo.global_position, 165.0, Color("#22D3EE"), true)
+	await _record_frame("s12_night_cryoboss", "Sector 12 Night — Cryo-Stalker Boss & Slam VFX", 3)
+	_kill_all_live_zombies(arena)
+	_metrics["quarantine_lab_verified"] = true
+
+	arena.lobby.story_modal.show_intel_codex(true, "bestiary")
+	assert(not arena.lobby.story_modal.codex_detail_body.text.is_empty(), "Bestiary Codex must render in soak playtest")
+	arena.lobby.story_modal.show_intel_codex(true, "arsenal")
+	assert(not arena.lobby.story_modal.codex_detail_body.text.is_empty(), "Arsenal Codex must render in soak playtest")
+	arena.lobby.story_modal._close()
+	_metrics["codex_tabs_verified"] = true
+
+	# ---------------------------------------------------------
 	# 7. NORMAL-MODE DAMAGE, DEATH & SECOND WIND REVIVE (GOD MODE OFF)
 	# ---------------------------------------------------------
 	arena.player.set_god_mode(false)
@@ -830,6 +870,7 @@ func _ready() -> void:
 	GameData.total_containers_searched = saved_total_containers
 	GameData.total_barricades_built = saved_total_barricades
 	GameData.unlocked_intel_logs = saved_intel
+	GameData.zombie_kills_by_kind = saved_kills_by_kind
 	GameData.is_daily_outbreak = saved_daily
 	GameData.intro_seen = saved_intro
 	GameData.save_game()

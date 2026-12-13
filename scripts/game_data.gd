@@ -218,11 +218,16 @@ var pending_start_bandages: int = 0
 var pending_start_planks: int = 0
 var noiseRating: float = 0.0
 var noiseDecayPause: float = 0.0
+var zombie_kills_by_kind: Dictionary = {
+	"walker": 0, "runner": 0, "bloater": 0, "spitter": 0,
+	"breacher": 0, "screamer": 0, "alpha": 0, "boss": 0,
+	"juggernaut_boss": 0, "cryo_boss": 0
+}
 var rescued_survivors: Dictionary = {"vance": false, "ash": false, "kuro": false}
 var abandoned_survivor_ids: Array[String] = []
 var selected_sector: String = "sector7"
 var selected_district: String = "sector_7"
-var best_wave_by_district: Dictionary = {"sector_7": 0, "industrial_yard": 0}
+var best_wave_by_district: Dictionary = {"sector_7": 0, "industrial_yard": 0, "quarantine_lab": 0}
 var endless_mode: bool = false
 var barricade_kit_count: int = 0
 var unlocked_intel_logs: Array[String] = []
@@ -297,6 +302,28 @@ const DISTRICTS: Dictionary = {
 			{"pos": [360, 310], "size": [270, 210], "label_en": "POWER STATION", "label_vi": "TRẠM ĐIỆN", "hint_en": "GENERATORS & AMMO", "hint_vi": "MÁY PHÁT & ĐẠN", "theme": "power", "roof": "#33444D"}
 		],
 		"barrel_spots": [[-260, 20], [210, -90], [-55, 240], [420, 80], [-430, 380], [40, -380]]
+	},
+	"quarantine_lab": {
+		"id": "quarantine_lab",
+		"name_en": "SECTOR 12 — CRYO LAB",
+		"name_vi": "KHU 12 — PHÒNG THÍ NGHIỆM",
+		"summary_en": "Flooded cryo-lab • toxic leaks • med & tech bias",
+		"summary_vi": "Phòng lab ngập nước • khí độc • thiên về y tế & công nghệ",
+		"loot_badge_en": "MEDS + CRYOTECH",
+		"loot_badge_vi": "Y TẾ + CÔNG NGHỆ",
+		"threat_badge_en": "CRYO BIO-HAZARD",
+		"threat_badge_vi": "NGUY CƠ SINH HỌC",
+		"palette": "#192632",
+		"road_tint": "#8EA6BE",
+		"loot_bias": {"scrap": 1.25, "planks": 1.2, "barrels": 5},
+		"threat_pressure": 1.45,
+		"houses": [
+			{"pos": [-340, -260], "size": [290, 220], "label_en": "SAFEHOUSE", "label_vi": "NHÀ AN TOÀN", "hint_en": "WORKBENCH & SCRAP", "hint_vi": "BÀN SỬA & PHẾ LIỆU", "theme": "safehouse", "roof": "#2E3B42"},
+			{"pos": [360, -250], "size": [300, 220], "label_en": "CRYO BAY", "label_vi": "KHO ĐÔNG LẠNH", "hint_en": "MEDS & ANTIBIOTICS", "hint_vi": "THUỐC & KHÁNG SINH", "theme": "cryo", "roof": "#243D4D"},
+			{"pos": [-350, 300], "size": [310, 220], "label_en": "RESEARCH LAB", "label_vi": "VIỆN NGHIÊN CỨU", "hint_en": "CHEMS & PLASMA TECH", "hint_vi": "HÓA CHẤT & VŨ KHÍ", "theme": "lab", "roof": "#233340"},
+			{"pos": [360, 300], "size": [280, 210], "label_en": "REACTOR CORE", "label_vi": "LÕI PHẢN ỨNG", "hint_en": "AMMO & FUEL CELLS", "hint_vi": "ĐẠN & PIN NĂNG LƯỢNG", "theme": "power", "roof": "#283848"}
+		],
+		"barrel_spots": [[-240, 30], [235, -75], [-60, 235], [410, 85], [-420, 390]]
 	}
 }
 
@@ -367,6 +394,101 @@ const INTEL_LOGS: Array[Dictionary] = [
 		"body_en": "Substation turbines are running on reserve diesel. The hum draws armored Breachers and Bio-Titans straight into Sector 9—keep Relay Bravo's extraction transponder lit until dawn.",
 		"body_vi": "Tuabin trạm điện đang chạy bằng dầu dự phòng. Tiếng ầm ĩ kéo đám Breacher giáp dày và Bio-Titan thẳng vào Khu 9—giữ máy phát tín hiệu giải cứu hoạt động tới bình minh."
 	},
+	{
+		"id": "log_cryo",
+		"district": "quarantine_lab",
+		"speaker": "DR. VANCE",
+		"hint_en": "Search Cryo Bay containers in Sector 12",
+		"hint_vi": "Lục soát thùng trong Kho Đông Lạnh (Khu 12)",
+		"title_en": "INTEL #07 — CRYO CONTAINMENT BREACH",
+		"title_vi": "TÌNH BÁO #07 — RÒ RỈ KHO ĐÔNG LẠNH",
+		"body_en": "Sub-zero coolant pipes ruptured beneath Cryo Bay. Subject Zero adapted to liquid nitrogen—frost armor dulls pellets unless cracked by thermite or sustained headshots.",
+		"body_vi": "Ống dẫn nitơ lỏng dưới Kho Đông Lạnh đã vỡ. Vật Thí Nghiệm Số 0 thích nghi với cái lạnh sâu—giáp băng chỉ nứt dưới hỏa lực hoặc đạn xuyên giáp."
+	},
+	{
+		"id": "log_lab",
+		"district": "quarantine_lab",
+		"speaker": "COL. KANE",
+		"hint_en": "Search Research Lab containers in Sector 12",
+		"hint_vi": "Lục soát thùng trong Viện Nghiên Cứu (Khu 12)",
+		"title_en": "INTEL #08 — PROJECT CRYO-STALKER",
+		"title_vi": "TÌNH BÁO #08 — DỰ ÁN CRYO-STALKER",
+		"body_en": "Vault doors melted open during Night 4 blackout. Extract any med-chem samples from Research Lab and hold Central Reactor LZ until Vanguard clears the sector.",
+		"body_vi": "Cửa hầm thí nghiệm đã tan chảy trong đêm mất điện thứ 4. Hãy thu hồi mẫu hóa chất ở Viện Nghiên Cứu và giữ bãi đáp Lõi Phản Ứng."
+	},
+]
+
+const BESTIARY_DATA: Array[Dictionary] = [
+	{
+		"id": "walker", "title_en": "QUARANTINE WALKER", "title_vi": "ZOMBIE LANG THANG",
+		"role_en": "SWARM INFANTRY", "role_vi": "QUÂN ĐÔNG ĐẢO",
+		"hp": 30, "speed": 78, "dmg": 10, "color": "#9CA3AF",
+		"tip_en": "Slow individually, deadly in packs at broken windows. Shove (Space) knocks them prone for fatal stomps.",
+		"tip_vi": "Chậm khi đi lẻ nhưng cực nguy hiểm khi tràn qua cửa sổ. Đẩy ngã (Space) để giẫm kết liễu."
+	},
+	{
+		"id": "runner", "title_en": "FERAL RUNNER", "title_vi": "KẺ SĂN ĐUỔI",
+		"role_en": "HIGH-SPEED FLANKER", "role_vi": "TỐC ĐỘ CAO",
+		"hp": 18, "speed": 148, "dmg": 8, "color": "#FB7185",
+		"tip_en": "Sprints fast when alerted by gunfire. Keep shotguns or sweeping melee arcs ready around corners.",
+		"tip_vi": "Chạy rất nhanh khi nghe tiếng súng. Luôn thủ sẵn shotgun hoặc cận chiến khi vào góc khuất."
+	},
+	{
+		"id": "bloater", "title_en": "TOXIC BLOATER", "title_vi": "QUÁI BỤNG ĐỘC",
+		"role_en": "ACID BURST TANK", "role_vi": "NỔ AXIT ĐỘC",
+		"hp": 68, "speed": 58, "dmg": 16, "color": "#4ADE80",
+		"tip_en": "Ruptures on death into a corrosive puddle. Finish from range and kite crowds through its splash.",
+		"tip_vi": "Phát nổ thành vũng axit khi chết. Kết liễu từ xa và dụ bầy zombie đi qua vùng độc."
+	},
+	{
+		"id": "spitter", "title_en": "ACID SPITTER", "title_vi": "PHUN AXIT TẦM XA",
+		"role_en": "RANGED ARTILLERY", "role_vi": "TẤN CÔNG TẦM XA",
+		"hp": 42, "speed": 68, "dmg": 12, "color": "#A3E635",
+		"tip_en": "Lobs corrosive bile bolts from outside your flashlight. Sidestep glow projectiles and snipe early.",
+		"tip_vi": "Phun đạn axit từ ngoài vùng sáng đèn pin. Né đạn xanh lục và tiêu diệt sớm."
+	},
+	{
+		"id": "breacher", "title_en": "RIOT BREACHER", "title_vi": "KẺ PHÁ CHẮN GIÁP DÀY",
+		"role_en": "SIEGE ARMOR", "role_vi": "PHÁ CỬA SỔ / VÁN",
+		"hp": 150, "speed": 52, "dmg": 18, "color": "#60A5FA",
+		"tip_en": "Heavy SWAT plating shrugs weak grazing hits and tears barricades apart fast. Focus high-pierce fire.",
+		"tip_vi": "Giáp chống bạo động dày và phá ván chắn cực nhanh. Ưu tiên vũ khí xuyên giáp hoặc bom đinh."
+	},
+	{
+		"id": "screamer", "title_en": "SIREN SCREAMER", "title_vi": "QUÁI HÉT BÁO ĐỘNG",
+		"role_en": "HORDE MAGNET", "role_vi": "GỌI BẦY ĐÔNG",
+		"hp": 22, "speed": 118, "dmg": 7, "color": "#F472B6",
+		"tip_en": "Telegraphs a crimson shriek that draws nearby zombies into full sprint. Interrupt during its 0.8s windup.",
+		"tip_vi": "Hú còi đỏ kéo toàn bộ zombie lân cận lao tới. Ngắt chiêu ngay khi thấy vòng báo động."
+	},
+	{
+		"id": "alpha", "title_en": "ALPHA BRUTE", "title_vi": "TRÙM ALPHA",
+		"role_en": "NIGHT 1 BOSS", "role_vi": "TRÙM ĐÊM 1",
+		"hp": 260, "speed": 104, "dmg": 16, "color": "#F59E0B",
+		"tip_en": "Hunts Night 1 survivors before Sector Gate unlocks. Dodge telegraphed ground slams and bait into cars.",
+		"tip_vi": "Xuất hiện cuối Đêm 1 trước khi mở cổng khu mới. Né vòng giậm đất và dụ gần xe nổ."
+	},
+	{
+		"id": "boss", "title_en": "APEX BIO-TITAN", "title_vi": "BIO-TITAN TỐI THƯỢNG",
+		"role_en": "SECTOR 7 APEX BOSS", "role_vi": "TRÙM CUỐI KHU 7",
+		"hp": 950, "speed": 92, "dmg": 24, "color": "#22C55E",
+		"tip_en": "Sector 7 apex mutant with shockwave slams and high-speed charges. Burn it down with Synergy Perks.",
+		"tip_vi": "Đột biến tối thượng Khu 7 với cú giậm địa chấn và húc thẳng. Tận dụng kỹ năng hiệp lực."
+	},
+	{
+		"id": "juggernaut_boss", "title_en": "SIEGE JUGGERNAUT", "title_vi": "JUGGERNAUT THIẾT GIÁP",
+		"role_en": "SECTOR 9 APEX BOSS", "role_vi": "TRÙM CUỐI KHU 9",
+		"hp": 1250, "speed": 72, "dmg": 32, "color": "#F97316",
+		"tip_en": "Armored industrial colossus smashing barricades in one blow. Keep moving laterally out of its magma ring.",
+		"tip_vi": "Khổng lồ thiết giáp Khu 9 nghiền nát ván chắn. Luôn di chuyển ngang để thoát vòng chấn động."
+	},
+	{
+		"id": "cryo_boss", "title_en": "CRYO-STALKER ZERO", "title_vi": "CRYO-STALKER SỐ 0",
+		"role_en": "SECTOR 12 APEX BOSS", "role_vi": "TRÙM CUỐI KHU 12",
+		"hp": 1150, "speed": 98, "dmg": 28, "color": "#22D3EE",
+		"tip_en": "Hyper-agile Sector 12 lab horror firing sub-zero frostnova slams that chill movement speed. Fire & explosions melt it.",
+		"tip_vi": "Ác mộng phòng thí nghiệm Khu 12 với chiêu nổ băng làm chậm. Molotov và hỏa lực cực hiệu quả."
+	},
 ]
 
 func unlock_intel_log(log_id: String) -> bool:
@@ -379,26 +501,36 @@ func unlock_intel_log(log_id: String) -> bool:
 func get_district_short_name() -> String:
 	if selected_district == "industrial_yard":
 		return t("Sector 9 — Industrial Yard", "Khu 9 — Khu Công Nghiệp")
+	if selected_district == "quarantine_lab":
+		return t("Sector 12 — Cryo Lab", "Khu 12 — Phòng Thí Nghiệm")
 	return t("Sector 7", "Khu 7")
 
 func get_district_lz_label() -> String:
 	if selected_district == "industrial_yard":
 		return "SECTOR 9 LZ"
+	if selected_district == "quarantine_lab":
+		return "SECTOR 12 LZ"
 	return "SECTOR 7 LZ"
 
 func get_north_gate_short_label() -> String:
 	if selected_district == "industrial_yard":
 		return t("NORTH FREIGHT YARD", "BÃI HÀNG PHÍA BẮC")
+	if selected_district == "quarantine_lab":
+		return t("CRYO CONTAINMENT WING", "KHU CÁCH LY ĐÔNG LẠNH")
 	return t("SECTOR 4 GATE", "CỔNG KHU 4")
 
 func get_escalation_zone_name() -> String:
 	if selected_district == "industrial_yard":
 		return t("Sector 9 Freight Core", "Lõi Hàng Hóa Khu 9")
+	if selected_district == "quarantine_lab":
+		return t("Sector 12 Reactor Core", "Lõi Phản Ứng Khu 12")
 	return t("Sector 4 Rail Yard", "Bãi Tàu Khu 4")
 
 func get_final_boss_name() -> String:
 	if selected_district == "industrial_yard":
 		return t("Juggernaut", "Juggernaut")
+	if selected_district == "quarantine_lab":
+		return t("Cryo-Stalker", "Cryo-Stalker")
 	return t("Bio-Titan", "Bio-Titan")
 
 func record_dawn_choice(dilemma_id: String, take_risk: bool) -> void:
@@ -1196,6 +1328,12 @@ func rescue_survivor(survivor_id: String) -> bool:
 	emit_signal("stats_updated")
 	return true
 
+func record_zombie_kill(z_kind: String) -> void:
+	var k := z_kind.strip_edges()
+	if k.is_empty():
+		return
+	zombie_kills_by_kind[k] = int(zombie_kills_by_kind.get(k, 0)) + 1
+
 func record_container_searched() -> void:
 	total_containers_searched += 1
 	story_containers_run += 1
@@ -1216,10 +1354,14 @@ func get_story_quest_text() -> String:
 		3:
 			if selected_district == "industrial_yard":
 				return t("CH4: NORTH FREIGHT YARD", "CH4: BÃI HÀNG PHÍA BẮC")
+			if selected_district == "quarantine_lab":
+				return t("CH4: CRYO CONTAINMENT", "CH4: KHU ĐÔNG LẠNH")
 			return t("CH4: NORTH GATE -> SEC 4", "CH4: CỔNG BẮC -> KHU 4")
 		_:
 			if selected_district == "industrial_yard":
 				return t("CH5: SLAY JUGGERNAUT", "CH5: DIỆT JUGGERNAUT")
+			if selected_district == "quarantine_lab":
+				return t("CH5: SLAY CRYO-STALKER", "CH5: DIỆT CRYO-STALKER")
 			return t("CH5: SLAY BIO-TITAN", "CH5: DIỆT BIO-TITAN")
 
 func record_barricade_built() -> void:
@@ -1817,6 +1959,7 @@ func save_game() -> void:
 	cfg.set_value("meta", "total_survivors_rescued", total_survivors_rescued)
 	cfg.set_value("meta", "total_bims_thrown", total_bims_thrown)
 	cfg.set_value("meta", "total_kills", total_kills)
+	cfg.set_value("meta", "zombie_kills_by_kind", zombie_kills_by_kind)
 	cfg.set_value("meta", "selected_operator", selected_operator)
 	cfg.set_value("meta", "selected_district", selected_district)
 	cfg.set_value("meta", "best_wave_by_district", best_wave_by_district)
@@ -1852,6 +1995,7 @@ func save_game() -> void:
 			"total_survivors_rescued": total_survivors_rescued,
 			"total_bims_thrown": total_bims_thrown,
 			"total_kills": total_kills,
+			"zombie_kills_by_kind": zombie_kills_by_kind,
 			"selected_operator": selected_operator,
 			"selected_district": selected_district,
 			"best_wave_by_district": best_wave_by_district,
@@ -1894,6 +2038,10 @@ func load_save() -> void:
 					total_survivors_rescued = int(saved.get("total_survivors_rescued", 0))
 					total_bims_thrown = int(saved.get("total_bims_thrown", 0))
 					total_kills = int(saved.get("total_kills", 0))
+					var saved_zk: Variant = saved.get("zombie_kills_by_kind", {})
+					if saved_zk is Dictionary:
+						for zk_key in saved_zk.keys():
+							zombie_kills_by_kind[str(zk_key)] = int(saved_zk[zk_key])
 					selected_operator = str(saved.get("selected_operator", "swat"))
 					if not OPERATORS.has(selected_operator):
 						selected_operator = "swat"
@@ -1902,7 +2050,7 @@ func load_save() -> void:
 						selected_district = "sector_7"
 					var saved_best_waves: Dictionary = saved.get("best_wave_by_district", {}) as Dictionary
 					if saved_best_waves is Dictionary:
-						for district_id in ["sector_7", "industrial_yard"]:
+						for district_id in ["sector_7", "industrial_yard", "quarantine_lab"]:
 							if saved_best_waves.has(district_id):
 								best_wave_by_district[district_id] = int(saved_best_waves[district_id])
 					danger_level = clampi(int(saved.get("danger_level", 0)), 0, 2)
@@ -1951,6 +2099,10 @@ func load_save() -> void:
 	total_survivors_rescued = int(cfg.get_value("meta", "total_survivors_rescued", 0))
 	total_bims_thrown = int(cfg.get_value("meta", "total_bims_thrown", 0))
 	total_kills = int(cfg.get_value("meta", "total_kills", 0))
+	var saved_zk_cfg: Variant = cfg.get_value("meta", "zombie_kills_by_kind", {})
+	if saved_zk_cfg is Dictionary:
+		for zk_key in saved_zk_cfg.keys():
+			zombie_kills_by_kind[str(zk_key)] = int(saved_zk_cfg[zk_key])
 	selected_operator = str(cfg.get_value("meta", "selected_operator", "swat"))
 	if not OPERATORS.has(selected_operator):
 		selected_operator = "swat"
@@ -1959,7 +2111,7 @@ func load_save() -> void:
 		selected_district = "sector_7"
 	var saved_best_waves: Variant = cfg.get_value("meta", "best_wave_by_district", {})
 	if saved_best_waves is Dictionary:
-		for district_id in ["sector_7", "industrial_yard"]:
+		for district_id in ["sector_7", "industrial_yard", "quarantine_lab"]:
 			best_wave_by_district[district_id] = int(saved_best_waves[district_id]) if saved_best_waves.has(district_id) else int(best_wave_by_district[district_id])
 	danger_level = clampi(int(cfg.get_value("meta", "danger_level", 0)), 0, 2)
 	unlocked_intel_logs.clear()

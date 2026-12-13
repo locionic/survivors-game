@@ -160,7 +160,11 @@ func _build_ui() -> void:
 	panel.offset_right = 336
 	panel.offset_top = -148
 	panel.offset_bottom = 148
-	panel.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.055, 0.075, 0.11, 0.97), UITheme.AMBER, 8, 2))
+	var modal_sb := UITheme.make_panel(Color(0.055, 0.075, 0.11, 0.97), Color("#D97706", 0.88), 10, 2)
+	modal_sb.shadow_color = Color(0, 0, 0, 0.72)
+	modal_sb.shadow_size = 12
+	modal_sb.shadow_offset = Vector2(0, 6)
+	panel.add_theme_stylebox_override("panel", modal_sb)
 	dim.add_child(panel)
 
 	var vb := VBoxContainer.new()
@@ -174,16 +178,33 @@ func _build_ui() -> void:
 		title_lbl.add_theme_font_override("font", UITheme.bold_font())
 	vb.add_child(title_lbl)
 
+	var ration_pill := PanelContainer.new()
+	ration_pill.name = "DawnRationPill"
+	ration_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var ration_sb := StyleBoxFlat.new()
+	ration_sb.bg_color = Color("#0B2536")
+	ration_sb.border_color = UITheme.CYAN
+	ration_sb.set_border_width_all(1)
+	ration_sb.set_corner_radius_all(4)
+	ration_sb.content_margin_left = 10
+	ration_sb.content_margin_right = 10
+	ration_sb.content_margin_top = 3
+	ration_sb.content_margin_bottom = 3
+	ration_pill.add_theme_stylebox_override("panel", ration_sb)
+	vb.add_child(ration_pill)
+
 	ration_lbl = Label.new()
-	ration_lbl.add_theme_font_size_override("font_size", 13)
-	ration_lbl.add_theme_color_override("font_color", UITheme.CYAN)
-	vb.add_child(ration_lbl)
+	ration_lbl.add_theme_font_size_override("font_size", 14)
+	ration_lbl.add_theme_color_override("font_color", Color("#BAE6FD"))
+	if UITheme.bold_font():
+		ration_lbl.add_theme_font_override("font", UITheme.bold_font())
+	ration_pill.add_child(ration_lbl)
 
 	body_lbl = Label.new()
 	body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body_lbl.add_theme_font_size_override("font_size", 14)
-	body_lbl.add_theme_color_override("font_color", Color("#F1F5F9"))
+	body_lbl.add_theme_font_size_override("font_size", 15)
+	body_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
 	vb.add_child(body_lbl)
 
 	btn_a = Button.new()

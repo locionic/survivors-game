@@ -199,6 +199,26 @@ ZOMBIE_SPECS: Dict[str, Dict[str, Any]] = {
             "boot":       ["#121418", "#262A32", "#404654"],
         },
     },
+    "cryo_boss": {
+        "id": "cryo_boss",
+        "tres_name": "cryo_boss_spriteframes.tres",
+        "sheet_name": "custom_cryo_boss_sheet.png",
+        "cell_size": 128,
+        "ortho_scale": 2.95,
+        "walk_fps": 5.5,
+        "attack_fps": 10.5,
+        "body_scale": [1.44, 1.34, 1.26],
+        "hunch_deg": 15.0,
+        "variant": "cryo_boss",
+        "palette": {
+            "skin":       ["#162A38", "#284B62", "#42789A", "#6EA8CA"],  # Cryo-frosted obsidian hide
+            "clothes":    ["#121C28", "#203246", "#35506C", "#527496"],  # Cracked lab containment suit
+            "pants":      ["#0E1622", "#1A283C", "#2A405C"],             # Insulated cryo greaves
+            "armor":      ["#18647C", "#28A2C6", "#58DCF8", "#B8F8FF"],  # Jagged glacial crystal shards
+            "glow":       ["#0891B2", "#22D3EE", "#E0FCFF"],             # Bioluminescent Cryo-Core & eyes
+            "boot":       ["#0E1218", "#1C2430", "#303E50"],
+        },
+    },
 }
 
 
@@ -520,6 +540,13 @@ elif variant == "juggernaut_boss":
     add_sphere("reactor_core", upper_root, (0.0, -0.21, 0.27), (0.12, 0.08, 0.12), MATS["glow"])
     add_rounded_box("hazard_L", upper_root, (0.33, 0.0, 0.39), (0.22, 0.28, 0.22), MATS["armor"], bevel_w=0.03)
     add_rounded_box("hazard_R", upper_root, (-0.33, 0.0, 0.39), (0.22, 0.28, 0.22), MATS["armor"], bevel_w=0.03)
+elif variant == "cryo_boss":
+    add_rounded_box("cryo_chest", upper_root, (0.0, -0.02, 0.26), (0.54, 0.34, 0.40), MATS["clothes"], bevel_w=0.04)
+    add_sphere("cryo_core", upper_root, (0.0, -0.19, 0.28), (0.14, 0.10, 0.15), MATS["glow"])
+    add_rounded_box("cryo_spire_L", upper_root, (0.32, 0.02, 0.44), (0.16, 0.20, 0.32), MATS["armor"], rot=(0.1, 0.28, 0.0), bevel_w=0.02)
+    add_rounded_box("cryo_spire_R", upper_root, (-0.32, 0.02, 0.44), (0.16, 0.20, 0.32), MATS["armor"], rot=(0.1, -0.28, 0.0), bevel_w=0.02)
+    for sz in (0.16, 0.32, 0.46):
+        add_rounded_box("dorsal_crystal", upper_root, (0.0, 0.19, sz), (0.08, 0.14, 0.12), MATS["armor"], rot=(-0.35, 0.0, 0.0), bevel_w=0.015)
 
 # Head & Eyes / Maw / Helmet
 head_root = bpy.data.objects.new("HeadRoot", None)
@@ -541,9 +568,10 @@ elif variant in ("screamer", "spitter"):
 else:
     add_sphere("eye_L", head_root, (0.085, -0.20, 0.16), (0.042, 0.038, 0.042), MATS["glow"])
     add_sphere("eye_R", head_root, (-0.085, -0.20, 0.16), (0.042, 0.038, 0.042), MATS["glow"])
-    if variant == "night_boss":
-        add_rounded_box("horns_L", head_root, (0.16, 0.04, 0.30), (0.09, 0.12, 0.18), MATS["armor"], rot=(0.2, 0.3, 0.0), bevel_w=0.02)
-        add_rounded_box("horns_R", head_root, (-0.16, 0.04, 0.30), (0.09, 0.12, 0.18), MATS["armor"], rot=(0.2, -0.3, 0.0), bevel_w=0.02)
+    if variant in ("night_boss", "cryo_boss"):
+        horn_mat = MATS["glow"] if variant == "cryo_boss" else MATS["armor"]
+        add_rounded_box("horns_L", head_root, (0.16, 0.04, 0.30), (0.09, 0.12, 0.22), horn_mat, rot=(0.2, 0.3, 0.0), bevel_w=0.02)
+        add_rounded_box("horns_R", head_root, (-0.16, 0.04, 0.30), (0.09, 0.12, 0.22), horn_mat, rot=(0.2, -0.3, 0.0), bevel_w=0.02)
 
 # Articulated Arms (reach forward along -Y in zombie shambling / clawing posture)
 arm_pivots = {}
@@ -553,9 +581,9 @@ for side, sx in (("L", 1.0), ("R", -1.0)):
     scene.collection.objects.link(sh)
     sh.parent = upper_root
 
-    is_big_claw = (variant == "night_boss" and side == "R")
+    is_big_claw = (variant in ("night_boss", "cryo_boss") and side == "R")
     arm_r = 0.125 if is_big_claw else 0.095
-    arm_mat = MATS["armor"] if variant in ("breacher", "juggernaut_boss") else MATS["clothes"]
+    arm_mat = MATS["armor"] if variant in ("breacher", "juggernaut_boss", "cryo_boss") else MATS["clothes"]
     add_cyl(f"uarm_{side}", sh, (0.0, -0.16, -0.04), arm_r, 0.34, arm_mat, rot=(math.radians(82.0), 0.0, 0.0))
     add_cyl(f"farm_{side}", sh, (0.0, -0.36, -0.06), arm_r * 0.92, 0.28, MATS["skin"], rot=(math.radians(88.0), 0.0, 0.0))
     hand_r = (0.12, 0.14, 0.10) if is_big_claw else (0.09, 0.11, 0.085)
@@ -746,7 +774,7 @@ def _build_spriteframes_tres(spec: Dict[str, Any]) -> str:
     walk_fps = float(spec["walk_fps"])
     atk_fps = float(spec["attack_fps"])
     all_dirs = ["right", "down", "left", "up"]
-    emit_dirs = ["right", "left"] if spec["id"] in ("night_boss", "juggernaut_boss") else all_dirs
+    emit_dirs = ["right", "left"] if spec["id"] in ("night_boss", "juggernaut_boss", "cryo_boss") else all_dirs
 
     subresources: List[str] = []
     anims: List[str] = []

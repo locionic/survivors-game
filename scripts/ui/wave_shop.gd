@@ -54,9 +54,13 @@ func _build_ui() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.offset_left = -460
 	panel.offset_right = 460
-	panel.offset_top = -245
-	panel.offset_bottom = 245
-	panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 1))
+	panel.offset_top = -252
+	panel.offset_bottom = 252
+	var ws_sb := UITheme.make_panel(Color(0.05, 0.075, 0.115, 0.97), UITheme.AMBER, 8, 2)
+	ws_sb.shadow_color = Color(0, 0, 0, 0.72)
+	ws_sb.shadow_size = 12
+	ws_sb.shadow_offset = Vector2(0, 6)
+	panel.add_theme_stylebox_override("panel", ws_sb)
 	shop_root.add_child(panel)
 
 	var vb := VBoxContainer.new()
@@ -124,18 +128,26 @@ func _build_ui() -> void:
 
 	# Footer Actions
 	var bot := HBoxContainer.new()
-	bot.add_theme_constant_override("separation", 10)
+	bot.add_theme_constant_override("separation", 14)
 	vb.add_child(bot)
 
 	repair_btn = Button.new()
-	repair_btn.custom_minimum_size = Vector2(220, 42)
-	UITheme.style_button(repair_btn, UITheme.CARD_BG, UITheme.GREEN, UITheme.GREEN)
+	repair_btn.custom_minimum_size = Vector2(226, 44)
+	UITheme.style_button(repair_btn, Color("#0B2828"), Color("#2DD4BF"), Color("#99F6E4"))
+	for st in ["normal", "hover", "pressed"]:
+		var rps := repair_btn.get_theme_stylebox(st) as StyleBoxFlat
+		if rps:
+			rps.set_border_width_all(2)
 	repair_btn.pressed.connect(_on_repair)
 	bot.add_child(repair_btn)
 
 	craft_btn = Button.new()
-	craft_btn.custom_minimum_size = Vector2(128, 42)
-	UITheme.style_button(craft_btn, UITheme.CARD_BG, UITheme.CYAN, UITheme.CYAN)
+	craft_btn.custom_minimum_size = Vector2(134, 44)
+	UITheme.style_button(craft_btn, Color("#0F2536"), UITheme.CYAN, Color("#BAE6FD"))
+	for st in ["normal", "hover", "pressed"]:
+		var crs := craft_btn.get_theme_stylebox(st) as StyleBoxFlat
+		if crs:
+			crs.set_border_width_all(2)
 	craft_btn.pressed.connect(open_craft_panel)
 	bot.add_child(craft_btn)
 
@@ -620,15 +632,15 @@ func _make_framed_icon(tex: Texture2D, accent: Color, box_size: Vector2) -> Pane
 	frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color("#0B111A")
-	sb.border_color = Color(accent.r, accent.g, accent.b, 0.72)
+	sb.border_color = Color(accent.r, accent.g, accent.b, 0.78)
 	sb.set_border_width_all(1)
 	sb.border_width_bottom = 2
 	sb.set_corner_radius_all(6)
-	sb.set_content_margin_all(3)
+	sb.set_content_margin_all(5)
 	frame.add_theme_stylebox_override("panel", sb)
 
 	var stack := Control.new()
-	stack.custom_minimum_size = box_size - Vector2(6.0, 6.0)
+	stack.custom_minimum_size = box_size - Vector2(10.0, 10.0)
 	frame.add_child(stack)
 
 	var glow := TextureRect.new()
@@ -773,8 +785,8 @@ func _refresh() -> void:
 		rarity_lbl.add_theme_color_override("font_color", rarity_color)
 		rarity_lbl.text = _rarity_label(tier)
 		var desc_lbl := Label.new()
-		desc_lbl.add_theme_font_size_override("font_size", 11)
-		desc_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+		desc_lbl.add_theme_font_size_override("font_size", 12)
+		desc_lbl.add_theme_color_override("font_color", Color("#E2E8F0"))
 		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		var offer_tex: Texture2D = null
@@ -812,7 +824,7 @@ func _refresh() -> void:
 			name_lbl.add_theme_color_override("font_color", rarity_color)
 			desc_lbl.text = GameData.t(item["desc_en"], item["desc_vi"])
 
-		cvb.add_child(_make_framed_icon(offer_tex, rarity_color, Vector2(60, 50)))
+		cvb.add_child(_make_framed_icon(offer_tex, rarity_color, Vector2(56, 44)))
 		if is_synergy:
 			var tag_pill := PanelContainer.new()
 			tag_pill.name = "SynergyTagPill"
@@ -831,7 +843,21 @@ func _refresh() -> void:
 		else:
 			cvb.add_child(rarity_lbl)
 		cvb.add_child(name_lbl)
-		cvb.add_child(desc_lbl)
+		var desc_box := PanelContainer.new()
+		desc_box.name = "OfferDescBox"
+		desc_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var db_sb := StyleBoxFlat.new()
+		db_sb.bg_color = Color(0.04, 0.06, 0.10, 0.86)
+		db_sb.border_color = Color(rarity_color.r, rarity_color.g, rarity_color.b, 0.38)
+		db_sb.set_border_width_all(1)
+		db_sb.set_corner_radius_all(5)
+		db_sb.content_margin_left = 6
+		db_sb.content_margin_right = 6
+		db_sb.content_margin_top = 4
+		db_sb.content_margin_bottom = 4
+		desc_box.add_theme_stylebox_override("panel", db_sb)
+		desc_box.add_child(desc_lbl)
+		cvb.add_child(desc_box)
 
 		var act_hb := HBoxContainer.new()
 		act_hb.add_theme_constant_override("separation", 4)

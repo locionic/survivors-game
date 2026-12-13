@@ -40,6 +40,18 @@ SECTOR9_SCREEN: Tuple[str, str] = (
     "07_sector9_industrial",
     "Sector 9 Industrial Yard day street (Warehouse/Depot/Power Station caution pads, industrial dumpsters, zero Sector 7 Clinic/Diner/Police leak)",
 )
+SECTOR9_BOSS_SCREEN: Tuple[str, str] = (
+    "08_sector9_boss",
+    "Sector 9 Industrial Yard Night 10 Juggernaut boss encounter (JUGGERNAUT boss HP bar, cool steel night lighting, normal-mapped Juggernaut sprite, flashlight cone)",
+)
+SECTOR12_SCREEN: Tuple[str, str] = (
+    "09_sector12_lab",
+    "Sector 12 Flooded Quarantine Lab day street (Cryo Bay/Research Lab/Reactor Core, floor_lab_tile, glowing bio-sludge & cryo frost decals, SEC-12 radar)",
+)
+SECTOR12_BOSS_SCREEN: Tuple[str, str] = (
+    "10_sector12_boss",
+    "Sector 12 Cryo Lab Night 10 Cryo-Stalker boss encounter (CRYO-STALKER cyan boss HP bar, frostnova slam ring/crater VFX, cool cryo night lighting)",
+)
 
 
 class _QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -701,8 +713,8 @@ def _run_dry_run() -> int:
     return 0
 
 
-def _capture_web_6screens(include_sector9: bool = False) -> Tuple[Dict[str, Path], List[str]]:
-    """Capture 6 core 960x540 game states (plus optional Sector 9 Industrial Yard) via Playwright."""
+def _capture_web_6screens(include_sector9: bool = False, include_sector12: bool = False) -> Tuple[Dict[str, Path], List[str]]:
+    """Capture 6 core 960x540 game states (plus optional Sector 9 / Sector 12 screens) via Playwright."""
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
@@ -711,7 +723,11 @@ def _capture_web_6screens(include_sector9: bool = False) -> Tuple[Dict[str, Path
     QA_SCREENS_DIR.mkdir(parents=True, exist_ok=True)
     web_dir = REPO_ROOT / "build" / "web"
     errors: List[str] = []
-    active_screens = QA_SCREENS + ([SECTOR9_SCREEN] if include_sector9 else [])
+    active_screens = (
+        QA_SCREENS
+        + ([SECTOR9_SCREEN, SECTOR9_BOSS_SCREEN] if include_sector9 else [])
+        + ([SECTOR12_SCREEN, SECTOR12_BOSS_SCREEN] if include_sector12 else [])
+    )
     paths: Dict[str, Path] = {sid: QA_SCREENS_DIR / f"{sid}.png" for sid, _ in active_screens}
     server, port = _start_web_server(web_dir)
 
@@ -793,7 +809,7 @@ def _capture_web_6screens(include_sector9: bool = False) -> Tuple[Dict[str, Path
             snap(cdp, paths["06_dawn_dilemma"])
             page.close()
 
-            # 7. Optional 07_sector9_industrial
+            # 7–8. Optional 07_sector9_industrial & 08_sector9_boss
             if include_sector9:
                 page, cdp = open_qa_page("qa_visual=1&qa_district=industrial_yard")
                 page.mouse.click(340, 492)
@@ -801,6 +817,32 @@ def _capture_web_6screens(include_sector9: bool = False) -> Tuple[Dict[str, Path
                 page.mouse.move(740, 290)
                 page.wait_for_timeout(300)
                 snap(cdp, paths["07_sector9_industrial"])
+                page.close()
+
+                page, cdp = open_qa_page("qa_night=1&qa_visual=1&qa_district=industrial_yard&qa_state=sector9_boss")
+                page.mouse.click(340, 492)
+                page.wait_for_timeout(1400)
+                page.mouse.move(660, 250)
+                page.wait_for_timeout(300)
+                snap(cdp, paths["08_sector9_boss"])
+                page.close()
+
+            # 9–10. Optional 09_sector12_lab & 10_sector12_boss
+            if include_sector12:
+                page, cdp = open_qa_page("qa_visual=1&qa_district=quarantine_lab")
+                page.mouse.click(340, 492)
+                page.wait_for_timeout(1200)
+                page.mouse.move(740, 290)
+                page.wait_for_timeout(300)
+                snap(cdp, paths["09_sector12_lab"])
+                page.close()
+
+                page, cdp = open_qa_page("qa_night=1&qa_visual=1&qa_district=quarantine_lab&qa_state=sector12_boss")
+                page.mouse.click(340, 492)
+                page.wait_for_timeout(1400)
+                page.mouse.move(660, 250)
+                page.wait_for_timeout(300)
+                snap(cdp, paths["10_sector12_boss"])
                 page.close()
 
             browser.close()
@@ -852,14 +894,23 @@ def main() -> int:
         help="Vision critic backend: auto (Tailscale -> Modal Qwen2.5-VL -> local), modal, or tailscale.",
     )
     parser.add_argument("--model", type=str, default="gemini-4-neon-medium", help="free-gemini-api model for tailscale critique.")
-    parser.add_argument("--include-sector9", action="store_true", help="Also capture and audit 07_sector9_industrial.png (Sector 9 Industrial Yard).")
+    parser.add_argument("--include-sector9", action="store_true", help="Also capture and audit Sector 9 screens (07_sector9_industrial, 08_sector9_boss).")
+    parser.add_argument("--include-sector12", action="store_true", help="Also capture and audit Sector 12 Cryo Lab screens (09_sector12_lab, 10_sector12_boss).")
+    parser.add_argument("--all-biomes", action="store_true", help="Shorthand enabling both --include-sector9 and --include-sector12 (10 screens total).")
     parser.add_argument("--dry-run", action="store_true", help="Create synthetic 6-screen artifacts without browser or API.")
     args = parser.parse_args()
+    if args.all_biomes:
+        args.include_sector9 = True
+        args.include_sector12 = True
     if args.dry_run:
         return _run_dry_run()
 
     QA_SCREENS_DIR.mkdir(parents=True, exist_ok=True)
-    active_screens = QA_SCREENS + ([SECTOR9_SCREEN] if args.include_sector9 else [])
+    active_screens = (
+        QA_SCREENS
+        + ([SECTOR9_SCREEN, SECTOR9_BOSS_SCREEN] if args.include_sector9 else [])
+        + ([SECTOR12_SCREEN, SECTOR12_BOSS_SCREEN] if args.include_sector12 else [])
+    )
     browser_errors: List[str] = []
     if args.skip_capture:
         captures = {sid: QA_SCREENS_DIR / f"{sid}.png" for sid, _ in active_screens}
@@ -873,7 +924,10 @@ def main() -> int:
         except Exception as exc:
             print(f"[qa_visual] Web export preparation failed: {exc}", file=sys.stderr)
             return 2
-        captures, browser_errors = _capture_web_6screens(include_sector9=args.include_sector9)
+        captures, browser_errors = _capture_web_6screens(
+            include_sector9=args.include_sector9,
+            include_sector12=args.include_sector12,
+        )
 
     overview = _make_overview_6up(captures, QA_SCREENS_DIR / "overview_6up.png")
     results: List[Dict[str, Any]] = []

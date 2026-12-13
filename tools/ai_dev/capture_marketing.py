@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Capture 4 looping feature GIFs + a 30s 960x540 H.264 gameplay trailer via Playwright video + ffmpeg.
+"""Capture 6 looping feature GIFs + a ~41s 960x540 H.264 multi-biome gameplay trailer via Playwright video + ffmpeg.
 
 Outputs under build/storefront/:
   - gif_01_car_alarm.gif          (Car alarm strobe + shotgun horde clear)
   - gif_02_window_stomp.gif       (Window climb tumble + stomp finisher)
   - gif_03_blackout_generator.gif (Grid blackout + Safehouse generator floodlights)
   - gif_04_extraction_chopper.gif (Night 10 LZ hold + animated Vanguard Extraction Chopper)
-  - trailer_30s.mp4               (30s stitched H.264 trailer with captions + bgm_boss.ogg)
+  - gif_05_sector9_juggernaut.gif (Sector 9 Industrial Yard + Siege Juggernaut encounter)
+  - gif_06_sector12_cryolab.gif   (Sector 12 Flooded Cryo Lab + Cryo-Stalker Frostnova encounter)
+  - trailer_30s.mp4               (Multi-biome stitched H.264 trailer with captions + bgm_boss.ogg)
 
 Usage:
   python3 tools/ai_dev/capture_marketing.py
@@ -15,6 +17,7 @@ from __future__ import annotations
 
 import functools
 import http.server
+import io
 import shutil
 import subprocess
 import tempfile
@@ -127,6 +130,17 @@ def _probe_duration(video_path: Path) -> float:
         return 0.0
 
 
+def _pixel_at_play_now(page: Any) -> Tuple[int, int, int]:
+    raw = page.screenshot(type="png")
+    im = Image.open(io.BytesIO(raw)).convert("RGB")
+    return im.getpixel((180, 506))
+
+
+def _is_play_now_orange(rgb: Tuple[int, int, int]) -> bool:
+    r, g, b = rgb
+    return r > 190 and 100 <= g <= 215 and b < 70
+
+
 def _record_scene_video(
     browser: Any,
     port: int,
@@ -145,17 +159,42 @@ def _record_scene_video(
     t_start = time.monotonic()
     page.goto(f"http://127.0.0.1:{port}/index.html?{query}", wait_until="domcontentloaded")
     page.wait_for_selector("canvas", timeout=30000)
-    page.wait_for_timeout(1900)
-    # Click Deploy button on lobby
-    page.mouse.click(340, 492)
-    page.wait_for_timeout(1300)
+
+    # Wait deterministically until Godot mounts TitleLobby and renders the PLAY NOW button.
+    deadline_lobby = time.monotonic() + 22.0
+    lobby_ready = False
+    while time.monotonic() < deadline_lobby:
+        if _is_play_now_orange(_pixel_at_play_now(page)):
+            lobby_ready = True
+            break
+        page.wait_for_timeout(250)
+    if not lobby_ready:
+        raise RuntimeError(f"TitleLobby PLAY NOW button never appeared for query '{query}'")
+
+    page.wait_for_timeout(350)
+    # Click dead-center on PLAY NOW (180, 506) and verify transition into Arena.
+    deadline_enter = time.monotonic() + 14.0
+    entered_arena = False
+    for attempt in range(28):
+        if attempt % 3 == 0:
+            page.mouse.click(180, 506)
+        page.wait_for_timeout(350)
+        if not _is_play_now_orange(_pixel_at_play_now(page)):
+            entered_arena = True
+            break
+        if time.monotonic() >= deadline_enter:
+            break
+    if not entered_arena:
+        raise RuntimeError(f"Clicking PLAY NOW did not leave Lobby for query '{query}'")
+
+    page.wait_for_timeout(900)
     action_offset = max(0.0, time.monotonic() - t_start)
 
     action_fn(page)
-    # Ensure we recorded at least clip_sec after gameplay started
+    # Ensure we recorded at least clip_sec + 0.35s after gameplay started so end-trim never clips
     elapsed_action = time.monotonic() - (t_start + action_offset)
-    if elapsed_action < clip_sec:
-        page.wait_for_timeout(int((clip_sec - elapsed_action) * 1000))
+    if elapsed_action < (clip_sec + 0.35):
+        page.wait_for_timeout(int(((clip_sec + 0.35) - elapsed_action) * 1000))
 
     video = page.video
     page.close()
@@ -245,7 +284,7 @@ def main() -> int:
     STOREFRONT_DIR.mkdir(parents=True, exist_ok=True)
     server, port = _start_server(WEB_DIR)
 
-    # 4 scenes x 5.5s = 22s + 3.5s intro + 4.5s outro = 30.0s trailer
+    # 6 scenes x 5.5s = 33.0s + 3.5s intro + 4.5s outro (~41.0s multi-biome trailer)
     def act_alarm(pg: Any) -> None:
         for _ in range(4):
             pg.mouse.move(580, 220)
@@ -277,6 +316,18 @@ def main() -> int:
             pg.mouse.click(px, py)
             pg.wait_for_timeout(1150)
 
+    def act_sector9_boss(pg: Any) -> None:
+        for px, py in [(660, 250), (640, 280), (620, 240), (660, 260)]:
+            pg.mouse.move(px, py)
+            pg.mouse.click(px, py)
+            pg.wait_for_timeout(1050)
+
+    def act_sector12_cryo(pg: Any) -> None:
+        for px, py in [(660, 250), (680, 290), (620, 240), (650, 260)]:
+            pg.mouse.move(px, py)
+            pg.mouse.click(px, py)
+            pg.wait_for_timeout(1050)
+
     scenes = [
         (
             "01_car_alarm",
@@ -305,6 +356,20 @@ def main() -> int:
             "gif_04_extraction_chopper.gif",
             "VOLATILE BLOOD CHAINS & LZ EXTRACTION",
             act_extraction,
+        ),
+        (
+            "05_sector9_juggernaut",
+            "qa_night=1&qa_visual=1&qa_district=industrial_yard&qa_state=sector9_boss",
+            "gif_05_sector9_juggernaut.gif",
+            "SECTOR 9 INDUSTRIAL YARD • SIEGE JUGGERNAUT",
+            act_sector9_boss,
+        ),
+        (
+            "06_sector12_cryolab",
+            "qa_night=1&qa_visual=1&qa_district=quarantine_lab&qa_state=sector12_boss",
+            "gif_06_sector12_cryolab.gif",
+            "SECTOR 12 CRYO LAB • CRYO-STALKER FROSTNOVA",
+            act_sector12_cryo,
         ),
     ]
 
@@ -342,6 +407,15 @@ def main() -> int:
                     gif_path = STOREFRONT_DIR / gif_name
                     seg_mp4 = tmp_dir / f"seg_{sid}.mp4"
                     _trim_to_gif_and_mp4(raw_webm, trim_start, 5.5, gif_path, seg_mp4, caption, tmp_dir)
+                    # Guard against capturing a static Lobby screen inside any GIF
+                    gif_check = Image.open(gif_path)
+                    for probe_idx in (0, max(0, getattr(gif_check, "n_frames", 1) // 2)):
+                        try:
+                            gif_check.seek(probe_idx)
+                        except EOFError:
+                            pass
+                        if _is_play_now_orange(gif_check.convert("RGB").getpixel((120, 337))):
+                            raise RuntimeError(f"Captured Lobby frame {probe_idx} inside {gif_name} — check startup timing")
                     seg_files.append(seg_mp4)
                     print(f"[marketing] Wrote {gif_path.name} ({gif_path.stat().st_size / 1024:.1f} KB)", flush=True)
                 browser.close()
@@ -351,8 +425,8 @@ def main() -> int:
             _make_title_slate(
                 outro_png,
                 "Z-SURVIVOR: OUTBREAK",
-                "12 SYNERGY PERKS  •  4 OPERATORS  •  ENDLESS MODE",
-                cta="PLAY FREE IN BROWSER  —  ITCH.IO / WEB",
+                "3 DISTRICTS  •  3 APEX BOSSES  •  4 OPERATORS",
+                cta="PLAY FREE IN BROWSER & DESKTOP  —  ITCH.IO / WEB",
             )
             _still_to_mp4(outro_png, outro_mp4, dur=4.5)
             seg_files.append(outro_mp4)
@@ -375,7 +449,7 @@ def main() -> int:
                         "-i", str(raw_video),
                         "-stream_loop", "-1", "-i", str(BOSS_BGM),
                         "-map", "0:v:0", "-map", "1:a:0",
-                        "-af", "afade=t=in:st=0:d=0.6,afade=t=out:st=27.5:d=2.2,volume=0.85",
+                        "-af", "afade=t=in:st=0:d=0.6,afade=t=out:st=38.0:d=2.2,volume=0.85",
                         "-c:v", "copy", "-c:a", "aac", "-b:a", "160k",
                         "-shortest",
                         str(final_mp4),

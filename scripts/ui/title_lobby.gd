@@ -207,7 +207,7 @@ func _build_ui() -> void:
 	var left_panel := PanelContainer.new()
 	left_panel.name = "LobbyOperatorPanel"
 	left_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_panel.add_theme_stylebox_override("panel", _make_lobby_panel(UITheme.PANEL_BG, Color("#335470")))
+	left_panel.add_theme_stylebox_override("panel", _make_lobby_panel(Color(0.045, 0.075, 0.115, 0.92), Color("#38BDF8", 0.58)))
 	body.add_child(left_panel)
 
 	var left_vb := VBoxContainer.new()
@@ -342,11 +342,11 @@ func _build_ui() -> void:
 	var district_hb := HBoxContainer.new()
 	district_hb.add_theme_constant_override("separation", 8)
 	left_vb.add_child(district_hb)
-	for district_id in ["sector_7", "industrial_yard"]:
+	for district_id in ["sector_7", "industrial_yard", "quarantine_lab"]:
 		var d_btn := Button.new()
 		d_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		d_btn.custom_minimum_size = Vector2(0, 28)
-		d_btn.add_theme_font_size_override("font_size", 11)
+		d_btn.add_theme_font_size_override("font_size", 10)
 		d_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var did: String = str(district_id)
 		d_btn.pressed.connect(func():
@@ -394,7 +394,7 @@ func _build_ui() -> void:
 	armory_panel = PanelContainer.new()
 	armory_panel.name = "LobbyArmoryPanel"
 	armory_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	armory_panel.add_theme_stylebox_override("panel", _make_lobby_panel(Color(0.06, 0.085, 0.125, 0.92), Color("#6B532A")))
+	armory_panel.add_theme_stylebox_override("panel", _make_lobby_panel(Color(0.09, 0.08, 0.105, 0.94), Color("#D97706", 0.72)))
 	body.add_child(armory_panel)
 
 	var right_vb := VBoxContainer.new()
@@ -403,7 +403,7 @@ func _build_ui() -> void:
 
 	meta_header_lbl = Label.new()
 	meta_header_lbl.add_theme_font_size_override("font_size", 16)
-	meta_header_lbl.add_theme_color_override("font_color", UITheme.TEXT)
+	meta_header_lbl.add_theme_color_override("font_color", Color("#FDE68A"))
 	if UITheme.bold_font():
 		meta_header_lbl.add_theme_font_override("font", UITheme.bold_font())
 	right_vb.add_child(meta_header_lbl)
@@ -1098,7 +1098,8 @@ func _render_leaderboard_rows(date_label: String, entries: Array, is_online: boo
 
 		var dist_lbl := Label.new()
 		dist_lbl.custom_minimum_size = Vector2(88, 0)
-		dist_lbl.text = "SEC-9" if str(item.get("district", "")) == "industrial_yard" else "SEC-7"
+		var dist_code := str(item.get("district", ""))
+		dist_lbl.text = "SEC-12" if dist_code == "quarantine_lab" else ("SEC-9" if dist_code == "industrial_yard" else "SEC-7")
 		UITheme.apply_label(dist_lbl, false, 11, UITheme.MUTED)
 		hb.add_child(dist_lbl)
 
@@ -1125,9 +1126,10 @@ func _render_leaderboard_rows(date_label: String, entries: Array, is_online: boo
 func _on_locale_changed(_loc: String) -> void:
 	_refresh()
 
-func _make_lobby_panel(bg: Color = UITheme.PANEL_BG, border: Color = UITheme.BORDER) -> StyleBoxFlat:
-	## Translucent main lobby container allowing quarantine street art to show behind crisp 1px borders.
-	var sb := UITheme.make_panel(bg, border, 6, 1)
+func _make_lobby_panel(bg: Color = UITheme.PANEL_BG, border: Color = UITheme.BORDER, border_w: int = 2, top_accent_w: int = 3) -> StyleBoxFlat:
+	## Translucent main lobby container allowing quarantine street art to show behind crisp accented borders.
+	var sb := UITheme.make_panel(bg, border, 6, border_w)
+	sb.border_width_top = top_accent_w
 	sb.content_margin_top = 8
 	sb.content_margin_bottom = 8
 	return sb
@@ -1207,16 +1209,21 @@ func _refresh() -> void:
 			UITheme.CYAN if s_sel else UITheme.BORDER,
 			UITheme.CYAN if s_sel else UITheme.TEXT
 		)
+	var dist_short := {
+		"sector_7": GameData.t("SEC 7 • SUBURBS", "KHU 7 • NGOẠI Ô"),
+		"industrial_yard": GameData.t("SEC 9 • YARD", "KHU 9 • CÔNG NGHIỆP"),
+		"quarantine_lab": GameData.t("SEC 12 • CRYO LAB", "KHU 12 • PHÒNG LAB")
+	}
 	for did in district_buttons.keys():
 		var d_btn: Button = district_buttons[did]
-		var d_info: Dictionary = GameData.DISTRICTS[did]
 		var d_sel: bool = (str(did) == GameData.selected_district)
-		d_btn.text = GameData.t(d_info["name_en"], d_info["name_vi"])
+		d_btn.text = str(dist_short.get(did, GameData.DISTRICTS[did]["name_en"]))
+		var d_accent := Color("#22D3EE") if str(did) == "quarantine_lab" else UITheme.CYAN
 		UITheme.style_button(
 			d_btn,
 			Color("#1E293B") if d_sel else UITheme.CARD_BG,
-			UITheme.CYAN if d_sel else UITheme.BORDER,
-			UITheme.CYAN if d_sel else UITheme.TEXT
+			d_accent if d_sel else UITheme.BORDER,
+			d_accent if d_sel else UITheme.TEXT
 		)
 	if is_instance_valid(district_summary_lbl):
 		var district: Dictionary = GameData.get_district_data()

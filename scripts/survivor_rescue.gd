@@ -111,6 +111,17 @@ func get_rescue_label() -> String:
 	var localized: Array = names.get(survivor_id, ["RESCUE", "GIẢI CỨU"])
 	return GameData.t(str(localized[0]), str(localized[1]))
 
+func get_role_color() -> Color:
+	match survivor_id:
+		"vance":
+			return Color("#38BDF8")
+		"ash":
+			return Color("#F59E0B")
+		"kuro":
+			return Color("#C084FC")
+		_:
+			return UITheme.AMBER
+
 func get_marker_position() -> Vector2:
 	return camp_position if state == STATE_FOLLOWING else global_position
 

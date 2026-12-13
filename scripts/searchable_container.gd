@@ -27,10 +27,12 @@ func _sprite_key() -> String:
 	match loot_theme:
 		"police", "police_car":
 			return "police"
-		"clinic", "ambulance":
+		"clinic", "ambulance", "cryo":
 			return "clinic"
 		"diner":
 			return "diner"
+		"lab":
+			return "police"
 		"hardware", "warehouse", "power":
 			return "hardware"
 		_:
@@ -91,10 +93,12 @@ func _theme_color() -> Color:
 	match loot_theme:
 		"police", "police_car":
 			return Color("#475569")
-		"clinic", "ambulance":
+		"clinic", "ambulance", "cryo":
 			return Color("#4B7663")
 		"diner":
 			return Color("#8A533C")
+		"lab":
+			return Color("#22D3EE")
 		"hardware":
 			return Color("#59616B")
 		"car":
@@ -196,6 +200,17 @@ func _grant_supplies() -> void:
 		"clinic":
 			GameData.add_bandages(1)
 			_show_find(GameData.t("+1 BANDAGE", "+1 BĂNG GẠC"))
+		"cryo":
+			GameData.add_antibiotics(1)
+			GameData.add_craft_material("med_chemicals", 1)
+			_show_find(GameData.t("ANTIBIOTICS + CHEMS", "KHÁNG SINH + HÓA CHẤT"))
+		"lab":
+			var ammo_type := _ammo_type_for_current_firearm()
+			var rounds := _scavenge_rounds(randi_range(6, 11) if ammo_type != "shells" else randi_range(3, 6))
+			GameData.add_ammo(ammo_type, rounds)
+			GameData.add_craft_material("gun_parts", 1)
+			GameData.add_gold(8)
+			_show_find(GameData.t("+%d %s + TECH PARTS" % [rounds, ammo_type.to_upper()], "+%d ĐẠN %s + LINH KIỆN" % [rounds, ammo_type.to_upper()]))
 		"diner":
 			GameData.add_craft_material("food_rations", 1)
 			var player := get_tree().get_first_node_in_group("player") as Player
@@ -260,6 +275,8 @@ func _unlock_landmark_intel() -> void:
 		"hardware": "log_hardware",
 		"warehouse": "log_warehouse",
 		"power": "log_power",
+		"cryo": "log_cryo",
+		"lab": "log_lab",
 	}
 	var log_id := str(theme_to_log.get(loot_theme, ""))
 	if log_id.is_empty() or not GameData.unlock_intel_log(log_id):

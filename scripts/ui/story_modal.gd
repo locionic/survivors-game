@@ -10,19 +10,24 @@ var next_btn: Button
 var skip_btn: Button
 var tab_story_btn: Button
 var tab_intel_btn: Button
+var tab_bestiary_btn: Button
+var tab_arsenal_btn: Button
 var story_box: VBoxContainer
 var codex_box: VBoxContainer
 var codex_list: VBoxContainer
 var codex_detail_title: Label
 var codex_detail_body: Label
+var codex_portrait_frame: PanelContainer
 var codex_portrait: TextureRect
 
 var _slides: Array[Dictionary] = []
 var _idx: int = 0
 var _is_intro: bool = false
 var _from_pause: bool = false
-var _mode: String = "story" # "story" | "codex"
+var _mode: String = "story" # "story" | "codex" | "bestiary" | "arsenal"
 var _selected_log_idx: int = 0
+var _selected_bestiary_idx: int = 0
+var _selected_arsenal_idx: int = 0
 
 const INTRO_SLIDES_SECTOR_7: Array[Dictionary] = [
 	{
@@ -66,6 +71,21 @@ const INTRO_SLIDES_INDUSTRIAL: Array[Dictionary] = [
 	}
 ]
 
+const INTRO_SLIDES_LAB: Array[Dictionary] = [
+	{
+		"title_en": "CRYO BREACH — SECTOR 12 CONTAINMENT LAB",
+		"title_vi": "RÒ RỈ ĐÔNG LẠNH — KHU 12 PHÒNG THÍ NGHIỆM",
+		"body_en": "Liquid nitrogen coolant ruptured deep inside Sector 12 during the blackout collapse.\n\nCryo-adapted mutants and an apex Cryo-Stalker now stalk the frosted corridors between Cryo Bay and Reactor Core.",
+		"body_vi": "Đường ống nitơ lỏng đã vỡ sâu bên trong Khu 12 trong đêm mất điện.\n\nLũ đột biến thích nghi băng giá và quái vật Cryo-Stalker đang rình rập giữa Kho Đông Lạnh và Lõi Phản Ứng."
+	},
+	{
+		"title_en": "CLEAR BIO-SLUDGE. SEAL CHOKES EARLY.",
+		"title_vi": "TRÁNH CHẤT ĐỘC. CHẶN CỬA SỚM.",
+		"body_en": "Search Cryo Bay for antibiotics, raid Research Lab for tech parts, and ignite incendiary traps to shatter frost-armored horrors before Night 10 Extraction.",
+		"body_vi": "Tìm kháng sinh tại Kho Đông Lạnh, lấy linh kiện ở Viện Nghiên Cứu và dùng bẫy lửa phá giáp quái băng trước khi trực thăng tới vào Đêm 10."
+	}
+]
+
 func _ready() -> void:
 	layer = 30
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -104,7 +124,8 @@ func _build_ui() -> void:
 	root_vb.add_child(tab_hb)
 
 	tab_story_btn = Button.new()
-	tab_story_btn.custom_minimum_size = Vector2(150, 32)
+	tab_story_btn.custom_minimum_size = Vector2(124, 32)
+	tab_story_btn.add_theme_font_size_override("font_size", 11)
 	tab_story_btn.pressed.connect(func():
 		SoundFX.play("click")
 		_mode = "story"
@@ -113,13 +134,34 @@ func _build_ui() -> void:
 	tab_hb.add_child(tab_story_btn)
 
 	tab_intel_btn = Button.new()
-	tab_intel_btn.custom_minimum_size = Vector2(180, 32)
+	tab_intel_btn.custom_minimum_size = Vector2(158, 32)
+	tab_intel_btn.add_theme_font_size_override("font_size", 11)
 	tab_intel_btn.pressed.connect(func():
 		SoundFX.play("click")
 		_mode = "codex"
 		_render()
 	)
 	tab_hb.add_child(tab_intel_btn)
+
+	tab_bestiary_btn = Button.new()
+	tab_bestiary_btn.custom_minimum_size = Vector2(142, 32)
+	tab_bestiary_btn.add_theme_font_size_override("font_size", 11)
+	tab_bestiary_btn.pressed.connect(func():
+		SoundFX.play("click")
+		_mode = "bestiary"
+		_render()
+	)
+	tab_hb.add_child(tab_bestiary_btn)
+
+	tab_arsenal_btn = Button.new()
+	tab_arsenal_btn.custom_minimum_size = Vector2(158, 32)
+	tab_arsenal_btn.add_theme_font_size_override("font_size", 11)
+	tab_arsenal_btn.pressed.connect(func():
+		SoundFX.play("click")
+		_mode = "arsenal"
+		_render()
+	)
+	tab_hb.add_child(tab_arsenal_btn)
 
 	# Story Slide View
 	story_box = VBoxContainer.new()
@@ -202,23 +244,23 @@ func _build_ui() -> void:
 	detail_head.add_theme_constant_override("separation", 10)
 	detail_vb.add_child(detail_head)
 
-	var cp_frame := PanelContainer.new()
-	cp_frame.custom_minimum_size = Vector2(56, 56)
-	cp_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	codex_portrait_frame = PanelContainer.new()
+	codex_portrait_frame.custom_minimum_size = Vector2(56, 56)
+	codex_portrait_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var cp_sb := StyleBoxFlat.new()
 	cp_sb.bg_color = Color("#0B111A")
 	cp_sb.border_color = UITheme.CYAN
 	cp_sb.set_border_width_all(1)
 	cp_sb.set_corner_radius_all(6)
 	cp_sb.set_content_margin_all(2)
-	cp_frame.add_theme_stylebox_override("panel", cp_sb)
-	detail_head.add_child(cp_frame)
+	codex_portrait_frame.add_theme_stylebox_override("panel", cp_sb)
+	detail_head.add_child(codex_portrait_frame)
 
 	codex_portrait = TextureRect.new()
 	codex_portrait.custom_minimum_size = Vector2(52, 52)
 	codex_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	codex_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	cp_frame.add_child(codex_portrait)
+	codex_portrait_frame.add_child(codex_portrait)
 
 	codex_detail_title = Label.new()
 	codex_detail_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -256,10 +298,11 @@ func _build_ui() -> void:
 
 func _build_epilogue_slides() -> Array[Dictionary]:
 	var is_ind := GameData.selected_district == "industrial_yard"
-	var zone_en := "Sector 9 Industrial Yard" if is_ind else "Sector 7"
-	var zone_vi := "Khu 9 Công Nghiệp" if is_ind else "Khu 7"
-	var boss_en := "Armored Juggernaut" if is_ind else "Apex Bio-Titan"
-	var boss_vi := "Juggernaut Giáp Thép" if is_ind else "Quái Vật Bio-Titan"
+	var is_lab := GameData.selected_district == "quarantine_lab"
+	var zone_en := "Sector 12 Cryo Lab" if is_lab else ("Sector 9 Industrial Yard" if is_ind else "Sector 7")
+	var zone_vi := "Khu 12 Phòng Thí Nghiệm" if is_lab else ("Khu 9 Công Nghiệp" if is_ind else "Khu 7")
+	var boss_en := "Cryo-Stalker Zero" if is_lab else ("Armored Juggernaut" if is_ind else "Apex Bio-Titan")
+	var boss_vi := "Cryo-Stalker Số 0" if is_lab else ("Juggernaut Giáp Thép" if is_ind else "Quái Vật Bio-Titan")
 
 	var rescued_names_en: Array[String] = []
 	var rescued_names_vi: Array[String] = []
@@ -306,22 +349,29 @@ func _build_epilogue_slides() -> Array[Dictionary]:
 		}
 	]
 
+func _intro_slides_for_district() -> Array[Dictionary]:
+	if GameData.selected_district == "industrial_yard":
+		return INTRO_SLIDES_INDUSTRIAL.duplicate()
+	if GameData.selected_district == "quarantine_lab":
+		return INTRO_SLIDES_LAB.duplicate()
+	return INTRO_SLIDES_SECTOR_7.duplicate()
+
 func show_intro() -> void:
 	AdManager.notify_gameplay_stop()
 	_is_intro = true
 	_from_pause = false
 	_mode = "story"
-	_slides = (INTRO_SLIDES_INDUSTRIAL if GameData.selected_district == "industrial_yard" else INTRO_SLIDES_SECTOR_7).duplicate()
+	_slides = _intro_slides_for_district()
 	_idx = 0
 	visible = true
 	_render()
 
-func show_intel_codex(from_pause: bool = false) -> void:
+func show_intel_codex(from_pause: bool = false, start_mode: String = "codex") -> void:
 	_is_intro = false
 	_from_pause = from_pause
-	_mode = "codex"
+	_mode = start_mode if start_mode in ["codex", "bestiary", "arsenal"] else "codex"
 	if _slides.is_empty():
-		_slides = (INTRO_SLIDES_INDUSTRIAL if GameData.selected_district == "industrial_yard" else INTRO_SLIDES_SECTOR_7).duplicate()
+		_slides = _intro_slides_for_district()
 	_selected_log_idx = clampi(_selected_log_idx, 0, maxi(0, GameData.INTEL_LOGS.size() - 1))
 	visible = true
 	_render()
@@ -340,7 +390,9 @@ func _render() -> void:
 	var unlocked_count := GameData.unlocked_intel_logs.size()
 	var total_count := GameData.INTEL_LOGS.size()
 	tab_story_btn.text = GameData.t("BRIEFING", "TÓM TẮT")
-	tab_intel_btn.text = GameData.t("INTEL CODEX (%d/%d)", "HỒ SƠ TÌNH BÁO (%d/%d)") % [unlocked_count, total_count]
+	tab_intel_btn.text = GameData.t("INTEL (%d/%d)", "TÌNH BÁO (%d/%d)") % [unlocked_count, total_count]
+	tab_bestiary_btn.text = GameData.t("BESTIARY (%d)", "QUÁI VẬT (%d)") % GameData.BESTIARY_DATA.size()
+	tab_arsenal_btn.text = GameData.t("ARSENAL & CREW", "VŨ KHÍ & ĐỘI")
 	UITheme.style_button(
 		tab_story_btn,
 		Color("#1E293B") if _mode == "story" else UITheme.CARD_BG,
@@ -353,12 +405,35 @@ func _render() -> void:
 		UITheme.CYAN if _mode == "codex" else UITheme.BORDER,
 		UITheme.CYAN if _mode == "codex" else UITheme.MUTED
 	)
+	UITheme.style_button(
+		tab_bestiary_btn,
+		Color("#1E293B") if _mode == "bestiary" else UITheme.CARD_BG,
+		UITheme.CRIMSON if _mode == "bestiary" else UITheme.BORDER,
+		UITheme.CRIMSON if _mode == "bestiary" else UITheme.MUTED
+	)
+	UITheme.style_button(
+		tab_arsenal_btn,
+		Color("#1E293B") if _mode == "arsenal" else UITheme.CARD_BG,
+		UITheme.GREEN if _mode == "arsenal" else UITheme.BORDER,
+		UITheme.GREEN if _mode == "arsenal" else UITheme.MUTED
+	)
 
-	story_box.visible = (_mode == "story")
-	codex_box.visible = (_mode == "codex")
+	var in_codex_view := (_mode in ["codex", "bestiary", "arsenal"])
+	story_box.visible = not in_codex_view
+	codex_box.visible = in_codex_view
 
 	if _mode == "codex":
 		_render_codex()
+		skip_btn.text = GameData.t("CLOSE", "ĐÓNG")
+		next_btn.visible = false
+		return
+	if _mode == "bestiary":
+		_render_bestiary()
+		skip_btn.text = GameData.t("CLOSE", "ĐÓNG")
+		next_btn.visible = false
+		return
+	if _mode == "arsenal":
+		_render_arsenal()
 		skip_btn.text = GameData.t("CLOSE", "ĐÓNG")
 		next_btn.visible = false
 		return
@@ -417,17 +492,173 @@ func _render_codex() -> void:
 	if is_unlocked:
 		var speaker := str(active.get("speaker", "VANGUARD"))
 		codex_detail_title.text = "%s  [%s]" % [GameData.t(str(active["title_en"]), str(active["title_vi"])), speaker]
+		codex_detail_title.add_theme_color_override("font_color", UITheme.CYAN)
 		codex_detail_body.text = GameData.t(str(active["body_en"]), str(active["body_vi"]))
+		_set_codex_portrait_style(UITheme.CYAN, false)
 		if is_instance_valid(codex_portrait):
 			codex_portrait.texture = UITheme.get_codec_portrait(speaker)
 			codex_portrait.modulate = Color.WHITE
 	else:
 		codex_detail_title.text = GameData.t("ENCRYPTED SIGNAL #%02d", "TÍN HIỆU MÃ HÓA #%02d") % (_selected_log_idx + 1)
+		codex_detail_title.add_theme_color_override("font_color", UITheme.MUTED)
 		var hint := GameData.t(str(active.get("hint_en", "Search landmark containers.")), str(active.get("hint_vi", "Lục soát thùng trong các địa điểm.")))
 		codex_detail_body.text = GameData.t("Unlock condition: %s", "Cách mở khóa: %s") % hint
+		_set_codex_portrait_style(UITheme.BORDER, false)
 		if is_instance_valid(codex_portrait):
 			codex_portrait.texture = UITheme.get_codec_portrait("vanguard")
 			codex_portrait.modulate = Color(0.28, 0.34, 0.44, 0.65)
+
+func _set_codex_portrait_style(border_col: Color, pixel_art: bool) -> void:
+	if is_instance_valid(codex_portrait):
+		codex_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if pixel_art else CanvasItem.TEXTURE_FILTER_LINEAR
+		codex_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if pixel_art else TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	if is_instance_valid(codex_portrait_frame):
+		var sb := codex_portrait_frame.get_theme_stylebox("panel") as StyleBoxFlat
+		if sb != null:
+			sb.border_color = border_col
+
+func _bestiary_portrait_texture(z_id: String) -> Texture2D:
+	if z_id == "cryo_boss":
+		var cryo_p := "res://assets/textures/custom/cryo_boss_spriteframes.tres"
+		if ResourceLoader.exists(cryo_p):
+			var sf := load(cryo_p) as SpriteFrames
+			if sf != null:
+				var anim := "walk_down" if sf.has_animation("walk_down") else ("walk_right" if sf.has_animation("walk_right") else "")
+				if anim != "" and sf.get_frame_count(anim) > 0:
+					return sf.get_frame_texture(anim, 0)
+	elif z_id == "juggernaut_boss":
+		var jugg_p := "res://assets/textures/juggernaut_boss.png"
+		if ResourceLoader.exists(jugg_p):
+			return load(jugg_p) as Texture2D
+		var jugg_sf_p := "res://assets/textures/custom/juggernaut_boss_spriteframes.tres"
+		if ResourceLoader.exists(jugg_sf_p):
+			var sf := load(jugg_sf_p) as SpriteFrames
+			if sf != null and sf.has_animation("walk_right") and sf.get_frame_count("walk_right") > 0:
+				return sf.get_frame_texture("walk_right", 0)
+	elif z_id in ["boss", "alpha"]:
+		var nb_p := "res://assets/textures/night_boss.png"
+		if ResourceLoader.exists(nb_p):
+			return load(nb_p) as Texture2D
+		var nb_sf_p := "res://assets/textures/custom/night_boss_spriteframes.tres"
+		if ResourceLoader.exists(nb_sf_p):
+			var sf := load(nb_sf_p) as SpriteFrames
+			if sf != null and sf.has_animation("walk_right") and sf.get_frame_count("walk_right") > 0:
+				return sf.get_frame_texture("walk_right", 0)
+	var std_p := "res://assets/textures/zombie_%s.png" % z_id
+	if ResourceLoader.exists(std_p):
+		return load(std_p) as Texture2D
+	return UITheme.get_codec_portrait("vanguard")
+
+func _clear_codex_list() -> void:
+	for child in codex_list.get_children():
+		codex_list.remove_child(child)
+		child.queue_free()
+
+func _render_bestiary() -> void:
+	_clear_codex_list()
+	_selected_bestiary_idx = clampi(_selected_bestiary_idx, 0, maxi(0, GameData.BESTIARY_DATA.size() - 1))
+	for i in range(GameData.BESTIARY_DATA.size()):
+		var entry: Dictionary = GameData.BESTIARY_DATA[i]
+		var z_id := str(entry["id"])
+		var kills := int(GameData.zombie_kills_by_kind.get(z_id, 0))
+		var btn := Button.new()
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0, 32)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.text = "%s  [%d]" % [GameData.t(str(entry["title_en"]), str(entry["title_vi"])), kills]
+		var sel := (i == _selected_bestiary_idx)
+		var accent := Color(str(entry.get("color", "#EF4444")))
+		UITheme.style_button(btn, Color("#1E293B") if sel else UITheme.CARD_BG, accent if sel else UITheme.BORDER, accent if sel else UITheme.TEXT)
+		var cap_i := i
+		btn.pressed.connect(func():
+			SoundFX.play("click")
+			_selected_bestiary_idx = cap_i
+			_render_bestiary()
+		)
+		codex_list.add_child(btn)
+
+	var active: Dictionary = GameData.BESTIARY_DATA[_selected_bestiary_idx]
+	var aid := str(active["id"])
+	var akills := int(GameData.zombie_kills_by_kind.get(aid, 0))
+	var accent_c := Color(str(active.get("color", "#EF4444")))
+	codex_detail_title.text = "%s — %s" % [GameData.t(str(active["title_en"]), str(active["title_vi"])), GameData.t(str(active["role_en"]), str(active["role_vi"]))]
+	codex_detail_title.add_theme_color_override("font_color", accent_c)
+	codex_detail_body.text = GameData.t(
+		"HP: %d  |  SPEED: %d  |  DMG: %d  |  ELIMINATED: %d\n\nTACTICAL NOTE:\n%s",
+		"MÁU: %d  |  TỐC ĐỘ: %d  |  SÁT THƯƠNG: %d  |  ĐÃ HẠ: %d\n\nCHIẾN THUẬT:\n%s"
+	) % [int(active["hp"]), int(active["speed"]), int(active["dmg"]), akills, GameData.t(str(active["tip_en"]), str(active["tip_vi"]))]
+	_set_codex_portrait_style(accent_c, true)
+	if is_instance_valid(codex_portrait):
+		codex_portrait.texture = _bestiary_portrait_texture(aid)
+		codex_portrait.modulate = Color.WHITE
+
+func _render_arsenal() -> void:
+	_clear_codex_list()
+	var entries: Array[Dictionary] = []
+	for wid in GameData.WEAPONS.keys():
+		var w: Dictionary = GameData.WEAPONS[wid]
+		entries.append({"kind": "weapon", "id": str(wid), "data": w})
+	for sid in [
+		{"id": "vance", "name_en": "CREW: DR. VANCE", "name_vi": "ĐỘI: BS. VANCE", "desc_en": "+2.0 HP/s indoor triage regen & +25% heal effectiveness.", "desc_vi": "+2.0 hồi máu/s trong nhà & +25% hiệu quả băng gạc.", "col": "#38BDF8"},
+		{"id": "ash", "name_en": "CREW: ASH", "name_vi": "ĐỘI: ASH", "desc_en": "+20% firearm reload speed & +15% ballistic damage.", "desc_vi": "+20% tốc độ nạp đạn & +15% sát thương súng.", "col": "#F59E0B"},
+		{"id": "kuro", "name_en": "CREW: KURO", "name_vi": "ĐỘI: KURO", "desc_en": "+30% melee & throwable power plus +20% scrap scavenge.", "desc_vi": "+30% cận chiến & chất nổ cùng +20% phế liệu.", "col": "#C084FC"},
+	]:
+		entries.append({"kind": "crew", "id": str(sid["id"]), "data": sid})
+	_selected_arsenal_idx = clampi(_selected_arsenal_idx, 0, maxi(0, entries.size() - 1))
+	for i in range(entries.size()):
+		var item := entries[i]
+		var btn := Button.new()
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0, 30)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.add_theme_font_size_override("font_size", 11)
+		if item["kind"] == "weapon":
+			var w: Dictionary = item["data"]
+			btn.text = GameData.t(str(w["name_en"]), str(w["name_vi"]))
+		else:
+			var c: Dictionary = item["data"]
+			btn.text = GameData.t(str(c["name_en"]), str(c["name_vi"]))
+		var sel := (i == _selected_arsenal_idx)
+		var col := UITheme.GREEN if item["kind"] == "weapon" else Color(str(item["data"]["col"]))
+		UITheme.style_button(btn, Color("#1E293B") if sel else UITheme.CARD_BG, col if sel else UITheme.BORDER, col if sel else UITheme.TEXT)
+		var cap_i := i
+		btn.pressed.connect(func():
+			SoundFX.play("click")
+			_selected_arsenal_idx = cap_i
+			_render_arsenal()
+		)
+		codex_list.add_child(btn)
+
+	var sel_item := entries[_selected_arsenal_idx]
+	if sel_item["kind"] == "weapon":
+		var w: Dictionary = sel_item["data"]
+		var dmg := int(w["damage"]) * int(w.get("pellets", 1))
+		var rof := 1.0 / maxf(0.05, float(w["cooldown"]))
+		codex_detail_title.text = GameData.t(str(w["name_en"]), str(w["name_vi"])).to_upper()
+		codex_detail_title.add_theme_color_override("font_color", UITheme.GREEN)
+		codex_detail_body.text = GameData.t(
+			"TYPE: %s  |  DAMAGE: %d  |  FIRE RATE: %.1f/s  |  PIERCE: %d\nSHOP VALUE: %d SCRAP  |  AIRDROP EXCLUSIVE: %s",
+			"LOẠI: %s  |  SÁT THƯƠNG: %d  |  TỐC ĐỘ BẮN: %.1f/s  |  XUYÊN: %d\nGIÁ TRỊ: %d PHẾ LIỆU  |  CHỈ RƠI TỪ THÙNG TIẾP TẾ: %s"
+		) % [
+			str(w.get("mode", "ranged")).to_upper(), dmg, rof, int(w.get("pierce", 1)),
+			int(w.get("price", 0)), GameData.t("YES" if bool(w.get("airdrop_only", false)) else "NO", "CÓ" if bool(w.get("airdrop_only", false)) else "KHÔNG")
+		]
+		_set_codex_portrait_style(UITheme.GREEN, true)
+		if is_instance_valid(codex_portrait):
+			var wtex_p := str(w.get("texture", ""))
+			codex_portrait.texture = load(wtex_p) if ResourceLoader.exists(wtex_p) else UITheme.get_codec_portrait("swat")
+			codex_portrait.modulate = Color.WHITE
+	else:
+		var c: Dictionary = sel_item["data"]
+		var saved_flag := bool(GameData.rescued_survivors.get(str(c["id"]), false))
+		codex_detail_title.text = "%s (%s)" % [GameData.t(str(c["name_en"]), str(c["name_vi"])), GameData.t("RESCUED" if saved_flag else "FIELD RESCUE", "ĐÃ CỨU" if saved_flag else "CẦN GIẢI CỨU")]
+		codex_detail_title.add_theme_color_override("font_color", Color(str(c["col"])))
+		codex_detail_body.text = GameData.t(str(c["desc_en"]), str(c["desc_vi"]))
+		_set_codex_portrait_style(Color(str(c["col"])), false)
+		if is_instance_valid(codex_portrait):
+			codex_portrait.texture = UITheme.get_codec_portrait(str(c["id"]))
+			codex_portrait.modulate = Color.WHITE
 
 func _on_next() -> void:
 	SoundFX.play("powerup", 0.1, -8.0)

@@ -90,6 +90,7 @@ var _split_muzzle_offsets: Dictionary = {}
 var _split_leg_phase: float = 1.0
 var _split_draw_pop: float = 0.0
 var _adrenaline_timer: float = 0.0
+var _cryo_chill_timer: float = 0.0
 var _split_current_stance: String = ""
 
 const SPLIT_RIG_SCALE: Vector2 = Vector2(1.04, 1.04)
@@ -861,6 +862,7 @@ func _physics_process(delta: float) -> void:
 	dash_cd = maxf(0.0, dash_cd - delta)
 	_dry_fire_lock = maxf(0.0, _dry_fire_lock - delta)
 	_adrenaline_timer = maxf(0.0, _adrenaline_timer - delta)
+	_cryo_chill_timer = maxf(0.0, _cryo_chill_timer - delta)
 	_hp_regen_t += delta
 	if _hp_regen_t >= 1.0:
 		_hp_regen_t -= 1.0
@@ -913,7 +915,7 @@ func _physics_process(delta: float) -> void:
 		trigger_shove()
 
 	var grab_count := _get_grabbing_zombie_count()
-	var spd := base_speed * float(GameData.run_bonuses.get("speed_mult", 1.0)) * GameData.get_fever_speed_mult() * (1.25 if _adrenaline_timer > 0.0 else 1.0)
+	var spd := base_speed * float(GameData.run_bonuses.get("speed_mult", 1.0)) * GameData.get_fever_speed_mult() * (1.25 if _adrenaline_timer > 0.0 else 1.0) * (0.68 if _cryo_chill_timer > 0.0 else 1.0)
 	if grab_count > 0:
 		spd *= pow(0.55, mini(grab_count, 3))
 	elif sprinting:
@@ -1185,6 +1187,8 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 	var stance_scale := Vector2(1.06, 0.88) if stealth_active else Vector2.ONE
 	var stance_y := 3.5 if stealth_active else 0.0
 	var target_tint := Color(0.76, 0.84, 0.94, 0.88) if stealth_active else _base_sprite_modulate
+	if _cryo_chill_timer > 0.0:
+		target_tint = Color(0.74, 0.94, 1.0, 0.88 if stealth_active else 1.0)
 	sprite.modulate = sprite.modulate.lerp(target_tint, clampf(12.0 * delta, 0.0, 1.0))
 
 	var hop := 0.0
@@ -1908,6 +1912,9 @@ func refill_active_magazine(fraction: float = 0.5) -> void:
 func trigger_adrenaline_surge(duration: float = 2.5) -> void:
 	_adrenaline_timer = maxf(_adrenaline_timer, duration)
 	FloatingText.spawn(global_position + Vector2(0, -34), GameData.t("COMBAT SURGE!", "XUNG KÍCH!"), UITheme.CYAN, 13)
+
+func apply_cryo_chill(duration: float = 2.4) -> void:
+	_cryo_chill_timer = maxf(_cryo_chill_timer, duration)
 
 func _get_grabbing_zombie_count() -> int:
 	var count := 0

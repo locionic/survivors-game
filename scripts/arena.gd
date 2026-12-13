@@ -51,6 +51,8 @@ var _transit_gate_node: Node2D = null
 var _transit_gate_beacon: Polygon2D = null
 var _sector7_landmarks_node: Node2D = null
 var _sector9_landmarks_node: Node2D = null
+var _sector12_landmarks_node: Node2D = null
+var _boss_craters: Array[Node2D] = []
 var active_decoys: Array = []
 var rescued_survivor_ids: Array[String] = []
 var second_wind_used: bool = false
@@ -237,6 +239,8 @@ func _rebuild_district_layout() -> void:
 			"power": h.accent_color = Color("#67A6B8")
 			"hardware": h.accent_color = Color("#9A7B4F")
 			"clinic": h.accent_color = Color("#74A59A")
+			"cryo": h.accent_color = Color("#22D3EE")
+			"lab": h.accent_color = Color("#38BDF8")
 			"police": h.accent_color = Color("#5B7797")
 			"diner": h.accent_color = Color("#A66B50")
 			_: h.accent_color = Color("#64748B")
@@ -259,7 +263,7 @@ func _build_street_background() -> void:
 	# Gritty dusk survival atmosphere (bright enough for crisp sprite readability)
 	_canvas_modulate = CanvasModulate.new()
 	var district := GameData.get_district_data()
-	_canvas_modulate.color = Color(0.46, 0.52, 0.64) if GameData.selected_district == "sector_7" else Color(0.44, 0.48, 0.56)
+	_canvas_modulate.color = Color(0.46, 0.52, 0.64) if GameData.selected_district == "sector_7" else (Color(0.40, 0.50, 0.62) if GameData.selected_district == "quarantine_lab" else Color(0.44, 0.48, 0.56))
 	add_child(_canvas_modulate)
 
 	# Asphalt road base (AI-generated seamless wet asphalt tile with 2D normal map)
@@ -299,6 +303,8 @@ func _build_street_background() -> void:
 			"power": h.accent_color = Color("#67A6B8")
 			"hardware": h.accent_color = Color("#9A7B4F")
 			"clinic": h.accent_color = Color("#74A59A")
+			"cryo": h.accent_color = Color("#22D3EE")
+			"lab": h.accent_color = Color("#38BDF8")
 			"police": h.accent_color = Color("#5B7797")
 			"diner": h.accent_color = Color("#A66B50")
 			_: h.accent_color = Color("#64748B")
@@ -394,15 +400,36 @@ func _spawn_random_street_props() -> void:
 	var ambulance_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/wrecked_ambulance.png")
 	var dumpster_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/dumpster.png")
 	var vend_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/supply_vending.png")
+	var placed_positions: Array[Vector2] = []
+	var district := GameData.get_district_data()
+	var barrel_pts: Array = district.get("barrel_spots", [])
 	for i in range(18):
 		var prop_pos := Vector2.ZERO
-		for _try in range(16):
+		for _try in range(20):
 			var candidate := Vector2.from_angle(randf() * TAU) * randf_range(260.0, 1300.0)
-			if not _blocks_any_house_entry(candidate):
-				prop_pos = candidate
-				break
+			if _blocks_any_house_entry(candidate):
+				continue
+			if candidate.distance_to(Vector2(0.0, 60.0)) < 175.0:
+				continue
+			var hits_barrel := false
+			for bp in barrel_pts:
+				if candidate.distance_to(Vector2(float(bp[0]), float(bp[1]))) < 98.0:
+					hits_barrel = true
+					break
+			if hits_barrel:
+				continue
+			var too_close := false
+			for prev_p in placed_positions:
+				if candidate.distance_to(prev_p) < 88.0:
+					too_close = true
+					break
+			if too_close:
+				continue
+			prop_pos = candidate
+			break
 		if prop_pos == Vector2.ZERO:
 			continue
+		placed_positions.append(prop_pos)
 		if i % 4 == 0 and dumpster_tex:
 			var dump_body := _spawn_solid_street_prop(dumpster_tex, prop_pos, Vector2(54.0, 28.0), Vector2.ONE, "StreetDumpster_%d" % i)
 			dump_body.add_to_group("random_street_props")
@@ -648,6 +675,10 @@ func _spawn_sector_landmarks() -> void:
 	_sector9_landmarks_node.name = "Sector9Landmarks"
 	props_layer.add_child(_sector9_landmarks_node)
 
+	_sector12_landmarks_node = Node2D.new()
+	_sector12_landmarks_node.name = "Sector12Landmarks"
+	props_layer.add_child(_sector12_landmarks_node)
+
 	# 1. Safehouse rescue pad (shared across both districts)
 	var sh_pad_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/pad_safehouse.png")
 	if sh_pad_tex:
@@ -809,6 +840,58 @@ func _spawn_sector_landmarks() -> void:
 		for ind_bpos in [Vector2(265.0, -88.0), Vector2(435.0, -88.0), Vector2(275.0, 468.0), Vector2(445.0, 468.0)]:
 			_spawn_solid_street_prop(barrier_tex, ind_bpos, Vector2(58.0, 18.0), Vector2.ONE, "JerseyBarrier", 0.0, _sector9_landmarks_node)
 
+	# 7. Sector 12 (Cryo Containment Lab) dedicated cryo pads, bio-sludge leaks, frost clusters & barriers
+	var bio_sludge_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_bio_sludge.png")
+	var cryo_frost_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_cryo_frost.png")
+	var clinic_mat_tex_s12: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/pad_clinic_triage.png")
+	if clinic_mat_tex_s12:
+		for s12_pad in [
+			["CryoBayPad", Vector2(360.0, -250.0) + Vector2(-42.0, 124.0)],
+			["ResearchLabPad", Vector2(-350.0, 300.0) + Vector2(42.0, -124.0)],
+			["ReactorCorePad", Vector2(360.0, 300.0) + Vector2(-36.0, -122.0)],
+		]:
+			var s12_sp := Sprite2D.new()
+			s12_sp.name = str(s12_pad[0])
+			s12_sp.texture = clinic_mat_tex_s12
+			s12_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			s12_sp.position = s12_pad[1]
+			s12_sp.modulate = Color(0.84, 0.96, 1.0, 0.92)
+			s12_sp.z_index = -7
+			_sector12_landmarks_node.add_child(s12_sp)
+	if bio_sludge_tex:
+		var s_idx := 0
+		for sp_pos in [Vector2(180.0, -120.0), Vector2(-195.0, 145.0), Vector2(215.0, 175.0)]:
+			var sl_sp := Sprite2D.new()
+			sl_sp.name = "CryoSludgePool_%d" % s_idx
+			sl_sp.texture = bio_sludge_tex
+			sl_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			sl_sp.position = sp_pos
+			sl_sp.z_index = -7
+			_sector12_landmarks_node.add_child(sl_sp)
+			var sl_light := PointLight2D.new()
+			sl_light.texture = UITheme.radial_light_texture()
+			sl_light.color = Color("#22D3EE")
+			sl_light.energy = 0.42
+			sl_light.height = 36.0
+			sl_light.texture_scale = 0.55
+			sl_light.position = sp_pos
+			_sector12_landmarks_node.add_child(sl_light)
+			s_idx += 1
+	if cryo_frost_tex:
+		var f_idx := 0
+		for fr_pos in [Vector2(285.0, -110.0), Vector2(-245.0, 170.0), Vector2(260.0, 150.0)]:
+			var fr_sp := Sprite2D.new()
+			fr_sp.name = "CryoFrostCluster_%d" % f_idx
+			fr_sp.texture = cryo_frost_tex
+			fr_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			fr_sp.position = fr_pos
+			fr_sp.z_index = -6
+			_sector12_landmarks_node.add_child(fr_sp)
+			f_idx += 1
+	if barrier_tex:
+		for s12_bpos in [Vector2(270.0, -90.0), Vector2(-270.0, 466.0), Vector2(275.0, 466.0)]:
+			_spawn_solid_street_prop(barrier_tex, s12_bpos, Vector2(58.0, 18.0), Vector2.ONE, "JerseyBarrier", 0.0, _sector12_landmarks_node)
+
 	# Sector 4 Rail Yard overlay (tiled weathered steel tracks, bumper stops & freight boxcars)
 	var rail_yard_node := Node2D.new()
 	rail_yard_node.name = "Sector4RailTracks"
@@ -920,7 +1003,8 @@ func _spawn_street_debris() -> void:
 			if old_d.get_parent():
 				old_d.get_parent().remove_child(old_d)
 			old_d.queue_free()
-	var industrial := GameData.selected_district == "industrial_yard"
+	var is_lab_dist := (GameData.selected_district == "quarantine_lab")
+	var industrial := (GameData.selected_district == "industrial_yard") or is_lab_dist
 	var crack_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/asphalt_crack.png")
 	var oil_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_oil_stain.png")
 	var rubble_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_rubble_pile.png")
@@ -928,6 +1012,8 @@ func _spawn_street_debris() -> void:
 	var trash_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_trash_scatter.png")
 	var puddle_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_wet_puddle.png")
 	var tar_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_tar_patch.png")
+	var lab_sludge_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_bio_sludge.png") if is_lab_dist else null
+	var lab_frost_tex: Texture2D = UITheme.load_lit_texture("res://assets/textures/env/decal_cryo_frost.png") if is_lab_dist else null
 
 	# 1. Curbside foliage, rubble, and grime hugging building perimeters for organic color pop
 	var idx_corner := 0
@@ -985,13 +1071,13 @@ func _spawn_street_debris() -> void:
 		var alpha := 0.86
 		var bucket := i % 6
 		if bucket in [0, 1] and crack_tex:
-			tex = crack_tex
-			dname = "AsphaltCrack_%d" % i
-			alpha = 0.78
+			tex = lab_frost_tex if (is_lab_dist and lab_frost_tex and i % 2 == 0) else crack_tex
+			dname = ("LabFrost_%d" if (is_lab_dist and lab_frost_tex and i % 2 == 0) else "AsphaltCrack_%d") % i
+			alpha = 0.84
 		elif bucket == 2 and oil_tex:
-			tex = oil_tex
-			dname = "StreetOilStain_%d" % i
-			alpha = 0.82
+			tex = lab_sludge_tex if (is_lab_dist and lab_sludge_tex) else oil_tex
+			dname = ("LabSludge_%d" if (is_lab_dist and lab_sludge_tex) else "StreetOilStain_%d") % i
+			alpha = 0.86
 		elif bucket == 3 and rubble_tex:
 			tex = rubble_tex
 			dname = "StreetRubble_%d" % i
@@ -1412,6 +1498,14 @@ func _clear_entities() -> void:
 		if is_instance_valid(shell):
 			shell.queue_free()
 	_shell_casings.clear()
+	for crater in _boss_craters:
+		if is_instance_valid(crater):
+			crater.queue_free()
+	_boss_craters.clear()
+	for decal in _blood_decals:
+		if is_instance_valid(decal):
+			decal.queue_free()
+	_blood_decals.clear()
 	_kill_streak = 0
 	_kill_streak_timer = 0.0
 	_boss_kill_cam_active = false
@@ -1446,15 +1540,21 @@ func _set_container_collision_active(container: Node2D, active: bool) -> void:
 			body.process_mode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
 
 func _sync_district_landmarks() -> void:
-	var is_industrial: bool = (GameData.selected_district == "industrial_yard")
-	_set_container_collision_active(_sector7_landmarks_node, not is_industrial)
-	_set_container_collision_active(_sector9_landmarks_node, is_industrial)
+	var cur_dist := GameData.selected_district
+	_set_container_collision_active(_sector7_landmarks_node, cur_dist == "sector_7")
+	_set_container_collision_active(_sector9_landmarks_node, cur_dist == "industrial_yard")
+	_set_container_collision_active(_sector12_landmarks_node, cur_dist == "quarantine_lab")
 	var district := GameData.get_district_data()
 	var street_road := world_layer.get_node_or_null("StreetRoad") as Sprite2D
 	if is_instance_valid(street_road):
 		street_road.modulate = Color(str(district["road_tint"]))
 	if is_instance_valid(_canvas_modulate):
-		_canvas_modulate.color = Color(0.46, 0.52, 0.64) if not is_industrial else Color(0.44, 0.48, 0.56)
+		if cur_dist == "industrial_yard":
+			_canvas_modulate.color = Color(0.44, 0.48, 0.56)
+		elif cur_dist == "quarantine_lab":
+			_canvas_modulate.color = Color(0.40, 0.50, 0.62)
+		else:
+			_canvas_modulate.color = Color(0.46, 0.52, 0.64)
 
 func _set_sector4_active(active: bool) -> void:
 	var rail_tracks := props_layer.get_node_or_null("Sector4RailTracks")
@@ -1473,7 +1573,7 @@ func _start_run() -> void:
 		hud.set_pause_menu_visible(false)
 	if OS.has_feature("web"):
 		var qa_dist := str(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa_district') || ''"))
-		if qa_dist in ["industrial_yard", "sector_7"]:
+		if qa_dist in ["industrial_yard", "sector_7", "quarantine_lab"]:
 			GameData.selected_district = qa_dist
 	_clear_entities()
 	_rebuild_district_layout()
@@ -1685,6 +1785,49 @@ func _apply_qa_visual_state() -> void:
 				var ang := deg_to_rad(float(i) * 51.0 + 10.0)
 				var z := _spawn_demo_zombie("runner" if i % 2 == 0 else "walker", Vector2(0.0, 60.0) + Vector2(cos(ang), sin(ang)) * randf_range(145.0, 195.0))
 				z.enter_chase(player.global_position, false)
+		"sector9_boss":
+			player.set_god_mode(true)
+			for existing_z in get_tree().get_nodes_in_group("zombies"):
+				if existing_z is Zombie and (existing_z as Zombie).kind == "boss":
+					existing_z.remove_from_group("zombies")
+					existing_z.queue_free()
+			GameData.current_wave = GameData.MAX_WAVES
+			boss_spawned_for_wave = GameData.MAX_WAVES
+			GameData.time_of_day = 21.5
+			_begin_horde_phase()
+			player.select_weapon_slot(1)
+			hud.set_active_weapon_slot(1)
+			if is_instance_valid(_canvas_modulate):
+				_canvas_modulate.color = Color(0.40, 0.46, 0.58)
+			var jboss := _spawn_demo_zombie("juggernaut_boss", player.global_position + Vector2(148.0, -24.0))
+			jboss.enter_chase(player.global_position, false)
+			var s9_b := _spawn_demo_zombie("breacher", player.global_position + Vector2(185.0, 62.0))
+			s9_b.enter_chase(player.global_position, false)
+			var s9_r := _spawn_demo_zombie("runner", player.global_position + Vector2(-152.0, -48.0))
+			s9_r.enter_chase(player.global_position, false)
+			_sync_boss_and_nav_hud()
+		"sector12_boss":
+			player.set_god_mode(true)
+			for existing_z in get_tree().get_nodes_in_group("zombies"):
+				if existing_z is Zombie and (existing_z as Zombie).kind == "boss":
+					existing_z.remove_from_group("zombies")
+					existing_z.queue_free()
+			GameData.current_wave = GameData.MAX_WAVES
+			boss_spawned_for_wave = GameData.MAX_WAVES
+			GameData.time_of_day = 21.5
+			_begin_horde_phase()
+			player.select_weapon_slot(1)
+			hud.set_active_weapon_slot(1)
+			if is_instance_valid(_canvas_modulate):
+				_canvas_modulate.color = Color(0.36, 0.50, 0.64)
+			var cboss := _spawn_demo_zombie("cryo_boss", player.global_position + Vector2(142.0, -18.0))
+			cboss.enter_chase(player.global_position, false)
+			var s12_sp := _spawn_demo_zombie("spitter", player.global_position + Vector2(178.0, 58.0))
+			s12_sp.enter_chase(player.global_position, false)
+			var s12_w := _spawn_demo_zombie("walker", player.global_position + Vector2(-148.0, -42.0))
+			s12_w.enter_chase(player.global_position, false)
+			spawn_boss_slam_vfx(cboss.global_position, 165.0, Color("#22D3EE"), true)
+			_sync_boss_and_nav_hud()
 
 func _spawn_demo_zombie(kind: String, pos: Vector2) -> Zombie:
 	var z := ZOMBIE_SCENE.instantiate() as Zombie
@@ -1737,6 +1880,7 @@ func _trigger_wave_story_dispatch(wave_num: int) -> void:
 	if not is_instance_valid(hud) or not hud.has_method("show_radio_dispatch"):
 		return
 	var is_industrial := GameData.selected_district == "industrial_yard"
+	var is_lab := GameData.selected_district == "quarantine_lab"
 	var district_tag := GameData.get_district_short_name()
 	var lz_tag := GameData.get_district_lz_label()
 	match wave_num:
@@ -1744,6 +1888,13 @@ func _trigger_wave_story_dispatch(wave_num: int) -> void:
 			var op_id := GameData.selected_operator
 			var sector_tag := GameData.t("Sector 4 Rail Yard", "Bãi Tàu Khu 4") if GameData.selected_sector == "sector4" else district_tag
 			var op_lines := (
+				{
+					"swat": GameData.t("Ballistic team on deck in %s. Lock down Cryo Bay & Reactor Core before 19:00." % sector_tag, "Đội SWAT đổ bộ %s. Kiểm soát Kho Đông Lạnh & Lõi Phản Ứng trước 19:00." % sector_tag),
+					"scout": GameData.t("Ghost moving silent through %s cryo fog. Sweep med-chems fast." % sector_tag, "Ghost di chuyển qua sương lạnh %s. Gom hóa chất nhanh gọn." % sector_tag),
+					"pyro": GameData.t("Blaze ready in %s. Burn through frozen mutants around Research Lab!" % sector_tag, "Blaze sẵn sàng tại %s. Thiêu rụi lũ quái băng quanh Viện Nghiên Cứu!" % sector_tag),
+					"medic": GameData.t("Dr. Hayes deployed in %s. Secure Cryo Bay antibiotics and rescue survivors." % sector_tag, "Bác sĩ Hayes có mặt tại %s. Thu hồi kháng sinh Kho Đông Lạnh và cứu người." % sector_tag),
+				}
+				if is_lab else (
 				{
 					"swat": GameData.t("Ballistic team on deck in %s. Lock down the Warehouse & Power Station before 19:00." % sector_tag, "Đội SWAT đã đổ bộ %s. Kiểm soát Kho Hàng & Trạm Điện trước 19:00." % sector_tag),
 					"scout": GameData.t("Ghost moving silent through %s alleys. Sweep scrap caches fast and avoid Breachers." % sector_tag, "Ghost di chuyển im lặng qua các hẻm %s. Gom phế liệu nhanh và tránh đám Breacher." % sector_tag),
@@ -1757,7 +1908,7 @@ func _trigger_wave_story_dispatch(wave_num: int) -> void:
 					"pyro": GameData.t("Blaze ready in %s. Grab gunpowder at Hardware and burn the choke points!" % sector_tag, "Blaze sẵn sàng tại %s. Gom thuốc súng ở Tiệm Sửa Chữa và đốt điểm nghẽn!" % sector_tag),
 					"medic": GameData.t("Dr. Hayes deployed in %s. Prioritize the Clinic and bring survivors back alive." % sector_tag, "Bác sĩ Hayes có mặt tại %s. Ưu tiên Phòng Khám và đưa người sống sót về an toàn." % sector_tag),
 				}
-			)
+			))
 			hud.show_radio_dispatch(
 				"VANGUARD-01",
 				str(op_lines.get(op_id, op_lines["swat"])),
@@ -1848,7 +1999,7 @@ func on_story_container_searched() -> void:
 	if is_instance_valid(hud):
 		hud.update_radio_objective()
 		if GameData.story_quest_stage == 1 and GameData.story_containers_run == 2 and hud.has_method("show_radio_dispatch"):
-			var vance_spot := GameData.t("Warehouse", "Kho Hàng") if GameData.selected_district == "industrial_yard" else GameData.t("Clinic", "Phòng Khám")
+			var vance_spot := GameData.t("Cryo Bay", "Kho Đông Lạnh") if GameData.selected_district == "quarantine_lab" else (GameData.t("Warehouse", "Kho Hàng") if GameData.selected_district == "industrial_yard" else GameData.t("Clinic", "Phòng Khám"))
 			hud.show_radio_dispatch(
 				"VANGUARD-01",
 				GameData.t("Keycard & intel recovered! Next: rescue Dr. Vance at the %s." % vance_spot, "Đã thu hồi thẻ khóa & tình báo! Tiếp theo: giải cứu BS. Vance tại %s." % vance_spot),
@@ -2226,7 +2377,14 @@ func _process(delta: float) -> void:
 		if DisplayServer.get_name() != "headless" and not dawn_modal.visible:
 			dawn_modal.open_dilemma(report)
 	if is_instance_valid(_canvas_modulate):
-		var target_mod := Color(0.30, 0.38, 0.52) if _blackout_active else (Color(0.46, 0.54, 0.70) if is_night else Color(1.06, 1.04, 0.99))
+		var cur_dist := GameData.selected_district
+		var target_mod := (
+			(Color(0.24, 0.36, 0.46) if _blackout_active else (Color(0.36, 0.50, 0.64) if is_night else Color(0.95, 1.01, 1.06)))
+			if cur_dist == "quarantine_lab" else (
+			(Color(0.28, 0.34, 0.44) if _blackout_active else (Color(0.40, 0.46, 0.58) if is_night else Color(0.98, 1.00, 1.04)))
+			if cur_dist == "industrial_yard" else
+			(Color(0.30, 0.38, 0.52) if _blackout_active else (Color(0.46, 0.54, 0.70) if is_night else Color(1.06, 1.04, 0.99)))
+		))
 		_canvas_modulate.color = _canvas_modulate.color.lerp(target_mod, clampf(1.5 * delta, 0.0, 1.0))
 
 	hud.update_clock(GameData.day_count, GameData.time_of_day, is_night)
@@ -2302,19 +2460,19 @@ func _process(delta: float) -> void:
 				add_screen_shake(6.0)
 			if (GameData.current_wave == 5 or GameData.current_wave == 10) and boss_spawned_for_wave < GameData.current_wave and phase_time_left < 18.0:
 				boss_spawned_for_wave = GameData.current_wave
-				var boss_kind := "juggernaut_boss" if GameData.selected_district == "industrial_yard" else "boss"
+				var boss_kind := "cryo_boss" if GameData.selected_district == "quarantine_lab" else ("juggernaut_boss" if GameData.selected_district == "industrial_yard" else "boss")
 				_spawn_zombie(boss_kind)
 				SoundFX.play("boss_alarm", 0.0, 0.0)
 				SoundFX.play_boss_bgm()
 				SoundFX.play_radio_voice("radio_sensor_boss")
-				FloatingText.spawn(player.global_position + Vector2(0, -60), GameData.t("BIO-TITAN INBOUND!", "TRÙM BIO-TITAN!"), UITheme.CRIMSON, 22)
+				FloatingText.spawn(player.global_position + Vector2(0, -60), GameData.t("%s INBOUND!" % GameData.get_final_boss_name().to_upper(), "TRÙM %s ĐANG TỚI!" % GameData.get_final_boss_name().to_upper()), UITheme.CRIMSON, 22)
 				if is_instance_valid(hud) and hud.has_method("show_radio_dispatch"):
 					var breach_zone := GameData.get_district_short_name()
-					hud.show_radio_dispatch("SENSOR", GameData.t("Apex Bio-Titan breached %s! Aim for its glowing bio-core!" % breach_zone, "Bio-Titan đã phá vỡ vành đai %s! Nhắm vào lõi phát sáng của nó!" % breach_zone), UITheme.CRIMSON)
+					hud.show_radio_dispatch("SENSOR", GameData.t("Apex %s breached %s! Keep out of its slam radius!" % [GameData.get_final_boss_name(), breach_zone], "%s đã phá vỡ vành đai %s! Tránh vòng giậm địa chấn!" % [GameData.get_final_boss_name(), breach_zone]), UITheme.CRIMSON)
 				add_screen_shake(8.0)
 			if GameData.endless_mode and GameData.current_wave % 3 == 0 and boss_spawned_for_wave < GameData.current_wave and phase_time_left < 20.0:
 				boss_spawned_for_wave = GameData.current_wave
-				var endless_boss_kind := "juggernaut_boss" if GameData.selected_district == "industrial_yard" or GameData.current_wave % 6 == 0 else "boss"
+				var endless_boss_kind := "cryo_boss" if GameData.selected_district == "quarantine_lab" else ("juggernaut_boss" if GameData.selected_district == "industrial_yard" or GameData.current_wave % 6 == 0 else "boss")
 				_spawn_zombie(endless_boss_kind)
 				SoundFX.play("boss_alarm", 0.0, 0.0)
 				SoundFX.play_boss_bgm()
@@ -2489,6 +2647,7 @@ func _update_rescue_hud(delta: float) -> void:
 		return
 	_rescue_hud_timer = 0.35
 	var nearest_name := ""
+	var nearest_accent: Color = UITheme.AMBER
 	var nearest_distance := INF
 	for survivor in get_tree().get_nodes_in_group("survivors"):
 		if not is_instance_valid(survivor) or not survivor.is_active_rescue():
@@ -2504,7 +2663,8 @@ func _update_rescue_hud(delta: float) -> void:
 		}
 		var localized: Array = display_names.get(survivor.survivor_id, ["SURVIVOR", "NGƯỜI SỐNG SÓT"])
 		nearest_name = GameData.t(str(localized[0]), str(localized[1]))
-	hud.update_rescue_objective(nearest_name)
+		nearest_accent = UITheme.GREEN if str(survivor.get("state")) == SurvivorRescue.STATE_FOLLOWING else survivor.get_role_color()
+	hud.update_rescue_objective(nearest_name, nearest_accent)
 
 func _process_airdrop_timer(delta: float) -> void:
 	airdrop_timer -= delta
@@ -2776,7 +2936,7 @@ func _get_live_boss() -> Zombie:
 func _sync_boss_and_nav_hud() -> void:
 	var live_boss := _get_live_boss()
 	if is_instance_valid(live_boss):
-		hud.update_boss_bar(true, live_boss.hp, live_boss.max_hp)
+		hud.update_boss_bar(true, live_boss.hp, live_boss.max_hp, str(live_boss.get("kind")))
 	else:
 		if hud.boss_panel and hud.boss_panel.visible:
 			hud.update_boss_bar(false, 0.0, 1.0)
@@ -2858,9 +3018,10 @@ func _sync_boss_and_nav_hud() -> void:
 					nearest_survivor = survivor
 	if is_instance_valid(nearest_survivor):
 		var sd: Vector2 = nearest_survivor.get_marker_position() - cam.global_position
+		var role_color: Color = UITheme.GREEN if nearest_survivor.get("state") == SurvivorRescue.STATE_FOLLOWING else (nearest_survivor.get_role_color() if nearest_survivor.has_method("get_role_color") else UITheme.AMBER)
 		markers.append({
 			"dir": sd.normalized(),
-			"color": UITheme.AMBER if nearest_survivor.get("state") != SurvivorRescue.STATE_FOLLOWING else UITheme.GREEN,
+			"color": role_color,
 			"label": nearest_survivor.get_marker_label(),
 			"kind": "rescue",
 			"dist_m": int(round(sd.length() / 24.0))
@@ -2901,7 +3062,7 @@ func _sync_boss_and_nav_hud() -> void:
 			"survivors": mm_survivors,
 			"airdrops": mm_airdrops,
 			"boss_pos": live_boss.global_position if is_instance_valid(live_boss) else Vector2.INF,
-			"district_tag": "SEC-9" if GameData.selected_district == "industrial_yard" else ("SEC-4" if GameData.story_sector4_entered else "SEC-7")
+			"district_tag": "SEC-12" if GameData.selected_district == "quarantine_lab" else ("SEC-9" if GameData.selected_district == "industrial_yard" else ("SEC-4" if GameData.story_sector4_entered else "SEC-7"))
 		})
 
 func _spawn_supply_airdrop() -> void:
@@ -3048,22 +3209,94 @@ func add_screen_shake(amount: float) -> void:
 func add_camera_recoil(kick: Vector2) -> void:
 	cam_recoil += kick
 
+func spawn_boss_slam_vfx(pos: Vector2, radius: float, ring_col: Color, is_cryo: bool = false) -> void:
+	## Spawns multi-ring shockwave, debris/frost ember bursts, and a persistent blast crater on boss slam impact.
+	if not is_instance_valid(props_layer):
+		return
+	var wave_ring := Line2D.new()
+	wave_ring.width = 4.0
+	wave_ring.default_color = Color(ring_col.r, ring_col.g, ring_col.b, 0.92)
+	wave_ring.closed = true
+	for i in range(32):
+		wave_ring.add_point(Vector2.from_angle((TAU / 32.0) * float(i)) * (radius * 0.45))
+	wave_ring.global_position = pos
+	wave_ring.z_index = 4
+	world_layer.add_child(wave_ring)
+	var wtw := wave_ring.create_tween()
+	wtw.tween_property(wave_ring, "scale", Vector2(2.35, 2.35), 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	wtw.parallel().tween_property(wave_ring, "modulate:a", 0.0, 0.34)
+	wtw.tween_callback(wave_ring.queue_free)
+
+	spawn_impact_sparks(pos, Vector2.UP, Color("#7DD3FC") if is_cryo else Color("#FB923C"), 10)
+
+	var crater := Node2D.new()
+	crater.global_position = pos
+	crater.z_index = -5
+	var rim := Polygon2D.new()
+	var cpts := PackedVector2Array()
+	var cr_r := minf(66.0, radius * 0.36)
+	for ci in range(24):
+		var jitter := 0.92 + 0.08 * sin(float(ci) * 1.7)
+		cpts.append(Vector2.from_angle((TAU / 24.0) * float(ci)) * (cr_r * jitter))
+	rim.polygon = cpts
+	rim.color = Color(0.07, 0.24, 0.34, 0.56) if is_cryo else Color(0.10, 0.08, 0.08, 0.58)
+	crater.add_child(rim)
+	var inner := Polygon2D.new()
+	var ipts := PackedVector2Array()
+	for ci in range(20):
+		ipts.append(Vector2.from_angle((TAU / 20.0) * float(ci)) * (cr_r * 0.62))
+	inner.polygon = ipts
+	inner.color = Color(0.18, 0.72, 0.88, 0.32) if is_cryo else Color(0.90, 0.34, 0.10, 0.28)
+	crater.add_child(inner)
+	var edge_ring := Line2D.new()
+	edge_ring.width = 2.0
+	edge_ring.closed = true
+	edge_ring.default_color = Color(0.40, 0.90, 1.0, 0.68) if is_cryo else Color(0.98, 0.56, 0.22, 0.58)
+	for pt in cpts:
+		edge_ring.add_point(pt)
+	crater.add_child(edge_ring)
+	var decal_path := "res://assets/textures/env/decal_cryo_frost.png" if is_cryo else "res://assets/textures/env/asphalt_crack.png"
+	if ResourceLoader.exists(decal_path):
+		var decal_sp := Sprite2D.new()
+		decal_sp.name = "CraterDecal"
+		decal_sp.texture = UITheme.load_lit_texture(decal_path)
+		decal_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		decal_sp.scale = Vector2(1.45, 1.45)
+		decal_sp.rotation = randf() * TAU
+		decal_sp.modulate = Color(0.88, 0.98, 1.0, 0.85) if is_cryo else Color(1.0, 0.82, 0.70, 0.78)
+		crater.add_child(decal_sp)
+	props_layer.add_child(crater)
+	_boss_craters.append(crater)
+	while _boss_craters.size() > 14:
+		var old_c := _boss_craters.pop_front() as Node2D
+		if is_instance_valid(old_c):
+			old_c.queue_free()
+
 func spawn_blood_decal(pos: Vector2, dir: Vector2) -> void:
 	if not is_instance_valid(props_layer):
 		return
 	var decal := Polygon2D.new()
-	var r := randf_range(5.0, 9.0)
+	var r := randf_range(5.5, 10.5)
 	decal.polygon = PackedVector2Array([
 		Vector2(-r, -r * 0.4), Vector2(0, -r * 0.7), Vector2(r * 1.1, -r * 0.2),
 		Vector2(r * 0.8, r * 0.6), Vector2(-r * 0.5, r * 0.5)
 	])
 	decal.position = pos + dir * randf_range(2.0, 8.0)
 	decal.rotation = randf_range(0.0, TAU)
-	decal.color = Color(0.28, 0.03, 0.03, 0.62)
+	decal.color = Color(0.28, 0.03, 0.03, 0.66)
 	decal.z_index = -4
 	props_layer.add_child(decal)
 	_blood_decals.append(decal)
-	while _blood_decals.size() > 60:
+	for drop_i in range(2):
+		var drop := Polygon2D.new()
+		var dr := randf_range(2.0, 3.6)
+		drop.polygon = PackedVector2Array([Vector2(-dr, 0), Vector2(0, -dr), Vector2(dr, 0), Vector2(0, dr)])
+		drop.position = decal.position + Vector2.from_angle(randf() * TAU) * randf_range(6.0, 14.0)
+		drop.color = Color(0.36, 0.04, 0.04, 0.58)
+		drop.z_index = -4
+		props_layer.add_child(drop)
+		_blood_decals.append(drop)
+	while _blood_decals.size() > 75:
 		var oldest := _blood_decals.pop_front() as Node2D
 		if is_instance_valid(oldest):
 			oldest.queue_free()

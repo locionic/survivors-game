@@ -43,7 +43,7 @@ func _ready() -> void:
 	var main_scene := load("res://scenes/main.tscn") as PackedScene
 	assert(main_scene != null, "Main scene should load")
 	_verify_custom_resource_paths()
-	var district_ids := ["sector_7", "industrial_yard"]
+	var district_ids := ["sector_7", "industrial_yard", "quarantine_lab"]
 	var house_bounds: Dictionary = {}
 	for district_id in district_ids:
 		house_bounds.clear()
@@ -66,7 +66,7 @@ func _ready() -> void:
 		assert(int(district["loot_bias"]["barrels"]) >= 3, "District barrel loot weight should be valid")
 		assert(float(district["threat_pressure"]) >= 1.0, "District threat pressure should be valid")
 		GameData.selected_district = saved_district
-	for zombie_kind in ["breacher", "screamer", "juggernaut_boss"]:
+	for zombie_kind in ["breacher", "screamer", "juggernaut_boss", "cryo_boss"]:
 		var kind_scene: Zombie = load("res://scenes/zombie.tscn").instantiate() as Zombie
 		kind_scene.setup(zombie_kind, 5, 1)
 		assert(kind_scene.max_hp > 0.0 and kind_scene.speed > 0.0, "%s should configure positive HP and speed" % zombie_kind)
@@ -74,8 +74,8 @@ func _ready() -> void:
 			assert(kind_scene.speed < 60.0 and kind_scene.max_hp >= 150.0, "Breacher should be slow and armored")
 		elif zombie_kind == "screamer":
 			assert(kind_scene.speed >= 100.0 and kind_scene.max_hp > 0.0, "Screamer should be fragile and fast")
-		elif zombie_kind == "juggernaut_boss":
-			assert(kind_scene.is_boss and kind_scene.max_hp >= 1000.0, "Juggernaut should be a heavy boss")
+		elif zombie_kind == "juggernaut_boss" or zombie_kind == "cryo_boss":
+			assert(kind_scene.is_boss and kind_scene.max_hp >= 1000.0, "%s should be a heavy boss" % zombie_kind)
 		kind_scene.queue_free()
 	var arena := main_scene.instantiate()
 	add_child(arena)
@@ -123,7 +123,7 @@ func _ready() -> void:
 	assert(arena.lobby.meta_buttons.has("ammo_scavenge") and arena.lobby.meta_buttons.has("stamina"), "Armory should replace arcade upgrades with ammo and stamina")
 	assert(not arena.lobby.meta_buttons.has("magnet") and not arena.lobby.meta_buttons.has("damage"), "Arcade armory upgrades should be removed")
 	assert(arena.lobby.npc_tabs.size() == 3, "Lobby should offer all three survival field objectives")
-	assert(arena.lobby.district_buttons.size() == 2, "Lobby should offer both district maps")
+	assert(arena.lobby.district_buttons.size() == 3, "Lobby should offer all 3 district maps")
 	assert(arena.lobby.district_summary_lbl.text.contains("BEST\u00A0WAVE"), "Lobby district summary should use non-breaking space in BEST WAVE")
 	assert(arena.lobby.npc_claim_btn.disabled, "Incomplete field objective should not be claimable")
 	assert(GameData.CAMP_NPCS[0]["goal"] == 12 and GameData.CAMP_NPCS[0]["reward_badge_3_en"] == "+1 Bandage", "Radio objective should reward container searching supplies")
@@ -2284,6 +2284,111 @@ func _ready() -> void:
 	assert(arena._sector7_landmarks_node.visible and not arena._sector9_landmarks_node.visible, "Restoring Sector 7 must re-show Sector 7 landmarks and hide Sector 9 landmarks")
 	var restored_amb := arena._sector7_landmarks_node.get_node_or_null("ClinicWreckedAmbulance") as StaticBody2D
 	assert(is_instance_valid(restored_amb) and restored_amb.collision_layer != 0, "Restored Sector 7 ClinicWreckedAmbulance must recover collision_layer")
+
+	# Sprint #4 T1+T2: Dynamic boss HUD naming + distinct SurvivorRescue role colors
+	var saved_v4_locale := GameData.locale
+	GameData.locale = "en"
+	arena.hud.update_boss_bar(true, 900.0, 1200.0, "juggernaut_boss")
+	assert("JUGGERNAUT" in arena.hud.boss_lbl.text, "Boss bar must display JUGGERNAUT for juggernaut_boss")
+	arena.hud.update_boss_bar(true, 900.0, 1200.0, "alpha")
+	assert("ALPHA BRUTE" in arena.hud.boss_lbl.text, "Boss bar must display ALPHA BRUTE in EN")
+	arena.hud.update_boss_bar(true, 900.0, 1200.0, "boss")
+	assert("APEX BIO-TITAN" in arena.hud.boss_lbl.text, "Boss bar must display APEX BIO-TITAN in EN")
+	GameData.locale = "vi"
+	arena.hud.update_boss_bar(true, 900.0, 1200.0, "alpha")
+	assert("TRÙM ALPHA" in arena.hud.boss_lbl.text, "Boss bar must display TRÙM ALPHA in VI")
+	arena.hud.update_boss_bar(true, 900.0, 1200.0, "boss")
+	assert("BIO-TITAN TỐI THƯỢNG" in arena.hud.boss_lbl.text, "Boss bar must display BIO-TITAN TỐI THƯỢNG in VI")
+	GameData.locale = saved_v4_locale
+	arena.hud.update_boss_bar(false, 0.0, 1.0)
+
+	var v4_role_colors: Array[Color] = []
+	for role_id in ["vance", "ash", "kuro"]:
+		var sr := SurvivorRescue.new()
+		sr.survivor_id = role_id
+		var rc: Color = sr.get_role_color()
+		for prev_c in v4_role_colors:
+			assert(not rc.is_equal_approx(prev_c), "SurvivorRescue role color must be distinct for %s" % role_id)
+		v4_role_colors.append(rc)
+		sr.free()
+	arena.hud.update_rescue_objective("DR. VANCE", Color("#38BDF8"))
+	assert(arena.hud.rescue_lbl.get_theme_color("font_color").is_equal_approx(Color("#38BDF8")), "update_rescue_objective must set rescue_lbl accent color")
+	var rescue_sb := arena.hud.rescue_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	assert(rescue_sb != null and rescue_sb.border_color.is_equal_approx(Color(Color("#38BDF8").r, Color("#38BDF8").g, Color("#38BDF8").b, 0.85)), "update_rescue_objective must tint rescue_panel border")
+
+	# Epic #5 Tracks 1-3: Sector 12 Cryo Lab assets/landmarks, Cryo-Stalker Boss HUD & Slam VFX, Bestiary/Arsenal Codex & 3-district Lobby
+	for s12_pair in [
+		["res://assets/textures/env/floor_lab_tile.png", "res://assets/textures/normals/env/floor_lab_tile_n.png"],
+		["res://assets/textures/env/decal_bio_sludge.png", "res://assets/textures/normals/env/decal_bio_sludge_n.png"],
+		["res://assets/textures/env/decal_cryo_frost.png", "res://assets/textures/normals/env/decal_cryo_frost_n.png"],
+	]:
+		assert(ResourceLoader.exists(s12_pair[0]) and ResourceLoader.exists(s12_pair[1]), "Missing Sector 12 surface/normal pair: %s" % s12_pair[0])
+		var s12_ct := UITheme.load_lit_texture(s12_pair[0])
+		assert(s12_ct is CanvasTexture and (s12_ct as CanvasTexture).normal_texture != null, "Sector 12 texture must load as CanvasTexture with normal map: %s" % s12_pair[0])
+	assert(ResourceLoader.exists("res://assets/textures/custom/cryo_boss_spriteframes.tres"), "Missing Sector 12 Cryo-Stalker SpriteFrames")
+
+	assert(arena.lobby.district_buttons.size() == 3, "TitleLobby must show all 3 districts (Sector 7, Sector 9, Sector 12)")
+	for dkey in ["sector_7", "industrial_yard", "quarantine_lab"]:
+		assert(arena.lobby.district_buttons.has(dkey), "Missing district button: %s" % dkey)
+
+	var saved_s12_dist := GameData.selected_district
+	GameData.selected_district = "quarantine_lab"
+	arena._rebuild_district_layout()
+	assert(is_instance_valid(arena._sector12_landmarks_node) and arena._sector12_landmarks_node.visible, "Sector 12 landmarks must be visible in quarantine_lab")
+	assert(not arena._sector7_landmarks_node.visible and not arena._sector9_landmarks_node.visible, "Sector 7 and Sector 9 landmarks must be hidden in quarantine_lab")
+	for s12_pad in ["CryoBayPad", "ResearchLabPad", "ReactorCorePad"]:
+		assert(arena._sector12_landmarks_node.get_node_or_null(s12_pad) != null, "Sector 12 pad missing: %s" % s12_pad)
+	arena.hud.update_boss_bar(true, 1150.0, 1150.0, "cryo_boss")
+	assert("CRYO-STALKER" in arena.hud.boss_lbl.text, "Boss bar must display CRYO-STALKER for cryo_boss")
+	arena.hud.update_boss_bar(false, 0.0, 1.0)
+	var craters_before: int = arena._boss_craters.size()
+	arena.spawn_boss_slam_vfx(Vector2(0.0, 60.0), 165.0, Color("#22D3EE"), true)
+	assert(arena._boss_craters.size() == craters_before + 1, "spawn_boss_slam_vfx must spawn persistent boss slam crater")
+	var latest_crater: Node2D = arena._boss_craters[arena._boss_craters.size() - 1]
+	assert(latest_crater.get_node_or_null("CraterDecal") is Sprite2D, "Boss slam crater must include textured CraterDecal Sprite2D")
+
+	var cryo_house: HouseBuilding = null
+	for h in arena._houses:
+		if is_instance_valid(h) and h.house_label == "CRYO BAY":
+			cryo_house = h
+			break
+	assert(is_instance_valid(cryo_house), "Sector 12 layout must spawn CRYO BAY building")
+	var saved_s5_loc := GameData.locale
+	GameData.locale = "en"
+	cryo_house._refresh_house_labels()
+	assert(cryo_house._title_label.text == "CRYO BAY", "Cryo Bay EN label mismatch")
+	GameData.locale = "vi"
+	cryo_house._refresh_house_labels()
+	assert(cryo_house._title_label.text == "KHO ĐÔNG LẠNH", "Cryo Bay VI label mismatch")
+	GameData.locale = saved_s5_loc
+	cryo_house._refresh_house_labels()
+	GameData.selected_district = saved_s12_dist
+	arena._rebuild_district_layout()
+
+	var saved_zk_test: Dictionary = GameData.zombie_kills_by_kind.duplicate(true)
+	GameData.record_zombie_kill("cryo_boss")
+	assert(int(GameData.zombie_kills_by_kind.get("cryo_boss", 0)) == int(saved_zk_test.get("cryo_boss", 0)) + 1, "record_zombie_kill must track cryo_boss kills")
+	var vanguard_tex := UITheme.get_codec_portrait("vanguard")
+	for b_id in ["alpha", "boss", "juggernaut_boss", "cryo_boss", "walker"]:
+		var b_tex: Texture2D = arena.lobby.story_modal._bestiary_portrait_texture(b_id)
+		assert(b_tex != null and b_tex != vanguard_tex, "Bestiary portrait must resolve real creature art for %s" % b_id)
+	arena.lobby.story_modal.show_intel_codex(true, "bestiary")
+	assert(arena.lobby.story_modal.codex_box.visible and not arena.lobby.story_modal.codex_detail_body.text.is_empty(), "Bestiary Codex tab must populate enemy stats & tips")
+	assert(arena.lobby.story_modal.codex_portrait.modulate.is_equal_approx(Color.WHITE), "Bestiary portrait must not be solidly tinted over sprite art")
+	arena.lobby.story_modal.show_intel_codex(true, "arsenal")
+	assert(arena.lobby.story_modal.codex_box.visible and not arena.lobby.story_modal.codex_detail_body.text.is_empty(), "Arsenal & Crew Codex tab must populate weapons & survivor dossiers")
+	arena.lobby.story_modal._close()
+	GameData.zombie_kills_by_kind = saved_zk_test
+
+	# Sprint #5 T1: Player cryo chill debuff + run-restart crater/blood cleanup
+	assert(is_instance_valid(arena.player), "Player must be valid before _clear_entities check")
+	arena.player.apply_cryo_chill(2.4)
+	assert(arena.player._cryo_chill_timer > 2.0, "apply_cryo_chill must activate chill slow timer on player")
+	arena.player._cryo_chill_timer = 0.0
+	arena.spawn_blood_decal(Vector2.ZERO, Vector2.RIGHT)
+	assert(not arena._boss_craters.is_empty() and not arena._blood_decals.is_empty(), "Craters and blood decals should exist prior to cleanup")
+	arena._clear_entities()
+	assert(arena._boss_craters.is_empty() and arena._blood_decals.is_empty(), "_clear_entities must free and clear all _boss_craters and _blood_decals")
 
 	GameData.end_run(false)
 

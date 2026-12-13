@@ -40,6 +40,8 @@ var _metrics: Dictionary = {
 	"night_conditions_seen": [],
 	"thermal_shocks_recorded": 0,
 	"elites_slain": 0,
+	"elite_affixes_seen": [],
+	"intel_logs_unlocked": [],
 }
 var _can_capture: bool = false
 
@@ -745,9 +747,25 @@ func _ready() -> void:
 				arena.world_layer.add_child(soak_elite)
 				soak_elite.setup("walker", 4, 0)
 				if soak_elite.has_method("apply_elite_variant"):
-					soak_elite.apply_elite_variant()
+					soak_elite.apply_elite_variant("cryo_shell")
+				var affix_w4: String = str(soak_elite.get("elite_affix"))
+				if not affix_w4.is_empty() and not (affix_w4 in (_metrics["elite_affixes_seen"] as Array)):
+					(_metrics["elite_affixes_seen"] as Array).append(affix_w4)
 				soak_elite.take_damage(soak_elite.hp + 500.0, arena.player.global_position, true, 120.0, 2, true)
 				_metrics["elites_slain"] = int(_metrics["elites_slain"]) + maxi(0, GameData.total_elites_slain - soak_elites_pre)
+			elif wave_i == 6:
+				var soak_elites_pre6: int = GameData.total_elites_slain
+				var soak_elite_vol: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+				soak_elite_vol.global_position = arena.player.global_position + Vector2(130.0, 0.0)
+				arena.world_layer.add_child(soak_elite_vol)
+				soak_elite_vol.setup("walker", 6, 0)
+				if soak_elite_vol.has_method("apply_elite_variant"):
+					soak_elite_vol.apply_elite_variant("volatile")
+				var affix_w6: String = str(soak_elite_vol.get("elite_affix"))
+				if not affix_w6.is_empty() and not (affix_w6 in (_metrics["elite_affixes_seen"] as Array)):
+					(_metrics["elite_affixes_seen"] as Array).append(affix_w6)
+				soak_elite_vol.take_damage(soak_elite_vol.hp + 500.0, arena.player.global_position, true, 120.0, 2, true)
+				_metrics["elites_slain"] = int(_metrics["elites_slain"]) + maxi(0, GameData.total_elites_slain - soak_elites_pre6)
 			arena._zombie_spawn_queue.clear()
 			_kill_all_live_zombies(arena)
 
@@ -913,6 +931,7 @@ func _ready() -> void:
 	_metrics["normal_death_and_revive_ok"] = true
 	_metrics["bounties_completed"] = int(_metrics["bounties_completed"]) + GameData.run_bounties_completed
 	_metrics["medals_unlocked"] = GameData.unlocked_medals.duplicate()
+	_metrics["intel_logs_unlocked"] = GameData.unlocked_intel_logs.duplicate()
 
 	var report := {
 		"status": "PASS" if _issues.is_empty() else "WARN",

@@ -93,6 +93,7 @@ var _split_draw_pop: float = 0.0
 var _adrenaline_timer: float = 0.0
 var _salvage_surge_timer: float = 0.0
 var _vamp_stomp_cd: float = 0.0
+var _trauma_plate_ready: bool = true
 var _cryo_chill_timer: float = 0.0
 var _cryo_chill_last_emitted: float = -1.0
 var _gamepad_aim_active: bool = false
@@ -1412,6 +1413,9 @@ func _process_weapons(delta: float) -> void:
 			if float(slot["reload_timer"]) <= 0.0:
 				slot["ammo"] = mini(int(slot["mag_size"]), int(slot["ammo"]) + int(slot["reload_amount"]))
 				slot["reload_amount"] = 0
+				if GameData.has_perk("quick_hands"):
+					restore_stamina(12.0)
+					trigger_salvage_surge(1.5)
 
 	if Input.is_action_pressed("ui_attack") and not is_searching:
 		_attack_selected_weapon()
@@ -1515,7 +1519,10 @@ func _start_reload(slot: Dictionary) -> void:
 		SoundFX.play("empty_click", 0.04, -7.0)
 		FloatingText.spawn(global_position + Vector2(0, -40), GameData.t("NO AMMO", "HẾT ĐẠN"), UITheme.AMBER, 15)
 		return
-	slot["reload_time"] = float(slot.get("base_reload_time", slot["reload_time"])) / maxf(0.1, float(GameData.run_bonuses.get("reload_mult", 1.0)))
+	var reload_mult: float = maxf(0.1, float(GameData.run_bonuses.get("reload_mult", 1.0)))
+	if GameData.has_perk("quick_hands"):
+		reload_mult *= 1.25
+	slot["reload_time"] = float(slot.get("base_reload_time", slot["reload_time"])) / reload_mult
 	slot["reload_timer"] = float(slot["reload_time"])
 	slot["reload_amount"] = amount
 	GameData.ammo_reserve[ammo_type] = available - amount
@@ -2344,6 +2351,9 @@ func _spawn_dash_shockwave() -> void:
 			if z.has_method("take_damage"):
 				z.take_damage(12.0, global_position, false)
 
+func reset_wave_passives() -> void:
+	_trauma_plate_ready = true
+
 func take_damage(amount: float, can_bleed: bool = true) -> void:
 	if is_god_mode():
 		return
@@ -2358,6 +2368,26 @@ func take_damage(amount: float, can_bleed: bool = true) -> void:
 	var final_dmg: float = maxf(1.0, maxf(incoming * 0.50, incoming - float(armor)))
 	hp = maxf(0.0, hp - final_dmg)
 	invuln_timer = 0.35
+	if _trauma_plate_ready and GameData.has_perk("emergency_shield") and hp > 0.0 and hp <= max_hp * 0.35:
+		_trauma_plate_ready = false
+		invuln_timer = maxf(invuln_timer, 1.4)
+		var tree: SceneTree = get_tree()
+		if tree:
+			for z_node in tree.get_nodes_in_group("zombies"):
+				if not is_instance_valid(z_node) or bool(z_node.get("is_dead")):
+					continue
+				var zb: Node2D = z_node as Node2D
+				if is_instance_valid(zb) and zb.global_position.distance_to(global_position) <= 110.0:
+					if zb.has_method("take_damage"):
+						zb.take_damage(18.0, global_position, false, 200.0)
+					if not bool(zb.get("is_dead")) and zb.has_method("apply_knockdown"):
+						zb.apply_knockdown(global_position, 2.0)
+		_spawn_shockwave_ring(global_position, 110.0, Color("#38BDF8"))
+		SoundFX.play("shove", 0.08, -2.0, 0.85)
+		var shield_arena: Node = get_tree().current_scene
+		if is_instance_valid(shield_arena) and shield_arena.has_method("add_screen_shake"):
+			shield_arena.add_screen_shake(3.5)
+		FloatingText.spawn(global_position + Vector2(0.0, -48.0), GameData.t("TRAUMA PLATE!", "GIÁP KHẨN CẤP!"), UITheme.CYAN, 15)
 	is_searching = false
 	add_panic_spike(0.25)
 	var bleed_chance := 0.22 * (1.0 - clampf(float(GameData.run_bonuses.get("bleed_resist", 0.0)), 0.0, 1.0))

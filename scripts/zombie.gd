@@ -13,6 +13,7 @@ var xp_drop: float = 10.0
 var gold_drop: int = 3
 var is_boss: bool = false
 var is_elite: bool = false
+var elite_affix: String = ""
 var is_dead: bool = false
 
 var knockback: Vector2 = Vector2.ZERO
@@ -144,7 +145,7 @@ func _ready() -> void:
 		if sprite:
 			_apply_zombie_spriteframes(sprite, _get_spriteframes_id())
 			if is_elite:
-				sprite.modulate = Color(1.18, 1.04, 0.78)
+				sprite.modulate = _get_elite_sprite_tint()
 	else:
 		_configure_kind()
 	var arena: Node = get_tree().current_scene if get_tree() else null
@@ -166,22 +167,48 @@ func setup(z_kind: String, wave_num: int, danger: int) -> void:
 	speed *= 1.0 + float(_applied_danger) * 0.10
 	_setup_applied = true
 
-func apply_elite_variant() -> void:
+func get_elite_affix_color() -> Color:
+	match elite_affix:
+		"cryo_shell":
+			return Color("#22D3EE")
+		"volatile":
+			return Color("#EF4444")
+		_:
+			return Color("#F59E0B")
+
+func _get_elite_sprite_tint() -> Color:
+	match elite_affix:
+		"cryo_shell":
+			return Color(0.86, 1.08, 1.24)
+		"volatile":
+			return Color(1.22, 0.84, 0.84)
+		_:
+			return Color(1.18, 1.04, 0.78)
+
+func apply_elite_variant(forced_affix: String = "") -> void:
 	if is_boss or is_elite:
 		return
 	is_elite = true
+	var affixes: Array[String] = ["berserker", "cryo_shell", "volatile"]
+	if forced_affix in affixes:
+		elite_affix = forced_affix
+	else:
+		elite_affix = affixes[randi() % affixes.size()]
 	max_hp *= 1.65
 	hp = max_hp
 	speed *= 1.10
 	gold_drop = maxi(gold_drop + 4, int(round(float(gold_drop) * 2.5)))
 	scale *= 1.12
+	if elite_affix == "berserker":
+		speed *= 1.15
+		gold_drop += 4
 	var existing_aura: Node = get_node_or_null("EliteAuraGlow")
 	if is_instance_valid(existing_aura):
 		existing_aura.queue_free()
 	var elite_glow: PointLight2D = PointLight2D.new()
 	elite_glow.name = "EliteAuraGlow"
 	elite_glow.texture = UITheme.radial_light_texture()
-	elite_glow.color = Color("#F59E0B")
+	elite_glow.color = get_elite_affix_color()
 	elite_glow.energy = 0.42
 	elite_glow.texture_scale = 0.85
 	elite_glow.blend_mode = Light2D.BLEND_MODE_ADD
@@ -190,7 +217,7 @@ func apply_elite_variant() -> void:
 	elite_glow.position = Vector2(0.0, -18.0)
 	add_child(elite_glow)
 	if is_instance_valid(sprite):
-		sprite.modulate = Color(1.18, 1.04, 0.78)
+		sprite.modulate = _get_elite_sprite_tint()
 
 func _get_spriteframes_id() -> String:
 	match kind:
@@ -212,6 +239,7 @@ func _configure_kind() -> void:
 	scale = Vector2.ONE
 	is_boss = false
 	is_elite = false
+	elite_affix = ""
 	var old_elite_aura: Node = get_node_or_null("EliteAuraGlow")
 	if is_instance_valid(old_elite_aura):
 		old_elite_aura.queue_free()
@@ -1526,6 +1554,11 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 	elif kind == "juggernaut_boss":
 		if hp <= max_hp * 0.5 and pierce_level <= 1 and not is_explosive:
 			amount *= 0.80
+	if is_elite and elite_affix == "cryo_shell":
+		if burn_timer > 0.0:
+			amount *= 1.20
+		elif not is_crit and not is_explosive:
+			amount *= 0.80
 	if emp_slow_timer > 0.0 and GameData.has_perk("cryo_shatter"):
 		amount *= 1.25
 	hp -= amount
@@ -1733,6 +1766,66 @@ func _die() -> void:
 		if GameData.has_method("record_elite_kill"):
 			GameData.call("record_elite_kill")
 		FloatingText.spawn(global_position + Vector2(0.0, -34.0), GameData.t("ELITE DOWN!", "HẠ TINH ANH!"), UITheme.AMBER, 15)
+		var e_tree: SceneTree = get_tree()
+		var e_scene: Node = e_tree.current_scene if e_tree else null
+		if elite_affix == "cryo_shell":
+			if e_tree:
+				for other_c in e_tree.get_nodes_in_group("zombies"):
+					if other_c == self or not is_instance_valid(other_c) or bool(other_c.get("is_dead")):
+						continue
+					if str(other_c.get("kind")) == "cryo_boss":
+						continue
+					var oc_node: Node2D = other_c as Node2D
+					if is_instance_valid(oc_node) and oc_node.global_position.distance_to(global_position) <= 75.0:
+						if other_c.has_method("apply_emp_slow"):
+							other_c.apply_emp_slow(1.5)
+			if is_instance_valid(e_scene):
+				var c_ring: Polygon2D = Polygon2D.new()
+				var cpts: PackedVector2Array = PackedVector2Array()
+				for ci in range(18):
+					cpts.append(Vector2.from_angle((TAU / 18.0) * float(ci)) * 75.0)
+				c_ring.polygon = cpts
+				c_ring.color = Color(0.13, 0.83, 0.93, 0.52)
+				c_ring.global_position = global_position
+				c_ring.scale = Vector2(0.2, 0.2)
+				c_ring.z_index = 6
+				e_scene.add_child(c_ring)
+				var crtw: Tween = c_ring.create_tween()
+				crtw.tween_property(c_ring, "scale", Vector2.ONE, 0.18)
+				crtw.parallel().tween_property(c_ring, "modulate:a", 0.0, 0.24)
+				crtw.tween_callback(c_ring.queue_free)
+		elif elite_affix == "volatile":
+			if e_tree:
+				for other_v in e_tree.get_nodes_in_group("zombies"):
+					if other_v == self or not is_instance_valid(other_v) or bool(other_v.get("is_dead")):
+						continue
+					var ov_node: Node2D = other_v as Node2D
+					if is_instance_valid(ov_node) and ov_node.global_position.distance_to(global_position) <= 95.0:
+						if other_v.has_method("take_damage"):
+							other_v.take_damage(24.0, global_position, false, 140.0, 1, true)
+				var v_pl: Node = e_tree.get_first_node_in_group("player")
+				if is_instance_valid(v_pl) and v_pl is Node2D and (v_pl as Node2D).global_position.distance_to(global_position) <= 75.0:
+					if v_pl.has_method("take_damage"):
+						v_pl.take_damage(14.0, false)
+			if is_instance_valid(e_scene):
+				var v_ring: Polygon2D = Polygon2D.new()
+				var vpts: PackedVector2Array = PackedVector2Array()
+				for vi in range(18):
+					vpts.append(Vector2.from_angle((TAU / 18.0) * float(vi)) * 95.0)
+				v_ring.polygon = vpts
+				v_ring.color = Color(0.94, 0.27, 0.27, 0.56)
+				v_ring.global_position = global_position
+				v_ring.scale = Vector2(0.2, 0.2)
+				v_ring.z_index = 6
+				e_scene.add_child(v_ring)
+				var vrtw: Tween = v_ring.create_tween()
+				vrtw.tween_property(v_ring, "scale", Vector2.ONE, 0.18)
+				vrtw.parallel().tween_property(v_ring, "modulate:a", 0.0, 0.24)
+				vrtw.tween_callback(v_ring.queue_free)
+				if e_scene.has_method("add_screen_shake"):
+					e_scene.add_screen_shake(5.0)
+			SoundFX.play("explosion", 0.10, -5.0, 1.2)
+			FloatingText.spawn(global_position + Vector2(0.0, -50.0), GameData.t("VOLATILE ELITE!", "TINH ANH NỔ!"), UITheme.CRIMSON, 14)
 	if randf() < 0.45:
 		SoundFX.play("zombie_death", 0.14, -6.0)
 

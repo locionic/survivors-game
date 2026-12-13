@@ -144,10 +144,13 @@ func _build_ui() -> void:
 	reroll_btn = Button.new()
 	reroll_btn.custom_minimum_size = Vector2(168, 40)
 	reroll_btn.add_theme_font_size_override("font_size", 13)
-	UITheme.style_button(reroll_btn, Color("#143B52"), UITheme.CYAN, Color("#E0F2FE"))
-	for state in ["normal", "hover", "pressed"]:
+	UITheme.style_button(reroll_btn, Color("#143B52"), Color("#7DD3FC"), Color("#E0F2FE"))
+	for state: String in ["normal", "hover", "pressed"]:
 		var r_sb: StyleBoxFlat = reroll_btn.get_theme_stylebox(state) as StyleBoxFlat
 		if r_sb:
+			if state == "hover":
+				r_sb.bg_color = Color("#1B4D6B")
+				r_sb.border_color = Color("#7DD3FC")
 			r_sb.set_border_width_all(2)
 	reroll_btn.pressed.connect(_on_reroll)
 	top.add_child(reroll_btn)
@@ -603,12 +606,12 @@ func _perk_icon_path(perk: Dictionary) -> String:
 
 func _gear_icon_path(item: Dictionary) -> String:
 	var filename := "medkit_food.png"
-	match item.get("stat", ""):
-		"armor":
+	match str(item.get("stat", "")):
+		"armor", "composite_armor":
 			filename = "riot_shield.png"
 		"hp":
 			filename = "medkit_food.png"
-		"lifesteal":
+		"lifesteal", "stamina":
 			filename = "bio_vial.png"
 		"healing":
 			filename = "medkit_food.png"

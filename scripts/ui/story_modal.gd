@@ -129,7 +129,7 @@ func _build_ui() -> void:
 
 	# Top Tab Switcher (Briefing / Intel Codex)
 	var tab_hb := HBoxContainer.new()
-	tab_hb.add_theme_constant_override("separation", 6)
+	tab_hb.add_theme_constant_override("separation", 5)
 	root_vb.add_child(tab_hb)
 
 	tab_story_btn = Button.new()
@@ -186,6 +186,13 @@ func _build_ui() -> void:
 		_render()
 	)
 	tab_hb.add_child(tab_medals_btn)
+
+	var bold_f: Font = UITheme.bold_font()
+	for tab_btn: Button in [tab_story_btn, tab_intel_btn, tab_bestiary_btn, tab_arsenal_btn, tab_medals_btn]:
+		if bold_f:
+			tab_btn.add_theme_font_override("font", bold_f)
+		tab_btn.clip_text = true
+		tab_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
 	# Story Slide View
 	story_box = VBoxContainer.new()
@@ -497,8 +504,11 @@ func _render() -> void:
 		UITheme.AMBER if _mode == "medals" else UITheme.BORDER,
 		UITheme.AMBER if _mode == "medals" else UITheme.MUTED
 	)
+	var tab_bold_f: Font = UITheme.bold_font()
 	for tab_btn: Button in [tab_story_btn, tab_intel_btn, tab_bestiary_btn, tab_arsenal_btn, tab_medals_btn]:
-		_apply_compact_button_padding(tab_btn, 6)
+		if tab_bold_f:
+			tab_btn.add_theme_font_override("font", tab_bold_f)
+		_apply_compact_button_padding(tab_btn, 4)
 
 	var in_codex_view := (_mode in ["codex", "bestiary", "arsenal", "medals"])
 	story_box.visible = not in_codex_view

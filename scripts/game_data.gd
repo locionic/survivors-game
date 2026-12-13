@@ -21,7 +21,7 @@ signal bounty_updated(bounty: Dictionary)
 signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 
-const GAME_VERSION: String = "2.8.0"
+const GAME_VERSION: String = "2.9.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -219,6 +219,7 @@ var camp_upgrades: Dictionary = {
 var is_run_active: bool = false
 var run_gold: int = 0
 var run_kills: int = 0
+var run_elites_slain: int = 0
 var run_time: float = 0.0
 var current_wave: int = 1
 var run_materials: Dictionary = {
@@ -571,6 +572,28 @@ const INTEL_LOGS: Array[Dictionary] = [
 		"title_vi": "TÌNH BÁO #08 — DỰ ÁN CRYO-STALKER",
 		"body_en": "Vault doors melted open during Night 4 blackout. Extract any med-chem samples from Research Lab and hold Central Reactor LZ until Vanguard clears the sector.",
 		"body_vi": "Cửa hầm thí nghiệm đã tan chảy trong đêm mất điện thứ 4. Hãy thu hồi mẫu hóa chất ở Viện Nghiên Cứu và giữ bãi đáp Lõi Phản Ứng."
+	},
+	{
+		"id": "log_elites",
+		"district": "industrial_yard",
+		"speaker": "ASH",
+		"hint_en": "Slay an Elite infected mutant",
+		"hint_vi": "Hạ gục một quái Tinh Anh",
+		"title_en": "INTEL #09 — APEX MUTANTS",
+		"title_vi": "TÌNH BÁO #09 — CHỦNG TINH ANH",
+		"body_en": "Amber-glowing Apex variants started leading packs after Night 3. They shrug off glancing hits and move faster—use piercing fire or thermal shock to drop them and claim their salvage.",
+		"body_vi": "Các biến thể Tinh Anh phát sáng hổ phách bắt đầu dẫn đầu bầy từ Đêm 3. Chúng chịu đòn tốt và nhanh hơn—hãy dùng đạn xuyên giáp hoặc sốc nhiệt để hạ gục và thu chiến lợi phẩm."
+	},
+	{
+		"id": "log_weather",
+		"district": "quarantine_lab",
+		"speaker": "DR. VANCE",
+		"hint_en": "Survive a Blood Moon, Acid Rain, or Cryo Fog night",
+		"hint_vi": "Trải qua đêm Trăng Máu, Mưa Axit hoặc Sương Mù Đặc",
+		"title_en": "INTEL #10 — STORM ANOMALIES",
+		"title_vi": "TÌNH BÁO #10 — BÃO DỊ THƯỜNG",
+		"body_en": "Atmospheric fallout is destabilizing the quarantine grid. Blood Moons whip infected into a frenzy, Acid Rain amplifies thermal and corrosive burns, and Cryo Fog blinds walkers while favoring stealth strikes.",
+		"body_vi": "Bụi sinh học đang làm biến đổi thời tiết khu cách ly. Trăng Máu khiến xác sống điên cuồng, Mưa Axit khuếch đại cháy và ăn mòn, còn Sương Mù Đặc làm giảm tầm nhìn của chúng."
 	},
 ]
 
@@ -1107,7 +1130,9 @@ const SHOP_ITEMS: Array[Dictionary] = [
 	{"id": "laser_sight", "name_en": "Red Dot Sight", "name_vi": "Kính Ngắm Laser", "desc_en": "+12% Crit Chance", "desc_vi": "+12% Tỷ Lệ Chí Mạng", "price": 34, "stat": "crit", "val": 0.12},
 	{"id": "leech_stim", "name_en": "Bio-Leech Stim", "name_vi": "Huyết Thanh Hút Máu", "desc_en": "+5% Lifesteal on Hit", "desc_vi": "+5% Hút Máu Khi Bắn", "price": 44, "stat": "lifesteal", "val": 0.05},
 	{"id": "magnet_coil", "name_en": "Loot Magnet", "name_vi": "Nam Châm Thu Gom", "desc_en": "+45% Pickup Radius", "desc_vi": "+45% Bán Kính Hút Đồ", "price": 26, "stat": "magnet", "val": 0.45},
-	{"id": "field_medkit", "name_en": "Field Medkit", "name_vi": "Túi Cứu Thương Dã Chiến", "desc_en": "+25% Healing", "desc_vi": "+25% Hiệu Quả Hồi Máu", "price": 35, "stat": "healing", "val": 0.25}
+	{"id": "field_medkit", "name_en": "Field Medkit", "name_vi": "Túi Cứu Thương Dã Chiến", "desc_en": "+25% Healing", "desc_vi": "+25% Hiệu Quả Hồi Máu", "price": 35, "stat": "healing", "val": 0.25},
+	{"id": "adrenaline_shot", "name_en": "Stamina Injector", "name_vi": "Ống Tiêm Thể Lực", "desc_en": "+25 Max Stamina & +10% Move Speed", "desc_vi": "+25 Thể Lực Tối Đa & +10% Tốc Chạy", "price": 32, "stat": "stamina", "val": 25.0},
+	{"id": "armor_plate", "name_en": "Composite Plate", "name_vi": "Tấm Giáp Tổng Hợp", "desc_en": "+2 Armor & +15% Bleed Resist", "desc_vi": "+2 Giáp & +15% Kháng Chảy Máu", "price": 36, "stat": "composite_armor", "val": 2.0}
 ]
 
 const SYNERGY_PERKS: Array[Dictionary] = [
@@ -1124,7 +1149,9 @@ const SYNERGY_PERKS: Array[Dictionary] = [
 	{"id": "executioner_boot", "name_en": "Vampiric Stomp", "name_vi": "Ủng Hút Huyết", "desc_en": "Stomp kills heal +6 HP, restore +16 stamina, and cut panic by 50% (1.5s CD).", "desc_vi": "Giẫm hạ zombie hồi +6 Máu, +16 Thể lực và giảm 50% Hoảng loạn (hồi 1.5s).", "price": 50, "tag": "STOMP", "icon_hint": "vial"},
 	{"id": "chain_barrel", "name_en": "Napalm Fallout", "name_vi": "Bụi Lửa Napalm", "desc_en": "Explosive barrels and vehicles spawn 3 lingering fire pools (4.5s burn) on detonation.", "desc_vi": "Thùng nổ và xe nổ tạo 3 vũng lửa (cháy 4.5s) khi phát nổ.", "price": 48, "tag": "FIRE", "icon_hint": "bomb"},
 	{"id": "cryo_shatter", "name_en": "Cryo Resonance", "name_vi": "Cộng Hưởng Băng", "desc_en": "Slowed zombies take 1.25x DMG and burst on death (90px frost ring slowing nearby zombies 2s).", "desc_vi": "Zombie bị làm chậm nhận 1.25x ST và bùng băng khi chết (vòng 90px làm chậm 2s).", "price": 50, "tag": "CRYO", "icon_hint": "vial"},
-	{"id": "scavenger_surge", "name_en": "Tactical Salvage", "name_vi": "Thu Gom Chiến Thuật", "desc_en": "Breaking crates or searching containers grants +15% Move Speed for 3s & 25% chance for +1 material.", "desc_vi": "Phá thùng hoặc lục đồ tăng +15% Tốc Chạy trong 3s và 25% nhận +1 nguyên liệu chế tạo.", "price": 44, "tag": "LOOT", "icon_hint": "food"}
+	{"id": "scavenger_surge", "name_en": "Tactical Salvage", "name_vi": "Thu Gom Chiến Thuật", "desc_en": "Breaking crates or searching containers grants +15% Move Speed for 3s & 25% chance for +1 material.", "desc_vi": "Phá thùng hoặc lục đồ tăng +15% Tốc Chạy trong 3s và 25% nhận +1 nguyên liệu chế tạo.", "price": 44, "tag": "LOOT", "icon_hint": "food"},
+	{"id": "emergency_shield", "name_en": "Trauma Plate", "name_vi": "Giáp Khẩn Cấp", "desc_en": "Once per wave at <=35% HP: 1.4s invulnerability & 110px shockwave knockdown (18 DMG).", "desc_vi": "Mỗi đợt 1 lần khi <=35% Máu: bất tử 1.4s và sóng xung kích 110px đánh ngã (18 ST).", "price": 50, "tag": "DEFENSE", "icon_hint": "shield"},
+	{"id": "quick_hands", "name_en": "Tactical Magwell", "name_vi": "Hộp Tiếp Đạn Nhanh", "desc_en": "+25% reload speed; finishing a reload restores +12 stamina & +15% move speed for 1.5s.", "desc_vi": "+25% tốc độ nạp đạn; nạp xong hồi +12 thể lực và +15% tốc chạy trong 1.5s.", "price": 46, "tag": "TEMPO", "icon_hint": "gun"}
 ]
 
 const RUN_MUTATORS: Array[Dictionary] = [
@@ -1147,7 +1174,9 @@ const FIELD_MEDALS: Array[Dictionary] = [
 	{"id": "endless_legend", "title_en": "Endless Legend", "title_vi": "Huyền Thoại Vô Tận", "desc_en": "Reach Wave 15 in Endless survival mode.", "desc_vi": "Đạt Đợt 15 ở chế độ Vô Tận.", "reward": 75, "color": "#C084FC"},
 	{"id": "mutator_veteran", "title_en": "Mutator Tactician", "title_vi": "Chiến Thuật Biến Thể", "desc_en": "Survive to Wave 5 with an active Run Mutator.", "desc_vi": "Sống tới Đợt 5 khi bật Biến Thể.", "reward": 35, "color": "#A855F7"},
 	{"id": "bounty_hunter", "title_en": "Contract Hunter", "title_vi": "Thợ Săn Nhiệm Vụ", "desc_en": "Complete 3 Wave Tactical Bounties across all runs.", "desc_vi": "Hoàn thành 3 Nhiệm Vụ Đợt qua các lượt chơi.", "reward": 35, "color": "#A855F7"},
-	{"id": "thermal_alchemist", "title_en": "Thermal Alchemist", "title_vi": "Giả Kim Nhiệt Băng", "desc_en": "Trigger 5 Cryo Thermal Shock shatters across all runs.", "desc_vi": "Kích hoạt 5 cú Vỡ Băng Sốc Nhiệt qua các lượt chơi.", "reward": 40, "color": "#22D3EE"}
+	{"id": "thermal_alchemist", "title_en": "Thermal Alchemist", "title_vi": "Giả Kim Nhiệt Băng", "desc_en": "Trigger 5 Cryo Thermal Shock shatters across all runs.", "desc_vi": "Kích hoạt 5 cú Vỡ Băng Sốc Nhiệt qua các lượt chơi.", "reward": 40, "color": "#22D3EE"},
+	{"id": "elite_slayer", "title_en": "Apex Hunter", "title_vi": "Thợ Săn Tinh Anh", "desc_en": "Eliminate 5 Elite infected across all runs.", "desc_vi": "Hạ 5 quái Tinh Anh qua các lượt chơi.", "reward": 45, "color": "#F59E0B"},
+	{"id": "master_operator", "title_en": "Field Veteran", "title_vi": "Chiến Binh Tinh Thông", "desc_en": "Reach Operator Mastery Rank IV with any operator.", "desc_vi": "Đạt Cấp Tinh Thông IV với bất kỳ đặc nhiệm nào.", "reward": 50, "color": "#38BDF8"}
 ]
 
 func _ready() -> void:
@@ -1331,6 +1360,7 @@ func start_new_run() -> void:
 	shown_dawn_dilemma_ids.clear()
 	run_gold = 55 # Enough to buy a 2nd gun or item right away!
 	run_kills = 0
+	run_elites_slain = 0
 	run_time = 0.0
 	current_wave = 1
 	scavenged_crates = 0
@@ -1597,8 +1627,13 @@ func get_medal_data(medal_id: String) -> Dictionary:
 
 func check_field_medals(victory: bool = false) -> Array[String]:
 	var newly_unlocked: Array[String] = []
-	var rescued_all := bool(rescued_survivors.get("vance", false)) and bool(rescued_survivors.get("ash", false)) and bool(rescued_survivors.get("kuro", false))
-	var conds := {
+	var rescued_all: bool = bool(rescued_survivors.get("vance", false)) and bool(rescued_survivors.get("ash", false)) and bool(rescued_survivors.get("kuro", false))
+	var has_master_op: bool = false
+	for oid: String in ["swat", "scout", "pyro", "medic"]:
+		if get_operator_mastery_rank(oid) >= 4:
+			has_master_op = true
+			break
+	var conds: Dictionary = {
 		"first_blood": total_kills >= 25,
 		"barricade_eng": total_barricades_built >= 10,
 		"squad_savior": rescued_all,
@@ -1611,6 +1646,8 @@ func check_field_medals(victory: bool = false) -> Array[String]:
 		"mutator_veteran": (not is_daily_outbreak) and (not active_mutators.is_empty()) and current_wave >= 5,
 		"bounty_hunter": total_bounties_completed >= 3,
 		"thermal_alchemist": total_thermal_shocks >= 5,
+		"elite_slayer": total_elites_slain >= 5,
+		"master_operator": has_master_op,
 	}
 	for entry in FIELD_MEDALS:
 		var mid := str(entry["id"])
@@ -1677,6 +1714,8 @@ func roll_night_condition(wave_num: int, forced_id: String = "") -> String:
 		else:
 			next_cond = pool[randi() % 4]
 	active_night_condition = next_cond
+	if active_night_condition != "clear_storm":
+		unlock_intel_log("log_weather")
 	night_condition_changed.emit(active_night_condition)
 	return active_night_condition
 
@@ -1688,7 +1727,10 @@ func record_thermal_shock() -> void:
 
 func record_elite_kill() -> void:
 	total_elites_slain += 1
+	run_elites_slain += 1
 	report_bounty_event("elite_kill", 1)
+	unlock_intel_log("log_elites")
+	check_field_medals()
 	save_game()
 
 func roll_wave_bounty(wave_num: int, forced_id: String = "") -> Dictionary:
@@ -2203,6 +2245,12 @@ func _apply_stat_bonus(stat: String, val: float) -> void:
 			run_bonuses["heal_mult"] += val
 		"magnet":
 			run_bonuses["magnet_mult"] += val
+		"stamina":
+			run_bonuses["max_stamina_bonus"] = float(run_bonuses.get("max_stamina_bonus", 0.0)) + val
+			run_bonuses["speed_mult"] = float(run_bonuses.get("speed_mult", 1.0)) + 0.10
+		"composite_armor":
+			run_bonuses["armor_bonus"] = int(run_bonuses.get("armor_bonus", 0)) + int(val)
+			run_bonuses["bleed_resist"] = minf(0.95, float(run_bonuses.get("bleed_resist", 0.0)) + 0.15)
 	emit_signal("stats_updated")
 
 func apply_gear_item(item: Dictionary) -> void:

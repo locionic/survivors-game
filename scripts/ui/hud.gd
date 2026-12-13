@@ -287,8 +287,8 @@ func _build_ui() -> void:
 	hp_bar.show_percentage = false
 	var hp_fill := StyleBoxFlat.new()
 	hp_fill.bg_color = Color("#DC2626")
-	hp_fill.border_color = Color("#FCA5A5", 0.58)
-	hp_fill.border_width_top = 1
+	hp_fill.border_color = Color("#F87171", 0.85)
+	hp_fill.border_width_top = 2
 	hp_fill.set_corner_radius_all(5)
 	hp_bar.add_theme_stylebox_override("fill", hp_fill)
 	var bar_bg := StyleBoxFlat.new()
@@ -301,6 +301,18 @@ func _build_ui() -> void:
 	bar_bg.shadow_offset = Vector2(0, 2)
 	hp_bar.add_theme_stylebox_override("background", bar_bg)
 	bars_vb.add_child(hp_bar)
+
+	var hp_top_highlight := ColorRect.new()
+	hp_top_highlight.name = "HpTopHighlight"
+	hp_top_highlight.anchor_left = 0.0
+	hp_top_highlight.anchor_right = 1.0
+	hp_top_highlight.offset_left = 3.0
+	hp_top_highlight.offset_right = -3.0
+	hp_top_highlight.offset_top = 1.0
+	hp_top_highlight.offset_bottom = 3.0
+	hp_top_highlight.color = Color("#F87171", 0.52)
+	hp_top_highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hp_bar.add_child(hp_top_highlight)
 
 	hp_lbl = Label.new()
 	hp_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -788,8 +800,8 @@ func _build_ui() -> void:
 	boss_panel = PanelContainer.new()
 	boss_panel.visible = false
 	boss_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	boss_panel.offset_left = -142
-	boss_panel.offset_right = 142
+	boss_panel.offset_left = -134
+	boss_panel.offset_right = 134
 	boss_panel.offset_top = 46
 	boss_panel.offset_bottom = 80
 	var boss_sb: StyleBoxFlat = UITheme.make_panel(UITheme.PANEL_BG, UITheme.CRIMSON, 6, 1)
@@ -817,7 +829,7 @@ func _build_ui() -> void:
 	boss_vb.add_child(boss_lbl)
 
 	boss_bar = ProgressBar.new()
-	boss_bar.custom_minimum_size = Vector2(236, 8)
+	boss_bar.custom_minimum_size = Vector2(228, 8)
 	boss_bar.show_percentage = false
 	var bf := StyleBoxFlat.new()
 	bf.bg_color = UITheme.CRIMSON
@@ -1010,7 +1022,7 @@ func _build_ui() -> void:
 
 	var end_vb := VBoxContainer.new()
 	end_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	end_vb.add_theme_constant_override("separation", 10)
+	end_vb.add_theme_constant_override("separation", 8)
 	end_overlay.add_child(end_vb)
 
 	end_seed_lbl = Label.new()
@@ -1039,7 +1051,7 @@ func _build_ui() -> void:
 
 	end_stats_lbl = Label.new()
 	end_stats_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	end_stats_lbl.add_theme_font_size_override("font_size", 14)
+	end_stats_lbl.add_theme_font_size_override("font_size", 13)
 	end_stats_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 	end_vb.add_child(end_stats_lbl)
 
@@ -2284,6 +2296,21 @@ func _draw_minimap() -> void:
 		var scol: Color = UITheme.GREEN if bool(s.get("following", false)) else role_col
 		_minimap_canvas.draw_circle(spt, 2.5, scol)
 
+	# Elite infected blips (2.6px affix-colored diamonds)
+	var elites_raw: Variant = _minimap_data.get("elites", [])
+	if elites_raw is Array:
+		for e_entry in elites_raw:
+			if e_entry is Dictionary:
+				var e_dict: Dictionary = e_entry as Dictionary
+				var epos_v: Variant = e_dict.get("pos", Vector2.ZERO)
+				if epos_v is Vector2:
+					var ept: Vector2 = _minimap_project(epos_v as Vector2, sz)
+					var ecol_v: Variant = e_dict.get("color", UITheme.AMBER)
+					var ecol: Color = ecol_v as Color if ecol_v is Color else UITheme.AMBER
+					_minimap_canvas.draw_colored_polygon(PackedVector2Array([
+						ept + Vector2(0.0, -2.6), ept + Vector2(2.6, 0.0), ept + Vector2(0.0, 2.6), ept + Vector2(-2.6, 0.0)
+					]), ecol)
+
 	# Boss blip
 	var bpos: Vector2 = _minimap_data.get("boss_pos", Vector2.INF)
 	if bpos != Vector2.INF:
@@ -2500,16 +2527,20 @@ func show_touch_controls(active: bool = true) -> void:
 		_controls_hint_panel.visible = false
 
 func build_run_share_card(victory: bool) -> String:
-	var seed_tag := ("DAILY %s" % GameData.daily_seed_label) if GameData.is_daily_outbreak else ("SEED #%d" % GameData.run_seed)
-	var district_tag := "Sector 12 Cryo Lab" if GameData.selected_district == "quarantine_lab" else ("Sector 9 Industrial" if GameData.selected_district == "industrial_yard" else "Sector 7 Suburbs")
-	var op_name := str(GameData.get_operator_data().get("name", GameData.selected_operator.to_upper()))
-	var outcome := "SURVIVED" if victory else "FALLEN"
-	var saved_count := 0
+	var seed_tag: String = ("DAILY %s" % GameData.daily_seed_label) if GameData.is_daily_outbreak else ("SEED #%d" % GameData.run_seed)
+	var district_tag: String = "Sector 12 Cryo Lab" if GameData.selected_district == "quarantine_lab" else ("Sector 9 Industrial" if GameData.selected_district == "industrial_yard" else "Sector 7 Suburbs")
+	var op_name: String = str(GameData.get_operator_data().get("name", GameData.selected_operator.to_upper()))
+	var outcome: String = "SURVIVED" if victory else "FALLEN"
+	var saved_count: int = 0
 	for k in GameData.rescued_survivors.keys():
 		if bool(GameData.rescued_survivors[k]):
 			saved_count += 1
-	return "Z-Survivor: Outbreak | %s | %s | %s | %s Night %d | Kills: %d | Saved: %d/3" % [
-		seed_tag, district_tag, op_name, outcome, GameData.current_wave, GameData.run_kills, saved_count
+	var elites_raw: Variant = GameData.get("run_elites_slain")
+	var elites_slain: int = int(elites_raw) if elites_raw != null else 0
+	var bounties_raw: Variant = GameData.get("run_bounties_completed")
+	var bounties_done: int = int(bounties_raw) if bounties_raw != null else 0
+	return "Z-Survivor: Outbreak | %s | %s | %s | %s Night %d | Kills: %d | Elites: %d | Bounties: %d | Saved: %d/3" % [
+		seed_tag, district_tag, op_name, outcome, GameData.current_wave, GameData.run_kills, elites_slain, bounties_done, saved_count
 	]
 
 func _copy_run_card() -> void:
@@ -2642,13 +2673,19 @@ func _build_run_card_image() -> Image:
 	_draw_card_text(img, 144, 104, district_tag, muted_col, 2)
 
 	# Stats grid
-	img.fill_rect(Rect2i(144, 130, 474, 96), panel_col)
-	_draw_card_rect_outline(img, 144, 130, 474, 96, 1, Color("#334155"))
-	_draw_card_text(img, 158, 144, "WAVE: " + str(GameData.current_wave) + "   DAY: " + str(GameData.day_count), accent, 2)
-	_draw_card_text(img, 158, 170, "KILLS: " + str(GameData.run_kills), text_col, 2)
-	_draw_card_text(img, 384, 170, "BEST STREAK: " + str(GameData.best_kill_streak), cyan, 2)
-	_draw_card_text(img, 158, 196, "CAR ALARMS: " + str(GameData.car_alarms_triggered), muted_col, 2)
-	_draw_card_text(img, 384, 196, "BULLETS: " + str(GameData.bullets_fired), muted_col, 2)
+	var card_elites_raw: Variant = GameData.get("run_elites_slain")
+	var card_elites: int = int(card_elites_raw) if card_elites_raw != null else 0
+	var card_bounties_raw: Variant = GameData.get("run_bounties_completed")
+	var card_bounties: int = int(card_bounties_raw) if card_bounties_raw != null else 0
+	img.fill_rect(Rect2i(144, 128, 474, 100), panel_col)
+	_draw_card_rect_outline(img, 144, 128, 474, 100, 1, Color("#334155"))
+	_draw_card_text(img, 158, 136, "WAVE: " + str(GameData.current_wave) + "  DAY: " + str(GameData.day_count), accent, 2)
+	_draw_card_text(img, 384, 136, "BOUNTIES: " + str(card_bounties), Color("#C084FC"), 2)
+	_draw_card_text(img, 158, 160, "KILLS: " + str(GameData.run_kills), text_col, 2)
+	_draw_card_text(img, 384, 160, "ELITES: " + str(card_elites), Color("#F59E0B"), 2)
+	_draw_card_text(img, 158, 184, "BEST STREAK: " + str(GameData.best_kill_streak), cyan, 2)
+	_draw_card_text(img, 384, 184, "BULLETS: " + str(GameData.bullets_fired), muted_col, 2)
+	_draw_card_text(img, 158, 208, "CAR ALARMS: " + str(GameData.car_alarms_triggered), muted_col, 2)
 
 	# Active Synergy Perks section
 	img.fill_rect(Rect2i(20, 238, w - 40, 74), panel_col)
@@ -2713,11 +2750,15 @@ func show_end_screen(victory: bool, can_second_wind: bool = false) -> void:
 	for k in GameData.rescued_survivors.keys():
 		if bool(GameData.rescued_survivors[k]):
 			saved_count += 1
-	var abandoned_count := GameData.abandoned_survivor_ids.size()
+	var abandoned_count: int = GameData.abandoned_survivor_ids.size()
+	var end_elites_raw: Variant = GameData.get("run_elites_slain")
+	var end_elites: int = int(end_elites_raw) if end_elites_raw != null else 0
+	var end_bounties_raw: Variant = GameData.get("run_bounties_completed")
+	var end_bounties: int = int(end_bounties_raw) if end_bounties_raw != null else 0
 	end_stats_lbl.text = GameData.t(
-		"Days Survived: %d  •  Infected Killed: %d\nCar Alarms Triggered: %d  •  Bullets Fired: %d\nSurvivors Saved: %d  •  Abandoned: %d",
-		"Số Ngày Sống Sót: %d  •  Zombie Đã Hạ: %d\nCòi Xe Kích Hoạt: %d  •  Đạn Đã Bắn: %d\nNgười Được Cứu: %d  •  Bị Bỏ Lại: %d"
-	) % [GameData.day_count, GameData.run_kills, GameData.car_alarms_triggered, GameData.bullets_fired, saved_count, abandoned_count]
+		"Days Survived: %d  •  Infected Killed: %d\nElites Slain: %d  •  Bounties Completed: %d\nCar Alarms: %d  •  Bullets Fired: %d\nSurvivors Saved: %d  •  Abandoned: %d",
+		"Ngày Sống Sót: %d  •  Zombie Đã Hạ: %d\nTinh Anh Đã Hạ: %d  •  Nhiệm Vụ Hoàn Thành: %d\nCòi Xe: %d  •  Đạn Đã Bắn: %d\nNgười Được Cứu: %d  •  Bị Bỏ Lại: %d"
+	) % [GameData.day_count, GameData.run_kills, end_elites, end_bounties, GameData.car_alarms_triggered, GameData.bullets_fired, saved_count, abandoned_count]
 	if is_instance_valid(second_wind_btn):
 		second_wind_btn.visible = (not victory) and can_second_wind
 		if AdManager.is_web_sdk_available():

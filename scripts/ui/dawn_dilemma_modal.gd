@@ -202,8 +202,8 @@ func _build_ui() -> void:
 
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -336
-	panel.offset_right = 336
+	panel.offset_left = -352
+	panel.offset_right = 352
 	panel.offset_top = -148
 	panel.offset_bottom = 148
 	var modal_sb := UITheme.make_panel(Color(0.055, 0.075, 0.11, 0.97), Color("#D97706", 0.88), 10, 2)
@@ -255,7 +255,9 @@ func _build_ui() -> void:
 
 	btn_a = Button.new()
 	btn_a.custom_minimum_size = Vector2(0, 46)
-	btn_a.add_theme_font_size_override("font_size", 14)
+	btn_a.clip_text = true
+	btn_a.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	btn_a.add_theme_font_size_override("font_size", 13)
 	UITheme.style_button(btn_a, Color("#543410"), Color("#FBBF24"), Color("#FFFBEB"))
 	var sb_a: StyleBoxFlat = btn_a.get_theme_stylebox("normal") as StyleBoxFlat
 	if sb_a:
@@ -266,7 +268,9 @@ func _build_ui() -> void:
 
 	btn_b = Button.new()
 	btn_b.custom_minimum_size = Vector2(0, 46)
-	btn_b.add_theme_font_size_override("font_size", 14)
+	btn_b.clip_text = true
+	btn_b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	btn_b.add_theme_font_size_override("font_size", 13)
 	UITheme.style_button(btn_b, Color("#2C5B87"), Color("#93C5FD"), Color("#F8FAFC"))
 	for st: String in ["normal", "hover", "pressed"]:
 		var sb_b: StyleBoxFlat = btn_b.get_theme_stylebox(st) as StyleBoxFlat
@@ -345,8 +349,8 @@ func open_dilemma(ration_report: Dictionary) -> void:
 			"Chuông chu vi có thể chỉ ra tuyến tiếp tế, nhưng tiếng thử sẽ vang khắp %s." % district_name
 		)
 	body_lbl.text = body_text
-	btn_a.text = "> " + GameData.t(d["a_en"], d["a_vi"])
-	btn_b.text = "> " + GameData.t(d["b_en"], d["b_vi"])
+	btn_a.text = GameData.t("[RISK] ", "[MẠO HIỂM] ") + GameData.t(d["a_en"], d["a_vi"])
+	btn_b.text = GameData.t("[SAFE] ", "[AN TOÀN] ") + GameData.t(d["b_en"], d["b_vi"])
 	visible = true
 	if is_instance_valid(btn_a):
 		btn_a.grab_focus()

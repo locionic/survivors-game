@@ -1915,6 +1915,8 @@ func _resolve_valid_spawn_pos(desired_pos: Vector2, origin_pos: Vector2, dist: f
 func _begin_wave(wave_num: int, announce_survival: bool = false, survived_wave: int = 0) -> void:
 	GameData.current_wave = wave_num
 	GameData.check_field_medals()
+	if is_instance_valid(player) and player.has_method("reset_wave_passives"):
+		player.call("reset_wave_passives")
 	if GameData.has_method("roll_wave_bounty"):
 		if wave_num >= 2 and not _qa_visual_mode:
 			GameData.call("roll_wave_bounty", GameData.current_wave)
@@ -2916,6 +2918,8 @@ func _complete_night() -> void:
 		var next_endless_wave: int = GameData.current_wave + 1
 		GameData.current_wave = next_endless_wave
 		GameData.check_field_medals()
+		if is_instance_valid(player) and player.has_method("reset_wave_passives"):
+			player.call("reset_wave_passives")
 		if GameData.has_method("roll_wave_bounty"):
 			GameData.call("roll_wave_bounty", GameData.current_wave)
 		_begin_horde_phase()
@@ -3221,6 +3225,13 @@ func _sync_boss_and_nav_hud() -> void:
 		for a in get_tree().get_nodes_in_group("airdrops"):
 			if is_instance_valid(a) and not a.get("is_broken"):
 				mm_airdrops.append((a as Node2D).global_position)
+		var mm_elites: Array[Dictionary] = []
+		for z_node in get_tree().get_nodes_in_group("zombies"):
+			if is_instance_valid(z_node) and not bool(z_node.get("is_dead")) and bool(z_node.get("is_elite")):
+				var z2d: Node2D = z_node as Node2D
+				if is_instance_valid(z2d):
+					var e_col: Color = z_node.get_elite_affix_color() if z_node.has_method("get_elite_affix_color") else UITheme.AMBER
+					mm_elites.append({"pos": z2d.global_position, "color": e_col})
 		var gate_visible := is_instance_valid(_transit_gate_node) and _transit_gate_node.visible
 		var gate_open_flag := gate_visible and GameData.story_quest_stage >= 3 and not GameData.story_sector4_entered
 		hud.update_minimap({
@@ -3234,6 +3245,7 @@ func _sync_boss_and_nav_hud() -> void:
 			"gate_open": gate_open_flag,
 			"survivors": mm_survivors,
 			"airdrops": mm_airdrops,
+			"elites": mm_elites,
 			"sludge_spots": _sector12_sludge_spots if GameData.selected_district == "quarantine_lab" else [],
 			"frost_spots": _sector12_frost_spots if GameData.selected_district == "quarantine_lab" else [],
 			"boss_pos": live_boss.global_position if is_instance_valid(live_boss) else Vector2.INF,
@@ -3907,6 +3919,8 @@ func _start_endless_mode() -> void:
 	GameData.is_run_active = true
 	GameData.current_wave = 11
 	GameData.check_field_medals()
+	if is_instance_valid(player) and player.has_method("reset_wave_passives"):
+		player.call("reset_wave_passives")
 	if GameData.has_method("roll_wave_bounty"):
 		GameData.call("roll_wave_bounty", GameData.current_wave)
 	boss_spawned_for_wave = 0

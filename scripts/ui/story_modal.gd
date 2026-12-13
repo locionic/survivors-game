@@ -16,6 +16,7 @@ var tab_medals_btn: Button
 var story_box: VBoxContainer
 var codex_box: VBoxContainer
 var codex_list: VBoxContainer
+var codex_detail_panel: PanelContainer
 var codex_detail_title: Label
 var codex_detail_body: Label
 var codex_portrait_frame: PanelContainer
@@ -262,15 +263,16 @@ func _build_ui() -> void:
 	codex_list.add_theme_constant_override("separation", 5)
 	list_scroll.add_child(codex_list)
 
-	var detail_panel := PanelContainer.new()
-	detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	detail_panel.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.10, 0.14, 0.21, 0.94), UITheme.BORDER, 6, 1))
-	codex_split.add_child(detail_panel)
+	codex_detail_panel = PanelContainer.new()
+	codex_detail_panel.name = "CodexDetailPanel"
+	codex_detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	codex_detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	codex_detail_panel.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.10, 0.14, 0.21, 0.94), UITheme.BORDER, 6, 1))
+	codex_split.add_child(codex_detail_panel)
 
 	var detail_vb := VBoxContainer.new()
 	detail_vb.add_theme_constant_override("separation", 8)
-	detail_panel.add_child(detail_vb)
+	codex_detail_panel.add_child(detail_vb)
 
 	var detail_head := HBoxContainer.new()
 	detail_head.add_theme_constant_override("separation", 10)
@@ -668,7 +670,16 @@ func _draw_medal_crest() -> void:
 	var star_outline := PackedVector2Array([p_n, p_ne, p_e, p_se, p_s, p_sw, p_w, p_nw, p_n])
 	medal_crest_canvas.draw_polyline(star_outline, Color("#FFFBEB", 0.85) if _medal_crest_unlocked else Color("#CBD5E1", 0.55), 1.0, true)
 
+func _set_codex_detail_border(border_col: Color, bw: int = 1) -> void:
+	if not is_instance_valid(codex_detail_panel):
+		return
+	var sb: StyleBoxFlat = codex_detail_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if sb != null:
+		sb.border_color = border_col
+		sb.set_border_width_all(bw)
+
 func _render_codex() -> void:
+	_set_codex_detail_border(UITheme.BORDER, 1)
 	if is_instance_valid(medal_banner_box):
 		medal_banner_box.visible = false
 	for child in codex_list.get_children():
@@ -773,6 +784,7 @@ func _clear_codex_list() -> void:
 		child.queue_free()
 
 func _render_bestiary() -> void:
+	_set_codex_detail_border(UITheme.BORDER, 1)
 	if is_instance_valid(medal_banner_box):
 		medal_banner_box.visible = false
 	_clear_codex_list()
@@ -815,6 +827,7 @@ func _render_bestiary() -> void:
 		codex_portrait.modulate = Color.WHITE
 
 func _render_arsenal() -> void:
+	_set_codex_detail_border(UITheme.BORDER, 1)
 	if is_instance_valid(medal_banner_box):
 		medal_banner_box.visible = false
 	_clear_codex_list()
@@ -961,6 +974,7 @@ func _render_medals() -> void:
 	var active_col: Color = Color(str(active.get("color", "#F59E0B")))
 	var reward_val: int = int(active.get("reward", 20))
 	var status_tag: String = GameData.t("EARNED", "ĐÃ ĐẠT") if active_unlocked else GameData.t("LOCKED", "CHƯA MỞ")
+	_set_codex_detail_border(Color("#F59E0B", 0.78) if active_unlocked else Color("#38BDF8", 0.65), 2)
 	codex_detail_title.text = "%s  [%s]" % [GameData.t(str(active["title_en"]), str(active["title_vi"])).to_upper(), status_tag]
 	codex_detail_title.add_theme_color_override("font_color", active_col if active_unlocked else Color("#CBD5E1"))
 	if is_instance_valid(medal_banner_box):

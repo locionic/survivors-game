@@ -1683,10 +1683,12 @@ func _process(delta: float) -> void:
 	for l: PointLight2D in _indoor_lights:
 		if is_instance_valid(l):
 			l.enabled = indoor_lights_on
-	if is_instance_valid(_doorway_light):
-		_doorway_light.enabled = within_cam_range
 	var arena_for_light: Node = _get_arena_node()
 	var blackout_on: bool = is_instance_valid(arena_for_light) and bool(arena_for_light.get("_blackout_active"))
+	if is_instance_valid(_doorway_light):
+		var doorway_radius: float = 380.0 if GameData.get("low_fx_mode") == true else 520.0
+		var doorway_in_range: bool = (global_position.distance_squared_to(player.global_position) <= doorway_radius * doorway_radius) if is_instance_valid(player) else true
+		_doorway_light.enabled = (not blackout_on) and doorway_in_range
 	if is_instance_valid(_generator_light):
 		_generator_light.enabled = generator_running and generator_fuel > 0.0 and (_roof_alpha < 0.96 or blackout_on)
 	_update_world_label_visibility()

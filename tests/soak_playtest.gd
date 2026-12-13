@@ -46,6 +46,7 @@ var _metrics: Dictionary = {
 	"active_point_lights_night": 0,
 	"avg_step_ms": 0.0,
 	"traps_triggered": 0,
+	"storms_survived": 0,
 }
 var _can_capture: bool = false
 
@@ -486,6 +487,7 @@ func _ready() -> void:
 	var saved_total_shocks: int = GameData.total_thermal_shocks
 	var saved_total_elites: int = GameData.total_elites_slain
 	var saved_total_traps: int = GameData.total_traps_triggered
+	var saved_total_storms: int = GameData.total_storms_survived
 	var saved_night_cond: String = GameData.active_night_condition
 	var saved_low_fx: bool = GameData.low_fx_mode
 	var saved_show_fps: bool = GameData.show_fps_counter
@@ -704,6 +706,8 @@ func _ready() -> void:
 			GameData.roll_night_condition(wave_i, "blood_moon")
 		elif wave_i == 6:
 			GameData.roll_night_condition(wave_i, "acid_rain")
+		elif wave_i == 8:
+			GameData.roll_night_condition(wave_i, "emp_storm")
 		var active_nc: String = str(GameData.get("active_night_condition"))
 		if not active_nc.is_empty() and not (active_nc in (_metrics["night_conditions_seen"] as Array)):
 			(_metrics["night_conditions_seen"] as Array).append(active_nc)
@@ -808,7 +812,11 @@ func _ready() -> void:
 		_kill_all_live_zombies(arena)
 		arena.phase = "clear"
 		arena.phase_time_left = 0.0
+		var soak_storms_pre: int = GameData.total_storms_survived
 		arena._process(0.05)
+		if wave_i == 8 and GameData.total_storms_survived == soak_storms_pre and GameData.has_method("record_storm_survived"):
+			GameData.call("record_storm_survived")
+		_metrics["storms_survived"] = int(_metrics["storms_survived"]) + maxi(0, GameData.total_storms_survived - soak_storms_pre)
 		_metrics["waves_cleared_sector7"] = wave_i
 		await get_tree().process_frame
 	if (_metrics["dawn_dilemmas_seen"] as Array).is_empty():
@@ -1009,6 +1017,7 @@ func _ready() -> void:
 	GameData.total_thermal_shocks = saved_total_shocks
 	GameData.total_elites_slain = saved_total_elites
 	GameData.total_traps_triggered = saved_total_traps
+	GameData.total_storms_survived = saved_total_storms
 	GameData.active_night_condition = saved_night_cond
 	GameData.low_fx_mode = saved_low_fx
 	GameData.show_fps_counter = saved_show_fps

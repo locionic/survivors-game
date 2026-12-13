@@ -95,6 +95,7 @@ var _adrenaline_timer: float = 0.0
 var _salvage_surge_timer: float = 0.0
 var _vamp_stomp_cd: float = 0.0
 var _trauma_plate_ready: bool = true
+var _triage_buff_timer: float = 0.0
 var _cryo_chill_timer: float = 0.0
 var _cryo_chill_last_emitted: float = -1.0
 var _gamepad_aim_active: bool = false
@@ -878,6 +879,7 @@ func _physics_process(delta: float) -> void:
 	_adrenaline_timer = maxf(0.0, _adrenaline_timer - delta)
 	_salvage_surge_timer = maxf(0.0, _salvage_surge_timer - delta)
 	_vamp_stomp_cd = maxf(0.0, _vamp_stomp_cd - delta)
+	_triage_buff_timer = maxf(0.0, _triage_buff_timer - delta)
 	var prev_chill := _cryo_chill_timer
 	_cryo_chill_timer = maxf(0.0, _cryo_chill_timer - delta)
 	if prev_chill > 0.0:
@@ -947,7 +949,7 @@ func _physics_process(delta: float) -> void:
 		var blackout_host: Node = cur_scene if (is_instance_valid(cur_scene) and cur_scene.get("_blackout_active") != null) else (get_parent().get_parent() if is_instance_valid(get_parent()) else null)
 		if is_instance_valid(blackout_host) and blackout_host.get("_blackout_active") == true:
 			blackout_slow = 0.90
-	var spd: float = base_speed * float(GameData.run_bonuses.get("speed_mult", 1.0)) * GameData.get_fever_speed_mult() * (1.25 if _adrenaline_timer > 0.0 else 1.0) * (1.15 if _salvage_surge_timer > 0.0 else 1.0) * (0.74 if _cryo_chill_timer > 0.0 else 1.0) * blackout_slow
+	var spd: float = base_speed * float(GameData.run_bonuses.get("speed_mult", 1.0)) * GameData.get_fever_speed_mult() * (1.25 if _adrenaline_timer > 0.0 else 1.0) * (1.15 if _salvage_surge_timer > 0.0 else 1.0) * (1.20 if _triage_buff_timer > 0.0 else 1.0) * (0.74 if _cryo_chill_timer > 0.0 else 1.0) * blackout_slow
 	if grab_count > 0:
 		spd *= pow(0.55, mini(grab_count, 3))
 	elif sprinting:
@@ -1120,6 +1122,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			JOY_BUTTON_DPAD_DOWN:
 				if jb.pressed:
 					if GameData.use_antibiotics():
+						_trigger_field_triage_buff()
 						_spawn_item_use_fx(Color("#38BDF8"))
 						SoundFX.play("powerup", 0.05, -2.0)
 						FloatingText.spawn(global_position + Vector2(0, -34), GameData.t("FEVER CURED!", "ĐÃ KHỎI SỐT!"), UITheme.GREEN, 16)
@@ -1153,6 +1156,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_H:
 			if GameData.use_antibiotics():
+				_trigger_field_triage_buff()
 				_spawn_item_use_fx(Color("#38BDF8"))
 				SoundFX.play("powerup", 0.05, -2.0)
 				FloatingText.spawn(global_position + Vector2(0, -34), GameData.t("FEVER CURED!", "ĐÃ KHỎI SỐT!"), UITheme.GREEN, 16)
@@ -1527,6 +1531,8 @@ func _start_reload(slot: Dictionary) -> void:
 	var reload_mult: float = maxf(0.1, float(GameData.run_bonuses.get("reload_mult", 1.0)))
 	if GameData.has_perk("quick_hands"):
 		reload_mult *= 1.25
+	if GameData.active_night_condition == "emp_storm":
+		reload_mult *= 1.15
 	slot["reload_time"] = float(slot.get("base_reload_time", slot["reload_time"])) / reload_mult
 	slot["reload_timer"] = float(slot["reload_time"])
 	slot["reload_amount"] = amount
@@ -2356,8 +2362,19 @@ func _spawn_dash_shockwave() -> void:
 			if z.has_method("take_damage"):
 				z.take_damage(12.0, global_position, false)
 
+func get_triage_buff_remaining() -> float:
+	return _triage_buff_timer
+
+func _trigger_field_triage_buff() -> void:
+	if GameData.has_perk("field_triage"):
+		_triage_buff_timer = 4.0
+		FloatingText.spawn(global_position + Vector2(0.0, -48.0), GameData.t("TRIAGE!", "SƠ CỨU!"), Color("#2DD4BF"), 14)
+
 func reset_wave_passives() -> void:
 	_trauma_plate_ready = true
+	if GameData.has_perk("field_triage"):
+		GameData.bandage_count = mini(6, GameData.bandage_count + 1)
+		GameData.emit_signal("survival_resources_updated")
 
 func take_damage(amount: float, can_bleed: bool = true) -> void:
 	if is_god_mode():
@@ -2369,6 +2386,8 @@ func take_damage(amount: float, can_bleed: bool = true) -> void:
 		incoming *= 1.20
 	if GameData.has_perk("fever_mutation") and GameData.fever_level >= 75.0:
 		incoming *= 1.15
+	if _triage_buff_timer > 0.0:
+		incoming *= 0.70
 	var armor: int = int(GameData.run_bonuses.get("armor_bonus", 0))
 	var final_dmg: float = maxf(1.0, maxf(incoming * 0.50, incoming - float(armor)))
 	hp = maxf(0.0, hp - final_dmg)
@@ -2435,7 +2454,10 @@ func take_damage(amount: float, can_bleed: bool = true) -> void:
 		emit_signal("died")
 
 func heal(amount: float) -> void:
-	hp = minf(max_hp, hp + amount * float(GameData.run_bonuses.get("heal_mult", 1.0)))
+	var eff_amount: float = amount
+	if not GameData.is_daily_outbreak and GameData.has_mutator("iron_man"):
+		eff_amount *= 0.80
+	hp = minf(max_hp, hp + eff_amount * float(GameData.run_bonuses.get("heal_mult", 1.0)))
 	emit_signal("hp_changed", hp, max_hp)
 
 func restore_stamina(amount: float) -> void:
@@ -2449,6 +2471,7 @@ func use_bandage() -> void:
 	bleeding_time = 0.0
 	_bleed_tick = 0.0
 	heal(18.0)
+	_trigger_field_triage_buff()
 	if GameData.selected_operator == "medic":
 		if GameData.fever_level > 0.0:
 			GameData.add_fever(-15.0)

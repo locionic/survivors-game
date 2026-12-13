@@ -1300,6 +1300,9 @@ func _build_ui() -> void:
 	perks_sb.border_color = Color("#38BDF8")
 	perks_sb.set_border_width_all(2)
 	perks_sb.set_corner_radius_all(6)
+	perks_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	perks_sb.shadow_size = 4
+	perks_sb.shadow_offset = Vector2(0, 2)
 	perks_sb.content_margin_left = 10
 	perks_sb.content_margin_right = 10
 	perks_sb.content_margin_top = 7
@@ -1794,7 +1797,8 @@ func update_night_condition(cond_id: String) -> void:
 	var fallback_conds: Dictionary = {
 		"blood_moon": {"name_en": "BLOOD MOON", "name_vi": "TRĂNG MÁU", "color": "#EF4444"},
 		"acid_rain": {"name_en": "ACID RAIN", "name_vi": "MƯA AXIT", "color": "#84CC16"},
-		"dense_fog": {"name_en": "CRYO FOG", "name_vi": "SƯƠNG MÙ ĐẶC", "color": "#94A3B8"}
+		"dense_fog": {"name_en": "CRYO FOG", "name_vi": "SƯƠNG MÙ ĐẶC", "color": "#94A3B8"},
+		"emp_storm": {"name_en": "ION STORM", "name_vi": "BÃO ION", "color": "#A855F7"}
 	}
 	var cdata: Dictionary = {}
 	if GameData.has_method("get_night_condition_data"):

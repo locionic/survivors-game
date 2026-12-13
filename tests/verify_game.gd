@@ -111,6 +111,7 @@ func _ready() -> void:
 	var saved_total_elites_global: int = GameData.total_elites_slain
 	var saved_run_elites_global: int = GameData.run_elites_slain
 	var saved_total_traps_global: int = GameData.total_traps_triggered
+	var saved_total_storms_global: int = GameData.total_storms_survived
 	var saved_endless_milestones_global: Array[int] = GameData._endless_milestones_awarded.duplicate()
 	var saved_unlocked_intel_global: Array[String] = GameData.unlocked_intel_logs.duplicate()
 	var saved_night_cond_global: String = GameData.active_night_condition
@@ -2017,7 +2018,7 @@ func _ready() -> void:
 	var saved_v18_streak: int = GameData.best_kill_streak
 	var saved_v18_fever: float = GameData.fever_level
 
-	assert(GameData.SYNERGY_PERKS.size() == 16, "Must define all 16 rule-breaking SYNERGY_PERKS")
+	assert(GameData.SYNERGY_PERKS.size() == 18, "Must define all 18 rule-breaking SYNERGY_PERKS")
 	var perk_ids_seen: Dictionary = {}
 	for p in GameData.SYNERGY_PERKS:
 		var pid: String = str(p.get("id", ""))
@@ -2122,7 +2123,7 @@ func _ready() -> void:
 	assert(arena._kill_streak >= 5 and GameData.best_kill_streak >= 5, "Multi-kill streak tracker must update _kill_streak and best_kill_streak")
 
 	# RUN_MUTATORS unlock checks, save/load persistence, and start_new_run() perks
-	assert(GameData.RUN_MUTATORS.size() == 5, "Must define 5 RUN_MUTATORS")
+	assert(GameData.RUN_MUTATORS.size() == 6, "Must define 6 RUN_MUTATORS")
 	GameData.total_kills = 0
 	GameData.total_containers_searched = 0
 	GameData.story_alpha_slain = false
@@ -2150,7 +2151,7 @@ func _ready() -> void:
 	assert(GameData.has_perk("fever_mutation") and GameData.fever_level >= 45.0, "mutant_strain mutator must grant fever_mutation + 45% Fever on standard run start")
 	assert(GameData.bim_max_charges >= 3 and not GameData.has_perk("incendiary_rounds"), "cryo_blackout mutator must grant +1 starting Molotov charge instead of free incendiary_rounds")
 	arena.lobby._refresh()
-	assert("(2/5)" in arena.lobby.mutators_btn.text or "(%d/5)" % GameData.active_mutators.size() in arena.lobby.mutators_btn.text, "Lobby mutators button must reflect 5 total mutators")
+	assert("(2/6)" in arena.lobby.mutators_btn.text or "(%d/6)" % GameData.active_mutators.size() in arena.lobby.mutators_btn.text, "Lobby mutators button must reflect 6 total mutators")
 	var saved_mut_loc := GameData.locale
 	var was_lobby_vis: bool = arena.lobby.visible
 	arena.lobby.visible = true
@@ -2529,7 +2530,7 @@ func _ready() -> void:
 	arena._rebuild_district_layout()
 
 	# Sprint #7 + #8 (v2.4.0+): Cryo HUD/minimap, Gamepad parity, Field Medals + Codex tab, Pause Active Perks, CB-01..CB-10
-	assert(GameData.GAME_VERSION == "2.11.0", "GAME_VERSION must be bumped to 2.11.0")
+	assert(GameData.GAME_VERSION == "2.12.0", "GAME_VERSION must be bumped to 2.12.0")
 	var saved_s7_loc: String = GameData.locale
 	var saved_s7_dist: String = GameData.selected_district
 	GameData.locale = "en"
@@ -2618,7 +2619,7 @@ func _ready() -> void:
 	GameData.active_perks = saved_s7_perks
 
 	# T3: Field Medals (career medals, tiered rewards, idempotency, persistence, toast & 5th Codex tab bounds)
-	assert(GameData.FIELD_MEDALS.size() == 15, "FIELD_MEDALS must define all 15 career medals")
+	assert(GameData.FIELD_MEDALS.size() == 16, "FIELD_MEDALS must define all 16 career medals")
 	var saved_m_kills: int = GameData.total_kills
 	var saved_m_barricades: int = GameData.total_barricades_built
 	var saved_m_rescued: Dictionary = GameData.rescued_survivors.duplicate(true)
@@ -2633,6 +2634,7 @@ func _ready() -> void:
 	var saved_m_tot_shocks: int = GameData.total_thermal_shocks
 	var saved_m_tot_elites: int = GameData.total_elites_slain
 	var saved_m_tot_traps: int = GameData.total_traps_triggered
+	var saved_m_tot_storms: int = GameData.total_storms_survived
 	var saved_m_op_stats: Dictionary = GameData.operator_stats.duplicate(true)
 
 	GameData.unlocked_medals.clear()
@@ -2642,6 +2644,7 @@ func _ready() -> void:
 	GameData.total_thermal_shocks = 0
 	GameData.total_elites_slain = 0
 	GameData.total_traps_triggered = 0
+	GameData.total_storms_survived = 0
 	for m_oid: String in ["swat", "scout", "pyro", "medic"]:
 		GameData.operator_stats[m_oid] = {"kills": 0, "best_wave": 0, "extractions": 0}
 	GameData.rescued_survivors = {"vance": false, "ash": false, "kuro": false}
@@ -2771,6 +2774,7 @@ func _ready() -> void:
 	GameData.total_thermal_shocks = saved_m_tot_shocks
 	GameData.total_elites_slain = saved_m_tot_elites
 	GameData.total_traps_triggered = saved_m_tot_traps
+	GameData.total_storms_survived = saved_m_tot_storms
 	GameData.operator_stats = saved_m_op_stats
 
 	for tab_loc in ["en", "vi"]:
@@ -3041,7 +3045,7 @@ func _ready() -> void:
 	arena.hud.hide_end_screen()
 
 	# Sprint #9 (v2.5.0+) T1: Cryo Canister, Thermal Shock, Craft Fit & Cyan HUD Slot
-	assert(GameData.GAME_VERSION == "2.11.0" and GameData.BIMS.has("cryo_grenade"), "v2.11.0 must bump GAME_VERSION and register cryo_grenade in BIMS")
+	assert(GameData.GAME_VERSION == "2.12.0" and GameData.BIMS.has("cryo_grenade"), "v2.12.0 must bump GAME_VERSION and register cryo_grenade in BIMS")
 	GameData.run_materials["med_chemicals"] = int(GameData.run_materials.get("med_chemicals", 0)) + 2
 	GameData.run_materials["gunpowder"] = int(GameData.run_materials.get("gunpowder", 0)) + 2
 	GameData.run_gold += 60
@@ -3152,8 +3156,8 @@ func _ready() -> void:
 	GameData.locale = "en"
 
 	# Sprint #10 (v2.6.0+): Mastery Passives, Dynamic Wave Bounties, Cryo Resonance & Tactical Salvage, Explosive Parity, Sector 9 Dilemmas & Layout Bounds
-	assert(GameData.GAME_VERSION == "2.11.0", "Sprint #10+: GAME_VERSION must be 2.11.0")
-	assert(GameData.SYNERGY_PERKS.size() == 16, "Sprint #10+: SYNERGY_PERKS must include cryo_shatter, scavenger_surge, emergency_shield & quick_hands (16 total)")
+	assert(GameData.GAME_VERSION == "2.12.0", "Sprint #10+: GAME_VERSION must be 2.12.0")
+	assert(GameData.SYNERGY_PERKS.size() == 18, "Sprint #10+: SYNERGY_PERKS must define 18 perks")
 	assert(not GameData.get_perk_data("cryo_shatter").is_empty() and not GameData.get_perk_data("scavenger_surge").is_empty(), "Sprint #10: cryo_shatter and scavenger_surge must exist in SYNERGY_PERKS")
 
 	# (a) Operator Mastery Rank II & Rank IV passives (active in normal runs, skipped in Daily Outbreak)
@@ -3435,9 +3439,9 @@ func _ready() -> void:
 	GameData.roll_wave_bounty(1)
 
 	# Sprint #11 (v2.7.0+): Dynamic Night Weather Events, Career Field Medals, Cryo/Vampiric Modifiers & Layout Bounds
-	assert(GameData.GAME_VERSION == "2.11.0", "Sprint #11+: GAME_VERSION must be 2.11.0")
-	assert(GameData.FIELD_MEDALS.size() == 15, "Sprint #11+: FIELD_MEDALS must define 15 career medals")
-	assert(GameData.NIGHT_CONDITIONS.size() == 4, "Sprint #11: NIGHT_CONDITIONS must define 4 weather conditions")
+	assert(GameData.GAME_VERSION == "2.12.0", "Sprint #11+: GAME_VERSION must be 2.12.0")
+	assert(GameData.FIELD_MEDALS.size() == 16, "Sprint #11+: FIELD_MEDALS must define 16 career medals")
+	assert(GameData.NIGHT_CONDITIONS.size() == 5, "Sprint #11+: NIGHT_CONDITIONS must define 5 weather conditions")
 
 	var s11_saved_daily: bool = GameData.is_daily_outbreak
 	var s11_saved_seed: int = GameData.run_seed
@@ -3463,8 +3467,8 @@ func _ready() -> void:
 	GameData.configure_run_seed(true)
 	var daily_cond_a: String = GameData.roll_night_condition(4)
 	var daily_cond_b: String = GameData.roll_night_condition(4)
-	var daily_cond_pool: Array[String] = ["blood_moon", "acid_rain", "dense_fog", "clear_storm"]
-	var expected_daily_cond: String = daily_cond_pool[absi(GameData.run_seed + 4 * 31) % 4]
+	var daily_cond_pool: Array[String] = ["blood_moon", "acid_rain", "dense_fog", "emp_storm", "clear_storm"]
+	var expected_daily_cond: String = daily_cond_pool[absi(GameData.run_seed + 4 * 31) % 5]
 	assert(daily_cond_a == daily_cond_b and daily_cond_a == expected_daily_cond, "Sprint #11 (a): Daily Outbreak roll_night_condition(4) must be deterministic (%s vs %s)" % [daily_cond_a, expected_daily_cond])
 	GameData.is_daily_outbreak = false
 	GameData.run_seed = s11_saved_seed
@@ -3727,10 +3731,10 @@ func _ready() -> void:
 	GameData.run_bonuses = s11_saved_bonuses
 	GameData.equipped_weapons = s11_saved_weapons
 
-	# Sprint #12 (v2.8.0+): Elite Variants, 6th Safehouse Upgrade, 5th Mutator, Wave Bounties, Full Melee Modifier Parity & Daytime Weather Guard
-	assert(GameData.GAME_VERSION == "2.11.0", "Sprint #12+: GAME_VERSION must be 2.11.0")
+	# Sprint #12 (v2.8.0+): Elite Variants, 6th Safehouse Upgrade, Run Mutators, Wave Bounties, Full Melee Modifier Parity & Daytime Weather Guard
+	assert(GameData.GAME_VERSION == "2.12.0", "Sprint #12+: GAME_VERSION must be 2.12.0")
 	assert(GameData.SAFEHOUSE_UPGRADES.size() == 6, "Sprint #12: SAFEHOUSE_UPGRADES must define 6 upgrades")
-	assert(GameData.RUN_MUTATORS.size() == 5, "Sprint #12: RUN_MUTATORS must define 5 mutators")
+	assert(GameData.RUN_MUTATORS.size() == 6, "Sprint #12+: RUN_MUTATORS must define 6 mutators")
 	assert(GameData.WAVE_BOUNTIES.size() == 7, "Sprint #12+: WAVE_BOUNTIES must define 7 contracts")
 
 	var s12_saved_elites: int = GameData.total_elites_slain
@@ -3851,7 +3855,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 		var rm_panel: PanelContainer = arena.lobby.mutators_modal.get_child(0).get_child(0) as PanelContainer
 		var rm_rect: Rect2 = rm_panel.get_global_rect()
-		assert(arena.lobby.mutators_rows.size() == 5 and rm_rect.position.y >= 0.0 and rm_rect.end.y <= 525.0 and rm_rect.end.x <= 960.0, "Sprint #12 (c): RunMutatorsModal (5 cards) must stay inside 960x525 in %s (rect=%s)" % [m_loc, str(rm_rect)])
+		assert(arena.lobby.mutators_rows.size() == 6 and rm_rect.position.y >= 0.0 and rm_rect.end.y <= 525.0 and rm_rect.end.x <= 960.0, "Sprint #12+ (c): RunMutatorsModal (6 cards) must stay inside 960x525 in %s (rect=%s)" % [m_loc, str(rm_rect)])
 		arena.lobby.close_mutators_modal()
 
 		arena.lobby.open_camp_upgrades_modal()
@@ -4015,11 +4019,11 @@ func _ready() -> void:
 	GameData.run_bonuses = s12_saved_bonuses
 	GameData.selected_district = s12_saved_dist
 
-	# Sprint #13 (v2.9.0+): Elite Affixes & Radar Tracking, 16 Synergy Perks, 11 Shop Gear, Career Medals, 10 Intel Logs & Post-Run Telemetry
-	assert(GameData.GAME_VERSION == "2.11.0", "Sprint #13+: GAME_VERSION must be 2.11.0")
-	assert(GameData.SYNERGY_PERKS.size() == 16, "Sprint #13: SYNERGY_PERKS must define 16 perks")
+	# Sprint #13 (v2.9.0+): Elite Affixes & Radar Tracking, Synergy Perks, 11 Shop Gear, Career Medals, 10 Intel Logs & Post-Run Telemetry
+	assert(GameData.GAME_VERSION == "2.12.0", "Sprint #13+: GAME_VERSION must be 2.12.0")
+	assert(GameData.SYNERGY_PERKS.size() == 18, "Sprint #13+: SYNERGY_PERKS must define 18 perks")
 	assert(GameData.SHOP_ITEMS.size() == 11, "Sprint #13: SHOP_ITEMS must define 11 gear items")
-	assert(GameData.FIELD_MEDALS.size() == 15, "Sprint #13+: FIELD_MEDALS must define 15 career medals")
+	assert(GameData.FIELD_MEDALS.size() == 16, "Sprint #13+: FIELD_MEDALS must define 16 career medals")
 	assert(GameData.INTEL_LOGS.size() == 10, "Sprint #13: INTEL_LOGS must define 10 intel logs")
 	assert(not GameData.get_perk_data("emergency_shield").is_empty() and not GameData.get_perk_data("quick_hands").is_empty(), "Sprint #13: emergency_shield and quick_hands must exist in SYNERGY_PERKS")
 
@@ -4274,7 +4278,7 @@ func _ready() -> void:
 				assert(tb_13.get_global_rect().end.x <= s13_tabs_i[ti_13 + 1].get_global_rect().position.x + 1.0, "Sprint #13 (d): StoryModal tabs must not overlap in %s" % s13_loc)
 		arena.lobby.story_modal.show_intel_codex(true, "medals")
 		await get_tree().process_frame
-		assert(arena.lobby.story_modal.codex_list.get_child_count() == 15, "Sprint #13+ (d): Medals tab must list all 15 medals in %s (got %d)" % [s13_loc, arena.lobby.story_modal.codex_list.get_child_count()])
+		assert(arena.lobby.story_modal.codex_list.get_child_count() == 16, "Sprint #13+ (d): Medals tab must list all 16 medals in %s (got %d)" % [s13_loc, arena.lobby.story_modal.codex_list.get_child_count()])
 		for ti_13m: int in range(s13_tabs_i.size()):
 			var tb_13m: Button = s13_tabs_i[ti_13m]
 			assert(tb_13m.visible and tb_13m.get_global_rect().end.x <= 860.0, "Sprint #13 (d): StoryModal 5-tab layout (Medals 14) must fit <= 860.0 in %s (btn=%s end.x=%.1f)" % [s13_loc, tb_13m.text, tb_13m.get_global_rect().end.x])
@@ -4305,7 +4309,7 @@ func _ready() -> void:
 	GameData.ammo_reserve = s13_saved_reserve
 
 	# Sprint #14 (v2.10.0+): 60 FPS WebGL Optimization — Perf Settings, Daytime Fog Shutdown, Light Culling, Zero-Light Elite Aura & HUD Dirty Guards
-	assert(GameData.GAME_VERSION == "2.11.0", "Sprint #14+: GAME_VERSION must be 2.11.0")
+	assert(GameData.GAME_VERSION == "2.12.0", "Sprint #14+: GAME_VERSION must be 2.12.0")
 	var s14_saved_low_fx: bool = GameData.low_fx_mode
 	var s14_saved_fps: bool = GameData.show_fps_counter
 	var s14_saved_tod: float = GameData.time_of_day
@@ -4469,11 +4473,11 @@ func _ready() -> void:
 	GameData.locale = s14_saved_loc
 	GameData.locale_changed.emit(s14_saved_loc)
 
-	# Sprint #15 (v2.11.0): Proximity Arc Mine (5th Throwable), Trap Bounty/Medal, Endless Overdrive Milestones & 8-Recipe Workbench
-	assert(GameData.GAME_VERSION == "2.11.0", "Sprint #15: GAME_VERSION must be 2.11.0")
+	# Sprint #15 (v2.11.0+): Proximity Arc Mine (5th Throwable), Trap Bounty/Medal, Endless Overdrive Milestones & 8-Recipe Workbench
+	assert(GameData.GAME_VERSION == "2.12.0", "Sprint #15+: GAME_VERSION must be 2.12.0")
 	assert(GameData.BIMS.size() == 5 and GameData.BIMS.has("emp_mine"), "Sprint #15: BIMS must define 5 throwables including emp_mine")
 	assert(GameData.WAVE_BOUNTIES.size() == 7, "Sprint #15: WAVE_BOUNTIES must define 7 contracts")
-	assert(GameData.FIELD_MEDALS.size() == 15, "Sprint #15: FIELD_MEDALS must define 15 career medals")
+	assert(GameData.FIELD_MEDALS.size() == 16, "Sprint #15+: FIELD_MEDALS must define 16 career medals")
 
 	var s15_saved_traps: int = GameData.total_traps_triggered
 	var s15_saved_medals: Array[String] = GameData.unlocked_medals.duplicate()
@@ -4605,7 +4609,7 @@ func _ready() -> void:
 
 		arena.lobby.story_modal.show_intel_codex(true, "medals")
 		await get_tree().process_frame
-		assert(arena.lobby.story_modal.codex_list.get_child_count() == 15, "Sprint #15 (d): StoryModal medals tab must list all 15 medals in %s (got %d)" % [s15_loc, arena.lobby.story_modal.codex_list.get_child_count()])
+		assert(arena.lobby.story_modal.codex_list.get_child_count() == 16, "Sprint #15+ (d): StoryModal medals tab must list all 16 medals in %s (got %d)" % [s15_loc, arena.lobby.story_modal.codex_list.get_child_count()])
 		var s15_tabs: Array[Button] = [arena.lobby.story_modal.tab_story_btn, arena.lobby.story_modal.tab_intel_btn, arena.lobby.story_modal.tab_bestiary_btn, arena.lobby.story_modal.tab_arsenal_btn, arena.lobby.story_modal.tab_medals_btn]
 		for ti_15: int in range(s15_tabs.size()):
 			var tb_15: Button = s15_tabs[ti_15]
@@ -4630,6 +4634,309 @@ func _ready() -> void:
 	GameData.is_daily_outbreak = s15_saved_daily
 	GameData.locale = s15_saved_loc
 	GameData.locale_changed.emit(s15_saved_loc)
+
+	# Sprint #16 (v2.12.0): Ion Storm Weather, Overclocked Mines & Combat Triage Perks, Zero-Margin Protocol Mutator & Storm Veteran Medal
+	assert(GameData.GAME_VERSION == "2.12.0", "Sprint #16: GAME_VERSION must be 2.12.0")
+	assert(GameData.NIGHT_CONDITIONS.size() == 5 and GameData.NIGHT_CONDITIONS.has("emp_storm"), "Sprint #16: NIGHT_CONDITIONS must define 5 conditions including emp_storm")
+	assert(GameData.SYNERGY_PERKS.size() == 18, "Sprint #16: SYNERGY_PERKS must define 18 perks")
+	assert(not GameData.get_perk_data("arc_overcharge").is_empty() and not GameData.get_perk_data("field_triage").is_empty(), "Sprint #16: arc_overcharge and field_triage must exist in SYNERGY_PERKS")
+	assert(GameData.RUN_MUTATORS.size() == 6, "Sprint #16: RUN_MUTATORS must define 6 mutators")
+	assert(GameData.FIELD_MEDALS.size() == 16, "Sprint #16: FIELD_MEDALS must define 16 career medals")
+
+	var s16_saved_storms: int = GameData.total_storms_survived
+	var s16_saved_medals: Array[String] = GameData.unlocked_medals.duplicate()
+	var s16_saved_muts: Array[String] = GameData.active_mutators.duplicate()
+	var s16_saved_best_wave: int = GameData.best_wave
+	var s16_saved_elites: int = GameData.total_elites_slain
+	var s16_saved_meta: int = GameData.meta_scrap
+	var s16_saved_gold: int = GameData.run_gold
+	var s16_saved_bim: String = GameData.equipped_bim
+	var s16_saved_bim_ch: int = GameData.bim_charges
+	var s16_saved_bim_max: int = GameData.bim_max_charges
+	var s16_saved_bandages: int = GameData.bandage_count
+	var s16_saved_perks: Array[String] = GameData.active_perks.duplicate()
+	var s16_saved_night_cond: String = GameData.active_night_condition
+	var s16_saved_loc: String = GameData.locale
+	var s16_saved_daily: bool = GameData.is_daily_outbreak
+	var s16_saved_seed: int = GameData.run_seed
+	var s16_saved_tod: float = GameData.time_of_day
+	var s16_saved_bonuses: Dictionary = GameData.run_bonuses.duplicate(true)
+	var s16_saved_reserve: Dictionary = GameData.ammo_reserve.duplicate(true)
+	var s16_saved_p_pos: Vector2 = arena.player.global_position
+	var s16_saved_p_hp: float = arena.player.hp
+	var s16_saved_p_max_hp: float = arena.player.max_hp
+
+	# (a) "emp_storm" deterministic roll, 1.35x EMP slow, 1.20x Arc Mine & chain-shock DMG, +15% reload, & HUD EN/VI label
+	GameData.configure_run_seed(true)
+	var s16_pool: Array[String] = ["blood_moon", "acid_rain", "dense_fog", "emp_storm", "clear_storm"]
+	var s16_roll_a: String = GameData.roll_night_condition(5)
+	var s16_roll_b: String = GameData.roll_night_condition(5)
+	var s16_exp_roll: String = s16_pool[absi(GameData.run_seed + 5 * 31) % 5]
+	assert(s16_roll_a == s16_roll_b and s16_roll_a == s16_exp_roll, "Sprint #16 (a): Daily Outbreak roll_night_condition(5) must use deterministic 5-weather pool (%s vs %s)" % [s16_roll_a, s16_exp_roll])
+	GameData.is_daily_outbreak = false
+	GameData.run_seed = s16_saved_seed
+
+	# 1.35x EMP slow duration under emp_storm
+	var s16_emp_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	s16_emp_z.global_position = arena.player.global_position + Vector2(200.0, 0.0)
+	arena.world_layer.add_child(s16_emp_z)
+	s16_emp_z.setup("walker", 1, 0)
+	GameData.roll_night_condition(3, "clear_storm")
+	s16_emp_z.emp_slow_timer = 0.0
+	s16_emp_z.apply_emp_slow(2.0)
+	var s16_slow_clear: float = s16_emp_z.emp_slow_timer
+	GameData.roll_night_condition(3, "emp_storm")
+	s16_emp_z.emp_slow_timer = 0.0
+	s16_emp_z.apply_emp_slow(2.0)
+	var s16_slow_storm: float = s16_emp_z.emp_slow_timer
+	assert(is_equal_approx(s16_slow_clear, 2.0) and is_equal_approx(s16_slow_storm, 2.7), "Sprint #16 (a): emp_storm must multiply EMP slow duration by 1.35x (clear=%.2f vs storm=%.2f)" % [s16_slow_clear, s16_slow_storm])
+
+	# 1.20x Arc Mine damage under emp_storm
+	GameData.active_perks.clear()
+	s16_emp_z.max_hp = 1000.0
+	s16_emp_z.hp = 1000.0
+	GameData.roll_night_condition(3, "emp_storm")
+	var s16_mine_storm: BimBomb = preload("res://scripts/bim_bomb.gd").new()
+	s16_mine_storm.bim_type = "emp_mine"
+	s16_mine_storm.damage = 100.0
+	s16_mine_storm.blast_radius = 150.0
+	s16_mine_storm.global_position = s16_emp_z.global_position + Vector2(30.0, 0.0)
+	s16_mine_storm.target_pos = s16_mine_storm.global_position
+	arena.world_layer.add_child(s16_mine_storm)
+	s16_mine_storm._detonate()
+	var s16_mine_dmg: float = 1000.0 - s16_emp_z.hp
+	assert(is_equal_approx(s16_mine_dmg, 120.0), "Sprint #16 (a): emp_storm must boost Arc Mine damage by 1.20x (expected 120.0, got %.1f)" % s16_mine_dmg)
+
+	# 1.20x chain-shock damage in Bullet._chain_to_nearby() under emp_storm
+	var s16_cs_z2: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	s16_cs_z2.global_position = s16_emp_z.global_position + Vector2(80.0, 0.0)
+	arena.world_layer.add_child(s16_cs_z2)
+	s16_cs_z2.setup("walker", 1, 0)
+	s16_cs_z2.max_hp = 1000.0
+	s16_cs_z2.hp = 1000.0
+	var s16_cs_b: Bullet = load("res://scenes/bullet.tscn").instantiate() as Bullet
+	s16_cs_b.damage = 100.0
+	s16_cs_b.pierce = 1
+	s16_cs_b.chain_shock = true
+	arena.world_layer.add_child(s16_cs_b)
+	GameData.roll_night_condition(3, "clear_storm")
+	s16_cs_b._chain_to_nearby(s16_emp_z)
+	var s16_shock_clear: float = 1000.0 - s16_cs_z2.hp
+	s16_cs_z2.hp = 1000.0
+	GameData.roll_night_condition(3, "emp_storm")
+	s16_cs_b._chain_to_nearby(s16_emp_z)
+	var s16_shock_storm: float = 1000.0 - s16_cs_z2.hp
+	assert(is_equal_approx(s16_shock_clear, 40.0) and is_equal_approx(s16_shock_storm, 48.0), "Sprint #16 (a): emp_storm must boost chain-shock damage by 1.20x (clear=%.1f vs storm=%.1f)" % [s16_shock_clear, s16_shock_storm])
+	s16_cs_b.remove_from_group("bullets")
+	s16_cs_b.queue_free()
+	for s16_zc: Zombie in [s16_emp_z, s16_cs_z2]:
+		if is_instance_valid(s16_zc):
+			s16_zc.remove_from_group("zombies")
+			s16_zc.queue_free()
+
+	# +15% reload speed under emp_storm
+	GameData.run_bonuses["reload_mult"] = 1.0
+	GameData.ammo_reserve["shells"] = 40
+	GameData.ammo_reserve["9mm"] = 40
+	GameData.ammo_reserve["rifle"] = 40
+	var s16_fslot: Dictionary = arena.player._firearm_slot()
+	assert(not s16_fslot.is_empty(), "Sprint #16 (a): active firearm slot required for emp_storm reload test")
+	GameData.roll_night_condition(3, "clear_storm")
+	s16_fslot["ammo"] = 0
+	s16_fslot["reload_timer"] = 0.0
+	s16_fslot["reload_amount"] = 0
+	arena.player._start_reload(s16_fslot)
+	var s16_rel_clear: float = float(s16_fslot["reload_time"])
+	s16_fslot["reload_timer"] = 0.0
+	s16_fslot["reload_amount"] = 0
+	s16_fslot["ammo"] = 0
+	GameData.roll_night_condition(3, "emp_storm")
+	arena.player._start_reload(s16_fslot)
+	var s16_rel_storm: float = float(s16_fslot["reload_time"])
+	assert(is_equal_approx(s16_rel_storm, s16_rel_clear / 1.15), "Sprint #16 (a): emp_storm must grant +15%% reload speed (clear=%.3f vs storm=%.3f)" % [s16_rel_clear, s16_rel_storm])
+	s16_fslot["reload_timer"] = 0.0
+	s16_fslot["reload_amount"] = 0
+	s16_fslot["ammo"] = int(s16_fslot.get("mag_size", 6))
+
+	# HUD update_night_condition("emp_storm") EN/VI labels
+	GameData.time_of_day = 21.0
+	GameData.locale = "en"
+	arena.hud.update_night_condition("emp_storm")
+	await get_tree().process_frame
+	assert(arena.hud.night_cond_lbl.visible and "ION STORM" in arena.hud.night_cond_lbl.text, "Sprint #16 (a): HUD must display ION STORM in EN (got: %s)" % arena.hud.night_cond_lbl.text)
+	GameData.locale = "vi"
+	arena.hud.update_night_condition("emp_storm")
+	await get_tree().process_frame
+	assert(arena.hud.night_cond_lbl.visible and "BÃO ION" in arena.hud.night_cond_lbl.text, "Sprint #16 (a): HUD must display BÃO ION in VI (got: %s)" % arena.hud.night_cond_lbl.text)
+	GameData.locale = "en"
+	GameData.roll_night_condition(1, "clear_storm")
+	arena.hud.update_night_condition("clear_storm")
+
+	# (b) "arc_overcharge" (radius 1.25x & bonus 190px chain arcs) + "field_triage" (4.0s buff: +20% speed, 0.70x dmg taken, +1 wave bandage)
+	GameData.active_perks.clear()
+	GameData.grant_perk("arc_overcharge")
+	var s16_ao_origin: Vector2 = arena.player.global_position + Vector2(220.0, 0.0)
+	var s16_ao_z1: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	s16_ao_z1.global_position = s16_ao_origin + Vector2(168.0, 0.0)
+	arena.world_layer.add_child(s16_ao_z1)
+	s16_ao_z1.setup("walker", 1, 0)
+	s16_ao_z1.max_hp = 500.0
+	s16_ao_z1.hp = 500.0
+	var s16_ao_z2: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	s16_ao_z2.global_position = s16_ao_origin + Vector2(-188.0, 0.0)
+	arena.world_layer.add_child(s16_ao_z2)
+	s16_ao_z2.setup("walker", 1, 0)
+	s16_ao_z2.max_hp = 500.0
+	s16_ao_z2.hp = 500.0
+	s16_ao_z2.emp_slow_timer = 0.0
+	var s16_ao_mine: BimBomb = preload("res://scripts/bim_bomb.gd").new()
+	s16_ao_mine.bim_type = "emp_mine"
+	s16_ao_mine.damage = 95.0
+	s16_ao_mine.blast_radius = 150.0
+	s16_ao_mine.global_position = s16_ao_origin
+	s16_ao_mine.target_pos = s16_ao_origin
+	arena.world_layer.add_child(s16_ao_mine)
+	s16_ao_mine._detonate()
+	assert(500.0 - s16_ao_z1.hp >= 94.0, "Sprint #16 (b): arc_overcharge must expand emp_mine blast radius by 1.25x (hitting 168px target; dmg=%.1f)" % (500.0 - s16_ao_z1.hp))
+	assert(500.0 - s16_ao_z2.hp >= 34.0 and s16_ao_z2.emp_slow_timer >= 1.9, "Sprint #16 (b): arc_overcharge must chain bonus 35-DMG slow arcs within 190px (dmg=%.1f, slow=%.2f)" % [500.0 - s16_ao_z2.hp, s16_ao_z2.emp_slow_timer])
+	for s16_za: Zombie in [s16_ao_z1, s16_ao_z2]:
+		if is_instance_valid(s16_za):
+			s16_za.remove_from_group("zombies")
+			s16_za.queue_free()
+
+	GameData.active_perks.clear()
+	GameData.grant_perk("field_triage")
+	GameData.active_mutators.clear()
+	GameData.run_bonuses["armor_bonus"] = 0
+	arena.player.set_god_mode(false)
+	arena.player.set_crouching(false)
+	arena.player._cryo_chill_timer = 0.0
+	arena.player._salvage_surge_timer = 0.0
+	arena.player._triage_buff_timer = 0.0
+	arena.player.global_position = Vector2(0.0, 120.0)
+	arena.player.virtual_joy = Vector2.RIGHT
+	arena.player._physics_process(0.016)
+	var s16_spd_base: float = arena.player.velocity.length()
+	GameData.bandage_count = 2
+	arena.player.max_hp = 100.0
+	arena.player.hp = 60.0
+	arena.player.use_bandage()
+	assert(arena.player.get_triage_buff_remaining() >= 3.8, "Sprint #16 (b): field_triage must trigger 4.0s triage buff on use_bandage() (got %.2f)" % arena.player.get_triage_buff_remaining())
+	arena.player.global_position = Vector2(0.0, 120.0)
+	arena.player.virtual_joy = Vector2.RIGHT
+	arena.player._physics_process(0.016)
+	var s16_spd_triage: float = arena.player.velocity.length()
+	assert(s16_spd_triage > s16_spd_base * 1.15, "Sprint #16 (b): field_triage must grant +20%% move speed (base=%.1f vs triage=%.1f)" % [s16_spd_base, s16_spd_triage])
+	arena.player.virtual_joy = Vector2.ZERO
+	arena.player.velocity = Vector2.ZERO
+	arena.player.invuln_timer = 0.0
+	arena.player.hp = 100.0
+	arena.player.take_damage(20.0, false)
+	assert(is_equal_approx(100.0 - arena.player.hp, 14.0), "Sprint #16 (b): field_triage must cut incoming damage to 0.70x (20 -> 14, got %.2f)" % (100.0 - arena.player.hp))
+	GameData.bandage_count = 3
+	arena.player.reset_wave_passives()
+	assert(GameData.bandage_count == 4, "Sprint #16 (b): field_triage must grant +1 bandage on reset_wave_passives() (got %d)" % GameData.bandage_count)
+	arena.player._triage_buff_timer = 0.0
+	GameData.active_perks.clear()
+
+	# (c) "iron_man" (Zero-Margin Protocol) unlock, +35 scrap & emp_mine start, 0.80x heal & can_second_wind == false
+	GameData.best_wave = 7
+	GameData.total_elites_slain = 2
+	assert(not GameData.is_mutator_unlocked("iron_man"), "Sprint #16 (c): iron_man must stay locked at best_wave=7 & elites=2")
+	GameData.best_wave = 8
+	assert(GameData.is_mutator_unlocked("iron_man"), "Sprint #16 (c): iron_man must unlock at best_wave >= 8")
+	GameData.best_wave = 1
+	GameData.total_elites_slain = 3
+	assert(GameData.is_mutator_unlocked("iron_man"), "Sprint #16 (c): iron_man must unlock at total_elites_slain >= 3")
+
+	GameData.active_mutators.clear()
+	GameData.configure_run_seed(false, 20261240)
+	GameData.start_new_run()
+	var s16_gold_base: int = GameData.run_gold
+	GameData.end_run(false)
+	GameData.active_mutators = ["iron_man"]
+	GameData.configure_run_seed(false, 20261240)
+	GameData.start_new_run()
+	assert(GameData.run_gold == s16_gold_base + 35 and GameData.equipped_bim == "emp_mine" and GameData.bim_charges == GameData.bim_max_charges, "Sprint #16 (c): iron_man must grant +35 starting scrap and full emp_mine on non-daily start")
+	GameData.run_bonuses["heal_mult"] = 1.0
+	arena.player.max_hp = 120.0
+	arena.player.hp = 40.0
+	arena.player.heal(50.0)
+	assert(is_equal_approx(arena.player.hp, 80.0), "Sprint #16 (c): iron_man must scale player.heal() by 0.80x (40 + 50*0.80 = 80, got %.1f)" % arena.player.hp)
+	arena.second_wind_used = false
+	arena._on_player_died()
+	await get_tree().process_frame
+	assert(arena.hud.end_overlay.visible and not arena.hud.second_wind_btn.visible, "Sprint #16 (c): iron_man must disable Second Wind revive button on death")
+	arena.hud.hide_end_screen()
+	get_tree().paused = false
+	GameData.active_mutators.clear()
+	GameData.configure_run_seed(false, 20261241)
+	arena._start_run()
+	await get_tree().process_frame
+
+	# (d) "storm_walker" medal (3 storms -> +45 Meta Scrap + save/load persistence), 6-mutator RunMutatorsModal & 16-medal 5-tab StoryModal bounds in EN & VI
+	GameData.unlocked_medals.erase("storm_walker")
+	GameData.total_storms_survived = 2
+	GameData.check_field_medals()
+	assert(not ("storm_walker" in GameData.unlocked_medals), "Sprint #16 (d): storm_walker medal must stay locked at 2 storms survived")
+	var s16_pre_sw_meta: int = GameData.meta_scrap
+	GameData.record_storm_survived()
+	assert(GameData.total_storms_survived == 3 and ("storm_walker" in GameData.unlocked_medals) and GameData.meta_scrap >= s16_pre_sw_meta + 45, "Sprint #16 (d): 3rd storm survived must unlock storm_walker and award +45 Meta Scrap")
+	GameData.save_game()
+	GameData.total_storms_survived = 0
+	GameData.unlocked_medals.clear()
+	GameData.load_save()
+	assert(GameData.total_storms_survived == 3 and ("storm_walker" in GameData.unlocked_medals), "Sprint #16 (d): total_storms_survived and storm_walker must persist across save/load")
+
+	var s16_was_lobby_vis: bool = arena.lobby.visible
+	arena.lobby.visible = true
+	for s16_loc: String in ["en", "vi"]:
+		GameData.locale = s16_loc
+		arena.lobby.open_mutators_modal()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var s16_rm_panel: PanelContainer = arena.lobby.mutators_modal.get_child(0).get_child(0) as PanelContainer
+		var s16_rm_rect: Rect2 = s16_rm_panel.get_global_rect()
+		assert(arena.lobby.mutators_rows.size() == 6 and s16_rm_rect.position.y >= 0.0 and s16_rm_rect.end.y <= 525.0 and s16_rm_rect.end.x <= 960.0, "Sprint #16 (d): 6-mutator RunMutatorsModal must fit <= 525.0 in %s (rect=%s)" % [s16_loc, str(s16_rm_rect)])
+		arena.lobby.close_mutators_modal()
+
+		arena.lobby.story_modal.show_intel_codex(true, "medals")
+		await get_tree().process_frame
+		assert(arena.lobby.story_modal.codex_list.get_child_count() == 16, "Sprint #16 (d): StoryModal medals tab must list all 16 medals in %s (got %d)" % [s16_loc, arena.lobby.story_modal.codex_list.get_child_count()])
+		var s16_tabs: Array[Button] = [arena.lobby.story_modal.tab_story_btn, arena.lobby.story_modal.tab_intel_btn, arena.lobby.story_modal.tab_bestiary_btn, arena.lobby.story_modal.tab_arsenal_btn, arena.lobby.story_modal.tab_medals_btn]
+		for ti_16: int in range(s16_tabs.size()):
+			var tb_16: Button = s16_tabs[ti_16]
+			assert(tb_16.visible and tb_16.get_global_rect().end.x <= 860.0, "Sprint #16 (d): StoryModal 5-tab layout (16 medals) must fit <= 860.0 in %s (btn=%s end.x=%.1f)" % [s16_loc, tb_16.text, tb_16.get_global_rect().end.x])
+			if ti_16 + 1 < s16_tabs.size():
+				assert(tb_16.get_global_rect().end.x <= s16_tabs[ti_16 + 1].get_global_rect().position.x + 1.0, "Sprint #16 (d): StoryModal tabs must not overlap with 16 medals in %s" % s16_loc)
+		arena.lobby.story_modal._close()
+	arena.lobby.visible = s16_was_lobby_vis
+
+	# Restore Sprint #16 mutated state
+	arena.player.global_position = s16_saved_p_pos
+	arena.player.max_hp = s16_saved_p_max_hp
+	arena.player.hp = s16_saved_p_hp
+	GameData.total_storms_survived = s16_saved_storms
+	GameData.unlocked_medals = s16_saved_medals
+	GameData.active_mutators = s16_saved_muts
+	GameData.best_wave = s16_saved_best_wave
+	GameData.total_elites_slain = s16_saved_elites
+	GameData.meta_scrap = s16_saved_meta
+	GameData.run_gold = s16_saved_gold
+	GameData.equipped_bim = s16_saved_bim
+	GameData.bim_charges = s16_saved_bim_ch
+	GameData.bim_max_charges = s16_saved_bim_max
+	GameData.bandage_count = s16_saved_bandages
+	GameData.active_perks = s16_saved_perks
+	GameData.active_night_condition = s16_saved_night_cond
+	GameData.time_of_day = s16_saved_tod
+	arena.hud.update_night_condition(s16_saved_night_cond)
+	GameData.is_daily_outbreak = s16_saved_daily
+	GameData.run_seed = s16_saved_seed
+	GameData.run_bonuses = s16_saved_bonuses
+	GameData.ammo_reserve = s16_saved_reserve
+	GameData.locale = s16_saved_loc
+	GameData.locale_changed.emit(s16_saved_loc)
 
 	arena.spawn_boss_slam_vfx(Vector2(0.0, 60.0), 120.0, Color("#22D3EE"), true)
 	arena.spawn_blood_decal(Vector2.ZERO, Vector2.RIGHT)
@@ -4671,6 +4978,7 @@ func _ready() -> void:
 	GameData.total_elites_slain = saved_total_elites_global
 	GameData.run_elites_slain = saved_run_elites_global
 	GameData.total_traps_triggered = saved_total_traps_global
+	GameData.total_storms_survived = saved_total_storms_global
 	GameData._endless_milestones_awarded = saved_endless_milestones_global
 	GameData.unlocked_intel_logs = saved_unlocked_intel_global
 	GameData.active_night_condition = saved_night_cond_global

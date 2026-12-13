@@ -1140,7 +1140,8 @@ func apply_bleed(duration: float, dps: float = 4.0) -> void:
 func apply_emp_slow(duration: float) -> void:
 	if is_dead:
 		return
-	emp_slow_timer = maxf(emp_slow_timer, duration)
+	var eff_dur: float = duration * (1.35 if _get_active_night_condition() == "emp_storm" else 1.0)
+	emp_slow_timer = maxf(emp_slow_timer, eff_dur)
 
 func _spawn_dot_particle(col: Color) -> void:
 	if not visible:

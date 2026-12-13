@@ -128,11 +128,13 @@ func _fire_tesla_arcs() -> void:
 	targets.sort_custom(func(a: Zombie, b: Zombie) -> bool:
 		return a.global_position.distance_squared_to(global_position) < b.global_position.distance_squared_to(global_position)
 	)
-	var parent_scene := get_tree().current_scene if get_tree() else null
+	var parent_scene: Node = get_tree().current_scene if get_tree() else null
+	var cond_var: Variant = GameData.get("active_night_condition")
+	var arc_dmg: float = 26.0 * (1.20 if (cond_var != null and str(cond_var) == "emp_storm") else 1.0)
 	for i in range(mini(3, targets.size())):
-		var zb := targets[i]
+		var zb: Zombie = targets[i]
 		if zb.has_method("take_damage"):
-			zb.take_damage(26.0, global_position, false, 60.0)
+			zb.take_damage(arc_dmg, global_position, false, 60.0)
 		if not zb.is_dead and zb.has_method("apply_shove"):
 			zb.apply_shove(global_position, 0.8)
 		if is_instance_valid(parent_scene):

@@ -35,6 +35,7 @@ const PERK_TAG_VI: Dictionary = {
 	"BASE": "CĂN CỨ",
 	"CRYO": "BĂNG",
 	"LOOT": "CHIẾN LỢI",
+	"SURVIVAL": "SINH TỒN",
 	"PERK": "KỸ NĂNG"
 }
 
@@ -175,13 +176,13 @@ func _build_ui() -> void:
 
 	repair_btn = Button.new()
 	repair_btn.custom_minimum_size = Vector2(226, 44)
-	UITheme.style_button(repair_btn, Color("#6D1D36"), Color("#FDA4AF"), Color("#FFE4E6"))
+	UITheme.style_button(repair_btn, Color("#7E2240"), Color("#FECDD3"), Color("#FFE4E6"))
 	for st: String in ["normal", "hover", "pressed"]:
 		var rps: StyleBoxFlat = repair_btn.get_theme_stylebox(st) as StyleBoxFlat
 		if rps:
 			if st == "hover":
-				rps.bg_color = Color("#882444")
-				rps.border_color = Color("#FDA4AF")
+				rps.bg_color = Color("#962B4E")
+				rps.border_color = Color("#FECDD3")
 			rps.set_border_width_all(2)
 	repair_btn.pressed.connect(_on_repair)
 	bot.add_child(repair_btn)
@@ -623,6 +624,8 @@ func _perk_icon_path(perk: Dictionary) -> String:
 			filename = "super_magnet.png"
 		"boot":
 			filename = "food_burger.png"
+		"medkit":
+			filename = "medkit_food.png"
 		_:
 			filename = "bio_vial.png"
 	return "res://assets/textures/" + filename

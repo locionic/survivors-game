@@ -96,7 +96,8 @@ func _draw() -> void:
 	# Blast radius / proximity indicator on landing / timer
 	if _landed and bim_type == "nail_bomb":
 		var pulse: float = 0.25 + 0.2 * absf(sin(_fuse * 14.0))
-		draw_arc(Vector2.ZERO, blast_radius, 0.0, TAU, 36, Color(1.0, 0.25, 0.25, pulse), 2.5)
+		var draw_r: float = blast_radius * (1.25 if GameData.has_perk("arc_overcharge") else 1.0)
+		draw_arc(Vector2.ZERO, draw_r, 0.0, TAU, 36, Color(1.0, 0.25, 0.25, pulse), 2.5)
 	elif _landed and bim_type == "emp_mine":
 		if _armed:
 			var ring_a: float = 0.20 + 0.14 * absf(sin(_blink_t * 6.0))
@@ -135,17 +136,24 @@ func _detonate() -> void:
 	if scene and scene.has_method("add_screen_shake"):
 		scene.add_screen_shake(9.0)
 
-	# Damage all zombies & crates in blast_radius
+	# Damage all zombies & crates in effective blast radius
+	var has_overcharge: bool = GameData.has_perk("arc_overcharge")
+	var eff_radius: float = blast_radius * (1.25 if (has_overcharge and (bim_type == "emp_mine" or bim_type == "nail_bomb")) else 1.0)
+	var cond_var: Variant = GameData.get("active_night_condition")
+	var is_emp_storm: bool = cond_var != null and str(cond_var) == "emp_storm"
+	var eff_damage: float = damage * (1.20 if (bim_type == "emp_mine" and is_emp_storm) else 1.0)
 	var kills_before: int = GameData.run_kills
 	var shatter_popups: int = 0
 	var emp_hits: int = 0
 	var emp_arc_targets: Array[Vector2] = []
+	var emp_hit_ids: Dictionary = {}
 	for z in get_tree().get_nodes_in_group("zombies"):
-		if is_instance_valid(z) and not bool(z.get("is_dead")) and z is Node2D and (z as Node2D).global_position.distance_to(global_position) <= blast_radius:
+		if is_instance_valid(z) and not bool(z.get("is_dead")) and z is Node2D and (z as Node2D).global_position.distance_to(global_position) <= eff_radius:
 			if z.has_method("take_damage"):
 				if bim_type == "emp_mine":
 					var z_pos: Vector2 = (z as Node2D).global_position
-					z.take_damage(damage, global_position, true, 140.0, 99, true)
+					emp_hit_ids[z.get_instance_id()] = true
+					z.take_damage(eff_damage, global_position, true, 140.0, 99, true)
 					emp_hits += 1
 					if emp_arc_targets.size() < 3:
 						emp_arc_targets.append(z_pos)
@@ -156,7 +164,7 @@ func _detonate() -> void:
 							z.apply_emp_slow(3.5)
 				else:
 					var was_burning: bool = bim_type == "cryo_grenade" and z.get("burn_timer") != null and float(z.get("burn_timer")) > 0.0
-					z.take_damage(damage, global_position, true, 140.0, 1, true)
+					z.take_damage(eff_damage, global_position, true, 140.0, 1, true)
 					if bim_type == "nail_bomb":
 						_apply_bleed(z, scene)
 					elif bim_type == "cryo_grenade":
@@ -176,17 +184,45 @@ func _detonate() -> void:
 									shatter_popups += 1
 									FloatingText.spawn((z as Node2D).global_position + Vector2(0.0, -34.0), GameData.t("SHATTER!", "VỠ BĂNG!"), Color("#22D3EE"), 15)
 
+	var overcharge_arc_targets: Array[Vector2] = []
 	if bim_type == "emp_mine" and emp_hits >= 1:
 		if GameData.has_method("record_trap_trigger"):
 			GameData.call("record_trap_trigger")
 		elif GameData.has_method("report_bounty_event"):
 			GameData.call("report_bounty_event", "trap_trigger", 1)
 		FloatingText.spawn(global_position + Vector2(0.0, -34.0), GameData.t("EMP TRAP!", "BẪY EMP!"), Color("#A855F7"), 15)
+		if has_overcharge:
+			var unhit_candidates: Array[Node2D] = []
+			var other_candidates: Array[Node2D] = []
+			for z_oc in get_tree().get_nodes_in_group("zombies"):
+				if is_instance_valid(z_oc) and not bool(z_oc.get("is_dead")) and z_oc is Node2D and z_oc.has_method("take_damage"):
+					var z2d: Node2D = z_oc as Node2D
+					if z2d.global_position.distance_to(global_position) <= 190.0:
+						if not emp_hit_ids.has(z_oc.get_instance_id()):
+							unhit_candidates.append(z2d)
+						else:
+							other_candidates.append(z2d)
+			var arc_pool: Array[Node2D] = []
+			arc_pool.append_array(unhit_candidates)
+			arc_pool.append_array(other_candidates)
+			var chain_dmg: float = 35.0 * (1.20 if is_emp_storm else 1.0)
+			for ci in range(mini(2, arc_pool.size())):
+				var tz: Node2D = arc_pool[ci]
+				if is_instance_valid(tz) and not bool(tz.get("is_dead")):
+					var tz_pos: Vector2 = tz.global_position
+					tz.take_damage(chain_dmg, global_position, false, 60.0, 99, true)
+					if is_instance_valid(tz) and not bool(tz.get("is_dead")) and str(tz.get("kind")) != "cryo_boss" and tz.has_method("apply_emp_slow"):
+						tz.apply_emp_slow(2.0)
+					overcharge_arc_targets.append(tz_pos)
+			if randf() < 0.25 and GameData.bim_charges < GameData.bim_max_charges:
+				GameData.bim_charges = mini(GameData.bim_max_charges, GameData.bim_charges + 1)
+				GameData.emit_signal("bim_updated", GameData.equipped_bim, GameData.bim_charges, GameData.bim_max_charges)
+				FloatingText.spawn(global_position + Vector2(0.0, -52.0), GameData.t("+1 MINE REFUND!", "+1 HOÀN MÌN!"), Color("#C084FC"), 13)
 
 	for c in get_tree().get_nodes_in_group("crates"):
-		if is_instance_valid(c) and c is Node2D and (c as Node2D).global_position.distance_to(global_position) <= blast_radius:
+		if is_instance_valid(c) and c is Node2D and (c as Node2D).global_position.distance_to(global_position) <= eff_radius:
 			if c.has_method("take_damage"):
-				c.take_damage(damage)
+				c.take_damage(eff_damage)
 	if GameData.run_kills - kills_before >= 2 and scene and scene.has_method("trigger_hitstop"):
 		scene.trigger_hitstop()
 
@@ -196,7 +232,7 @@ func _detonate() -> void:
 		var pts: PackedVector2Array = PackedVector2Array()
 		for i in range(24):
 			var a: float = (TAU / 24.0) * float(i)
-			pts.append(Vector2.from_angle(a) * blast_radius)
+			pts.append(Vector2.from_angle(a) * eff_radius)
 		ring.polygon = pts
 		if bim_type == "emp_mine":
 			ring.color = Color(0.66, 0.33, 0.97, 0.60)
@@ -231,6 +267,23 @@ func _detonate() -> void:
 				var atw: Tween = arc.create_tween()
 				atw.tween_property(arc, "modulate:a", 0.0, 0.20)
 				atw.tween_callback(arc.queue_free)
+			for oc_pos: Vector2 in overcharge_arc_targets:
+				var oc_arc: Line2D = Line2D.new()
+				oc_arc.width = 2.2
+				oc_arc.default_color = Color("#38BDF8")
+				oc_arc.z_index = 10
+				var q0: Vector2 = global_position + Vector2(0.0, -8.0)
+				var q2: Vector2 = oc_pos + Vector2(0.0, -14.0)
+				var qd: Vector2 = q2 - q0
+				var qperp: Vector2 = Vector2(-qd.y, qd.x).normalized() if qd.length_squared() > 1.0 else Vector2.UP
+				var q1: Vector2 = q0.lerp(q2, 0.5) + qperp * randf_range(-14.0, 14.0)
+				oc_arc.add_point(q0)
+				oc_arc.add_point(q1)
+				oc_arc.add_point(q2)
+				scene.add_child(oc_arc)
+				var ocatw: Tween = oc_arc.create_tween()
+				ocatw.tween_property(oc_arc, "modulate:a", 0.0, 0.22)
+				ocatw.tween_callback(oc_arc.queue_free)
 		elif bim_type == "molotov":
 			_spawn_napalm_zone(scene)
 		elif bim_type == "cryo_grenade":

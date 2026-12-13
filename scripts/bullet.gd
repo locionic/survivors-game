@@ -347,11 +347,13 @@ func _on_body_entered(body: Node2D) -> void:
 
 func _chain_to_nearby(primary: Node2D) -> void:
 	chain_shock = false
+	var cond_var: Variant = GameData.get("active_night_condition")
+	var shock_mult: float = 1.20 if (cond_var != null and str(cond_var) == "emp_storm") else 1.0
 	for zombie in get_tree().get_nodes_in_group("zombies"):
 		if zombie == primary or not is_instance_valid(zombie):
 			continue
 		if zombie.global_position.distance_squared_to(primary.global_position) <= 150.0 * 150.0 and zombie.has_method("take_damage"):
-			zombie.take_damage(damage * 0.4, primary.global_position, false, 30.0, pierce, false)
+			zombie.take_damage(damage * 0.4 * shock_mult, primary.global_position, false, 30.0, pierce, false)
 
 func _consume_pierce() -> void:
 	pierce -= 1

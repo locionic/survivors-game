@@ -2208,6 +2208,12 @@ func _announce_night_condition(cond_id: String) -> void:
 				Color("#94A3B8"),
 				4.0
 			)
+		"emp_storm":
+			hud.show_event_banner(
+				GameData.t("ION STORM — +35% EMP & +15% RELOAD", "BÃO ION — +35% EMP & +15% NẠP ĐẠN"),
+				Color("#A855F7"),
+				4.0
+			)
 
 func _begin_horde_phase() -> void:
 	if not GameData.is_run_active or phase != "scavenge":
@@ -2601,6 +2607,8 @@ func _process(delta: float) -> void:
 					target_mod = target_mod.lerp(Color(0.38, 0.56, 0.34), 0.32)
 				"dense_fog":
 					target_mod = target_mod.lerp(Color(0.48, 0.58, 0.68), 0.32)
+				"emp_storm":
+					target_mod = target_mod.lerp(Color(0.38, 0.34, 0.66), 0.34)
 		_canvas_modulate.color = _canvas_modulate.color.lerp(target_mod, clampf(1.5 * delta, 0.0, 1.0))
 	if is_instance_valid(_rain_particles):
 		var target_rain: Color = Color(0.74, 0.84, 0.98, 0.36) if _blackout_active else Color(0.72, 0.82, 0.96, 0.32 if (is_night or phase == "horde") else 0.20)
@@ -2612,6 +2620,8 @@ func _process(delta: float) -> void:
 					target_rain = Color(0.56, 0.88, 0.26, 0.38)
 				"dense_fog":
 					target_rain = Color(0.68, 0.82, 0.90, 0.34)
+				"emp_storm":
+					target_rain = Color(0.70, 0.50, 0.98, 0.38)
 		_rain_particles.color = _rain_particles.color.lerp(target_rain, clampf(2.0 * delta, 0.0, 1.0))
 
 	if GameData.selected_district == "quarantine_lab" and is_instance_valid(player) and player.hp > 0.0:
@@ -3044,6 +3054,10 @@ func _on_zombie_killed() -> void:
 func _complete_night() -> void:
 	hud.update_boss_bar(false, 0.0, 1.0)
 	SoundFX.stop_boss_bgm()
+	var survived_cond_var: Variant = GameData.get("active_night_condition")
+	var survived_cond: String = str(survived_cond_var) if survived_cond_var != null else "clear_storm"
+	if survived_cond != "clear_storm" and not survived_cond.is_empty() and GameData.has_method("record_storm_survived"):
+		GameData.call("record_storm_survived")
 	if GameData.endless_mode:
 		var next_endless_wave: int = GameData.current_wave + 1
 		GameData.current_wave = next_endless_wave
@@ -4049,10 +4063,15 @@ func _on_player_died() -> void:
 	GameData.end_run(false)
 	get_tree().paused = true
 	AdManager.notify_gameplay_stop()
-	hud.show_end_screen(false, not second_wind_used)
+	var can_revive: bool = not second_wind_used
+	if not GameData.is_daily_outbreak and GameData.has_mutator("iron_man"):
+		can_revive = false
+	hud.show_end_screen(false, can_revive)
 
 func _on_second_wind_pressed() -> void:
 	if second_wind_used or not is_instance_valid(player):
+		return
+	if not GameData.is_daily_outbreak and GameData.has_mutator("iron_man"):
 		return
 	AdManager.request_rewarded_revive(func():
 		second_wind_used = true

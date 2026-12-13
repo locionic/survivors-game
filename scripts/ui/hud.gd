@@ -115,6 +115,8 @@ var pause_bgm_lbl: Label
 var pause_bgm_slider: HSlider
 var pause_sfx_lbl: Label
 var pause_sfx_slider: HSlider
+var pause_shake_btn: Button
+var pause_dmg_btn: Button
 var pause_resume_btn: Button
 var pause_intel_btn: Button
 var pause_restart_btn: Button
@@ -145,7 +147,8 @@ var _last_minimap_tag: String = "SEC-7"
 const SHORT_BIM_NAMES: Dictionary = {
 	"molotov": ["MOLOTOV", "MOLOTOV"],
 	"nail_bomb": ["NAIL BOMB", "BOM ĐINH"],
-	"firecracker": ["DECOY", "PHÁO"]
+	"firecracker": ["DECOY", "PHÁO"],
+	"cryo_grenade": ["CRYO", "BĂNG"]
 }
 
 var touch_action_bar: VBoxContainer
@@ -206,10 +209,10 @@ func _build_ui() -> void:
 
 	# Top-Left HUD Translucent Backing Plate
 	var left_backdrop := Panel.new()
-	left_backdrop.offset_left = 6
-	left_backdrop.offset_top = 6
+	left_backdrop.offset_left = 10
+	left_backdrop.offset_top = 8
 	left_backdrop.offset_right = 218
-	left_backdrop.offset_bottom = 68
+	left_backdrop.offset_bottom = 70
 	left_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left_backdrop.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.BORDER, 6, 1))
 	root.add_child(left_backdrop)
@@ -217,8 +220,8 @@ func _build_ui() -> void:
 	_controls_hint_panel = PanelContainer.new()
 	_controls_hint_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_controls_hint_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_controls_hint_panel.offset_left = 12
-	_controls_hint_panel.offset_right = 304
+	_controls_hint_panel.offset_left = 16
+	_controls_hint_panel.offset_right = 308
 	_controls_hint_panel.offset_top = -36
 	_controls_hint_panel.offset_bottom = -12
 	_controls_hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -244,9 +247,9 @@ func _build_ui() -> void:
 	# Top HUD Bar
 	var top_margin := MarginContainer.new()
 	top_margin.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_margin.add_theme_constant_override("margin_left", 12)
+	top_margin.add_theme_constant_override("margin_left", 16)
 	top_margin.add_theme_constant_override("margin_right", 20)
-	top_margin.add_theme_constant_override("margin_top", 10)
+	top_margin.add_theme_constant_override("margin_top", 12)
 	top_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_margin)
 
@@ -255,14 +258,14 @@ func _build_ui() -> void:
 	top_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_margin.add_child(top_hb)
 
-	# Left: HP + Stamina + Noise bars (max width 200px: x = 12 to 212)
+	# Left: HP + Stamina + Noise bars (inset x = 16..212)
 	var bars_vb := VBoxContainer.new()
-	bars_vb.custom_minimum_size = Vector2(200, 0)
+	bars_vb.custom_minimum_size = Vector2(196, 0)
 	bars_vb.add_theme_constant_override("separation", 5)
 	top_hb.add_child(bars_vb)
 
 	hp_bar = ProgressBar.new()
-	hp_bar.custom_minimum_size = Vector2(200, 20)
+	hp_bar.custom_minimum_size = Vector2(196, 20)
 	hp_bar.show_percentage = false
 	var hp_fill := StyleBoxFlat.new()
 	hp_fill.bg_color = Color("#DC2626")
@@ -373,7 +376,7 @@ func _build_ui() -> void:
 
 	status_debuff_pill = PanelContainer.new()
 	status_debuff_pill.name = "StatusDebuffPill"
-	status_debuff_pill.custom_minimum_size = Vector2(200, 0)
+	status_debuff_pill.custom_minimum_size = Vector2(196, 0)
 	status_debuff_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var debuff_sb := StyleBoxFlat.new()
 	debuff_sb.bg_color = Color(0.04, 0.06, 0.10, 0.90)
@@ -390,7 +393,7 @@ func _build_ui() -> void:
 
 	bleeding_lbl = Label.new()
 	bleeding_lbl.text = ""
-	bleeding_lbl.custom_minimum_size = Vector2(188, 0)
+	bleeding_lbl.custom_minimum_size = Vector2(184, 0)
 	bleeding_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bleeding_lbl.add_theme_font_size_override("font_size", 11)
 	bleeding_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
@@ -399,7 +402,7 @@ func _build_ui() -> void:
 	bleeding_lbl.visible = false
 	status_debuff_pill.add_child(bleeding_lbl)
 
-	var objective_panel := _make_status_pill(Vector2(200, 24))
+	var objective_panel := _make_status_pill(Vector2(196, 24))
 	bars_vb.add_child(objective_panel)
 
 	var objective_row := HBoxContainer.new()
@@ -419,7 +422,7 @@ func _build_ui() -> void:
 	radio_objective_lbl.add_theme_font_size_override("font_size", 11)
 	radio_objective_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 	objective_row.add_child(radio_objective_lbl)
-	rescue_panel = _make_status_pill(Vector2(200, 24))
+	rescue_panel = _make_status_pill(Vector2(196, 24))
 	rescue_panel.visible = false
 	bars_vb.add_child(rescue_panel)
 	rescue_lbl = Label.new()
@@ -1013,12 +1016,12 @@ func _build_ui() -> void:
 	# Pause Menu Overlay
 	pause_overlay = PanelContainer.new()
 	pause_overlay.visible = false
-	pause_overlay.custom_minimum_size = Vector2(396, 424)
+	pause_overlay.custom_minimum_size = Vector2(396, 444)
 	pause_overlay.set_anchors_preset(Control.PRESET_CENTER)
 	pause_overlay.offset_left = -198
 	pause_overlay.offset_right = 198
-	pause_overlay.offset_top = -212
-	pause_overlay.offset_bottom = 212
+	pause_overlay.offset_top = -222
+	pause_overlay.offset_bottom = 222
 	pause_overlay.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 2))
 	root.add_child(pause_overlay)
 
@@ -1097,6 +1100,35 @@ func _build_ui() -> void:
 		GameData.save_game()
 	)
 	sfx_row.add_child(pause_sfx_slider)
+
+	var settings_row := HBoxContainer.new()
+	settings_row.name = "PauseSettingsRow"
+	settings_row.add_theme_constant_override("separation", 6)
+	vol_box.add_child(settings_row)
+
+	pause_shake_btn = Button.new()
+	pause_shake_btn.name = "PauseShakeBtn"
+	pause_shake_btn.custom_minimum_size = Vector2(0, 28)
+	pause_shake_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pause_shake_btn.add_theme_font_size_override("font_size", 10)
+	pause_shake_btn.pressed.connect(func():
+		GameData.set_screen_shake_enabled(not GameData.screen_shake_enabled)
+		SoundFX.play("click", 0.04, -5.0)
+		_refresh_volume_labels()
+	)
+	settings_row.add_child(pause_shake_btn)
+
+	pause_dmg_btn = Button.new()
+	pause_dmg_btn.name = "PauseDmgNumsBtn"
+	pause_dmg_btn.custom_minimum_size = Vector2(0, 28)
+	pause_dmg_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pause_dmg_btn.add_theme_font_size_override("font_size", 10)
+	pause_dmg_btn.pressed.connect(func():
+		GameData.set_damage_numbers_enabled(not GameData.damage_numbers_enabled)
+		SoundFX.play("click", 0.04, -5.0)
+		_refresh_volume_labels()
+	)
+	settings_row.add_child(pause_dmg_btn)
 
 	var perks_box := PanelContainer.new()
 	perks_box.name = "PausePerksBox"
@@ -1357,6 +1389,28 @@ func _refresh_volume_labels() -> void:
 		pause_bgm_slider.set_value_no_signal(SoundFX.bgm_volume)
 	if is_instance_valid(pause_sfx_slider) and not is_equal_approx(pause_sfx_slider.value, SoundFX.sfx_volume):
 		pause_sfx_slider.set_value_no_signal(SoundFX.sfx_volume)
+	if is_instance_valid(pause_shake_btn):
+		pause_shake_btn.text = GameData.t(
+			"SHAKE: %s" % ("ON" if GameData.screen_shake_enabled else "OFF"),
+			"RUNG: %s" % ("BẬT" if GameData.screen_shake_enabled else "TẮT")
+		)
+		UITheme.style_button(
+			pause_shake_btn,
+			Color("#0E293B") if GameData.screen_shake_enabled else UITheme.CARD_BG,
+			UITheme.CYAN if GameData.screen_shake_enabled else UITheme.BORDER,
+			UITheme.CYAN if GameData.screen_shake_enabled else UITheme.MUTED
+		)
+	if is_instance_valid(pause_dmg_btn):
+		pause_dmg_btn.text = GameData.t(
+			"DMG NUMS: %s" % ("ON" if GameData.damage_numbers_enabled else "OFF"),
+			"SỐ ST: %s" % ("BẬT" if GameData.damage_numbers_enabled else "TẮT")
+		)
+		UITheme.style_button(
+			pause_dmg_btn,
+			Color("#0E293B") if GameData.damage_numbers_enabled else UITheme.CARD_BG,
+			UITheme.CYAN if GameData.damage_numbers_enabled else UITheme.BORDER,
+			UITheme.CYAN if GameData.damage_numbers_enabled else UITheme.MUTED
+		)
 
 func _style_header_button(button: Button) -> void:
 	for state in ["normal", "hover", "pressed", "disabled"]:
@@ -1704,8 +1758,8 @@ func _draw_nav_arrows() -> void:
 			var txt_size := font.get_string_size(lbl_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
 			var pill_w := clampf(txt_size.x + 14.0, 64.0, 168.0)
 			var pill_h := 16.0
-			var label_x := clampf(edge_pos.x - pill_w * 0.5, 14.0, vp.x - pill_w - 14.0)
-			var label_y := edge_pos.y + (10.0 if edge_pos.y < vp.y - 120.0 else -26.0)
+			var label_x := clampf(edge_pos.x - pill_w * 0.5, 18.0, vp.x - pill_w - 18.0)
+			var label_y := edge_pos.y + (10.0 if edge_pos.y < vp.y - 126.0 else -26.0)
 			var pill_rect := Rect2(Vector2(label_x, label_y), Vector2(pill_w, pill_h))
 			_nav_overlay.draw_rect(pill_rect, Color(0.043, 0.063, 0.094, 0.85), true)
 			_nav_overlay.draw_rect(pill_rect, Color(col.r, col.g, col.b, 0.65), false, 1.0)
@@ -1936,6 +1990,8 @@ func update_survival_resources() -> void:
 		_short_bim_name(GameData.equipped_bim),
 		GameData.bim_charges
 	]
+	if is_instance_valid(tool_slot_panel):
+		tool_slot_panel.add_theme_stylebox_override("panel", _weapon_slot_style(Color("#22D3EE") if GameData.equipped_bim == "cryo_grenade" else Color("#D97706")))
 	heal_slot_lbl.text = GameData.t("%s  HEAL\nBANDAGE x%d", "%s  HỒI\nBĂNG x%d") % [heal_k, GameData.bandage_count]
 
 func update_rescue_objective(display_name: String, accent: Color = UITheme.AMBER) -> void:
@@ -2177,6 +2233,8 @@ func update_bim(bim_id: String, charges: int, max_charges: int) -> void:
 	var tool_k: String = _prompt_key("tool", "E")
 	var bname: String = _short_bim_name(bim_id)
 	tool_slot_lbl.text = GameData.t("%s  TOOL\n%s %d/%d", "%s  NÉM\n%s %d/%d") % [tool_k, bname, charges, max_charges]
+	if is_instance_valid(tool_slot_panel):
+		tool_slot_panel.add_theme_stylebox_override("panel", _weapon_slot_style(Color("#22D3EE") if bim_id == "cryo_grenade" else Color("#D97706")))
 
 func update_guns(weapons: Array) -> void:
 	for i in range(weapon_slot_widgets.size()):
@@ -2388,6 +2446,9 @@ func _build_run_card_image() -> Image:
 			img.blit_rect(p_copy, Rect2i(0, 0, 100, 100), Vector2i(24, 82))
 
 	var op_name := str(GameData.get_operator_data().get("name", GameData.selected_operator.to_upper()))
+	var op_rank_lbl: String = GameData.get_operator_rank_label(GameData.selected_operator)
+	if not op_rank_lbl.is_empty():
+		op_name += " [R " + op_rank_lbl + "]"
 	var district_tag := "SECTOR 12 CRYO LAB" if GameData.selected_district == "quarantine_lab" else ("SECTOR 9 INDUSTRIAL" if GameData.selected_district == "industrial_yard" else "SECTOR 7 SUBURBS")
 	_draw_card_text(img, 144, 82, op_name, text_col, 2)
 	_draw_card_text(img, 144, 104, district_tag, muted_col, 2)
@@ -2420,8 +2481,9 @@ func _build_run_card_image() -> Image:
 		_draw_card_text(img, 32, 276, perks_line, text_col, 2)
 
 	# Footer bar
-	var mut_tag := "MUTATORS: " + str(GameData.active_mutators.size()) if not GameData.active_mutators.is_empty() else "STANDARD OUTBREAK"
-	_draw_card_text(img, 24, 326, "Z-SURVIVOR V" + GameData.GAME_VERSION + "   " + mut_tag, muted_col, 2)
+	var mut_tag := "MUT:" + str(GameData.active_mutators.size()) if not GameData.active_mutators.is_empty() else "STD"
+	var medals_tag := "MEDALS:" + str(GameData.unlocked_medals.size()) + "/" + str(GameData.FIELD_MEDALS.size())
+	_draw_card_text(img, 24, 326, "Z-SURVIVOR V" + GameData.GAME_VERSION + "  " + mut_tag + "  " + medals_tag, muted_col, 2)
 	return img
 
 func _export_run_card_png() -> void:

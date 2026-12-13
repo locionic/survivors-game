@@ -52,6 +52,14 @@ SECTOR12_BOSS_SCREEN: Tuple[str, str] = (
     "10_sector12_boss",
     "Sector 12 Cryo Lab Night 10 Cryo-Stalker boss encounter (CRYO-STALKER cyan boss HP bar, frostnova slam ring/crater VFX, cool cryo night lighting)",
 )
+CODEX_MEDALS_SCREEN: Tuple[str, str] = (
+    "11_codex_medals",
+    "5-tab Outbreak Codex modal opened to Career Field Medals tab inside 960x540 (BRIEFING, INTEL, BESTIARY, ARSENAL & CREW, MEDALS with unlocked list and reward detail)",
+)
+PAUSE_PERKS_SCREEN: Tuple[str, str] = (
+    "12_pause_perks",
+    "Pause Menu overlay with Active Synergy Perks box, BGM/SFX volume sliders, SHAKE/DMG NUMS accessibility toggles, controls footer, and equipped Cryo Canister HUD slot",
+)
 
 
 class _QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -713,8 +721,12 @@ def _run_dry_run() -> int:
     return 0
 
 
-def _capture_web_6screens(include_sector9: bool = False, include_sector12: bool = False) -> Tuple[Dict[str, Path], List[str]]:
-    """Capture 6 core 960x540 game states (plus optional Sector 9 / Sector 12 screens) via Playwright."""
+def _capture_web_6screens(
+    include_sector9: bool = False,
+    include_sector12: bool = False,
+    include_ui: bool = False,
+) -> Tuple[Dict[str, Path], List[str]]:
+    """Capture 6 core 960x540 game states (plus optional Sector 9, Sector 12 & v2.5 UI screens) via Playwright."""
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
@@ -727,6 +739,7 @@ def _capture_web_6screens(include_sector9: bool = False, include_sector12: bool 
         QA_SCREENS
         + ([SECTOR9_SCREEN, SECTOR9_BOSS_SCREEN] if include_sector9 else [])
         + ([SECTOR12_SCREEN, SECTOR12_BOSS_SCREEN] if include_sector12 else [])
+        + ([CODEX_MEDALS_SCREEN, PAUSE_PERKS_SCREEN] if include_ui else [])
     )
     paths: Dict[str, Path] = {sid: QA_SCREENS_DIR / f"{sid}.png" for sid, _ in active_screens}
     server, port = _start_web_server(web_dir)
@@ -845,6 +858,20 @@ def _capture_web_6screens(include_sector9: bool = False, include_sector12: bool 
                 snap(cdp, paths["10_sector12_boss"])
                 page.close()
 
+            # 11–12. Optional 11_codex_medals & 12_pause_perks
+            if include_ui:
+                page, cdp = open_qa_page("qa_visual=1&qa_state=codex_medals")
+                page.mouse.click(340, 492)
+                page.wait_for_timeout(1100)
+                snap(cdp, paths["11_codex_medals"])
+                page.close()
+
+                page, cdp = open_qa_page("qa_visual=1&qa_state=pause_perks")
+                page.mouse.click(340, 492)
+                page.wait_for_timeout(1100)
+                snap(cdp, paths["12_pause_perks"])
+                page.close()
+
             browser.close()
     finally:
         server.shutdown()
@@ -896,12 +923,14 @@ def main() -> int:
     parser.add_argument("--model", type=str, default="gemini-4-neon-medium", help="free-gemini-api model for tailscale critique.")
     parser.add_argument("--include-sector9", action="store_true", help="Also capture and audit Sector 9 screens (07_sector9_industrial, 08_sector9_boss).")
     parser.add_argument("--include-sector12", action="store_true", help="Also capture and audit Sector 12 Cryo Lab screens (09_sector12_lab, 10_sector12_boss).")
-    parser.add_argument("--all-biomes", action="store_true", help="Shorthand enabling both --include-sector9 and --include-sector12 (10 screens total).")
+    parser.add_argument("--include-ui", action="store_true", help="Also capture and audit v2.5 UI overlays (11_codex_medals, 12_pause_perks).")
+    parser.add_argument("--all-biomes", action="store_true", help="Shorthand enabling Sector 9, Sector 12 & v2.5 UI overlays (12 screens total).")
     parser.add_argument("--dry-run", action="store_true", help="Create synthetic 6-screen artifacts without browser or API.")
     args = parser.parse_args()
     if args.all_biomes:
         args.include_sector9 = True
         args.include_sector12 = True
+        args.include_ui = True
     if args.dry_run:
         return _run_dry_run()
 
@@ -910,6 +939,7 @@ def main() -> int:
         QA_SCREENS
         + ([SECTOR9_SCREEN, SECTOR9_BOSS_SCREEN] if args.include_sector9 else [])
         + ([SECTOR12_SCREEN, SECTOR12_BOSS_SCREEN] if args.include_sector12 else [])
+        + ([CODEX_MEDALS_SCREEN, PAUSE_PERKS_SCREEN] if args.include_ui else [])
     )
     browser_errors: List[str] = []
     if args.skip_capture:
@@ -927,6 +957,7 @@ def main() -> int:
         captures, browser_errors = _capture_web_6screens(
             include_sector9=args.include_sector9,
             include_sector12=args.include_sector12,
+            include_ui=args.include_ui,
         )
 
     overview = _make_overview_6up(captures, QA_SCREENS_DIR / "overview_6up.png")

@@ -18,7 +18,7 @@ signal clock_updated(day: int, hour: float, is_night: bool)
 signal medal_unlocked(medal_id: String, reward_scrap: int)
 signal input_mode_changed(mode: String)
 
-const GAME_VERSION: String = "2.4.0"
+const GAME_VERSION: String = "2.5.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -246,6 +246,84 @@ var gamepad_interact_held: bool = false
 var gamepad_barricade_held: bool = false
 var active_input_mode: String = "kbm"
 var unlocked_medals: Array[String] = []
+var screen_shake_enabled: bool = true
+var damage_numbers_enabled: bool = true
+var operator_stats: Dictionary = {
+	"swat": {"kills": 0, "best_wave": 0, "extractions": 0},
+	"scout": {"kills": 0, "best_wave": 0, "extractions": 0},
+	"pyro": {"kills": 0, "best_wave": 0, "extractions": 0},
+	"medic": {"kills": 0, "best_wave": 0, "extractions": 0},
+}
+
+func _default_operator_stats() -> Dictionary:
+	return {
+		"swat": {"kills": 0, "best_wave": 0, "extractions": 0},
+		"scout": {"kills": 0, "best_wave": 0, "extractions": 0},
+		"pyro": {"kills": 0, "best_wave": 0, "extractions": 0},
+		"medic": {"kills": 0, "best_wave": 0, "extractions": 0},
+	}
+
+func ensure_operator_stats(op_id: String) -> Dictionary:
+	var oid: String = op_id if OPERATORS.has(op_id) else "swat"
+	if not (operator_stats is Dictionary):
+		operator_stats = _default_operator_stats()
+	var existing: Variant = operator_stats.get(oid, null)
+	if not (existing is Dictionary):
+		operator_stats[oid] = {"kills": 0, "best_wave": 0, "extractions": 0}
+	else:
+		var entry: Dictionary = existing as Dictionary
+		if not entry.has("kills"):
+			entry["kills"] = 0
+		if not entry.has("best_wave"):
+			entry["best_wave"] = 0
+		if not entry.has("extractions"):
+			entry["extractions"] = 0
+	return operator_stats[oid] as Dictionary
+
+func _normalize_operator_stats(saved_val: Variant = null) -> void:
+	var normalized: Dictionary = _default_operator_stats()
+	if saved_val is Dictionary:
+		var src: Dictionary = saved_val as Dictionary
+		for oid: String in ["swat", "scout", "pyro", "medic"]:
+			var raw_entry: Variant = src.get(oid, null)
+			if raw_entry is Dictionary:
+				var e: Dictionary = raw_entry as Dictionary
+				normalized[oid] = {
+					"kills": maxi(0, int(e.get("kills", 0))),
+					"best_wave": maxi(0, int(e.get("best_wave", 0))),
+					"extractions": maxi(0, int(e.get("extractions", 0))),
+				}
+	operator_stats = normalized
+
+func get_operator_mastery_rank(op_id: String) -> int:
+	var st: Dictionary = ensure_operator_stats(op_id)
+	var kills: int = int(st.get("kills", 0))
+	var op_best: int = int(st.get("best_wave", 0))
+	var extracts: int = int(st.get("extractions", 0))
+	var rank: int = 0
+	if kills >= 15:
+		rank += 1
+	if op_best >= 5:
+		rank += 1
+	if kills >= 100:
+		rank += 1
+	if extracts >= 1:
+		rank += 1
+	if op_best >= 12 or kills >= 300:
+		rank += 1
+	return rank
+
+func get_operator_rank_label(op_id: String) -> String:
+	const ROMAN_RANKS: Array[String] = ["", "I", "II", "III", "IV", "V"]
+	return ROMAN_RANKS[clampi(get_operator_mastery_rank(op_id), 0, 5)]
+
+func set_screen_shake_enabled(enabled: bool) -> void:
+	screen_shake_enabled = enabled
+	save_game()
+
+func set_damage_numbers_enabled(enabled: bool) -> void:
+	damage_numbers_enabled = enabled
+	save_game()
 
 func set_input_mode(mode: String) -> void:
 	if not (mode in ["kbm", "gamepad", "touch"]):
@@ -617,7 +695,8 @@ var active_mutators: Array[String] = []
 const BIMS: Dictionary = {
 	"molotov": {"id": "molotov", "name_en": "Molotov Cocktail", "name_vi": "Chai Xăng Molotov", "desc_en": "Ignites a lingering fire; moderate noise.", "desc_vi": "Tạo vùng cháy kéo dài; tiếng động vừa.", "damage": 38.0, "radius": 130.0, "noise_rating": 8, "price": 32},
 	"nail_bomb": {"id": "nail_bomb", "name_en": "Nail Bomb", "name_vi": "Bom Đinh", "desc_en": "Loud shrapnel blast that wounds walkers.", "desc_vi": "Nổ mảnh đinh gây thương tích; tiếng nổ lớn.", "damage": 145.0, "radius": 165.0, "noise_rating": 28, "price": 40},
-	"firecracker": {"id": "firecracker", "name_en": "Firecracker Decoy", "name_vi": "Pháo Dụ Zombie", "desc_en": "Silent throw; attracts walkers for four seconds.", "desc_vi": "Ném im lặng; dụ zombie trong bốn giây.", "texture": "res://assets/textures/firecracker.png", "damage": 0.0, "radius": 165.0, "noise_rating": 0, "price": 25}
+	"firecracker": {"id": "firecracker", "name_en": "Firecracker Decoy", "name_vi": "Pháo Dụ Zombie", "desc_en": "Silent throw; attracts walkers for four seconds.", "desc_vi": "Ném im lặng; dụ zombie trong bốn giây.", "texture": "res://assets/textures/firecracker.png", "damage": 0.0, "radius": 165.0, "noise_rating": 0, "price": 25},
+	"cryo_grenade": {"id": "cryo_grenade", "name_en": "Cryo Canister", "name_vi": "Bình Đạn Băng", "desc_en": "Freezes walkers (-45% SPD, 3.5s); shatters burning infected for +45 bonus DMG.", "desc_vi": "Đóng băng zombie (-45% tốc, 3.5s); vỡ băng +45 ST lên mục tiêu đang cháy.", "damage": 55.0, "radius": 155.0, "noise_rating": 12, "price": 38}
 }
 
 # Fixed tactical loadout: melee at index 0 and firearm at index 1.
@@ -1333,6 +1412,10 @@ func end_run(victory: bool) -> void:
 	var district_wave: int = int(best_wave_by_district.get(selected_district, 0))
 	if current_wave > district_wave:
 		best_wave_by_district[selected_district] = current_wave
+	var op_entry: Dictionary = ensure_operator_stats(selected_operator)
+	op_entry["best_wave"] = maxi(int(op_entry.get("best_wave", 0)), current_wave)
+	if victory:
+		op_entry["extractions"] = int(op_entry.get("extractions", 0)) + 1
 	check_field_medals(victory)
 	last_daily_rank = -1
 	if is_daily_outbreak:
@@ -1415,6 +1498,8 @@ func record_zombie_kill(z_kind: String) -> void:
 	if k.is_empty():
 		return
 	zombie_kills_by_kind[k] = int(zombie_kills_by_kind.get(k, 0)) + 1
+	var op_entry: Dictionary = ensure_operator_stats(selected_operator)
+	op_entry["kills"] = int(op_entry.get("kills", 0)) + 1
 	check_field_medals()
 
 func get_medal_data(medal_id: String) -> Dictionary:
@@ -1776,7 +1861,7 @@ func can_craft_gadget() -> bool:
 func craft_gadget() -> bool:
 	if not can_craft_gadget():
 		return false
-	var gadgets := ["molotov", "nail_bomb", "firecracker"]
+	var gadgets := ["molotov", "nail_bomb", "firecracker", "cryo_grenade"]
 	equipped_bim = gadgets[randi() % gadgets.size()]
 	bim_max_charges += 1
 	bim_charges = mini(bim_max_charges, bim_charges + 2)
@@ -1784,6 +1869,25 @@ func craft_gadget() -> bool:
 	run_gold -= 25
 	emit_signal("gold_updated", total_gold, run_gold)
 	emit_signal("bim_updated", equipped_bim, bim_charges, bim_max_charges)
+	return true
+
+func can_craft_cryo_canister() -> bool:
+	return run_gold >= 20 and has_craft_materials({"med_chemicals": 1, "gunpowder": 1})
+
+func craft_cryo_canister() -> bool:
+	if not can_craft_cryo_canister():
+		return false
+	consume_craft_materials({"med_chemicals": 1, "gunpowder": 1})
+	run_gold -= 20
+	var already_cryo: bool = (equipped_bim == "cryo_grenade")
+	equipped_bim = "cryo_grenade"
+	var charge_cap: int = clampi(bim_max_charges, 1, 2)
+	if already_cryo:
+		bim_charges = mini(charge_cap, bim_charges + 1)
+	else:
+		bim_charges = mini(charge_cap, mini(bim_max_charges, 2))
+	emit_signal("bim_updated", equipped_bim, bim_charges, bim_max_charges)
+	emit_signal("gold_updated", total_gold, run_gold)
 	return true
 
 func can_craft_stim() -> bool:
@@ -2119,6 +2223,9 @@ func save_game() -> void:
 	cfg.set_value("meta", "unlocked_intel_logs", unlocked_intel_logs)
 	cfg.set_value("meta", "active_mutators", active_mutators)
 	cfg.set_value("meta", "unlocked_medals", unlocked_medals)
+	cfg.set_value("meta", "operator_stats", operator_stats)
+	cfg.set_value("settings", "screen_shake_enabled", screen_shake_enabled)
+	cfg.set_value("settings", "damage_numbers_enabled", damage_numbers_enabled)
 	for k in meta_upgrades.keys():
 		cfg.set_value("upgrades", k, meta_upgrades[k])
 	for sk in camp_upgrades.keys():
@@ -2156,6 +2263,9 @@ func save_game() -> void:
 			"unlocked_intel_logs": unlocked_intel_logs,
 			"active_mutators": active_mutators,
 			"unlocked_medals": unlocked_medals,
+			"operator_stats": operator_stats,
+			"screen_shake_enabled": screen_shake_enabled,
+			"damage_numbers_enabled": damage_numbers_enabled,
 			"meta_upgrades": meta_upgrades,
 			"camp_upgrades": camp_upgrades,
 			"quest_claimed": quest_claimed,
@@ -2229,6 +2339,9 @@ func load_save() -> void:
 							var md_s := str(md_id)
 							if not md_s.is_empty() and not (md_s in unlocked_medals):
 								unlocked_medals.append(md_s)
+					_normalize_operator_stats(saved.get("operator_stats", null))
+					screen_shake_enabled = bool(saved.get("screen_shake_enabled", true))
+					damage_numbers_enabled = bool(saved.get("damage_numbers_enabled", true))
 					for k in meta_upgrades.keys():
 						meta_upgrades[k] = int(saved.get("meta_upgrades", {}).get(k, 0))
 					var saved_camp: Dictionary = saved.get("camp_upgrades", {}) as Dictionary
@@ -2296,6 +2409,9 @@ func load_save() -> void:
 			var md_s := str(md_id)
 			if not md_s.is_empty() and not (md_s in unlocked_medals):
 				unlocked_medals.append(md_s)
+	_normalize_operator_stats(cfg.get_value("meta", "operator_stats", {}))
+	screen_shake_enabled = bool(cfg.get_value("settings", "screen_shake_enabled", true))
+	damage_numbers_enabled = bool(cfg.get_value("settings", "damage_numbers_enabled", true))
 	meta_upgrades["ammo_scavenge"] = int(cfg.get_value("upgrades", "ammo_scavenge", cfg.get_value("upgrades", "damage", 0)))
 	meta_upgrades["stamina"] = int(cfg.get_value("upgrades", "stamina", cfg.get_value("upgrades", "magnet", 0)))
 	for k in ["hp", "speed", "armor", "greed"]:

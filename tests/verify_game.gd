@@ -99,6 +99,10 @@ func _ready() -> void:
 	var saved_total_kills_global := GameData.total_kills
 	var saved_best_wave_global := GameData.best_wave
 	var saved_zk_global: Dictionary = GameData.zombie_kills_by_kind.duplicate(true)
+	var saved_operator_stats: Dictionary = GameData.operator_stats.duplicate(true)
+	var saved_shake_pref: bool = GameData.screen_shake_enabled
+	var saved_dmg_pref: bool = GameData.damage_numbers_enabled
+	GameData._normalize_operator_stats(null)
 	GameData.unlocked_medals.clear()
 	GameData.best_kill_streak = 0
 	GameData.zombie_kills_by_kind.clear()
@@ -2501,7 +2505,7 @@ func _ready() -> void:
 	arena._rebuild_district_layout()
 
 	# Sprint #7 + #8 (v2.4.0): Cryo HUD/minimap, Gamepad parity, Field Medals + Codex tab, Pause Active Perks, CB-01..CB-10
-	assert(GameData.GAME_VERSION == "2.4.0", "GAME_VERSION must be bumped to 2.4.0")
+	assert(GameData.GAME_VERSION == "2.5.0", "GAME_VERSION must be bumped to 2.5.0")
 	var saved_s7_loc: String = GameData.locale
 	var saved_s7_dist: String = GameData.selected_district
 	GameData.locale = "en"
@@ -2996,6 +3000,117 @@ func _ready() -> void:
 	assert(v24_card != null and not v24_card.is_empty() and v24_card.get_width() == 640 and v24_card.get_height() == 360 and v24_card.save_png_to_buffer().size() > 500, "v2.4.0 Run Card PNG must render valid 640x360 image")
 	arena.hud.hide_end_screen()
 
+	# Sprint #9 (v2.5.0) T1: Cryo Canister, Thermal Shock, 7-recipe Craft Fit & Cyan HUD Slot
+	assert(GameData.GAME_VERSION == "2.5.0" and GameData.BIMS.has("cryo_grenade"), "v2.5.0 must bump GAME_VERSION and register cryo_grenade in BIMS")
+	GameData.run_materials["med_chemicals"] = int(GameData.run_materials.get("med_chemicals", 0)) + 2
+	GameData.run_materials["gunpowder"] = int(GameData.run_materials.get("gunpowder", 0)) + 2
+	GameData.run_gold += 60
+	var pre_cryo_gold: int = GameData.run_gold
+	var pre_cryo_med: int = int(GameData.run_materials["med_chemicals"])
+	assert(GameData.can_craft_cryo_canister() and GameData.craft_cryo_canister(), "craft_cryo_canister should succeed with Med Chem + Powder + 20 Scrap")
+	assert(GameData.equipped_bim == "cryo_grenade" and GameData.bim_charges >= 1 and GameData.bim_charges <= 2, "Crafting Cryo Canister must equip cryo_grenade and fill up to 2 charges")
+	assert(GameData.run_gold == pre_cryo_gold - 20 and int(GameData.run_materials["med_chemicals"]) == pre_cryo_med - 1, "Crafting Cryo Canister must consume 1 Med Chem and 20 Scrap")
+
+	GameData.locale = "en"
+	arena.hud.update_bim("cryo_grenade", 2, 2)
+	assert("CRYO" in arena.hud.tool_slot_lbl.text, "HUD tool slot must display CRYO for cryo_grenade in EN")
+	GameData.locale = "vi"
+	arena.hud.update_bim("cryo_grenade", 2, 2)
+	assert("BĂNG" in arena.hud.tool_slot_lbl.text, "HUD tool slot must display BĂNG for cryo_grenade in VI")
+	GameData.locale = "en"
+
+	var z_burn_shatter: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	z_burn_shatter.global_position = arena.player.global_position + Vector2(96.0, 0.0)
+	arena.world_layer.add_child(z_burn_shatter)
+	z_burn_shatter.setup("walker", 1, 0)
+	z_burn_shatter.max_hp = 500.0
+	z_burn_shatter.hp = 500.0
+	z_burn_shatter.apply_burn(3.0, 6.0)
+	assert(z_burn_shatter.burn_timer > 0.0, "Target zombie must have burn_timer > 0 before Thermal Shock test")
+	var z_cryo_immune: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	z_cryo_immune.global_position = arena.player.global_position + Vector2(110.0, 0.0)
+	arena.world_layer.add_child(z_cryo_immune)
+	z_cryo_immune.setup("cryo_boss", 1, 0)
+	var cryo_bomb: BimBomb = preload("res://scripts/bim_bomb.gd").new()
+	cryo_bomb.bim_type = "cryo_grenade"
+	cryo_bomb.damage = 55.0
+	cryo_bomb.blast_radius = 155.0
+	cryo_bomb.global_position = z_burn_shatter.global_position
+	cryo_bomb.target_pos = z_burn_shatter.global_position
+	arena.world_layer.add_child(cryo_bomb)
+	cryo_bomb._detonate()
+	assert(z_burn_shatter.emp_slow_timer >= 3.0, "Cryo Canister must apply cryo/emp slow to walkers")
+	assert(is_equal_approx(z_cryo_immune.emp_slow_timer, 0.0), "Cryo Canister must not apply EMP/frost slow to Cryo-Stalker boss")
+	assert(is_equal_approx(z_burn_shatter.burn_timer, 0.0), "Thermal Shock must extinguish burn_timer upon shatter")
+	assert(500.0 - z_burn_shatter.hp >= 99.0, "Thermal Shock must deal 55 base + 45 shatter bonus DMG (dealt %.1f)" % (500.0 - z_burn_shatter.hp))
+	z_burn_shatter.remove_from_group("zombies")
+	z_burn_shatter.queue_free()
+	z_cryo_immune.remove_from_group("zombies")
+	z_cryo_immune.queue_free()
+
+	for check_loc: String in ["en", "vi"]:
+		GameData.locale = check_loc
+		arena.wave_shop.open_shop()
+		arena.wave_shop.open_craft_panel()
+		await get_tree().process_frame
+		assert(arena.wave_shop.craft_recipe_btns.size() == 7, "Safehouse crafting must expose 7 recipes including Cryo Canister")
+		assert(arena.wave_shop.craft_panel.get_global_rect().end.y <= 540.0, "7-recipe craft_panel must stay inside 960x540 in %s (end.y=%.1f)" % [check_loc, arena.wave_shop.craft_panel.get_global_rect().end.y])
+		arena.wave_shop.craft_panel.visible = false
+		arena.wave_shop.visible = false
+		get_tree().paused = false
+	GameData.locale = "en"
+
+	# Sprint #9 (v2.5.0) T2: Operator Mastery Ranks (I-V), Persistence, Lobby/Codex & Run Card V2.5.0
+	GameData.operator_stats["pyro"] = {"kills": 0, "best_wave": 0, "extractions": 0}
+	assert(GameData.get_operator_mastery_rank("pyro") == 0 and GameData.get_operator_rank_label("pyro") == "", "Zero stats must yield Rank 0 empty label")
+	GameData.operator_stats["pyro"] = {"kills": 120, "best_wave": 12, "extractions": 1}
+	assert(GameData.get_operator_mastery_rank("pyro") == 5 and GameData.get_operator_rank_label("pyro") == "V", "120 kills + Wave 12 + 1 extraction must yield Rank 5 ('V')")
+	GameData.save_game()
+	GameData.operator_stats.clear()
+	GameData.load_save()
+	assert(GameData.get_operator_mastery_rank("pyro") == 5, "Operator Mastery stats must persist across save_game/load_save")
+
+	var prev_lobby_op: String = GameData.selected_operator
+	GameData.selected_operator = "pyro"
+	arena.lobby._refresh()
+	await get_tree().process_frame
+	assert("[R V]" in arena.lobby.op_buttons["pyro"].text and arena.lobby.deploy_btn.get_global_rect().end.y <= 540.0, "TitleLobby must display [R V] Mastery badge cleanly inside 960x540")
+	arena.lobby.story_modal.show_intel_codex(true, "arsenal")
+	var found_op_row: bool = false
+	for btn_child in arena.lobby.story_modal.codex_list.get_children():
+		if btn_child is Button and "R V" in (btn_child as Button).text:
+			found_op_row = true
+			break
+	assert(found_op_row, "Arsenal & Crew Codex tab must include Career Operator Mastery entries")
+	arena.lobby.story_modal._close()
+	arena.hud.show_end_screen(true, false)
+	var pyro_ranked_card: Image = arena.hud._build_run_card_image()
+	assert(pyro_ranked_card != null and not pyro_ranked_card.is_empty() and pyro_ranked_card.get_width() == 640 and pyro_ranked_card.get_height() == 360, "v2.5.0 Run Card PNG must render cleanly with ranked operator & medals")
+	arena.hud.hide_end_screen()
+	GameData.selected_operator = prev_lobby_op
+
+	# Sprint #9 (v2.5.0) T3: Pause Accessibility Toggles, Edge-Safe HUD & Persistence
+	GameData.set_screen_shake_enabled(false)
+	arena.shake_strength = 0.0
+	arena.add_screen_shake(14.0)
+	assert(is_equal_approx(arena.shake_strength, 0.0), "Disabling screen_shake_enabled must suppress arena.shake_strength")
+	GameData.set_damage_numbers_enabled(false)
+	GameData.screen_shake_enabled = true
+	GameData.damage_numbers_enabled = true
+	GameData.load_save()
+	assert(not GameData.screen_shake_enabled and not GameData.damage_numbers_enabled, "Pause accessibility toggles must persist across save_game/load_save")
+
+	for check_loc: String in ["en", "vi"]:
+		GameData.locale = check_loc
+		get_tree().paused = true
+		arena.hud.set_pause_menu_visible(true)
+		await get_tree().process_frame
+		assert(arena.hud.pause_shake_btn.visible and arena.hud.pause_dmg_btn.visible, "Pause menu must show screen shake and damage numbers toggles in %s" % check_loc)
+		assert(arena.hud.pause_overlay.get_global_rect().end.y <= 536.0 and arena.hud.pause_controls_lbl.get_global_rect().end.y <= 536.0, "Pause menu with toggles must fit inside 960x540 in %s (end.y=%.1f)" % [check_loc, arena.hud.pause_overlay.get_global_rect().end.y])
+		arena.hud.set_pause_menu_visible(false)
+		get_tree().paused = false
+	GameData.locale = "en"
+
 	arena.spawn_boss_slam_vfx(Vector2(0.0, 60.0), 120.0, Color("#22D3EE"), true)
 	arena.spawn_blood_decal(Vector2.ZERO, Vector2.RIGHT)
 	assert(not arena._boss_craters.is_empty() and not arena._blood_decals.is_empty(), "Craters and blood decals should exist prior to cleanup")
@@ -3024,6 +3139,9 @@ func _ready() -> void:
 	GameData.total_kills = saved_total_kills_global
 	GameData.best_wave = saved_best_wave_global
 	GameData.zombie_kills_by_kind = saved_zk_global
+	GameData.operator_stats = saved_operator_stats
+	GameData.screen_shake_enabled = saved_shake_pref
+	GameData.damage_numbers_enabled = saved_dmg_pref
 	GameData.save_game()
 	arena.queue_free()
 	await get_tree().process_frame

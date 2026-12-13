@@ -665,6 +665,9 @@ func _render_arsenal() -> void:
 		{"id": "kuro", "name_en": "CREW: KURO", "name_vi": "ĐỘI: KURO", "desc_en": "+30% melee & throwable power plus +20% scrap scavenge.", "desc_vi": "+30% cận chiến & chất nổ cùng +20% phế liệu.", "col": "#C084FC"},
 	]:
 		entries.append({"kind": "crew", "id": str(sid["id"]), "data": sid})
+	for oid: String in ["swat", "scout", "pyro", "medic"]:
+		var op_d: Dictionary = GameData.OPERATORS[oid] as Dictionary
+		entries.append({"kind": "operator", "id": oid, "data": op_d})
 	_selected_arsenal_idx = clampi(_selected_arsenal_idx, 0, maxi(0, entries.size() - 1))
 	for i in range(entries.size()):
 		var item := entries[i]
@@ -676,11 +679,15 @@ func _render_arsenal() -> void:
 		if item["kind"] == "weapon":
 			var w: Dictionary = item["data"]
 			btn.text = GameData.t(str(w["name_en"]), str(w["name_vi"]))
+		elif item["kind"] == "operator":
+			var op_e: Dictionary = item["data"] as Dictionary
+			var r_lbl: String = GameData.get_operator_rank_label(str(item["id"]))
+			btn.text = "%s%s" % [GameData.t(str(op_e["role_en"]), str(op_e["role_vi"])), (" [R %s]" % r_lbl) if not r_lbl.is_empty() else ""]
 		else:
 			var c: Dictionary = item["data"]
 			btn.text = GameData.t(str(c["name_en"]), str(c["name_vi"]))
 		var sel := (i == _selected_arsenal_idx)
-		var col := UITheme.GREEN if item["kind"] == "weapon" else Color(str(item["data"]["col"]))
+		var col := UITheme.GREEN if item["kind"] == "weapon" else (UITheme.AMBER if item["kind"] == "operator" else Color(str(item["data"]["col"])))
 		UITheme.style_button(btn, Color("#1E293B") if sel else UITheme.CARD_BG, col if sel else UITheme.BORDER, col if sel else UITheme.TEXT)
 		_style_codex_list_button(btn)
 		var cap_i := i
@@ -711,6 +718,29 @@ func _render_arsenal() -> void:
 		if is_instance_valid(codex_portrait):
 			var wtex_p := str(w.get("texture", ""))
 			codex_portrait.texture = load(wtex_p) if ResourceLoader.exists(wtex_p) else UITheme.get_codec_portrait("swat")
+			codex_portrait.modulate = Color.WHITE
+	elif sel_item["kind"] == "operator":
+		var oid: String = str(sel_item["id"])
+		var op_d: Dictionary = sel_item["data"] as Dictionary
+		var st: Dictionary = GameData.ensure_operator_stats(oid)
+		var op_rank_i: int = GameData.get_operator_mastery_rank(oid)
+		var op_rank_s: String = GameData.get_operator_rank_label(oid)
+		var rank_tag: String = ("RANK " + op_rank_s) if op_rank_i > 0 else GameData.t("UNRANKED", "CHƯA XẾP")
+		codex_detail_title.text = "%s (%s)" % [str(op_d.get("name", oid.to_upper())).to_upper(), rank_tag]
+		codex_detail_title.add_theme_color_override("font_color", UITheme.AMBER)
+		codex_detail_body.text = GameData.t(
+			"%s\nCAREER: RANK %d/5  |  KILLS: %d  |  BEST WAVE: %d  |  EXTRACTIONS: %d",
+			"%s\nTHÀNH TÍCH: HẠNG %d/5  |  DIỆT: %d  |  ĐỢT CAO NHẤT: %d  |  THOÁT HIỂM: %d"
+		) % [
+			GameData.t(str(op_d["desc_en"]), str(op_d["desc_vi"])),
+			op_rank_i,
+			int(st.get("kills", 0)),
+			int(st.get("best_wave", 0)),
+			int(st.get("extractions", 0)),
+		]
+		_set_codex_portrait_style(UITheme.AMBER, false)
+		if is_instance_valid(codex_portrait):
+			codex_portrait.texture = UITheme.get_codec_portrait(oid)
 			codex_portrait.modulate = Color.WHITE
 	else:
 		var c: Dictionary = sel_item["data"]

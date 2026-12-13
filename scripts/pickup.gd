@@ -112,8 +112,10 @@ func _apply_visual() -> void:
 			sprite.texture = load("res://assets/textures/" + texture_path)
 			sprite.scale = Vector2(0.55, 0.55)
 		"bim":
-			var throwable_texture := "molotov.png" if bim_id == "molotov" else "frag_grenade.png"
+			var throwable_texture := "molotov.png" if bim_id == "molotov" else ("firecracker.png" if bim_id == "firecracker" else "frag_grenade.png")
 			sprite.texture = load("res://assets/textures/" + throwable_texture)
+			if bim_id == "cryo_grenade":
+				sprite.modulate = Color("#22D3EE")
 			sprite.scale = Vector2(0.6, 0.6)
 		"antibiotics":
 			sprite.texture = load("res://assets/textures/medkit_food.png")
@@ -136,7 +138,7 @@ func _draw() -> void:
 		if kind == "weapon":
 			col = UITheme.TIER_COLORS[clampi(weapon_tier - 1, 0, 3)]
 		elif kind == "bim":
-			col = UITheme.CRIMSON
+			col = Color("#22D3EE") if bim_id == "cryo_grenade" else UITheme.CRIMSON
 		draw_circle(Vector2(0, 6), 13.0, Color(col.r, col.g, col.b, 0.08))
 		draw_arc(Vector2(0, 6), 13.0, 0.0, TAU, 18, Color(col.r, col.g, col.b, 0.32), 1.2)
 

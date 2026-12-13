@@ -1846,6 +1846,23 @@ func _apply_qa_visual_state() -> void:
 			s12_w.enter_chase(player.global_position, false)
 			spawn_boss_slam_vfx(cboss.global_position, 165.0, Color("#22D3EE"), true)
 			_sync_boss_and_nav_hud()
+		"codex_medals":
+			for sample_mid: String in ["first_blood", "barricade_eng", "cryo_hunter"]:
+				if not (sample_mid in GameData.unlocked_medals):
+					GameData.unlocked_medals.append(sample_mid)
+			get_tree().paused = true
+			if is_instance_valid(lobby) and is_instance_valid(lobby.story_modal):
+				lobby.story_modal.show_intel_codex(false, "medals")
+		"pause_perks":
+			GameData.grant_perk("shockwave_stomp")
+			GameData.grant_perk("incendiary_rounds")
+			GameData.grant_perk("ricochet_slugs")
+			GameData.equipped_bim = "cryo_grenade"
+			GameData.bim_charges = 2
+			GameData.bim_max_charges = 2
+			GameData.emit_signal("bim_updated", GameData.equipped_bim, GameData.bim_charges, GameData.bim_max_charges)
+			get_tree().paused = true
+			hud.set_pause_menu_visible(true)
 
 func _spawn_demo_zombie(kind: String, pos: Vector2) -> Zombie:
 	var z: Zombie = ZOMBIE_SCENE.instantiate() as Zombie
@@ -3317,9 +3334,13 @@ func _spawn_rescue_survivors() -> void:
 		existing_ids[sid] = true
 
 func add_screen_shake(amount: float) -> void:
+	if not GameData.screen_shake_enabled:
+		return
 	shake_strength = maxf(shake_strength, amount)
 
 func add_camera_recoil(kick: Vector2) -> void:
+	if not GameData.screen_shake_enabled:
+		return
 	cam_recoil += kick
 
 func spawn_boss_slam_vfx(pos: Vector2, radius: float, ring_col: Color, is_cryo: bool = false) -> void:

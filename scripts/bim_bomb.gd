@@ -1,7 +1,7 @@
 class_name BimBomb
 extends Node2D
 
-## Grounded throwables: Molotov fire zone, nail-bomb shrapnel, and a silent firecracker decoy.
+## Grounded throwables: Molotov fire zone, nail-bomb shrapnel, firecracker decoy, and Cryo Canister.
 
 var bim_type: String = "molotov"
 var target_pos: Vector2 = Vector2.ZERO
@@ -24,7 +24,7 @@ func _ready() -> void:
 	elif bim_type == "nail_bomb":
 		_flight_dur = 0.34
 		_fuse = 0.25
-	elif bim_type == "molotov":
+	elif bim_type == "molotov" or bim_type == "cryo_grenade":
 		_flight_dur = 0.34
 		_fuse = 0.0
 
@@ -38,7 +38,7 @@ func _physics_process(delta: float) -> void:
 			_flight_t = 1.0
 			_landed = true
 			global_position = target_pos
-			if bim_type == "firecracker" or bim_type == "molotov":
+			if bim_type == "firecracker" or bim_type == "molotov" or bim_type == "cryo_grenade":
 				_detonate()
 				return
 		else:
@@ -57,6 +57,7 @@ func _draw() -> void:
 		"nail_bomb": led_col = Color("#EF4444")
 		"firecracker": led_col = Color("#FACC15")
 		"molotov": led_col = Color("#F97316")
+		"cryo_grenade": led_col = Color("#22D3EE")
 
 	# Blast radius indicator on landing / timer
 	if _landed and bim_type == "nail_bomb":
@@ -93,12 +94,25 @@ func _detonate() -> void:
 
 	# Damage all zombies & crates in blast_radius
 	var kills_before := GameData.run_kills
+	var shatter_popups: int = 0
 	for z in get_tree().get_nodes_in_group("zombies"):
 		if is_instance_valid(z) and z.global_position.distance_to(global_position) <= blast_radius:
 			if z.has_method("take_damage"):
-				z.take_damage(damage, global_position, true)
+				var was_burning: bool = bim_type == "cryo_grenade" and z.get("burn_timer") != null and float(z.get("burn_timer")) > 0.0
+				z.take_damage(damage, global_position, true, 140.0, 1, true)
 				if bim_type == "nail_bomb":
 					_apply_bleed(z, scene)
+				elif bim_type == "cryo_grenade":
+					if is_instance_valid(z) and not bool(z.get("is_dead")):
+						if str(z.get("kind")) != "cryo_boss" and z.has_method("apply_emp_slow"):
+							z.apply_emp_slow(3.5)
+						if was_burning:
+							var shatter_bonus: float = 45.0 * float(GameData.run_bonuses.get("throwable_mult", 1.0))
+							z.set("burn_timer", 0.0)
+							z.take_damage(shatter_bonus, global_position, true, 140.0, 99, true)
+							if shatter_popups < 3:
+								shatter_popups += 1
+								FloatingText.spawn(z.global_position + Vector2(0.0, -34.0), GameData.t("SHATTER!", "VỠ BĂNG!"), Color("#22D3EE"), 15)
 
 	for c in get_tree().get_nodes_in_group("crates"):
 		if is_instance_valid(c) and c.global_position.distance_to(global_position) <= blast_radius:
@@ -115,7 +129,7 @@ func _detonate() -> void:
 			var a := (TAU / 24.0) * float(i)
 			pts.append(Vector2.from_angle(a) * blast_radius)
 		ring.polygon = pts
-		ring.color = Color(1.0, 0.45, 0.12, 0.55)
+		ring.color = Color(0.13, 0.83, 0.93, 0.58) if bim_type == "cryo_grenade" else Color(1.0, 0.45, 0.12, 0.55)
 		ring.global_position = global_position
 		ring.scale = Vector2(0.2, 0.2)
 		ring.z_index = 9
@@ -127,6 +141,8 @@ func _detonate() -> void:
 
 		if bim_type == "molotov":
 			_spawn_napalm_zone(scene)
+		elif bim_type == "cryo_grenade":
+			_spawn_cryo_zone(scene)
 
 	queue_free()
 
@@ -207,7 +223,7 @@ func _apply_bleed(zombie: Node, scene: Node) -> void:
 		var timer := scene.get_tree().create_timer(0.65 * float(tick + 1))
 		timer.timeout.connect(func():
 			if is_instance_valid(zombie) and zombie.has_method("take_damage"):
-				zombie.take_damage(damage * 0.12, global_position, false)
+				zombie.take_damage(damage * 0.12, global_position, false, 140.0, 99, true)
 		)
 
 func _spawn_napalm_zone(scene: Node) -> void:
@@ -251,9 +267,38 @@ func _spawn_napalm_zone(scene: Node) -> void:
 					if z.has_method("apply_burn"):
 						z.apply_burn(3.0, maxf(12.0, damage * 0.40))
 					if z.has_method("take_damage"):
-						z.take_damage(damage * 0.28, zone.global_position, false)
+						z.take_damage(damage * 0.28, zone.global_position, false, 140.0, 99, true)
 		)
 	var tw := zone.create_tween()
 	tw.tween_interval(2.8)
 	tw.tween_property(zone, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(zone.queue_free)
+
+func _spawn_cryo_zone(scene: Node) -> void:
+	var zone := Node2D.new()
+	zone.global_position = global_position
+	zone.z_index = -2
+	var frost_path: String = "res://assets/textures/env/decal_cryo_frost.png"
+	if ResourceLoader.exists(frost_path):
+		var decal := Sprite2D.new()
+		decal.texture = UITheme.load_lit_texture(frost_path)
+		decal.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		var tex_sz: float = maxf(1.0, float(decal.texture.get_width())) if decal.texture else 64.0
+		var target_scale: float = (blast_radius * 1.45) / tex_sz
+		decal.scale = Vector2(target_scale, target_scale)
+		decal.modulate = Color(0.78, 0.96, 1.0, 0.72)
+		zone.add_child(decal)
+	else:
+		var frost := Polygon2D.new()
+		var fpts := PackedVector2Array()
+		for i in range(20):
+			var a := (TAU / 20.0) * float(i)
+			fpts.append(Vector2.from_angle(a) * (blast_radius * 0.78))
+		frost.polygon = fpts
+		frost.color = Color(0.13, 0.83, 0.93, 0.36)
+		zone.add_child(frost)
+	scene.add_child(zone)
+	var tw := zone.create_tween()
+	tw.tween_interval(3.0)
+	tw.tween_property(zone, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(zone.queue_free)

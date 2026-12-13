@@ -247,7 +247,8 @@ func _build_ui() -> void:
 		btn.add_theme_constant_override("icon_max_width", 36)
 		btn.custom_minimum_size = Vector2(0, 40)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.add_theme_font_size_override("font_size", 15)
+		btn.clip_text = true
+		btn.add_theme_font_size_override("font_size", 14)
 		btn.pressed.connect(func():
 			SoundFX.play("click")
 			GameData.selected_operator = op_id
@@ -1363,7 +1364,8 @@ func _refresh() -> void:
 			"pyro": GameData.t("PYRO", "HỎA LỰC"),
 			"medic": GameData.t("MEDIC", "QUÂN Y")
 		}
-		btn.text = op_names[op_id]
+		var rank_lbl: String = GameData.get_operator_rank_label(str(op_id))
+		btn.text = "%s [R %s]" % [op_names[op_id], rank_lbl] if not rank_lbl.is_empty() else str(op_names[op_id])
 		UITheme.style_button(
 			btn,
 			Color("#1E293B") if selected else UITheme.CARD_BG,
@@ -1388,7 +1390,9 @@ func _refresh() -> void:
 		op_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		op_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		op_portrait.texture = load(op["texture"])
-	op_role_lbl.text = GameData.t(op["role_en"], op["role_vi"])
+	var op_rank_lbl: String = GameData.get_operator_rank_label(GameData.selected_operator)
+	var rank_suffix: String = GameData.t(" • RANK %s" % op_rank_lbl, " • HẠNG %s" % op_rank_lbl) if not op_rank_lbl.is_empty() else ""
+	op_role_lbl.text = "%s%s" % [GameData.t(op["role_en"], op["role_vi"]), rank_suffix]
 	op_stats_lbl.text = GameData.t(op["desc_en"], op["desc_vi"])
 	op_stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	op_stats_lbl.custom_minimum_size.y = 38.0

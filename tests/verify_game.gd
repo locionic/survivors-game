@@ -110,6 +110,8 @@ func _ready() -> void:
 	var saved_total_shocks_global: int = GameData.total_thermal_shocks
 	var saved_total_elites_global: int = GameData.total_elites_slain
 	var saved_run_elites_global: int = GameData.run_elites_slain
+	var saved_total_traps_global: int = GameData.total_traps_triggered
+	var saved_endless_milestones_global: Array[int] = GameData._endless_milestones_awarded.duplicate()
 	var saved_unlocked_intel_global: Array[String] = GameData.unlocked_intel_logs.duplicate()
 	var saved_night_cond_global: String = GameData.active_night_condition
 	GameData._normalize_operator_stats(null)
@@ -2527,7 +2529,7 @@ func _ready() -> void:
 	arena._rebuild_district_layout()
 
 	# Sprint #7 + #8 (v2.4.0+): Cryo HUD/minimap, Gamepad parity, Field Medals + Codex tab, Pause Active Perks, CB-01..CB-10
-	assert(GameData.GAME_VERSION == "2.10.0", "GAME_VERSION must be bumped to 2.10.0")
+	assert(GameData.GAME_VERSION == "2.11.0", "GAME_VERSION must be bumped to 2.11.0")
 	var saved_s7_loc: String = GameData.locale
 	var saved_s7_dist: String = GameData.selected_district
 	GameData.locale = "en"
@@ -2616,7 +2618,7 @@ func _ready() -> void:
 	GameData.active_perks = saved_s7_perks
 
 	# T3: Field Medals (career medals, tiered rewards, idempotency, persistence, toast & 5th Codex tab bounds)
-	assert(GameData.FIELD_MEDALS.size() == 14, "FIELD_MEDALS must define all 14 career medals")
+	assert(GameData.FIELD_MEDALS.size() == 15, "FIELD_MEDALS must define all 15 career medals")
 	var saved_m_kills: int = GameData.total_kills
 	var saved_m_barricades: int = GameData.total_barricades_built
 	var saved_m_rescued: Dictionary = GameData.rescued_survivors.duplicate(true)
@@ -2630,6 +2632,7 @@ func _ready() -> void:
 	var saved_m_tot_bounties: int = GameData.total_bounties_completed
 	var saved_m_tot_shocks: int = GameData.total_thermal_shocks
 	var saved_m_tot_elites: int = GameData.total_elites_slain
+	var saved_m_tot_traps: int = GameData.total_traps_triggered
 	var saved_m_op_stats: Dictionary = GameData.operator_stats.duplicate(true)
 
 	GameData.unlocked_medals.clear()
@@ -2638,6 +2641,7 @@ func _ready() -> void:
 	GameData.total_bounties_completed = 0
 	GameData.total_thermal_shocks = 0
 	GameData.total_elites_slain = 0
+	GameData.total_traps_triggered = 0
 	for m_oid: String in ["swat", "scout", "pyro", "medic"]:
 		GameData.operator_stats[m_oid] = {"kills": 0, "best_wave": 0, "extractions": 0}
 	GameData.rescued_survivors = {"vance": false, "ash": false, "kuro": false}
@@ -2766,6 +2770,7 @@ func _ready() -> void:
 	GameData.total_bounties_completed = saved_m_tot_bounties
 	GameData.total_thermal_shocks = saved_m_tot_shocks
 	GameData.total_elites_slain = saved_m_tot_elites
+	GameData.total_traps_triggered = saved_m_tot_traps
 	GameData.operator_stats = saved_m_op_stats
 
 	for tab_loc in ["en", "vi"]:
@@ -3035,8 +3040,8 @@ func _ready() -> void:
 	assert(v24_card != null and not v24_card.is_empty() and v24_card.get_width() == 640 and v24_card.get_height() == 360 and v24_card.save_png_to_buffer().size() > 500, "v2.4.0 Run Card PNG must render valid 640x360 image")
 	arena.hud.hide_end_screen()
 
-	# Sprint #9 (v2.5.0+) T1: Cryo Canister, Thermal Shock, 7-recipe Craft Fit & Cyan HUD Slot
-	assert(GameData.GAME_VERSION == "2.10.0" and GameData.BIMS.has("cryo_grenade"), "v2.10.0 must bump GAME_VERSION and register cryo_grenade in BIMS")
+	# Sprint #9 (v2.5.0+) T1: Cryo Canister, Thermal Shock, Craft Fit & Cyan HUD Slot
+	assert(GameData.GAME_VERSION == "2.11.0" and GameData.BIMS.has("cryo_grenade"), "v2.11.0 must bump GAME_VERSION and register cryo_grenade in BIMS")
 	GameData.run_materials["med_chemicals"] = int(GameData.run_materials.get("med_chemicals", 0)) + 2
 	GameData.run_materials["gunpowder"] = int(GameData.run_materials.get("gunpowder", 0)) + 2
 	GameData.run_gold += 60
@@ -3088,7 +3093,7 @@ func _ready() -> void:
 		arena.wave_shop.open_shop()
 		arena.wave_shop.open_craft_panel()
 		await get_tree().process_frame
-		assert(arena.wave_shop.craft_recipe_btns.size() == 7, "Safehouse crafting must expose 7 recipes including Cryo Canister")
+		assert(arena.wave_shop.craft_recipe_btns.size() == 8, "Safehouse crafting must expose 8 recipes including Cryo Canister and Arc Mine")
 		assert(arena.wave_shop.craft_panel.get_global_rect().end.y <= 540.0, "7-recipe craft_panel must stay inside 960x540 in %s (end.y=%.1f)" % [check_loc, arena.wave_shop.craft_panel.get_global_rect().end.y])
 		arena.wave_shop.craft_panel.visible = false
 		arena.wave_shop.visible = false
@@ -3147,7 +3152,7 @@ func _ready() -> void:
 	GameData.locale = "en"
 
 	# Sprint #10 (v2.6.0+): Mastery Passives, Dynamic Wave Bounties, Cryo Resonance & Tactical Salvage, Explosive Parity, Sector 9 Dilemmas & Layout Bounds
-	assert(GameData.GAME_VERSION == "2.10.0", "Sprint #10+: GAME_VERSION must be 2.10.0")
+	assert(GameData.GAME_VERSION == "2.11.0", "Sprint #10+: GAME_VERSION must be 2.11.0")
 	assert(GameData.SYNERGY_PERKS.size() == 16, "Sprint #10+: SYNERGY_PERKS must include cryo_shatter, scavenger_surge, emergency_shield & quick_hands (16 total)")
 	assert(not GameData.get_perk_data("cryo_shatter").is_empty() and not GameData.get_perk_data("scavenger_surge").is_empty(), "Sprint #10: cryo_shatter and scavenger_surge must exist in SYNERGY_PERKS")
 
@@ -3242,7 +3247,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 
 	# (b) Dynamic Wave Tactical Bounties + HUD update_bounty() visibility & width <= 196px
-	assert(GameData.WAVE_BOUNTIES.size() == 6, "Sprint #10+ (b): WAVE_BOUNTIES must define 6 contracts")
+	assert(GameData.WAVE_BOUNTIES.size() == 7, "Sprint #10+ (b): WAVE_BOUNTIES must define 7 contracts")
 	var w1_bounty: Dictionary = GameData.roll_wave_bounty(1)
 	assert(w1_bounty.is_empty() and GameData.active_bounty.is_empty(), "Sprint #10 (b): Wave 1 roll_wave_bounty must return empty dict")
 	arena.hud.update_bounty(GameData.active_bounty)
@@ -3430,8 +3435,8 @@ func _ready() -> void:
 	GameData.roll_wave_bounty(1)
 
 	# Sprint #11 (v2.7.0+): Dynamic Night Weather Events, Career Field Medals, Cryo/Vampiric Modifiers & Layout Bounds
-	assert(GameData.GAME_VERSION == "2.10.0", "Sprint #11+: GAME_VERSION must be 2.10.0")
-	assert(GameData.FIELD_MEDALS.size() == 14, "Sprint #11+: FIELD_MEDALS must define 14 career medals")
+	assert(GameData.GAME_VERSION == "2.11.0", "Sprint #11+: GAME_VERSION must be 2.11.0")
+	assert(GameData.FIELD_MEDALS.size() == 15, "Sprint #11+: FIELD_MEDALS must define 15 career medals")
 	assert(GameData.NIGHT_CONDITIONS.size() == 4, "Sprint #11: NIGHT_CONDITIONS must define 4 weather conditions")
 
 	var s11_saved_daily: bool = GameData.is_daily_outbreak
@@ -3722,11 +3727,11 @@ func _ready() -> void:
 	GameData.run_bonuses = s11_saved_bonuses
 	GameData.equipped_weapons = s11_saved_weapons
 
-	# Sprint #12 (v2.8.0+): Elite Variants, 6th Safehouse Upgrade, 5th Mutator, 6th Bounty, Full Melee Modifier Parity & Daytime Weather Guard
-	assert(GameData.GAME_VERSION == "2.10.0", "Sprint #12+: GAME_VERSION must be 2.10.0")
+	# Sprint #12 (v2.8.0+): Elite Variants, 6th Safehouse Upgrade, 5th Mutator, Wave Bounties, Full Melee Modifier Parity & Daytime Weather Guard
+	assert(GameData.GAME_VERSION == "2.11.0", "Sprint #12+: GAME_VERSION must be 2.11.0")
 	assert(GameData.SAFEHOUSE_UPGRADES.size() == 6, "Sprint #12: SAFEHOUSE_UPGRADES must define 6 upgrades")
 	assert(GameData.RUN_MUTATORS.size() == 5, "Sprint #12: RUN_MUTATORS must define 5 mutators")
-	assert(GameData.WAVE_BOUNTIES.size() == 6, "Sprint #12: WAVE_BOUNTIES must define 6 contracts")
+	assert(GameData.WAVE_BOUNTIES.size() == 7, "Sprint #12+: WAVE_BOUNTIES must define 7 contracts")
 
 	var s12_saved_elites: int = GameData.total_elites_slain
 	var s12_saved_camp: Dictionary = GameData.camp_upgrades.duplicate(true)
@@ -4010,11 +4015,11 @@ func _ready() -> void:
 	GameData.run_bonuses = s12_saved_bonuses
 	GameData.selected_district = s12_saved_dist
 
-	# Sprint #13 (v2.9.0+): Elite Affixes & Radar Tracking, 16 Synergy Perks, 11 Shop Gear, 14 Medals, 10 Intel Logs & Post-Run Telemetry
-	assert(GameData.GAME_VERSION == "2.10.0", "Sprint #13+: GAME_VERSION must be 2.10.0")
+	# Sprint #13 (v2.9.0+): Elite Affixes & Radar Tracking, 16 Synergy Perks, 11 Shop Gear, Career Medals, 10 Intel Logs & Post-Run Telemetry
+	assert(GameData.GAME_VERSION == "2.11.0", "Sprint #13+: GAME_VERSION must be 2.11.0")
 	assert(GameData.SYNERGY_PERKS.size() == 16, "Sprint #13: SYNERGY_PERKS must define 16 perks")
 	assert(GameData.SHOP_ITEMS.size() == 11, "Sprint #13: SHOP_ITEMS must define 11 gear items")
-	assert(GameData.FIELD_MEDALS.size() == 14, "Sprint #13: FIELD_MEDALS must define 14 career medals")
+	assert(GameData.FIELD_MEDALS.size() == 15, "Sprint #13+: FIELD_MEDALS must define 15 career medals")
 	assert(GameData.INTEL_LOGS.size() == 10, "Sprint #13: INTEL_LOGS must define 10 intel logs")
 	assert(not GameData.get_perk_data("emergency_shield").is_empty() and not GameData.get_perk_data("quick_hands").is_empty(), "Sprint #13: emergency_shield and quick_hands must exist in SYNERGY_PERKS")
 
@@ -4269,7 +4274,7 @@ func _ready() -> void:
 				assert(tb_13.get_global_rect().end.x <= s13_tabs_i[ti_13 + 1].get_global_rect().position.x + 1.0, "Sprint #13 (d): StoryModal tabs must not overlap in %s" % s13_loc)
 		arena.lobby.story_modal.show_intel_codex(true, "medals")
 		await get_tree().process_frame
-		assert(arena.lobby.story_modal.codex_list.get_child_count() == 14, "Sprint #13 (d): Medals tab must list all 14 medals in %s (got %d)" % [s13_loc, arena.lobby.story_modal.codex_list.get_child_count()])
+		assert(arena.lobby.story_modal.codex_list.get_child_count() == 15, "Sprint #13+ (d): Medals tab must list all 15 medals in %s (got %d)" % [s13_loc, arena.lobby.story_modal.codex_list.get_child_count()])
 		for ti_13m: int in range(s13_tabs_i.size()):
 			var tb_13m: Button = s13_tabs_i[ti_13m]
 			assert(tb_13m.visible and tb_13m.get_global_rect().end.x <= 860.0, "Sprint #13 (d): StoryModal 5-tab layout (Medals 14) must fit <= 860.0 in %s (btn=%s end.x=%.1f)" % [s13_loc, tb_13m.text, tb_13m.get_global_rect().end.x])
@@ -4299,8 +4304,8 @@ func _ready() -> void:
 	GameData.equipped_weapons = s13_saved_weapons
 	GameData.ammo_reserve = s13_saved_reserve
 
-	# Sprint #14 (v2.10.0): 60 FPS WebGL Optimization — Perf Settings, Daytime Fog Shutdown, Light Culling, Zero-Light Elite Aura & HUD Dirty Guards
-	assert(GameData.GAME_VERSION == "2.10.0", "Sprint #14: GAME_VERSION must be 2.10.0")
+	# Sprint #14 (v2.10.0+): 60 FPS WebGL Optimization — Perf Settings, Daytime Fog Shutdown, Light Culling, Zero-Light Elite Aura & HUD Dirty Guards
+	assert(GameData.GAME_VERSION == "2.11.0", "Sprint #14+: GAME_VERSION must be 2.11.0")
 	var s14_saved_low_fx: bool = GameData.low_fx_mode
 	var s14_saved_fps: bool = GameData.show_fps_counter
 	var s14_saved_tod: float = GameData.time_of_day
@@ -4464,6 +4469,168 @@ func _ready() -> void:
 	GameData.locale = s14_saved_loc
 	GameData.locale_changed.emit(s14_saved_loc)
 
+	# Sprint #15 (v2.11.0): Proximity Arc Mine (5th Throwable), Trap Bounty/Medal, Endless Overdrive Milestones & 8-Recipe Workbench
+	assert(GameData.GAME_VERSION == "2.11.0", "Sprint #15: GAME_VERSION must be 2.11.0")
+	assert(GameData.BIMS.size() == 5 and GameData.BIMS.has("emp_mine"), "Sprint #15: BIMS must define 5 throwables including emp_mine")
+	assert(GameData.WAVE_BOUNTIES.size() == 7, "Sprint #15: WAVE_BOUNTIES must define 7 contracts")
+	assert(GameData.FIELD_MEDALS.size() == 15, "Sprint #15: FIELD_MEDALS must define 15 career medals")
+
+	var s15_saved_traps: int = GameData.total_traps_triggered
+	var s15_saved_medals: Array[String] = GameData.unlocked_medals.duplicate()
+	var s15_saved_meta: int = GameData.meta_scrap
+	var s15_saved_gold: int = GameData.run_gold
+	var s15_saved_bim: String = GameData.equipped_bim
+	var s15_saved_bim_ch: int = GameData.bim_charges
+	var s15_saved_bim_max: int = GameData.bim_max_charges
+	var s15_saved_milestones: Array[int] = GameData._endless_milestones_awarded.duplicate()
+	var s15_saved_mats: Dictionary = GameData.run_materials.duplicate(true)
+	var s15_saved_bounty: Dictionary = GameData.active_bounty.duplicate(true)
+	var s15_saved_run_bounties: int = GameData.run_bounties_completed
+	var s15_saved_tot_bounties: int = GameData.total_bounties_completed
+	var s15_saved_loc: String = GameData.locale
+	var s15_saved_daily: bool = GameData.is_daily_outbreak
+
+	# (a) can_craft_emp_mine() / craft_emp_mine() + BimBomb ("emp_mine") arming, 64px proximity trigger, damage/knockdown/EMP slow & record_trap_trigger()
+	GameData.run_materials["gun_parts"] = 0
+	GameData.run_materials["gunpowder"] = 0
+	GameData.run_gold = 10
+	assert(not GameData.can_craft_emp_mine(), "Sprint #15 (a): can_craft_emp_mine must return false when lacking scrap or materials")
+	GameData.run_materials["gun_parts"] = 2
+	GameData.run_materials["gunpowder"] = 2
+	GameData.run_gold = 60
+	assert(GameData.can_craft_emp_mine() and GameData.craft_emp_mine(), "Sprint #15 (a): craft_emp_mine must succeed with 1 gun_parts, 1 gunpowder & 24 scrap")
+	assert(GameData.equipped_bim == "emp_mine" and GameData.bim_charges >= 1 and GameData.run_gold == 36, "Sprint #15 (a): craft_emp_mine must equip emp_mine and deduct 24 scrap")
+	assert(int(GameData.run_materials.get("gun_parts", 0)) == 1 and int(GameData.run_materials.get("gunpowder", 0)) == 1, "Sprint #15 (a): craft_emp_mine must consume 1 gun_parts and 1 gunpowder")
+
+	GameData.total_traps_triggered = 0
+	GameData.unlocked_medals.erase("trap_master")
+	var s15_mine: BimBomb = preload("res://scripts/bim_bomb.gd").new()
+	s15_mine.bim_type = "emp_mine"
+	s15_mine.damage = 95.0
+	s15_mine.blast_radius = 150.0
+	var s15_mine_pos: Vector2 = arena.player.global_position + Vector2(180.0, 0.0)
+	s15_mine.global_position = arena.player.global_position
+	s15_mine.target_pos = s15_mine_pos
+	arena.world_layer.add_child(s15_mine)
+	assert(not s15_mine._armed, "Sprint #15 (a): emp_mine must start unarmed in flight")
+	s15_mine._physics_process(0.35)
+	assert(s15_mine._landed and not s15_mine._armed, "Sprint #15 (a): emp_mine must land unarmed before 0.45s arm delay completes")
+	s15_mine._physics_process(0.50)
+	assert(s15_mine._armed and not s15_mine._detonated, "Sprint #15 (a): emp_mine must arm cleanly after 0.45s")
+
+	var s15_z_walker: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	s15_z_walker.global_position = s15_mine_pos + Vector2(48.0, 0.0)
+	arena.world_layer.add_child(s15_z_walker)
+	s15_z_walker.setup("walker", 1, 0)
+	s15_z_walker.max_hp = 500.0
+	s15_z_walker.hp = 500.0
+	s15_z_walker.emp_slow_timer = 0.0
+	var s15_z_cboss: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	s15_z_cboss.global_position = s15_mine_pos + Vector2(-95.0, 0.0)
+	arena.world_layer.add_child(s15_z_cboss)
+	s15_z_cboss.setup("cryo_boss", 1, 0)
+	s15_z_cboss.max_hp = 1500.0
+	s15_z_cboss.hp = 1500.0
+	s15_z_cboss.emp_slow_timer = 0.0
+	s15_mine._physics_process(0.05)
+	assert(s15_mine._detonated, "Sprint #15 (a): armed emp_mine must trigger when a live zombie enters 64px proximity")
+	assert(500.0 - s15_z_walker.hp >= 94.0 and s15_z_walker.is_knocked_down and s15_z_walker.emp_slow_timer >= 3.0, "Sprint #15 (a): emp_mine blast must deal >= 95 DMG, knockdown, and 3.5s EMP slow to walker (dmg=%.1f, slow=%.2f)" % [500.0 - s15_z_walker.hp, s15_z_walker.emp_slow_timer])
+	assert(1500.0 - s15_z_cboss.hp >= 94.0 and is_equal_approx(s15_z_cboss.emp_slow_timer, 0.0), "Sprint #15 (a): emp_mine must bypass cryo_boss Frost Armor (is_explosive) without slowing cryo_boss")
+	assert(GameData.total_traps_triggered == 1, "Sprint #15 (a): emp_mine detonation hitting >= 1 zombie must call record_trap_trigger()")
+	for s15_zn: Zombie in [s15_z_walker, s15_z_cboss]:
+		if is_instance_valid(s15_zn):
+			s15_zn.remove_from_group("zombies")
+			s15_zn.queue_free()
+
+	# (b) trap_specialist bounty (2 triggers) & trap_master medal (5 triggers -> +40 Meta Scrap) + persistence
+	GameData.total_traps_triggered = 0
+	GameData.unlocked_medals.erase("trap_master")
+	GameData.roll_wave_bounty(2, "trap_specialist")
+	assert(str(GameData.active_bounty.get("id", "")) == "trap_specialist" and int(GameData.active_bounty.get("target", 0)) == 2, "Sprint #15 (b): trap_specialist bounty must initialize with target=2")
+	var s15_pre_b_meta: int = GameData.meta_scrap
+	GameData.record_trap_trigger()
+	assert(int(GameData.active_bounty.get("progress", 0)) == 1 and not bool(GameData.active_bounty.get("completed", true)), "Sprint #15 (b): 1st trap trigger must advance trap_specialist to 1/2")
+	GameData.record_trap_trigger()
+	assert(bool(GameData.active_bounty.get("completed", false)) and GameData.meta_scrap >= s15_pre_b_meta + 15, "Sprint #15 (b): 2nd trap trigger must complete trap_specialist and award +15 Meta Scrap")
+	GameData.roll_wave_bounty(1)
+	GameData.record_trap_trigger()
+	GameData.record_trap_trigger()
+	assert(GameData.total_traps_triggered == 4 and not ("trap_master" in GameData.unlocked_medals), "Sprint #15 (b): trap_master medal must stay locked at 4 triggers")
+	var s15_pre_tm_meta: int = GameData.meta_scrap
+	GameData.record_trap_trigger()
+	assert(GameData.total_traps_triggered == 5 and ("trap_master" in GameData.unlocked_medals) and GameData.meta_scrap >= s15_pre_tm_meta + 40, "Sprint #15 (b): 5th trap trigger must unlock trap_master and award +40 Meta Scrap")
+	GameData.save_game()
+	GameData.total_traps_triggered = 0
+	GameData.unlocked_medals.clear()
+	GameData.load_save()
+	assert(GameData.total_traps_triggered == 5 and ("trap_master" in GameData.unlocked_medals), "Sprint #15 (b): total_traps_triggered and trap_master must persist across save/load")
+
+	# (c) award_endless_milestone(12/15/20) one-shot payouts (15/25/40) & start_new_run() reset
+	GameData._endless_milestones_awarded.clear()
+	var s15_ms_meta0: int = GameData.meta_scrap
+	assert(GameData.award_endless_milestone(13) == 0, "Sprint #15 (c): non-milestone wave must return 0")
+	assert(GameData.award_endless_milestone(12) == 15 and GameData.meta_scrap == s15_ms_meta0 + 15, "Sprint #15 (c): Wave 12 milestone must award 15 Meta Scrap")
+	assert(GameData.award_endless_milestone(12) == 0 and GameData.meta_scrap == s15_ms_meta0 + 15, "Sprint #15 (c): Wave 12 milestone must be one-shot per run")
+	assert(GameData.award_endless_milestone(15) == 25 and GameData.meta_scrap == s15_ms_meta0 + 40, "Sprint #15 (c): Wave 15 milestone must award 25 Meta Scrap")
+	assert(GameData.award_endless_milestone(20) == 40 and GameData.meta_scrap == s15_ms_meta0 + 80, "Sprint #15 (c): Wave 20 milestone must award 40 Meta Scrap")
+	GameData.configure_run_seed(false, 20261230)
+	GameData.start_new_run()
+	assert(GameData._endless_milestones_awarded.is_empty(), "Sprint #15 (c): start_new_run() must clear _endless_milestones_awarded")
+	assert(GameData.award_endless_milestone(12) == 15, "Sprint #15 (c): Wave 12 milestone must be awardable again after start_new_run()")
+	GameData.end_run(false)
+	GameData.configure_run_seed(false, 20261231)
+	arena._start_run()
+	await get_tree().process_frame
+
+	# (d) hud.update_bim("emp_mine", 2, 2) (MINE/MÌN + #A855F7), 8-recipe craft_panel <= 536.0, & 5-tab StoryModal bounds with 15 medals in EN & VI
+	GameData.locale = "en"
+	arena.hud.update_bim("emp_mine", 2, 2)
+	assert("MINE" in arena.hud.tool_slot_lbl.text, "Sprint #15 (d): HUD tool slot must display MINE for emp_mine in EN (got: %s)" % arena.hud.tool_slot_lbl.text)
+	var s15_tool_sb: StyleBoxFlat = arena.hud.tool_slot_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	assert(s15_tool_sb != null and s15_tool_sb.border_color == Color("#A855F7"), "Sprint #15 (d): tool_slot_panel border must be violet #A855F7 for emp_mine")
+	GameData.locale = "vi"
+	arena.hud.update_bim("emp_mine", 2, 2)
+	assert("MÌN" in arena.hud.tool_slot_lbl.text, "Sprint #15 (d): HUD tool slot must display MÌN for emp_mine in VI (got: %s)" % arena.hud.tool_slot_lbl.text)
+
+	for s15_loc: String in ["en", "vi"]:
+		GameData.locale = s15_loc
+		arena.wave_shop.open_shop()
+		arena.wave_shop.open_craft_panel()
+		await get_tree().process_frame
+		assert(arena.wave_shop.craft_recipe_btns.size() == 8, "Sprint #15 (d): Workbench craft panel must list 8 recipes in %s" % s15_loc)
+		assert(arena.wave_shop.craft_panel.get_global_rect().end.y <= 536.0, "Sprint #15 (d): 8-recipe craft_panel.end.y must stay <= 536.0 in %s (got %.1f)" % [s15_loc, arena.wave_shop.craft_panel.get_global_rect().end.y])
+		arena.wave_shop.craft_panel.visible = false
+		arena.wave_shop.visible = false
+		get_tree().paused = false
+
+		arena.lobby.story_modal.show_intel_codex(true, "medals")
+		await get_tree().process_frame
+		assert(arena.lobby.story_modal.codex_list.get_child_count() == 15, "Sprint #15 (d): StoryModal medals tab must list all 15 medals in %s (got %d)" % [s15_loc, arena.lobby.story_modal.codex_list.get_child_count()])
+		var s15_tabs: Array[Button] = [arena.lobby.story_modal.tab_story_btn, arena.lobby.story_modal.tab_intel_btn, arena.lobby.story_modal.tab_bestiary_btn, arena.lobby.story_modal.tab_arsenal_btn, arena.lobby.story_modal.tab_medals_btn]
+		for ti_15: int in range(s15_tabs.size()):
+			var tb_15: Button = s15_tabs[ti_15]
+			assert(tb_15.visible and tb_15.get_global_rect().end.x <= 860.0, "Sprint #15 (d): StoryModal 5-tab layout (15 medals) must fit <= 860.0 in %s (btn=%s end.x=%.1f)" % [s15_loc, tb_15.text, tb_15.get_global_rect().end.x])
+			if ti_15 + 1 < s15_tabs.size():
+				assert(tb_15.get_global_rect().end.x <= s15_tabs[ti_15 + 1].get_global_rect().position.x + 1.0, "Sprint #15 (d): StoryModal tabs must not overlap with 15 medals in %s" % s15_loc)
+		arena.lobby.story_modal._close()
+
+	# Restore Sprint #15 mutated state
+	GameData.total_traps_triggered = s15_saved_traps
+	GameData.unlocked_medals = s15_saved_medals
+	GameData.meta_scrap = s15_saved_meta
+	GameData.run_gold = s15_saved_gold
+	GameData.equipped_bim = s15_saved_bim
+	GameData.bim_charges = s15_saved_bim_ch
+	GameData.bim_max_charges = s15_saved_bim_max
+	GameData._endless_milestones_awarded = s15_saved_milestones
+	GameData.run_materials = s15_saved_mats
+	GameData.active_bounty = s15_saved_bounty
+	GameData.run_bounties_completed = s15_saved_run_bounties
+	GameData.total_bounties_completed = s15_saved_tot_bounties
+	GameData.is_daily_outbreak = s15_saved_daily
+	GameData.locale = s15_saved_loc
+	GameData.locale_changed.emit(s15_saved_loc)
+
 	arena.spawn_boss_slam_vfx(Vector2(0.0, 60.0), 120.0, Color("#22D3EE"), true)
 	arena.spawn_blood_decal(Vector2.ZERO, Vector2.RIGHT)
 	assert(not arena._boss_craters.is_empty() and not arena._blood_decals.is_empty(), "Craters and blood decals should exist prior to cleanup")
@@ -4503,6 +4670,8 @@ func _ready() -> void:
 	GameData.total_thermal_shocks = saved_total_shocks_global
 	GameData.total_elites_slain = saved_total_elites_global
 	GameData.run_elites_slain = saved_run_elites_global
+	GameData.total_traps_triggered = saved_total_traps_global
+	GameData._endless_milestones_awarded = saved_endless_milestones_global
 	GameData.unlocked_intel_logs = saved_unlocked_intel_global
 	GameData.active_night_condition = saved_night_cond_global
 	GameData.save_game()

@@ -45,6 +45,7 @@ var _metrics: Dictionary = {
 	"active_point_lights_day": 0,
 	"active_point_lights_night": 0,
 	"avg_step_ms": 0.0,
+	"traps_triggered": 0,
 }
 var _can_capture: bool = false
 
@@ -484,6 +485,7 @@ func _ready() -> void:
 	var saved_total_bounties: int = GameData.total_bounties_completed
 	var saved_total_shocks: int = GameData.total_thermal_shocks
 	var saved_total_elites: int = GameData.total_elites_slain
+	var saved_total_traps: int = GameData.total_traps_triggered
 	var saved_night_cond: String = GameData.active_night_condition
 	var saved_low_fx: bool = GameData.low_fx_mode
 	var saved_show_fps: bool = GameData.show_fps_counter
@@ -768,6 +770,23 @@ func _ready() -> void:
 					(_metrics["elite_affixes_seen"] as Array).append(affix_w4)
 				soak_elite.take_damage(soak_elite.hp + 500.0, arena.player.global_position, true, 120.0, 2, true)
 				_metrics["elites_slain"] = int(_metrics["elites_slain"]) + maxi(0, GameData.total_elites_slain - soak_elites_pre)
+				var soak_traps_pre: int = GameData.total_traps_triggered
+				var soak_mine: BimBomb = preload("res://scripts/bim_bomb.gd").new()
+				soak_mine.bim_type = "emp_mine"
+				soak_mine.damage = 95.0
+				soak_mine.blast_radius = 150.0
+				var soak_mine_pos: Vector2 = arena.player.global_position + Vector2(120.0, 40.0)
+				soak_mine.global_position = arena.player.global_position
+				soak_mine.target_pos = soak_mine_pos
+				arena.world_layer.add_child(soak_mine)
+				soak_mine._physics_process(0.35)
+				soak_mine._physics_process(0.50)
+				var soak_mine_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+				soak_mine_z.global_position = soak_mine_pos + Vector2(40.0, 0.0)
+				arena.world_layer.add_child(soak_mine_z)
+				soak_mine_z.setup("walker", 4, 0)
+				soak_mine._physics_process(0.05)
+				_metrics["traps_triggered"] = int(_metrics["traps_triggered"]) + maxi(0, GameData.total_traps_triggered - soak_traps_pre)
 			elif wave_i == 6:
 				var soak_elites_pre6: int = GameData.total_elites_slain
 				var soak_elite_vol: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
@@ -989,6 +1008,7 @@ func _ready() -> void:
 	GameData.total_bounties_completed = saved_total_bounties
 	GameData.total_thermal_shocks = saved_total_shocks
 	GameData.total_elites_slain = saved_total_elites
+	GameData.total_traps_triggered = saved_total_traps
 	GameData.active_night_condition = saved_night_cond
 	GameData.low_fx_mode = saved_low_fx
 	GameData.show_fps_counter = saved_show_fps

@@ -1,7 +1,7 @@
 class_name BimBomb
 extends Node2D
 
-## Grounded throwables: Molotov fire zone, nail-bomb shrapnel, firecracker decoy, and Cryo Canister.
+## Grounded throwables: Molotov fire zone, nail-bomb shrapnel, firecracker decoy, Cryo Canister, and Proximity Arc Mine.
 
 var bim_type: String = "molotov"
 var target_pos: Vector2 = Vector2.ZERO
@@ -14,6 +14,10 @@ var _flight_dur: float = 0.36
 var _landed: bool = false
 var _fuse: float = 1.4
 var _detonated: bool = false
+var _armed: bool = false
+var _arm_timer: float = 0.45
+var _mine_lifetime: float = 18.0
+var _blink_t: float = 0.0
 
 func _ready() -> void:
 	z_index = 8
@@ -27,6 +31,12 @@ func _ready() -> void:
 	elif bim_type == "molotov" or bim_type == "cryo_grenade":
 		_flight_dur = 0.34
 		_fuse = 0.0
+	elif bim_type == "emp_mine":
+		_flight_dur = 0.28
+		_fuse = 0.0
+		_armed = false
+		_arm_timer = 0.45
+		_mine_lifetime = 18.0
 
 func _physics_process(delta: float) -> void:
 	if _detonated:
@@ -41,31 +51,64 @@ func _physics_process(delta: float) -> void:
 			if bim_type == "firecracker" or bim_type == "molotov" or bim_type == "cryo_grenade":
 				_detonate()
 				return
+			elif bim_type == "emp_mine":
+				rotation = 0.0
+				SoundFX.play("click", 0.05, -6.0)
 		else:
-			var arc_h := sin(_flight_t * PI) * 44.0
+			var arc_h: float = sin(_flight_t * PI) * 44.0
 			global_position = start_pos.lerp(target_pos, _flight_t) + Vector2(0, -arc_h)
 			rotation += 10.0 * delta
 	else:
-		_fuse -= delta
-		if _fuse <= 0.0:
-			_detonate()
+		if bim_type == "emp_mine":
+			_blink_t += delta
+			if not _armed:
+				_arm_timer -= delta
+				if _arm_timer <= 0.0:
+					_arm_timer = 0.0
+					_armed = true
+			else:
+				_mine_lifetime -= delta
+				var triggered: bool = _mine_lifetime <= 0.0
+				if not triggered and get_tree():
+					for z in get_tree().get_nodes_in_group("zombies"):
+						if is_instance_valid(z) and not bool(z.get("is_dead")) and z is Node2D:
+							if (z as Node2D).global_position.distance_to(global_position) <= 64.0:
+								triggered = true
+								break
+				if triggered:
+					_detonate()
+					return
+		else:
+			_fuse -= delta
+			if _fuse <= 0.0:
+				_detonate()
 	queue_redraw()
 
 func _draw() -> void:
-	var led_col := Color("#FACC15")
+	var led_col: Color = Color("#FACC15")
 	match bim_type:
 		"nail_bomb": led_col = Color("#EF4444")
 		"firecracker": led_col = Color("#FACC15")
 		"molotov": led_col = Color("#F97316")
 		"cryo_grenade": led_col = Color("#22D3EE")
+		"emp_mine": led_col = Color("#A855F7")
 
-	# Blast radius indicator on landing / timer
+	# Blast radius / proximity indicator on landing / timer
 	if _landed and bim_type == "nail_bomb":
-		var pulse := 0.25 + 0.2 * absf(sin(_fuse * 14.0))
+		var pulse: float = 0.25 + 0.2 * absf(sin(_fuse * 14.0))
 		draw_arc(Vector2.ZERO, blast_radius, 0.0, TAU, 36, Color(1.0, 0.25, 0.25, pulse), 2.5)
+	elif _landed and bim_type == "emp_mine":
+		if _armed:
+			var ring_a: float = 0.20 + 0.14 * absf(sin(_blink_t * 6.0))
+			draw_arc(Vector2.ZERO, 64.0, 0.0, TAU, 32, Color(0.66, 0.33, 0.97, ring_a), 1.8)
+			if sin(_blink_t * 14.0) < 0.0:
+				led_col = Color("#581C87")
+		else:
+			var arm_pct: float = 1.0 - clampf(_arm_timer / 0.45, 0.0, 1.0)
+			draw_arc(Vector2.ZERO, 24.0, -PI * 0.5, -PI * 0.5 + TAU * arm_pct, 20, Color(0.66, 0.33, 0.97, 0.55), 2.0)
 	elif not _landed:
 		# Landing target ring
-		var local_target := to_local(target_pos)
+		var local_target: Vector2 = to_local(target_pos)
 		draw_arc(local_target, 20.0, 0.0, TAU, 20, Color(led_col.r, led_col.g, led_col.b, 0.45), 2.0)
 
 	# Metallic BIM sphere + glowing core LED
@@ -80,7 +123,7 @@ func _detonate() -> void:
 	if bim_type != "firecracker":
 		SoundFX.play("explosion", 0.08, 0.0)
 
-	var scene := get_tree().current_scene
+	var scene: Node = get_tree().current_scene if get_tree() else null
 	if bim_type == "firecracker":
 		_spawn_firecracker_decoy(scene)
 		if scene and scene.has_method("emit_noise"):
@@ -88,39 +131,60 @@ func _detonate() -> void:
 		queue_free()
 		return
 	if scene and scene.has_method("emit_noise"):
-		scene.emit_noise(global_position, 880.0 if bim_type == "nail_bomb" else 560.0, 4)
+		scene.emit_noise(global_position, 880.0 if bim_type == "nail_bomb" else (620.0 if bim_type == "emp_mine" else 560.0), 4)
 	if scene and scene.has_method("add_screen_shake"):
 		scene.add_screen_shake(9.0)
 
 	# Damage all zombies & crates in blast_radius
-	var kills_before := GameData.run_kills
+	var kills_before: int = GameData.run_kills
 	var shatter_popups: int = 0
+	var emp_hits: int = 0
+	var emp_arc_targets: Array[Vector2] = []
 	for z in get_tree().get_nodes_in_group("zombies"):
-		if is_instance_valid(z) and z.global_position.distance_to(global_position) <= blast_radius:
+		if is_instance_valid(z) and not bool(z.get("is_dead")) and z is Node2D and (z as Node2D).global_position.distance_to(global_position) <= blast_radius:
 			if z.has_method("take_damage"):
-				var was_burning: bool = bim_type == "cryo_grenade" and z.get("burn_timer") != null and float(z.get("burn_timer")) > 0.0
-				z.take_damage(damage, global_position, true, 140.0, 1, true)
-				if bim_type == "nail_bomb":
-					_apply_bleed(z, scene)
-				elif bim_type == "cryo_grenade":
-					if was_burning:
-						if GameData.has_method("record_thermal_shock"):
-							GameData.call("record_thermal_shock")
-						elif GameData.has_method("report_bounty_event"):
-							GameData.call("report_bounty_event", "thermal_shock", 1)
+				if bim_type == "emp_mine":
+					var z_pos: Vector2 = (z as Node2D).global_position
+					z.take_damage(damage, global_position, true, 140.0, 99, true)
+					emp_hits += 1
+					if emp_arc_targets.size() < 3:
+						emp_arc_targets.append(z_pos)
 					if is_instance_valid(z) and not bool(z.get("is_dead")):
+						if not bool(z.get("is_boss")) and z.has_method("apply_knockdown"):
+							z.apply_knockdown(global_position, 1.8)
 						if str(z.get("kind")) != "cryo_boss" and z.has_method("apply_emp_slow"):
 							z.apply_emp_slow(3.5)
+				else:
+					var was_burning: bool = bim_type == "cryo_grenade" and z.get("burn_timer") != null and float(z.get("burn_timer")) > 0.0
+					z.take_damage(damage, global_position, true, 140.0, 1, true)
+					if bim_type == "nail_bomb":
+						_apply_bleed(z, scene)
+					elif bim_type == "cryo_grenade":
 						if was_burning:
-							var shatter_bonus: float = 45.0 * float(GameData.run_bonuses.get("throwable_mult", 1.0))
-							z.set("burn_timer", 0.0)
-							z.take_damage(shatter_bonus, global_position, true, 140.0, 99, true)
-							if shatter_popups < 3:
-								shatter_popups += 1
-								FloatingText.spawn(z.global_position + Vector2(0.0, -34.0), GameData.t("SHATTER!", "VỠ BĂNG!"), Color("#22D3EE"), 15)
+							if GameData.has_method("record_thermal_shock"):
+								GameData.call("record_thermal_shock")
+							elif GameData.has_method("report_bounty_event"):
+								GameData.call("report_bounty_event", "thermal_shock", 1)
+						if is_instance_valid(z) and not bool(z.get("is_dead")):
+							if str(z.get("kind")) != "cryo_boss" and z.has_method("apply_emp_slow"):
+								z.apply_emp_slow(3.5)
+							if was_burning:
+								var shatter_bonus: float = 45.0 * float(GameData.run_bonuses.get("throwable_mult", 1.0))
+								z.set("burn_timer", 0.0)
+								z.take_damage(shatter_bonus, global_position, true, 140.0, 99, true)
+								if shatter_popups < 3:
+									shatter_popups += 1
+									FloatingText.spawn((z as Node2D).global_position + Vector2(0.0, -34.0), GameData.t("SHATTER!", "VỠ BĂNG!"), Color("#22D3EE"), 15)
+
+	if bim_type == "emp_mine" and emp_hits >= 1:
+		if GameData.has_method("record_trap_trigger"):
+			GameData.call("record_trap_trigger")
+		elif GameData.has_method("report_bounty_event"):
+			GameData.call("report_bounty_event", "trap_trigger", 1)
+		FloatingText.spawn(global_position + Vector2(0.0, -34.0), GameData.t("EMP TRAP!", "BẪY EMP!"), Color("#A855F7"), 15)
 
 	for c in get_tree().get_nodes_in_group("crates"):
-		if is_instance_valid(c) and c.global_position.distance_to(global_position) <= blast_radius:
+		if is_instance_valid(c) and c is Node2D and (c as Node2D).global_position.distance_to(global_position) <= blast_radius:
 			if c.has_method("take_damage"):
 				c.take_damage(damage)
 	if GameData.run_kills - kills_before >= 2 and scene and scene.has_method("trigger_hitstop"):
@@ -128,23 +192,46 @@ func _detonate() -> void:
 
 	if scene:
 		# Scorch decal + expanding shockwave ring
-		var ring := Polygon2D.new()
-		var pts := PackedVector2Array()
+		var ring: Polygon2D = Polygon2D.new()
+		var pts: PackedVector2Array = PackedVector2Array()
 		for i in range(24):
-			var a := (TAU / 24.0) * float(i)
+			var a: float = (TAU / 24.0) * float(i)
 			pts.append(Vector2.from_angle(a) * blast_radius)
 		ring.polygon = pts
-		ring.color = Color(0.13, 0.83, 0.93, 0.58) if bim_type == "cryo_grenade" else Color(1.0, 0.45, 0.12, 0.55)
+		if bim_type == "emp_mine":
+			ring.color = Color(0.66, 0.33, 0.97, 0.60)
+		elif bim_type == "cryo_grenade":
+			ring.color = Color(0.13, 0.83, 0.93, 0.58)
+		else:
+			ring.color = Color(1.0, 0.45, 0.12, 0.55)
 		ring.global_position = global_position
 		ring.scale = Vector2(0.2, 0.2)
 		ring.z_index = 9
 		scene.add_child(ring)
-		var tw := ring.create_tween()
+		var tw: Tween = ring.create_tween()
 		tw.tween_property(ring, "scale", Vector2(1.0, 1.0), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.25)
 		tw.tween_callback(ring.queue_free)
 
-		if bim_type == "molotov":
+		if bim_type == "emp_mine":
+			for arc_pos: Vector2 in emp_arc_targets:
+				var arc: Line2D = Line2D.new()
+				arc.width = 2.6
+				arc.default_color = Color("#C084FC")
+				arc.z_index = 10
+				var p0: Vector2 = global_position + Vector2(0.0, -8.0)
+				var p2: Vector2 = arc_pos + Vector2(0.0, -14.0)
+				var d_vec: Vector2 = p2 - p0
+				var perp: Vector2 = Vector2(-d_vec.y, d_vec.x).normalized() if d_vec.length_squared() > 1.0 else Vector2.UP
+				var p1: Vector2 = p0.lerp(p2, 0.5) + perp * randf_range(-12.0, 12.0)
+				arc.add_point(p0)
+				arc.add_point(p1)
+				arc.add_point(p2)
+				scene.add_child(arc)
+				var atw: Tween = arc.create_tween()
+				atw.tween_property(arc, "modulate:a", 0.0, 0.20)
+				atw.tween_callback(arc.queue_free)
+		elif bim_type == "molotov":
 			_spawn_napalm_zone(scene)
 		elif bim_type == "cryo_grenade":
 			_spawn_cryo_zone(scene)

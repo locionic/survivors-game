@@ -246,6 +246,12 @@ func _build_ui() -> void:
 		ration_lbl.add_theme_font_override("font", UITheme.bold_font())
 	ration_pill.add_child(ration_lbl)
 
+	var ration_gap := Control.new()
+	ration_gap.name = "DawnRationGap"
+	ration_gap.custom_minimum_size = Vector2(0, 4)
+	ration_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(ration_gap)
+
 	body_lbl = Label.new()
 	body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -271,7 +277,7 @@ func _build_ui() -> void:
 	btn_b.clip_text = true
 	btn_b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	btn_b.add_theme_font_size_override("font_size", 13)
-	UITheme.style_button(btn_b, Color("#2C5B87"), Color("#93C5FD"), Color("#F8FAFC"))
+	UITheme.style_button(btn_b, Color("#326799"), Color("#BFDBFE"), Color("#F8FAFC"))
 	for st: String in ["normal", "hover", "pressed"]:
 		var sb_b: StyleBoxFlat = btn_b.get_theme_stylebox(st) as StyleBoxFlat
 		if sb_b:

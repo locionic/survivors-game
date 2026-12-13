@@ -240,8 +240,9 @@ func _build_craft_panel() -> void:
 	craft_panel.set_anchors_preset(Control.PRESET_CENTER)
 	craft_panel.offset_left = -310
 	craft_panel.offset_right = 310
-	craft_panel.offset_top = -228
-	craft_panel.offset_bottom = 228
+	craft_panel.offset_top = -222
+	craft_panel.offset_bottom = 222
+	craft_panel.custom_minimum_size = Vector2(620, 444)
 	craft_panel.visible = false
 	var craft_sb: StyleBoxFlat = UITheme.make_panel(UITheme.PANEL_BG, UITheme.CYAN, 10, 2)
 	craft_sb.content_margin_top = 8
@@ -264,24 +265,38 @@ func _build_craft_panel() -> void:
 	materials_lbl.add_theme_font_size_override("font_size", 12)
 	materials_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 	content.add_child(materials_lbl)
+	var recipe_scroll := ScrollContainer.new()
+	recipe_scroll.name = "CraftRecipeScroll"
+	recipe_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	recipe_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	recipe_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_child(recipe_scroll)
+	var recipe_list := VBoxContainer.new()
+	recipe_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	recipe_list.add_theme_constant_override("separation", 5)
+	recipe_scroll.add_child(recipe_list)
 	craft_recipe_btns.clear()
-	for recipe in [
+	for recipe: Dictionary in [
 		{"id": "weapon", "label_en": "Weapon + random modifier — 2 Parts + Powder / 40 Scrap", "label_vi": "Vũ khí + hiệu ứng — 2 Linh kiện + Thuốc súng / 40 Phế"},
 		{"id": "gadget", "label_en": "Random throwable + charges — 2 Powder / 25 Scrap", "label_vi": "Vật ném ngẫu nhiên + lượt dùng — 2 Thuốc súng / 25 Phế"},
 		{"id": "cryo_canister", "label_en": "Cryo Canister — Med Chem + Powder / 20 Scrap", "label_vi": "Bình Đạn Băng — Y tế + Thuốc súng / 20 Phế"},
 		{"id": "stim", "label_en": "Survival Stim — Med Chemicals + Rations / 20 Scrap", "label_vi": "Thuốc sinh tồn — Hóa chất y tế + Lương thực / 20 Phế"},
 		{"id": "barricade_kit", "label_en": "Barricade Kit — 3 Planks / 15 Scrap; repairs nearest door", "label_vi": "Bộ Chắn — 3 Ván / 15 Phế; sửa cửa gần nhất"},
 		{"id": "suppressor_mod", "label_en": "Suppressor Mod — 1 Powder / 10 Scrap; -30 Noise", "label_vi": "Nòng Giảm Thanh — 1 Thuốc súng / 10 Phế; -30 Tiếng động"},
-		{"id": "antibiotic_pack", "label_en": "Antibiotic Pack — 2 Med + 1 Ration / 20 Scrap", "label_vi": "Bộ Kháng Sinh — 2 Y tế + 1 Lương thực / 20 Phế"}
+		{"id": "antibiotic_pack", "label_en": "Antibiotic Pack — 2 Med + 1 Ration / 20 Scrap", "label_vi": "Bộ Kháng Sinh — 2 Y tế + 1 Lương thực / 20 Phế"},
+		{"id": "emp_mine", "label_en": "Proximity Arc Mine — 1 Part + 1 Powder / 24 Scrap", "label_vi": "Mìn Xung Điện — 1 Linh kiện + 1 Thuốc súng / 24 Phế"}
 	]:
 		var recipe_button := Button.new()
 		recipe_button.custom_minimum_size = Vector2(0, 34)
+		recipe_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		recipe_button.clip_text = true
+		recipe_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		recipe_button.text = GameData.t(str(recipe["label_en"]), str(recipe["label_vi"]))
 		recipe_button.add_theme_font_size_override("font_size", 12)
 		UITheme.style_button(recipe_button, UITheme.CARD_BG, UITheme.BORDER, UITheme.TEXT)
 		var recipe_id: String = str(recipe["id"])
 		recipe_button.pressed.connect(func(): _craft_recipe(recipe_id))
-		content.add_child(recipe_button)
+		recipe_list.add_child(recipe_button)
 		craft_recipe_btns.append(recipe_button)
 	craft_close_btn = Button.new()
 	craft_close_btn.text = GameData.t("BACK TO WORKBENCH", "QUAY LẠI BÀN CHẾ TẠO")
@@ -335,6 +350,11 @@ func _craft_recipe(recipe_id: String) -> void:
 				SoundFX.play("powerup")
 			else:
 				SoundFX.play("deny")
+		"emp_mine":
+			if GameData.has_method("craft_emp_mine") and bool(GameData.call("craft_emp_mine")):
+				SoundFX.play("powerup")
+			else:
+				SoundFX.play("deny")
 	_refresh()
 	_refresh_craft()
 
@@ -352,7 +372,8 @@ func _refresh_craft() -> void:
 		GameData.t("Survival Stim — Med Chemicals + Rations / 20 Scrap", "Thuốc sinh tồn — Hóa chất y tế + Lương thực / 20 Phế"),
 		GameData.t("Barricade Kit — 3 Planks / 15 Scrap; repairs nearest door", "Bộ Chắn — 3 Ván / 15 Phế; sửa cửa gần nhất"),
 		GameData.t("Suppressor Mod — 1 Powder / 10 Scrap; -30 Noise", "Nòng Giảm Thanh — 1 Thuốc súng / 10 Phế; -30 Tiếng động"),
-		GameData.t("Antibiotic Pack — 2 Med + 1 Ration / 20 Scrap", "Bộ Kháng Sinh — 2 Y tế + 1 Lương thực / 20 Phế")
+		GameData.t("Antibiotic Pack — 2 Med + 1 Ration / 20 Scrap", "Bộ Kháng Sinh — 2 Y tế + 1 Lương thực / 20 Phế"),
+		GameData.t("Proximity Arc Mine — 1 Part + 1 Powder / 24 Scrap", "Mìn Xung Điện — 1 Linh kiện + 1 Thuốc súng / 24 Phế")
 	]
 	for i in range(mini(recipe_labels.size(), craft_recipe_btns.size())):
 		craft_recipe_btns[i].text = recipe_labels[i]
@@ -363,7 +384,7 @@ func _refresh_craft() -> void:
 		int(GameData.run_materials["gun_parts"]), int(GameData.run_materials["gunpowder"]),
 		int(GameData.run_materials["med_chemicals"]), int(GameData.run_materials["food_rations"]), GameData.run_gold
 	]
-	if craft_recipe_btns.size() < 7:
+	if craft_recipe_btns.size() < 8:
 		return
 	craft_recipe_btns[0].disabled = not GameData.can_craft_weapon() or mid_wave
 	craft_recipe_btns[1].disabled = not GameData.can_craft_gadget() or mid_wave
@@ -372,6 +393,8 @@ func _refresh_craft() -> void:
 	craft_recipe_btns[4].disabled = not GameData.can_craft_barricade_kit() or mid_wave
 	craft_recipe_btns[5].disabled = not GameData.can_craft_suppressor_mod() or mid_wave
 	craft_recipe_btns[6].disabled = not GameData.can_craft_antibiotic_pack() or mid_wave
+	var can_emp: bool = GameData.has_method("can_craft_emp_mine") and bool(GameData.call("can_craft_emp_mine"))
+	craft_recipe_btns[7].disabled = not can_emp or mid_wave
 
 func open_scavenged_draft() -> void:
 	if not GameData.has_scavenged_draft():
@@ -658,12 +681,16 @@ func _roll_offers(respect_locks: bool = true) -> void:
 			if not picked_perk.is_empty():
 				offers[i] = {"type": "perk", "data": picked_perk, "tier": 3, "price": int(picked_perk["price"])}
 			elif randf() < 0.35:
-				var bim_pool: Array = (
-					["cryo_grenade", "cryo_grenade", "molotov", "nail_bomb"]
-					if GameData.selected_district == "quarantine_lab"
-					else ["molotov", "nail_bomb", "firecracker", "cryo_grenade"]
-				)
-				var bid: String = str(bim_pool[randi() % bim_pool.size()])
+				var bim_pool: Array[String] = []
+				if GameData.selected_district == "quarantine_lab":
+					bim_pool = ["cryo_grenade", "cryo_grenade", "molotov", "nail_bomb", "emp_mine"]
+				elif GameData.selected_district == "industrial_yard":
+					bim_pool = ["emp_mine", "emp_mine", "nail_bomb", "molotov", "cryo_grenade"]
+				else:
+					bim_pool = ["molotov", "nail_bomb", "firecracker", "cryo_grenade", "emp_mine"]
+				var bid: String = bim_pool[randi() % bim_pool.size()]
+				if not GameData.BIMS.has(bid):
+					bid = "molotov"
 				var bdata: Dictionary = GameData.BIMS[bid] as Dictionary
 				offers[i] = {"type": "bim", "id": bid, "tier": 2, "price": int(bdata.get("price", 32))}
 			else:
@@ -871,7 +898,9 @@ func _refresh() -> void:
 		desc_lbl.add_theme_font_size_override("font_size", 12)
 		desc_lbl.add_theme_color_override("font_color", Color("#E2E8F0"))
 		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		desc_lbl.custom_minimum_size = Vector2(150, 0)
 		var offer_tex: Texture2D = null
 		var is_synergy := false
 
@@ -897,14 +926,17 @@ func _refresh() -> void:
 			rarity_lbl.add_theme_color_override("font_color", Color("#FDE047"))
 			name_lbl.text = GameData.t(str(perk["name_en"]), str(perk["name_vi"]))
 			name_lbl.add_theme_color_override("font_color", Color("#D8B4FE"))
+			desc_lbl.add_theme_font_size_override("font_size", 11)
+			desc_lbl.add_theme_constant_override("line_spacing", -1)
 			desc_lbl.text = GameData.t(str(perk["desc_en"]), str(perk["desc_vi"]))
 		elif offer["type"] == "bim":
 			var bid: String = str(offer["id"])
-			var b: Dictionary = GameData.BIMS[bid] as Dictionary
+			var b: Dictionary = GameData.BIMS.get(bid, GameData.BIMS["molotov"]) as Dictionary
 			var b_icon: String = "res://assets/textures/" + ("molotov.png" if bid == "molotov" else ("firecracker.png" if bid == "firecracker" else "frag_grenade.png"))
 			offer_tex = load(b_icon) if ResourceLoader.exists(b_icon) else null
 			name_lbl.text = "%s (+1 MAX)" % GameData.t(b["name_en"], b["name_vi"])
-			name_lbl.add_theme_color_override("font_color", Color("#22D3EE") if bid == "cryo_grenade" else UITheme.CRIMSON)
+			var bim_col: Color = Color("#A855F7") if bid == "emp_mine" else (Color("#22D3EE") if bid == "cryo_grenade" else UITheme.CRIMSON)
+			name_lbl.add_theme_color_override("font_color", bim_col)
 			desc_lbl.text = GameData.t(b["desc_en"], b["desc_vi"])
 		else:
 			var item: Dictionary = offer["data"]
@@ -935,7 +967,9 @@ func _refresh() -> void:
 		cvb.add_child(name_lbl)
 		var desc_box := PanelContainer.new()
 		desc_box.name = "OfferDescBox"
+		desc_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		desc_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		desc_box.clip_contents = true
 		var db_sb := StyleBoxFlat.new()
 		db_sb.bg_color = Color(0.04, 0.06, 0.10, 0.86)
 		db_sb.border_color = Color(rarity_color.r, rarity_color.g, rarity_color.b, 0.38)

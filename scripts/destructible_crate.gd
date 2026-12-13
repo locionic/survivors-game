@@ -11,6 +11,8 @@ extends StaticBody2D
 var hp: float = 16.0
 var is_broken: bool = false
 var _crack_progress: float = 0.0
+var _last_drawn_crack: float = -1.0
+var _flare_light: PointLight2D = null
 const CRACK_TIME: float = 1.2
 
 const PICKUP_SCENE: PackedScene = preload("res://scenes/pickup.tscn")
@@ -41,7 +43,7 @@ func _ready() -> void:
 		_attach_flare_beacon()
 
 func _attach_flare_beacon() -> void:
-	var flare_light := PointLight2D.new()
+	var flare_light: PointLight2D = PointLight2D.new()
 	flare_light.name = "FlareBeaconLight"
 	flare_light.color = Color("#FB7185")
 	flare_light.energy = 0.85
@@ -49,7 +51,8 @@ func _attach_flare_beacon() -> void:
 	flare_light.texture = UITheme.radial_light_texture()
 	flare_light.texture_scale = 2.8
 	add_child(flare_light)
-	var tw := flare_light.create_tween().set_loops()
+	_flare_light = flare_light
+	var tw: Tween = flare_light.create_tween().set_loops()
 	tw.tween_property(flare_light, "energy", 0.45, 0.35).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(flare_light, "energy", 0.95, 0.35).set_trans(Tween.TRANS_SINE)
 
@@ -69,7 +72,10 @@ func _attach_flare_beacon() -> void:
 func _process(delta: float) -> void:
 	if not is_airdrop or is_broken:
 		return
-	var pl := get_tree().get_first_node_in_group("player")
+	var pl: Node2D = get_tree().get_first_node_in_group("player") as Node2D
+	if is_instance_valid(_flare_light):
+		var flare_on: bool = is_visible_in_tree() and is_instance_valid(pl) and pl.global_position.distance_squared_to(global_position) <= 600.0 * 600.0
+		_flare_light.enabled = flare_on
 	if is_instance_valid(pl) and pl.global_position.distance_to(global_position) <= 78.0:
 		_crack_progress = minf(CRACK_TIME, _crack_progress + delta)
 		if _crack_progress >= CRACK_TIME:
@@ -78,7 +84,9 @@ func _process(delta: float) -> void:
 			return
 	else:
 		_crack_progress = maxf(0.0, _crack_progress - delta * 0.5)
-	queue_redraw()
+	if not is_equal_approx(_crack_progress, _last_drawn_crack):
+		_last_drawn_crack = _crack_progress
+		queue_redraw()
 
 func _draw() -> void:
 	if not is_airdrop or is_broken:
@@ -188,13 +196,23 @@ func _drop_loot() -> void:
 			elif randf() < 0.6:
 				_spawn_pickup("gear", 1.0, {"gear": GameData.SHOP_ITEMS[6 if randf() < 0.5 else 0]}, Vector2(12, 4))
 		"hardware":
-			var heavy := ["shotgun", "rifle", "crossbow"]
+			var heavy: Array[String] = ["shotgun", "rifle", "crossbow"]
 			_spawn_pickup("material", 1.0, {"material_id": "gun_parts"}, Vector2(randf_range(-24, 24), randf_range(-18, 18)))
 			_spawn_pickup("material", 1.0, {"material_id": "gunpowder"}, Vector2(randf_range(-24, 24), randf_range(-18, 18)))
-			var hw_bims: Array[String] = ["molotov", "nail_bomb", "firecracker", "cryo_grenade"]
-			_spawn_pickup("bim", 1.0, {"bim_id": hw_bims[randi() % hw_bims.size()], "bim_upgrade": randf() < 0.35}, Vector2(-20, 0))
+			var hw_bims: Array[String] = ["molotov", "nail_bomb", "firecracker", "cryo_grenade", "emp_mine"]
+			var hw_bim_id: String = "emp_mine" if (GameData.selected_district == "industrial_yard" and randf() < 0.45) else hw_bims[randi() % hw_bims.size()]
+			_spawn_pickup("bim", 1.0, {"bim_id": hw_bim_id, "bim_upgrade": randf() < 0.35}, Vector2(-20, 0))
 			if randf() < 0.55:
 				_spawn_pickup("weapon", 1.0, {"weapon_id": heavy[randi() % heavy.size()], "tier": 1}, Vector2(24, 0))
+		"power":
+			_spawn_pickup("material", 1.0, {"material_id": "gun_parts"}, Vector2(randf_range(-22.0, 22.0), randf_range(-12.0, 12.0)))
+			var power_mine_chance: float = 0.55 if GameData.selected_district == "industrial_yard" else 0.35
+			if randf() < power_mine_chance:
+				_spawn_pickup("bim", 1.0, {"bim_id": "emp_mine", "bim_upgrade": randf() < 0.40}, Vector2(-18.0, 4.0))
+			else:
+				_spawn_pickup("ammo", 5.0, {"ammo_type": "shells" if randf() < 0.5 else "rifle"}, Vector2(-18.0, 4.0))
+			for _i in range(2):
+				_spawn_pickup("gold", 8.0, {}, Vector2(randf_range(-16.0, 16.0), randf_range(-14.0, 14.0)))
 		"cryo", "lab":
 			_spawn_pickup("material", 1.0, {"material_id": "med_chemicals"}, Vector2(randf_range(-22.0, 22.0), randf_range(-12.0, 12.0)))
 			if randf() < 0.55:
@@ -231,7 +249,7 @@ func _drop_loot() -> void:
 				var all_guns := GameData.WEAPONS.keys()
 				_spawn_pickup("weapon", 1.0, {"weapon_id": all_guns[randi() % all_guns.size()], "tier": 2}, Vector2(-14, 0))
 				_spawn_pickup("gear", 1.0, {"gear": GameData.SHOP_ITEMS[randi() % GameData.SHOP_ITEMS.size()]}, Vector2(16, 4))
-				var ad_bims: Array[String] = ["molotov", "nail_bomb", "firecracker", "cryo_grenade"]
+				var ad_bims: Array[String] = ["molotov", "nail_bomb", "firecracker", "cryo_grenade", "emp_mine"]
 				_spawn_pickup("bim", 1.0, {"bim_id": ad_bims[randi() % ad_bims.size()], "bim_upgrade": true}, Vector2(0, 16))
 		_:
 			var roll := randf()

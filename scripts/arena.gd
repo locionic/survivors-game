@@ -2518,7 +2518,7 @@ func _process(delta: float) -> void:
 	var low_fx: bool = _is_low_fx_mode()
 	var is_night_lights: bool = GameData.is_night_time()
 	var cam_pos_lights: Vector2 = cam.global_position if is_instance_valid(cam) else player.global_position
-	var light_cull_sq: float = 640.0 * 640.0
+	var light_cull_sq: float = (580.0 * 580.0) if (is_night_lights or phase == "horde") else (640.0 * 640.0)
 	var low_fx_barrel_sq: float = 420.0 * 420.0
 	_barrel_cache_timer -= delta
 	if _barrel_cache_timer <= 0.0:
@@ -3061,6 +3061,19 @@ func _complete_night() -> void:
 		boss_spawned_for_wave = 0
 		hud.update_phase("horde", next_endless_wave, phase_time_left)
 		FloatingText.spawn(player.global_position + Vector2(0, -58), GameData.t("ENDLESS — WAVE %d", "VÔ TẬN — ĐỢT %d") % next_endless_wave, UITheme.CRIMSON, 20)
+		if GameData.has_method("award_endless_milestone"):
+			var milestone_bonus: int = int(GameData.call("award_endless_milestone", next_endless_wave))
+			if milestone_bonus > 0:
+				if is_instance_valid(hud) and hud.has_method("show_event_banner"):
+					hud.show_event_banner(
+						GameData.t(
+							"ENDLESS MILESTONE W%d — +%d META SCRAP" % [next_endless_wave, milestone_bonus],
+							"MỐC VÔ TẬN ĐỢT %d — +%d PHẾ TRẠI" % [next_endless_wave, milestone_bonus]
+						),
+						UITheme.AMBER,
+						4.2
+					)
+				_spawn_endless_milestone_elites()
 		return
 	if GameData.current_wave >= GameData.MAX_WAVES:
 		_start_extraction_lz()
@@ -3505,6 +3518,23 @@ func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0, from_que
 			z.apply_elite_variant()
 	if (phase == "horde" or phase == "clear" or _extraction_active or is_boss_kind) and z.has_method("set_horde_sector_alert"):
 		z.set_horde_sector_alert(player.global_position)
+
+func _spawn_endless_milestone_elites() -> void:
+	if not is_instance_valid(player) or not is_instance_valid(world_layer):
+		return
+	var affixes: Array[String] = ["cryo_shell", "volatile"]
+	for i in range(affixes.size()):
+		var z: Zombie = ZOMBIE_SCENE.instantiate() as Zombie
+		var angle: float = randf() * TAU
+		var dist: float = randf_range(400.0, 520.0)
+		var raw_pos: Vector2 = player.global_position + Vector2.from_angle(angle) * dist
+		z.global_position = _resolve_valid_spawn_pos(raw_pos, player.global_position, dist)
+		world_layer.add_child(z)
+		z.setup("runner" if i == 0 else "walker", GameData.current_wave, GameData.danger_level)
+		if z.has_method("apply_elite_variant"):
+			z.call("apply_elite_variant", affixes[i])
+		if z.has_method("set_horde_sector_alert"):
+			z.set_horde_sector_alert(player.global_position)
 
 func _spawn_rescue_survivors() -> void:
 	var existing_ids: Dictionary = {}

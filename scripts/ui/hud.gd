@@ -165,7 +165,8 @@ const SHORT_BIM_NAMES: Dictionary = {
 	"molotov": ["MOLOTOV", "MOLOTOV"],
 	"nail_bomb": ["NAIL BOMB", "BOM ĐINH"],
 	"firecracker": ["DECOY", "PHÁO"],
-	"cryo_grenade": ["CRYO", "BĂNG"]
+	"cryo_grenade": ["CRYO", "BĂNG"],
+	"emp_mine": ["MINE", "MÌN"]
 }
 
 var touch_action_bar: VBoxContainer
@@ -847,8 +848,8 @@ func _build_ui() -> void:
 	boss_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	boss_panel.offset_left = -134
 	boss_panel.offset_right = 134
-	boss_panel.offset_top = 46
-	boss_panel.offset_bottom = 80
+	boss_panel.offset_top = 48
+	boss_panel.offset_bottom = 82
 	var boss_sb: StyleBoxFlat = UITheme.make_panel(UITheme.PANEL_BG, UITheme.CRIMSON, 6, 1)
 	boss_sb.content_margin_top = 4
 	boss_sb.content_margin_bottom = 5
@@ -2339,6 +2340,13 @@ func update_survival_state(bleeding: bool, ammo: int, reserve: int, durability: 
 func update_gold(rg: int) -> void:
 	update_survival_resources()
 
+func _bim_slot_border_color(bim_id: String) -> Color:
+	if bim_id == "emp_mine":
+		return Color("#A855F7")
+	if bim_id == "cryo_grenade":
+		return Color("#22D3EE")
+	return Color("#D97706")
+
 func _short_bim_name(bim_id: String) -> String:
 	if SHORT_BIM_NAMES.has(bim_id):
 		var pair: Array = SHORT_BIM_NAMES[bim_id] as Array
@@ -2361,7 +2369,7 @@ func update_survival_resources() -> void:
 		GameData.bim_charges
 	]
 	if is_instance_valid(tool_slot_panel):
-		tool_slot_panel.add_theme_stylebox_override("panel", _weapon_slot_style(Color("#22D3EE") if GameData.equipped_bim == "cryo_grenade" else Color("#D97706")))
+		tool_slot_panel.add_theme_stylebox_override("panel", _weapon_slot_style(_bim_slot_border_color(GameData.equipped_bim)))
 	heal_slot_lbl.text = GameData.t("%s  HEAL\nBANDAGE x%d", "%s  HỒI\nBĂNG x%d") % [heal_k, GameData.bandage_count]
 
 func update_rescue_objective(display_name: String, accent: Color = UITheme.AMBER) -> void:
@@ -2620,7 +2628,7 @@ func update_bim(bim_id: String, charges: int, max_charges: int) -> void:
 	var bname: String = _short_bim_name(bim_id)
 	tool_slot_lbl.text = GameData.t("%s  TOOL\n%s %d/%d", "%s  NÉM\n%s %d/%d") % [tool_k, bname, charges, max_charges]
 	if is_instance_valid(tool_slot_panel):
-		tool_slot_panel.add_theme_stylebox_override("panel", _weapon_slot_style(Color("#22D3EE") if bim_id == "cryo_grenade" else Color("#D97706")))
+		tool_slot_panel.add_theme_stylebox_override("panel", _weapon_slot_style(_bim_slot_border_color(bim_id)))
 
 func update_guns(weapons: Array) -> void:
 	for i in range(weapon_slot_widgets.size()):

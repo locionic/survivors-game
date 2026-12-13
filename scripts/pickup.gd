@@ -112,10 +112,12 @@ func _apply_visual() -> void:
 			sprite.texture = load("res://assets/textures/" + texture_path)
 			sprite.scale = Vector2(0.55, 0.55)
 		"bim":
-			var throwable_texture := "molotov.png" if bim_id == "molotov" else ("firecracker.png" if bim_id == "firecracker" else "frag_grenade.png")
+			var throwable_texture: String = "molotov.png" if bim_id == "molotov" else ("firecracker.png" if bim_id == "firecracker" else "frag_grenade.png")
 			sprite.texture = load("res://assets/textures/" + throwable_texture)
 			if bim_id == "cryo_grenade":
 				sprite.modulate = Color("#22D3EE")
+			elif bim_id == "emp_mine":
+				sprite.modulate = Color("#A855F7")
 			sprite.scale = Vector2(0.6, 0.6)
 		"antibiotics":
 			sprite.texture = load("res://assets/textures/medkit_food.png")
@@ -138,7 +140,7 @@ func _draw() -> void:
 		if kind == "weapon":
 			col = UITheme.TIER_COLORS[clampi(weapon_tier - 1, 0, 3)]
 		elif kind == "bim":
-			col = Color("#22D3EE") if bim_id == "cryo_grenade" else UITheme.CRIMSON
+			col = Color("#22D3EE") if bim_id == "cryo_grenade" else (Color("#A855F7") if bim_id == "emp_mine" else UITheme.CRIMSON)
 		draw_circle(Vector2(0, 6), 13.0, Color(col.r, col.g, col.b, 0.08))
 		draw_arc(Vector2(0, 6), 13.0, 0.0, TAU, 18, Color(col.r, col.g, col.b, 0.32), 1.2)
 
@@ -241,7 +243,8 @@ func _update_near_label(show: bool) -> void:
 		_near_lbl.set_prompt(GameData.t(gear_item.get("name_en", "GEAR"), gear_item.get("name_vi", "TRANG BỊ")), UITheme.CYAN)
 	elif kind == "bim":
 		var bdata: Dictionary = GameData.BIMS.get(bim_id, GameData.BIMS["molotov"])
-		_near_lbl.set_prompt(GameData.t(bdata["name_en"], bdata["name_vi"]), UITheme.CRIMSON)
+		var bim_col: Color = Color("#22D3EE") if bim_id == "cryo_grenade" else (Color("#A855F7") if bim_id == "emp_mine" else UITheme.CRIMSON)
+		_near_lbl.set_prompt(GameData.t(str(bdata.get("name_en", "THROWABLE")), str(bdata.get("name_vi", "VẬT NÉM"))), bim_col)
 	elif kind == "material":
 		_near_lbl.set_prompt(_material_name(material_id), UITheme.GREEN)
 	elif kind == "ammo":
@@ -338,7 +341,12 @@ func _collect(player: Node2D) -> void:
 				GameData.bim_charges = mini(GameData.bim_max_charges, GameData.bim_charges + 1)
 			GameData.emit_signal("bim_updated", GameData.equipped_bim, GameData.bim_charges, GameData.bim_max_charges)
 			SoundFX.play("powerup", 0.08, -2.0)
-			FloatingText.spawn(global_position, GameData.t("+1 THROWABLE", "+1 VẬT NÉM"), UITheme.CRIMSON, 15)
+			if bim_id == "emp_mine":
+				FloatingText.spawn(global_position, GameData.t("+1 ARC MINE", "+1 MÌN ĐIỆN"), Color("#A855F7"), 15)
+			elif bim_id == "cryo_grenade":
+				FloatingText.spawn(global_position, GameData.t("+1 CRYO CANISTER", "+1 BÌNH BĂNG"), Color("#22D3EE"), 15)
+			else:
+				FloatingText.spawn(global_position, GameData.t("+1 THROWABLE", "+1 VẬT NÉM"), UITheme.CRIMSON, 15)
 		"antibiotics":
 			GameData.add_antibiotics(1)
 			SoundFX.play("powerup", 0.08, -2.0)

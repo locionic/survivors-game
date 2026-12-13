@@ -339,11 +339,19 @@ func _build_ui() -> void:
 	medal_reward_lbl.add_theme_constant_override("outline_size", 2)
 	mb_hb.add_child(medal_reward_lbl)
 
+	var detail_body_scroll := ScrollContainer.new()
+	detail_body_scroll.name = "CodexDetailBodyScroll"
+	detail_body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	detail_body_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail_body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	detail_vb.add_child(detail_body_scroll)
+
 	codex_detail_body = Label.new()
+	codex_detail_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	codex_detail_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	codex_detail_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	UITheme.apply_label(codex_detail_body, false, 14, UITheme.TEXT)
-	detail_vb.add_child(codex_detail_body)
+	UITheme.apply_label(codex_detail_body, false, 15, UITheme.TEXT)
+	detail_body_scroll.add_child(codex_detail_body)
 
 	# Bottom Buttons
 	var hb := HBoxContainer.new()

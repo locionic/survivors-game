@@ -22,7 +22,7 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.10.0"
+const GAME_VERSION: String = "2.11.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -50,6 +50,7 @@ var total_kills: int = 0
 var total_bounties_completed: int = 0
 var total_thermal_shocks: int = 0
 var total_elites_slain: int = 0
+var total_traps_triggered: int = 0
 var quest_claimed: Dictionary = {
 	"vanguard_radio": false, "broadcast": false, "shelter": false,
 	"maya": false,
@@ -761,6 +762,7 @@ var active_mutators: Array[String] = []
 var active_bounty: Dictionary = {}
 var run_bounties_completed: int = 0
 var active_night_condition: String = "clear_storm"
+var _endless_milestones_awarded: Array[int] = []
 
 const NIGHT_CONDITIONS: Dictionary = {
 	"clear_storm": {"id": "clear_storm", "name_en": "STORM FRONT", "name_vi": "BÃO ĐÊM", "desc_en": "Standard night storm.", "desc_vi": "Cơn bão đêm tiêu chuẩn.", "color": "#38BDF8"},
@@ -775,14 +777,16 @@ const WAVE_BOUNTIES: Array[Dictionary] = [
 	{"id": "fortify_2", "event": "barricade", "target": 2, "reward_run": 30, "reward_meta": 10, "title_en": "Build 2 barricades", "title_vi": "Dựng 2 hàng rào"},
 	{"id": "vehicle_blast", "event": "car_explode", "target": 1, "reward_run": 40, "reward_meta": 15, "title_en": "Detonate 1 vehicle", "title_vi": "Cho nổ 1 xe hơi"},
 	{"id": "shatter_combo", "event": "thermal_shock", "target": 1, "reward_run": 40, "reward_meta": 15, "title_en": "Trigger 1 Cryo Shatter", "title_vi": "Kích hoạt 1 Vỡ Băng"},
-	{"id": "elite_hunter", "event": "elite_kill", "target": 2, "reward_run": 45, "reward_meta": 15, "title_en": "Slay 2 Elite infected", "title_vi": "Hạ 2 quái Tinh Anh"}
+	{"id": "elite_hunter", "event": "elite_kill", "target": 2, "reward_run": 45, "reward_meta": 15, "title_en": "Slay 2 Elite infected", "title_vi": "Hạ 2 quái Tinh Anh"},
+	{"id": "trap_specialist", "event": "trap_trigger", "target": 2, "reward_run": 40, "reward_meta": 15, "title_en": "Detonate 2 Arc Mines", "title_vi": "Kích nổ 2 Mìn Xung Điện"}
 ]
 
 const BIMS: Dictionary = {
 	"molotov": {"id": "molotov", "name_en": "Molotov Cocktail", "name_vi": "Chai Xăng Molotov", "desc_en": "Ignites a lingering fire; moderate noise.", "desc_vi": "Tạo vùng cháy kéo dài; tiếng động vừa.", "damage": 38.0, "radius": 130.0, "noise_rating": 8, "price": 32},
 	"nail_bomb": {"id": "nail_bomb", "name_en": "Nail Bomb", "name_vi": "Bom Đinh", "desc_en": "Loud shrapnel blast that wounds walkers.", "desc_vi": "Nổ mảnh đinh gây thương tích; tiếng nổ lớn.", "damage": 145.0, "radius": 165.0, "noise_rating": 28, "price": 40},
 	"firecracker": {"id": "firecracker", "name_en": "Firecracker Decoy", "name_vi": "Pháo Dụ Zombie", "desc_en": "Silent throw; attracts walkers for four seconds.", "desc_vi": "Ném im lặng; dụ zombie trong bốn giây.", "texture": "res://assets/textures/firecracker.png", "damage": 0.0, "radius": 165.0, "noise_rating": 0, "price": 25},
-	"cryo_grenade": {"id": "cryo_grenade", "name_en": "Cryo Canister", "name_vi": "Bình Đạn Băng", "desc_en": "Freezes walkers (-45% SPD, 3.5s); shatters burning infected for +45 bonus DMG.", "desc_vi": "Đóng băng zombie (-45% tốc, 3.5s); vỡ băng +45 ST lên mục tiêu đang cháy.", "damage": 55.0, "radius": 155.0, "noise_rating": 12, "price": 38}
+	"cryo_grenade": {"id": "cryo_grenade", "name_en": "Cryo Canister", "name_vi": "Bình Đạn Băng", "desc_en": "Freezes walkers (-45% SPD, 3.5s); shatters burning infected for +45 bonus DMG.", "desc_vi": "Đóng băng zombie (-45% tốc, 3.5s); vỡ băng +45 ST lên mục tiêu đang cháy.", "damage": 55.0, "radius": 155.0, "noise_rating": 12, "price": 38},
+	"emp_mine": {"id": "emp_mine", "name_en": "Proximity Arc Mine", "name_vi": "Mìn Xung Điện", "desc_en": "Arms on landing; triggers at 64px for 95 EMP DMG, knockdown & 3.5s slow.", "desc_vi": "Tự kích hoạt khi chạm đất; nổ ở 64px gây 95 ST EMP, đánh ngã & làm chậm 3.5s.", "damage": 95.0, "radius": 150.0, "noise_rating": 18, "price": 42}
 }
 
 # Fixed tactical loadout: melee at index 0 and firearm at index 1.
@@ -1189,7 +1193,8 @@ const FIELD_MEDALS: Array[Dictionary] = [
 	{"id": "bounty_hunter", "title_en": "Contract Hunter", "title_vi": "Thợ Săn Nhiệm Vụ", "desc_en": "Complete 3 Wave Tactical Bounties across all runs.", "desc_vi": "Hoàn thành 3 Nhiệm Vụ Đợt qua các lượt chơi.", "reward": 35, "color": "#A855F7"},
 	{"id": "thermal_alchemist", "title_en": "Thermal Alchemist", "title_vi": "Giả Kim Nhiệt Băng", "desc_en": "Trigger 5 Cryo Thermal Shock shatters across all runs.", "desc_vi": "Kích hoạt 5 cú Vỡ Băng Sốc Nhiệt qua các lượt chơi.", "reward": 40, "color": "#22D3EE"},
 	{"id": "elite_slayer", "title_en": "Apex Hunter", "title_vi": "Thợ Săn Tinh Anh", "desc_en": "Eliminate 5 Elite infected across all runs.", "desc_vi": "Hạ 5 quái Tinh Anh qua các lượt chơi.", "reward": 45, "color": "#F59E0B"},
-	{"id": "master_operator", "title_en": "Field Veteran", "title_vi": "Chiến Binh Tinh Thông", "desc_en": "Reach Operator Mastery Rank IV with any operator.", "desc_vi": "Đạt Cấp Tinh Thông IV với bất kỳ đặc nhiệm nào.", "reward": 50, "color": "#38BDF8"}
+	{"id": "master_operator", "title_en": "Field Veteran", "title_vi": "Chiến Binh Tinh Thông", "desc_en": "Reach Operator Mastery Rank IV with any operator.", "desc_vi": "Đạt Cấp Tinh Thông IV với bất kỳ đặc nhiệm nào.", "reward": 50, "color": "#38BDF8"},
+	{"id": "trap_master", "title_en": "Grid Trapper", "title_vi": "Bậc Thầy Gài Mìn", "desc_en": "Detonate 5 Proximity Arc Mines on infected across all runs.", "desc_vi": "Kích nổ 5 Mìn Xung Điện trúng zombie qua các lượt chơi.", "reward": 40, "color": "#A855F7"}
 ]
 
 func _ready() -> void:
@@ -1410,6 +1415,7 @@ func start_new_run() -> void:
 	active_bounty = {}
 	run_bounties_completed = 0
 	active_night_condition = "clear_storm"
+	_endless_milestones_awarded.clear()
 	run_cause_of_death = ""
 	if run_seed == 0:
 		var info := get_utc_daily_seed_info()
@@ -1661,6 +1667,7 @@ func check_field_medals(victory: bool = false) -> Array[String]:
 		"thermal_alchemist": total_thermal_shocks >= 5,
 		"elite_slayer": total_elites_slain >= 5,
 		"master_operator": has_master_op,
+		"trap_master": total_traps_triggered >= 5,
 	}
 	for entry in FIELD_MEDALS:
 		var mid := str(entry["id"])
@@ -1745,6 +1752,31 @@ func record_elite_kill() -> void:
 	unlock_intel_log("log_elites")
 	check_field_medals()
 	save_game()
+
+func record_trap_trigger() -> void:
+	total_traps_triggered += 1
+	report_bounty_event("trap_trigger", 1)
+	check_field_medals()
+	save_game()
+
+func award_endless_milestone(wave_num: int) -> int:
+	if wave_num in _endless_milestones_awarded:
+		return 0
+	var reward: int = 0
+	match wave_num:
+		12:
+			reward = 15
+		15:
+			reward = 25
+		20:
+			reward = 40
+		_:
+			return 0
+	_endless_milestones_awarded.append(wave_num)
+	meta_scrap += reward
+	meta_scrap_updated.emit(meta_scrap)
+	save_game()
+	return reward
 
 func roll_wave_bounty(wave_num: int, forced_id: String = "") -> Dictionary:
 	if wave_num < 2 and forced_id.is_empty():
@@ -2104,7 +2136,7 @@ func can_craft_gadget() -> bool:
 func craft_gadget() -> bool:
 	if not can_craft_gadget():
 		return false
-	var gadgets := ["molotov", "nail_bomb", "firecracker", "cryo_grenade"]
+	var gadgets: Array[String] = ["molotov", "nail_bomb", "firecracker", "cryo_grenade", "emp_mine"]
 	equipped_bim = gadgets[randi() % gadgets.size()]
 	bim_max_charges += 1
 	bim_charges = mini(bim_max_charges, bim_charges + 2)
@@ -2126,6 +2158,25 @@ func craft_cryo_canister() -> bool:
 	equipped_bim = "cryo_grenade"
 	var charge_cap: int = clampi(bim_max_charges, 1, 2)
 	if already_cryo:
+		bim_charges = mini(charge_cap, bim_charges + 1)
+	else:
+		bim_charges = mini(charge_cap, mini(bim_max_charges, 2))
+	emit_signal("bim_updated", equipped_bim, bim_charges, bim_max_charges)
+	emit_signal("gold_updated", total_gold, run_gold)
+	return true
+
+func can_craft_emp_mine() -> bool:
+	return run_gold >= 24 and has_craft_materials({"gun_parts": 1, "gunpowder": 1})
+
+func craft_emp_mine() -> bool:
+	if not can_craft_emp_mine():
+		return false
+	consume_craft_materials({"gun_parts": 1, "gunpowder": 1})
+	run_gold -= 24
+	var already_emp: bool = (equipped_bim == "emp_mine")
+	equipped_bim = "emp_mine"
+	var charge_cap: int = clampi(bim_max_charges, 1, 2)
+	if already_emp:
 		bim_charges = mini(charge_cap, bim_charges + 1)
 	else:
 		bim_charges = mini(charge_cap, mini(bim_max_charges, 2))
@@ -2469,6 +2520,7 @@ func save_game() -> void:
 	cfg.set_value("meta", "total_bounties_completed", total_bounties_completed)
 	cfg.set_value("meta", "total_thermal_shocks", total_thermal_shocks)
 	cfg.set_value("meta", "total_elites_slain", total_elites_slain)
+	cfg.set_value("meta", "total_traps_triggered", total_traps_triggered)
 	cfg.set_value("meta", "zombie_kills_by_kind", zombie_kills_by_kind)
 	cfg.set_value("meta", "selected_operator", selected_operator)
 	cfg.set_value("meta", "selected_district", selected_district)
@@ -2514,6 +2566,7 @@ func save_game() -> void:
 			"total_bounties_completed": total_bounties_completed,
 			"total_thermal_shocks": total_thermal_shocks,
 			"total_elites_slain": total_elites_slain,
+			"total_traps_triggered": total_traps_triggered,
 			"zombie_kills_by_kind": zombie_kills_by_kind,
 			"selected_operator": selected_operator,
 			"selected_district": selected_district,
@@ -2566,6 +2619,7 @@ func load_save() -> void:
 					total_bounties_completed = maxi(0, int(saved.get("total_bounties_completed", 0)))
 					total_thermal_shocks = maxi(0, int(saved.get("total_thermal_shocks", 0)))
 					total_elites_slain = maxi(0, int(saved.get("total_elites_slain", 0)))
+					total_traps_triggered = maxi(0, int(saved.get("total_traps_triggered", 0)))
 					var saved_zk: Variant = saved.get("zombie_kills_by_kind", {})
 					if saved_zk is Dictionary:
 						for zk_key in saved_zk.keys():
@@ -2642,6 +2696,7 @@ func load_save() -> void:
 	total_bounties_completed = maxi(0, int(cfg.get_value("meta", "total_bounties_completed", 0)))
 	total_thermal_shocks = maxi(0, int(cfg.get_value("meta", "total_thermal_shocks", 0)))
 	total_elites_slain = maxi(0, int(cfg.get_value("meta", "total_elites_slain", 0)))
+	total_traps_triggered = maxi(0, int(cfg.get_value("meta", "total_traps_triggered", 0)))
 	var saved_zk_cfg: Variant = cfg.get_value("meta", "zombie_kills_by_kind", {})
 	if saved_zk_cfg is Dictionary:
 		for zk_key in saved_zk_cfg.keys():

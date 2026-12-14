@@ -267,7 +267,7 @@ func _build_ui() -> void:
 	codex_detail_panel.name = "CodexDetailPanel"
 	codex_detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	codex_detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var codex_detail_sb: StyleBoxFlat = UITheme.make_panel(Color(0.075, 0.11, 0.17, 0.98), UITheme.BORDER, 6, 1)
+	var codex_detail_sb: StyleBoxFlat = UITheme.make_panel(Color(0.09, 0.13, 0.20, 0.99), Color("#38BDF8", 0.45), 6, 1)
 	codex_detail_sb.shadow_size = 4
 	codex_detail_panel.add_theme_stylebox_override("panel", codex_detail_sb)
 	codex_split.add_child(codex_detail_panel)

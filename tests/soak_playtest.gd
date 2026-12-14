@@ -53,6 +53,8 @@ var _metrics: Dictionary = {
 	"corrosive_kills": 0,
 	"rank_v_verified": false,
 	"vehicles_detonated": 0,
+	"career_best_kill_streak": 0,
+	"barricades_repaired": 0,
 }
 var _can_capture: bool = false
 
@@ -498,6 +500,8 @@ func _ready() -> void:
 	var saved_total_airdrops: int = GameData.total_airdrops_opened
 	var saved_total_corrosive_kills: int = GameData.total_corrosive_kills
 	var saved_total_vehicles: int = GameData.total_vehicles_detonated
+	var saved_best_streak: int = GameData.best_kill_streak
+	var saved_career_best_streak: int = GameData.career_best_kill_streak
 	var saved_night_cond: String = GameData.active_night_condition
 	var saved_low_fx: bool = GameData.low_fx_mode
 	var saved_show_fps: bool = GameData.show_fps_counter
@@ -636,6 +640,8 @@ func _ready() -> void:
 		await _record_frame("s7_barricade_intact", "Barricade Stage 3 (Intact)", 2)
 		bar.take_damage(55.0)
 		await _record_frame("s7_barricade_damaged", "Barricade Stage 2 (Damaged)", 2)
+		if bar.has_method("repair") and bar.repair(10.0):
+			_metrics["barricades_repaired"] = int(_metrics["barricades_repaired"]) + 1
 
 	var searched_n := 0
 	for c_node in get_tree().get_nodes_in_group("searchable_containers"):
@@ -852,6 +858,9 @@ func _ready() -> void:
 				_metrics["vehicles_detonated"] = int(_metrics["vehicles_detonated"]) + maxi(0, GameData.total_vehicles_detonated - soak_veh_pre)
 				if is_instance_valid(soak_car):
 					soak_car.queue_free()
+				if GameData.has_method("record_kill_streak"):
+					GameData.call("record_kill_streak", 10)
+				_metrics["career_best_kill_streak"] = int(GameData.get("career_best_kill_streak"))
 			arena._zombie_spawn_queue.clear()
 			_kill_all_live_zombies(arena)
 
@@ -1100,6 +1109,8 @@ func _ready() -> void:
 	GameData.total_airdrops_opened = saved_total_airdrops
 	GameData.total_corrosive_kills = saved_total_corrosive_kills
 	GameData.total_vehicles_detonated = saved_total_vehicles
+	GameData.best_kill_streak = saved_best_streak
+	GameData.career_best_kill_streak = saved_career_best_streak
 	GameData.active_night_condition = saved_night_cond
 	GameData.low_fx_mode = saved_low_fx
 	GameData.show_fps_counter = saved_show_fps

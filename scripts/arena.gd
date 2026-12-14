@@ -3048,7 +3048,9 @@ func _on_zombie_killed() -> void:
 	_kill_streak += 1
 	var has_momentum: bool = GameData.has_perk("momentum_rush")
 	_kill_streak_timer = 3.2 if has_momentum else 2.2
-	if _kill_streak > GameData.best_kill_streak:
+	if GameData.has_method("record_kill_streak"):
+		GameData.call("record_kill_streak", _kill_streak)
+	elif _kill_streak > GameData.best_kill_streak:
 		GameData.best_kill_streak = _kill_streak
 	GameData.check_field_medals()
 	if GameData.has_method("report_bounty_event"):

@@ -146,8 +146,10 @@ func _build_ui() -> void:
 	scrap_pill.add_child(gold_lbl)
 
 	reroll_btn = Button.new()
-	reroll_btn.custom_minimum_size = Vector2(168, 40)
+	reroll_btn.custom_minimum_size = Vector2(180, 42)
 	reroll_btn.add_theme_font_size_override("font_size", 13)
+	if UITheme.bold_font():
+		reroll_btn.add_theme_font_override("font", UITheme.bold_font())
 	UITheme.style_button(reroll_btn, Color("#143B52"), Color("#7DD3FC"), Color("#E0F2FE"))
 	for state: String in ["normal", "hover", "pressed"]:
 		var r_sb: StyleBoxFlat = reroll_btn.get_theme_stylebox(state) as StyleBoxFlat
@@ -194,7 +196,7 @@ func _build_ui() -> void:
 
 	craft_btn = Button.new()
 	craft_btn.custom_minimum_size = Vector2(134, 44)
-	UITheme.style_button(craft_btn, Color("#0F2536"), UITheme.CYAN, Color("#BAE6FD"))
+	UITheme.style_button(craft_btn, Color("#132234"), Color("#38BDF8", 0.72), Color("#BAE6FD"))
 	for st: String in ["normal", "hover", "pressed"]:
 		var crs: StyleBoxFlat = craft_btn.get_theme_stylebox(st) as StyleBoxFlat
 		if crs:

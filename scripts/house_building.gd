@@ -1527,7 +1527,8 @@ func barricade_window(idx: int, consume_resources: bool = true) -> bool:
 
 	var barricade := BARRICADE_SCRIPT.new() as StaticBody2D
 	if barricade.has_method("configure"):
-		barricade.configure(WINDOW_BARRICADE_HP, true, float(win["win_h"]))
+		var win_hp: float = WINDOW_BARRICADE_HP * (1.5 if GameData.has_perk("steel_bracing") else 1.0)
+		barricade.configure(win_hp, true, float(win["win_h"]))
 	barricade.position = win["local_pos"]
 	add_child(barricade)
 	win["barricade"] = barricade
@@ -1683,6 +1684,14 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_interior_plaque_node):
 		var target_plaque_a: float = (0.22 if is_safehouse() else 0.28) if _player_inside else 0.90
 		_interior_plaque_node.modulate.a = lerpf(_interior_plaque_node.modulate.a, target_plaque_a, clampf(10.0 * delta, 0.0, 1.0))
+	if _player_inside and GameData.has_perk("steel_bracing"):
+		var repair_amount: float = 8.0 * delta
+		if is_instance_valid(_barricade) and _barricade.has_method("repair"):
+			_barricade.call("repair", repair_amount)
+		for win: Dictionary in _windows:
+			var win_barricade: Node = win.get("barricade") as Node
+			if is_instance_valid(win_barricade) and win_barricade.has_method("repair"):
+				win_barricade.call("repair", repair_amount)
 	var within_cam_range: bool = (global_position.distance_squared_to(player.global_position) <= 780.0 * 780.0) if is_instance_valid(player) else true
 	var indoor_lights_on: bool = (_roof_alpha < 0.96) and within_cam_range
 	for l: PointLight2D in _indoor_lights:
@@ -1765,6 +1774,8 @@ func _process(delta: float) -> void:
 					player.set_searching(true)
 				if _barricade_build_progress >= 1.0 and GameData.consume_barricade_resources():
 					_barricade = BARRICADE_SCRIPT.new() as StaticBody2D
+					if GameData.has_perk("steel_bracing") and _barricade.has_method("configure"):
+						_barricade.configure(180.0, false, 68.0)
 					_barricade.position = Vector2(0.0, house_size.y * 0.5 - 8.0)
 					add_child(_barricade)
 					GameData.record_barricade_built()

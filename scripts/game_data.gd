@@ -22,7 +22,7 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.17.0"
+const GAME_VERSION: String = "2.18.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -57,6 +57,7 @@ var total_weapons_reforged: int = 0
 var total_airdrops_opened: int = 0
 var total_corrosive_kills: int = 0
 var total_vehicles_detonated: int = 0
+var career_best_kill_streak: int = 0
 var quest_claimed: Dictionary = {
 	"vanguard_radio": false, "broadcast": false, "shelter": false,
 	"maya": false,
@@ -659,6 +660,17 @@ const INTEL_LOGS: Array[Dictionary] = [
 		"body_en": "Industrial acid rain strips keratin plating off Breachers and frost shells off Sector 12 mutants. Pairing Corrosive rounds with Caustic Payload melts armored packs before they breach the Safehouse.",
 		"body_vi": "Mưa axit công nghiệp làm tan lớp giáp của Breacher và vỏ băng của đột biến Khu 12. Kết hợp đạn Ăn Mòn với Đầu Đạn Axit giúp hạ nhanh bầy quái giáp dày trước khi chúng phá cửa."
 	},
+	{
+		"id": "log_vehicles",
+		"district": "sector_7",
+		"speaker": "VANGUARD-01",
+		"hint_en": "Detonate any abandoned vehicle in the streets",
+		"hint_vi": "Cho nổ bất kỳ chiếc xe bỏ hoang nào trên phố",
+		"title_en": "INTEL #13 — STREET DEMOLITIONS",
+		"title_vi": "TÌNH BÁO #13 — PHÁ HỦY ĐƯỜNG PHỐ",
+		"body_en": "Fuel-logged sedans double as mobile claymores. Lure hordes with a car alarm, then ignite the chassis with explosives or Rigged Ignition to clear entire blocks and harvest Gun Parts.",
+		"body_vi": "Xe bỏ hoang còn xăng là mìn di động cực mạnh. Dụ bầy xác sống bằng còi xe rồi bắn nổ thân xe kết hợp Kíp Nổ Xe để quét sạch cả khu phố và thu thêm Linh Kiện."
+	},
 ]
 
 const BESTIARY_DATA: Array[Dictionary] = [
@@ -1232,7 +1244,9 @@ const SYNERGY_PERKS: Array[Dictionary] = [
 	{"id": "kinetic_shove", "name_en": "Breach Ram", "name_vi": "Húc Phá Vây", "desc_en": "Shove reaches +28px, deals 28 armor-piercing DMG (+14 SWAT), knocks prone & restores +10 stamina on 2+ hits.", "desc_vi": "Đẩy lùi xa +28px, gây 28 ST xuyên giáp (+14 SWAT), đánh ngã & hồi +10 thể lực khi trúng 2+.", "price": 46, "tag": "KINETIC", "icon_hint": "shield"},
 	{"id": "bastion_pulse", "name_en": "Safehouse Bastion", "name_vi": "Pháo Đài An Toàn", "desc_en": "Inside a powered Safehouse: +1.5 HP/s & +15% Gun DMG; refueling the generator heals +18 HP.", "desc_vi": "Trong Nhà An Toàn có điện: +1.5 Máu/s & +15% ST súng; đổ xăng máy phát hồi +18 Máu.", "price": 48, "tag": "BASE", "icon_hint": "shield"},
 	{"id": "momentum_rush", "name_en": "Overclocked Streak", "name_vi": "Xung Nhịp Hạ Gục", "desc_en": "Kill streak timer lasts 3.2s; hitting 5x/8x/12x+ streaks restores +15 stamina & refills 25% mag.", "desc_vi": "Chuỗi hạ kéo dài 3.2s; đạt chuỗi x5/x8/x12+ hồi +15 thể lực & nạp 25% băng đạn.", "price": 46, "tag": "TEMPO", "icon_hint": "gun"},
-	{"id": "hotwire_rig", "name_en": "Rigged Ignition", "name_vi": "Kíp Nổ Xe", "desc_en": "Car trunks trigger 0% accidental alarms; vehicle blasts gain +45px radius, 1.25x DMG & drop +2 materials.", "desc_vi": "Cốp xe 0% hú còi nhầm; nổ xe tăng +45px bán kính, 1.25x ST & rơi +2 nguyên liệu.", "price": 48, "tag": "TRAP", "icon_hint": "bomb"}
+	{"id": "hotwire_rig", "name_en": "Rigged Ignition", "name_vi": "Kíp Nổ Xe", "desc_en": "Car trunks trigger 0% accidental alarms; vehicle blasts gain +45px radius, 1.25x DMG & drop +2 materials.", "desc_vi": "Cốp xe 0% hú còi nhầm; nổ xe tăng +45px bán kính, 1.25x ST & rơi +2 nguyên liệu.", "price": 48, "tag": "TRAP", "icon_hint": "bomb"},
+	{"id": "steel_bracing", "name_en": "Steel Bracing", "name_vi": "Thanh Giằng Thép", "desc_en": "Door & window barricades gain +50% Max HP and auto-repair +8 HP/s while you are inside.", "desc_vi": "Hàng rào cửa & cửa sổ +50% Máu tối đa và tự sửa +8 Máu/s khi bạn ở trong nhà.", "price": 46, "tag": "DEFENSE", "icon_hint": "shield"},
+	{"id": "shrapnel_magnet", "name_en": "Scrap Scavenger", "name_vi": "Thu Hút Phế Liệu", "desc_en": "+35% pickup magnet radius; explosive kills drop +6 bonus Scrap.", "desc_vi": "+35% bán kính hút đồ; hạ mục tiêu bằng nổ tặng thêm +6 Phế Liệu.", "price": 44, "tag": "LOOT", "icon_hint": "magnet"}
 ]
 
 const RUN_MUTATORS: Array[Dictionary] = [
@@ -1266,7 +1280,8 @@ const FIELD_MEDALS: Array[Dictionary] = [
 	{"id": "master_smith", "title_en": "Master Gunsmith", "title_vi": "Thợ Rèn Vũ Khí", "desc_en": "Reforge weapon modifiers 3 times across all runs.", "desc_vi": "Đổi hiệu ứng vũ khí 3 lần qua các lượt chơi.", "reward": 40, "color": "#F97316"},
 	{"id": "supply_raider", "title_en": "Supply Raider", "title_vi": "Thợ Săn Tiếp Tế", "desc_en": "Crack 3 Military Supply Airdrops across all runs.", "desc_vi": "Mở 3 Thùng Tiếp Tế Quân Sự qua các lượt chơi.", "reward": 45, "color": "#22C55E"},
 	{"id": "acid_alchemist", "title_en": "Acid Alchemist", "title_vi": "Nhà Giả Kim Axit", "desc_en": "Eliminate 15 Corroded infected across all runs.", "desc_vi": "Hạ 15 xác sống bị Ăn Mòn qua các lượt chơi.", "reward": 45, "color": "#84CC16"},
-	{"id": "apex_conqueror", "title_en": "Quarantine Conqueror", "title_vi": "Chinh Phục Cách Ly", "desc_en": "Defeat all 3 District Apex Bosses (Bio-Titan, Juggernaut & Cryo-Stalker) across your career.", "desc_vi": "Hạ gục cả 3 Trùm Cuối Khu (Bio-Titan, Juggernaut & Cryo-Stalker) trong sự nghiệp.", "reward": 75, "color": "#FACC15"}
+	{"id": "apex_conqueror", "title_en": "Quarantine Conqueror", "title_vi": "Chinh Phục Cách Ly", "desc_en": "Defeat all 3 District Apex Bosses (Bio-Titan, Juggernaut & Cryo-Stalker) across your career.", "desc_vi": "Hạ gục cả 3 Trùm Cuối Khu (Bio-Titan, Juggernaut & Cryo-Stalker) trong sự nghiệp.", "reward": 75, "color": "#FACC15"},
+	{"id": "demolition_expert", "title_en": "Street Demolitionist", "title_vi": "Chuyên Gia Phá Nổ", "desc_en": "Detonate 3 vehicles across all runs.", "desc_vi": "Cho nổ 3 xe hơi qua các lượt chơi.", "reward": 45, "color": "#F97316"}
 ]
 
 func _ready() -> void:
@@ -1757,7 +1772,7 @@ func check_field_medals(victory: bool = false) -> Array[String]:
 		"first_blood": total_kills >= 25,
 		"barricade_eng": total_barricades_built >= 10,
 		"squad_savior": rescued_all,
-		"streak_breaker": best_kill_streak >= 12,
+		"streak_breaker": best_kill_streak >= 12 or career_best_kill_streak >= 12,
 		"titan_slayer": int(zombie_kills_by_kind.get("boss", 0)) >= 1,
 		"juggernaut_breaker": int(zombie_kills_by_kind.get("juggernaut_boss", 0)) >= 1,
 		"cryo_hunter": int(zombie_kills_by_kind.get("cryo_boss", 0)) >= 1,
@@ -1774,6 +1789,7 @@ func check_field_medals(victory: bool = false) -> Array[String]:
 		"supply_raider": total_airdrops_opened >= 3,
 		"acid_alchemist": total_corrosive_kills >= 15,
 		"apex_conqueror": int(zombie_kills_by_kind.get("boss", 0)) >= 1 and int(zombie_kills_by_kind.get("juggernaut_boss", 0)) >= 1 and int(zombie_kills_by_kind.get("cryo_boss", 0)) >= 1,
+		"demolition_expert": total_vehicles_detonated >= 3,
 	}
 	for entry in FIELD_MEDALS:
 		var mid := str(entry["id"])
@@ -1886,9 +1902,19 @@ func record_corrosive_kill() -> void:
 	check_field_medals()
 	save_game()
 
+func record_kill_streak(streak: int) -> void:
+	if streak > best_kill_streak:
+		best_kill_streak = streak
+	if streak > career_best_kill_streak:
+		career_best_kill_streak = streak
+		check_field_medals()
+		save_game()
+
 func record_vehicle_detonated() -> void:
 	total_vehicles_detonated += 1
 	report_bounty_event("car_explode", 1)
+	unlock_intel_log("log_vehicles")
+	check_field_medals()
 	save_game()
 
 func award_endless_milestone(wave_num: int) -> int:
@@ -2520,6 +2546,8 @@ func grant_perk(perk_id: String) -> bool:
 	if get_perk_data(perk_id).is_empty() or has_perk(perk_id):
 		return false
 	active_perks.append(perk_id)
+	if perk_id == "shrapnel_magnet":
+		run_bonuses["magnet_mult"] = float(run_bonuses.get("magnet_mult", 1.0)) + 0.35
 	emit_signal("stats_updated")
 	return true
 
@@ -2569,7 +2597,7 @@ func is_mutator_unlocked(mut_id: String) -> bool:
 		"caustic_front":
 			return best_wave >= 7 or total_airdrops_opened >= 2
 		"glass_cannon":
-			return best_wave >= 6 or best_kill_streak >= 10
+			return best_wave >= 6 or best_kill_streak >= 10 or career_best_kill_streak >= 10
 		_:
 			return false
 
@@ -2710,6 +2738,7 @@ func save_game() -> void:
 	cfg.set_value("meta", "total_airdrops_opened", total_airdrops_opened)
 	cfg.set_value("meta", "total_corrosive_kills", total_corrosive_kills)
 	cfg.set_value("meta", "total_vehicles_detonated", total_vehicles_detonated)
+	cfg.set_value("meta", "career_best_kill_streak", career_best_kill_streak)
 	cfg.set_value("meta", "zombie_kills_by_kind", zombie_kills_by_kind)
 	cfg.set_value("meta", "selected_operator", selected_operator)
 	cfg.set_value("meta", "selected_district", selected_district)
@@ -2761,6 +2790,7 @@ func save_game() -> void:
 			"total_airdrops_opened": total_airdrops_opened,
 			"total_corrosive_kills": total_corrosive_kills,
 			"total_vehicles_detonated": total_vehicles_detonated,
+			"career_best_kill_streak": career_best_kill_streak,
 			"zombie_kills_by_kind": zombie_kills_by_kind,
 			"selected_operator": selected_operator,
 			"selected_district": selected_district,
@@ -2819,6 +2849,7 @@ func load_save() -> void:
 					total_airdrops_opened = maxi(0, int(saved.get("total_airdrops_opened", 0)))
 					total_corrosive_kills = maxi(0, int(saved.get("total_corrosive_kills", 0)))
 					total_vehicles_detonated = maxi(0, int(saved.get("total_vehicles_detonated", 0)))
+					career_best_kill_streak = maxi(0, int(saved.get("career_best_kill_streak", 0)))
 					var saved_zk: Variant = saved.get("zombie_kills_by_kind", {})
 					if saved_zk is Dictionary:
 						for zk_key in saved_zk.keys():
@@ -2901,6 +2932,7 @@ func load_save() -> void:
 	total_airdrops_opened = maxi(0, int(cfg.get_value("meta", "total_airdrops_opened", 0)))
 	total_corrosive_kills = maxi(0, int(cfg.get_value("meta", "total_corrosive_kills", 0)))
 	total_vehicles_detonated = maxi(0, int(cfg.get_value("meta", "total_vehicles_detonated", 0)))
+	career_best_kill_streak = maxi(0, int(cfg.get_value("meta", "career_best_kill_streak", 0)))
 	var saved_zk_cfg: Variant = cfg.get_value("meta", "zombie_kills_by_kind", {})
 	if saved_zk_cfg is Dictionary:
 		for zk_key in saved_zk_cfg.keys():

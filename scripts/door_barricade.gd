@@ -118,6 +118,16 @@ func _sync_damage_stage() -> void:
 		_planks[1].visible = ratio > 0.33
 		_planks[2].visible = ratio > 0.0
 
+func repair(amount: float) -> bool:
+	if hp <= 0.0 or hp >= max_hp or amount <= 0.0:
+		return false
+	hp = minf(max_hp, hp + amount)
+	if is_instance_valid(_hp_bar):
+		_hp_bar.value = hp
+		_hp_bar.visible = hp < max_hp
+	_sync_damage_stage()
+	return true
+
 func take_damage(amount: float, attacker: Node = null) -> void:
 	if hp <= 0.0:
 		return

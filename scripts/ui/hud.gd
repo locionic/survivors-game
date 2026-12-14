@@ -694,7 +694,16 @@ func _build_ui() -> void:
 	pause_btn.name = "PauseButton"
 	pause_btn.custom_minimum_size = Vector2(78, 36)
 	pause_btn.add_theme_font_size_override("font_size", 11)
+	if UITheme.bold_font():
+		pause_btn.add_theme_font_override("font", UITheme.bold_font())
 	UITheme.style_button(pause_btn, Color("#1E293B"), Color("#94A3B8"), UITheme.TEXT)
+	for p_state: String in ["normal", "hover", "pressed"]:
+		var p_sb: StyleBoxFlat = pause_btn.get_theme_stylebox(p_state) as StyleBoxFlat
+		if p_sb:
+			p_sb.border_color = Color("#94A3B8")
+			p_sb.set_border_width_all(2)
+			p_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.40)
+			p_sb.shadow_size = 2
 	_style_header_button(pause_btn)
 	pause_btn.pressed.connect(func(): emit_signal("pause_pressed"))
 	_position_header_button(pause_btn, 78, 10)
@@ -2156,9 +2165,9 @@ func _get_nav_marker_positions(viewport_size: Vector2) -> Array[Vector2]:
 			if absf(dir.x) >= absf(dir.y):
 				edge_pos = Vector2(min_x, tl_safe_y + 12.0)
 			else:
-				edge_pos = Vector2(274.0, min_y)
-		elif edge_pos.x >= 252.0 and edge_pos.x < 274.0 and edge_pos.y < tl_safe_y and is_instance_valid(rescue_panel) and rescue_panel.visible:
-			edge_pos.x = 274.0
+				edge_pos = Vector2(286.0, min_y)
+		elif edge_pos.x >= 252.0 and edge_pos.x < 286.0 and edge_pos.y < tl_safe_y and is_instance_valid(rescue_panel) and rescue_panel.visible:
+			edge_pos.x = 286.0
 		# Keep off-screen arrows clear of top-center Survival Clock (x=295..585, y < 88)
 		if edge_pos.x >= 295.0 and edge_pos.x <= 585.0 and edge_pos.y < 88.0:
 			edge_pos.x = 278.0 if edge_pos.x < 440.0 else 602.0

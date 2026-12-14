@@ -869,8 +869,9 @@ func _refresh() -> void:
 
 			if GameData.can_merge_weapon(wid, tier):
 				var merge_btn := Button.new()
+				merge_btn.custom_minimum_size = Vector2(82, 24)
 				merge_btn.text = GameData.t("MERGE", "GHÉP")
-				merge_btn.add_theme_font_size_override("font_size", 10)
+				merge_btn.add_theme_font_size_override("font_size", 11)
 				UITheme.style_button(merge_btn, Color("#1E3A8A"), UITheme.CYAN, UITheme.TEXT)
 				merge_btn.pressed.connect(func():
 					if GameData.merge_weapons(wid, tier):
@@ -881,9 +882,11 @@ func _refresh() -> void:
 
 			if GameData.equipped_weapons.size() > 1:
 				var idx := i
+				var parts_yield: int = int(GameData.call("get_salvage_parts_yield", tier)) if GameData.has_method("get_salvage_parts_yield") else (2 if tier >= 3 else 1)
 				var sell_btn := Button.new()
-				sell_btn.text = GameData.t("SALVAGE", "THÁO DỠ")
-				sell_btn.add_theme_font_size_override("font_size", 10)
+				sell_btn.custom_minimum_size = Vector2(82, 24)
+				sell_btn.text = GameData.t("SALVAGE (+%dP)", "THÁO (+%dLK)") % parts_yield
+				sell_btn.add_theme_font_size_override("font_size", 11)
 				UITheme.style_button(sell_btn, Color("#3F1D1D"), UITheme.CRIMSON, UITheme.TEXT)
 				sell_btn.pressed.connect(func():
 					GameData.salvage_weapon(idx)

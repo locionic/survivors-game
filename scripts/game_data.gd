@@ -22,7 +22,7 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.16.0"
+const GAME_VERSION: String = "2.17.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -56,6 +56,7 @@ var total_storms_survived: int = 0
 var total_weapons_reforged: int = 0
 var total_airdrops_opened: int = 0
 var total_corrosive_kills: int = 0
+var total_vehicles_detonated: int = 0
 var quest_claimed: Dictionary = {
 	"vanguard_radio": false, "broadcast": false, "shelter": false,
 	"maya": false,
@@ -1229,7 +1230,9 @@ const SYNERGY_PERKS: Array[Dictionary] = [
 	{"id": "acid_flask", "name_en": "Caustic Payload", "name_vi": "Đầu Đạn Axit", "desc_en": "Throwables & explosive barrels corrode zombies (4s, 7 DPS, strips armor & +20% DMG taken).", "desc_vi": "Vật ném & thùng nổ ăn mòn zombie (4s, 7 ST/s, phá giáp & +20% ST nhận).", "price": 48, "tag": "ACID", "icon_hint": "vial"},
 	{"id": "airdrop_beacon", "name_en": "Vanguard Beacon", "name_vi": "Đèn Hiệu Tiếp Tế", "desc_en": "Airdrops crack 2x faster (0.6s), grant +20 Scrap & +1 material, and knock down zombies (180px).", "desc_vi": "Thùng tiếp tế mở nhanh x2 (0.6s), tặng +20 Phế & +1 nguyên liệu, đánh ngã zombie (180px).", "price": 46, "tag": "LOOT", "icon_hint": "magnet"},
 	{"id": "kinetic_shove", "name_en": "Breach Ram", "name_vi": "Húc Phá Vây", "desc_en": "Shove reaches +28px, deals 28 armor-piercing DMG (+14 SWAT), knocks prone & restores +10 stamina on 2+ hits.", "desc_vi": "Đẩy lùi xa +28px, gây 28 ST xuyên giáp (+14 SWAT), đánh ngã & hồi +10 thể lực khi trúng 2+.", "price": 46, "tag": "KINETIC", "icon_hint": "shield"},
-	{"id": "bastion_pulse", "name_en": "Safehouse Bastion", "name_vi": "Pháo Đài An Toàn", "desc_en": "Inside a powered Safehouse: +1.5 HP/s & +15% Gun DMG; refueling the generator heals +18 HP.", "desc_vi": "Trong Nhà An Toàn có điện: +1.5 Máu/s & +15% ST súng; đổ xăng máy phát hồi +18 Máu.", "price": 48, "tag": "BASE", "icon_hint": "shield"}
+	{"id": "bastion_pulse", "name_en": "Safehouse Bastion", "name_vi": "Pháo Đài An Toàn", "desc_en": "Inside a powered Safehouse: +1.5 HP/s & +15% Gun DMG; refueling the generator heals +18 HP.", "desc_vi": "Trong Nhà An Toàn có điện: +1.5 Máu/s & +15% ST súng; đổ xăng máy phát hồi +18 Máu.", "price": 48, "tag": "BASE", "icon_hint": "shield"},
+	{"id": "momentum_rush", "name_en": "Overclocked Streak", "name_vi": "Xung Nhịp Hạ Gục", "desc_en": "Kill streak timer lasts 3.2s; hitting 5x/8x/12x+ streaks restores +15 stamina & refills 25% mag.", "desc_vi": "Chuỗi hạ kéo dài 3.2s; đạt chuỗi x5/x8/x12+ hồi +15 thể lực & nạp 25% băng đạn.", "price": 46, "tag": "TEMPO", "icon_hint": "gun"},
+	{"id": "hotwire_rig", "name_en": "Rigged Ignition", "name_vi": "Kíp Nổ Xe", "desc_en": "Car trunks trigger 0% accidental alarms; vehicle blasts gain +45px radius, 1.25x DMG & drop +2 materials.", "desc_vi": "Cốp xe 0% hú còi nhầm; nổ xe tăng +45px bán kính, 1.25x ST & rơi +2 nguyên liệu.", "price": 48, "tag": "TRAP", "icon_hint": "bomb"}
 ]
 
 const RUN_MUTATORS: Array[Dictionary] = [
@@ -1239,7 +1242,8 @@ const RUN_MUTATORS: Array[Dictionary] = [
 	{"id": "cryo_blackout", "name_en": "Permafrost Blackout", "name_vi": "Đêm Mất Điện Băng Giá", "desc_en": "Longer guaranteed night blackouts & -10% blackout speed; +1 Molotov (+40% Meta Scrap).", "desc_vi": "Mất điện đêm kéo dài & -10% tốc chạy trong bóng tối; +1 Molotov (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 5 or slay any Apex Boss", "unlock_hint_vi": "Mở: Đạt Đợt 5 hoặc hạ 1 Trùm Cuối", "scrap_bonus": 0.40},
 	{"id": "elite_horde", "name_en": "Apex Strain", "name_vi": "Chủng Tinh Anh", "desc_en": "2x Elite zombie spawn rate; start with +1 Gun Parts & +1 Gunpowder (+40% Meta Scrap).", "desc_vi": "Gấp đôi tỷ lệ quái Tinh Anh; khởi đầu +1 Linh kiện & +1 Thuốc súng (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or slay any Apex Boss", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc hạ 1 Trùm Cuối", "scrap_bonus": 0.40},
 	{"id": "iron_man", "name_en": "Zero-Margin Protocol", "name_vi": "Giao Thức Khắc Nghiệt", "desc_en": "No Second Wind revive & -20% healing; start with Arc Mine & +35 Scrap (+45% Meta Scrap).", "desc_vi": "Không hồi sinh Second Wind & -20% hồi máu; khởi đầu Mìn Điện & +35 Phế (+45% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 8 or slay 3 Elites", "unlock_hint_vi": "Mở: Đạt Đợt 8 hoặc hạ 3 Tinh Anh", "scrap_bonus": 0.45},
-	{"id": "caustic_front", "name_en": "Caustic Front", "name_vi": "Mặt Trận Axit", "desc_en": "Storms (Acid Rain / Ion Storm) lock from Wave 2+; start with Corrosive gun (+45% Meta Scrap).", "desc_vi": "Bão Axit / Ion cố định từ Đợt 2+; súng khởi đầu Ăn Mòn (+45% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 7 or crack 2 Airdrops", "unlock_hint_vi": "Mở: Đạt Đợt 7 hoặc mở 2 Thùng Tiếp Tế", "scrap_bonus": 0.45}
+	{"id": "caustic_front", "name_en": "Caustic Front", "name_vi": "Mặt Trận Axit", "desc_en": "Storms (Acid Rain / Ion Storm) lock from Wave 2+; start with Corrosive gun (+45% Meta Scrap).", "desc_vi": "Bão Axit / Ion cố định từ Đợt 2+; súng khởi đầu Ăn Mòn (+45% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 7 or crack 2 Airdrops", "unlock_hint_vi": "Mở: Đạt Đợt 7 hoặc mở 2 Thùng Tiếp Tế", "scrap_bonus": 0.45},
+	{"id": "glass_cannon", "name_en": "Lethal Protocol", "name_vi": "Giao Thức Sát Thương", "desc_en": "Deal +35% all DMG & start with Crit Boost gun, but take +35% incoming DMG (+40% Meta Scrap).", "desc_vi": "Gây +35% mọi ST & súng khởi đầu Chí Mạng, nhưng nhận +35% ST (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or 10x kill streak", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc chuỗi hạ x10", "scrap_bonus": 0.40}
 ]
 
 const FIELD_MEDALS: Array[Dictionary] = [
@@ -1598,6 +1602,10 @@ func start_new_run() -> void:
 			bim_charges = bim_max_charges
 		if has_mutator("caustic_front") and equipped_weapons.size() > 1:
 			equipped_weapons[1]["modifier"] = "corrosive"
+		if has_mutator("glass_cannon"):
+			run_bonuses["damage_mult"] = float(run_bonuses.get("damage_mult", 1.0)) * 1.35
+			if equipped_weapons.size() > 1 and str(equipped_weapons[1].get("modifier", "")).is_empty():
+				equipped_weapons[1]["modifier"] = "crit_boost"
 	save_game()
 	emit_signal("run_started")
 	emit_signal("arsenal_updated", equipped_weapons)
@@ -1876,6 +1884,11 @@ func record_corrosive_kill() -> void:
 	report_bounty_event("corrosive_kill", 1)
 	unlock_intel_log("log_caustic")
 	check_field_medals()
+	save_game()
+
+func record_vehicle_detonated() -> void:
+	total_vehicles_detonated += 1
+	report_bounty_event("car_explode", 1)
 	save_game()
 
 func award_endless_milestone(wave_num: int) -> int:
@@ -2164,6 +2177,9 @@ func drop_weapon(index: int) -> Dictionary:
 	emit_signal("arsenal_updated", equipped_weapons)
 	return weapon
 
+func get_salvage_parts_yield(tier: int) -> int:
+	return 2 if tier >= 3 else 1
+
 func salvage_weapon(index: int) -> int:
 	if index < 0 or index >= equipped_weapons.size():
 		return 0
@@ -2173,6 +2189,7 @@ func salvage_weapon(index: int) -> int:
 	var refund := int(round(float(base_price) * pow(1.6, tier - 1) * 0.45))
 	equipped_weapons.remove_at(index)
 	run_gold += refund
+	add_craft_material("gun_parts", get_salvage_parts_yield(tier))
 	emit_signal("arsenal_updated", equipped_weapons)
 	emit_signal("gold_updated", total_gold, run_gold)
 	return refund
@@ -2551,6 +2568,8 @@ func is_mutator_unlocked(mut_id: String) -> bool:
 			return best_wave >= 8 or total_elites_slain >= 3
 		"caustic_front":
 			return best_wave >= 7 or total_airdrops_opened >= 2
+		"glass_cannon":
+			return best_wave >= 6 or best_kill_streak >= 10
 		_:
 			return false
 
@@ -2690,6 +2709,7 @@ func save_game() -> void:
 	cfg.set_value("meta", "total_weapons_reforged", total_weapons_reforged)
 	cfg.set_value("meta", "total_airdrops_opened", total_airdrops_opened)
 	cfg.set_value("meta", "total_corrosive_kills", total_corrosive_kills)
+	cfg.set_value("meta", "total_vehicles_detonated", total_vehicles_detonated)
 	cfg.set_value("meta", "zombie_kills_by_kind", zombie_kills_by_kind)
 	cfg.set_value("meta", "selected_operator", selected_operator)
 	cfg.set_value("meta", "selected_district", selected_district)
@@ -2740,6 +2760,7 @@ func save_game() -> void:
 			"total_weapons_reforged": total_weapons_reforged,
 			"total_airdrops_opened": total_airdrops_opened,
 			"total_corrosive_kills": total_corrosive_kills,
+			"total_vehicles_detonated": total_vehicles_detonated,
 			"zombie_kills_by_kind": zombie_kills_by_kind,
 			"selected_operator": selected_operator,
 			"selected_district": selected_district,
@@ -2797,6 +2818,7 @@ func load_save() -> void:
 					total_weapons_reforged = maxi(0, int(saved.get("total_weapons_reforged", 0)))
 					total_airdrops_opened = maxi(0, int(saved.get("total_airdrops_opened", 0)))
 					total_corrosive_kills = maxi(0, int(saved.get("total_corrosive_kills", 0)))
+					total_vehicles_detonated = maxi(0, int(saved.get("total_vehicles_detonated", 0)))
 					var saved_zk: Variant = saved.get("zombie_kills_by_kind", {})
 					if saved_zk is Dictionary:
 						for zk_key in saved_zk.keys():
@@ -2878,6 +2900,7 @@ func load_save() -> void:
 	total_weapons_reforged = maxi(0, int(cfg.get_value("meta", "total_weapons_reforged", 0)))
 	total_airdrops_opened = maxi(0, int(cfg.get_value("meta", "total_airdrops_opened", 0)))
 	total_corrosive_kills = maxi(0, int(cfg.get_value("meta", "total_corrosive_kills", 0)))
+	total_vehicles_detonated = maxi(0, int(cfg.get_value("meta", "total_vehicles_detonated", 0)))
 	var saved_zk_cfg: Variant = cfg.get_value("meta", "zombie_kills_by_kind", {})
 	if saved_zk_cfg is Dictionary:
 		for zk_key in saved_zk_cfg.keys():

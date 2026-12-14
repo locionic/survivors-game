@@ -43,7 +43,7 @@ func get_trunk_name() -> String:
 			return "CAR TRUNK"
 
 func get_alarm_risk(is_stealthing: bool) -> float:
-	if alarm_triggered_once or alarm_active:
+	if alarm_triggered_once or alarm_active or GameData.has_perk("hotwire_rig"):
 		return 0.0
 	var base := 0.35
 	match vehicle_kind:
@@ -183,13 +183,16 @@ func _explode_vehicle() -> void:
 			arena.trigger_hitstop(0.045)
 		if GameData.has_perk("chain_barrel") and arena.has_method("spawn_napalm_pools"):
 			arena.spawn_napalm_pools(global_position, 3, 4.5)
+	var has_rig: bool = GameData.has_perk("hotwire_rig")
+	var blast_r: float = 235.0 if has_rig else 190.0
+	var blast_dmg: float = 225.0 if has_rig else 180.0
 	for z in get_tree().get_nodes_in_group("zombies"):
-		if not is_instance_valid(z) or z.get("is_dead"):
+		if not is_instance_valid(z) or bool(z.get("is_dead")):
 			continue
-		if (z as Node2D).global_position.distance_to(global_position) <= 190.0:
+		if (z as Node2D).global_position.distance_to(global_position) <= blast_r:
 			if z.has_method("take_damage"):
-				z.take_damage(180.0, global_position, true, 220.0, 1, true)
-			if not z.get("is_dead") and z.has_method("apply_knockdown"):
+				z.take_damage(blast_dmg, global_position, true, 220.0, 1, true)
+			if not bool(z.get("is_dead")) and z.has_method("apply_knockdown"):
 				z.apply_knockdown(global_position, 2.5)
 	for cr in get_tree().get_nodes_in_group("crates"):
 		if is_instance_valid(cr) and cr.global_position.distance_to(global_position) <= 180.0 and cr.has_method("take_damage"):
@@ -198,7 +201,13 @@ func _explode_vehicle() -> void:
 		if other_car != self and is_instance_valid(other_car) and not bool(other_car.get("is_destroyed")):
 			if (other_car as Node2D).global_position.distance_to(global_position) <= 180.0 and other_car.has_method("take_damage"):
 				other_car.take_damage(140.0, global_position)
-	if GameData.has_method("report_bounty_event"):
+	if has_rig:
+		GameData.add_craft_material("gun_parts", 1)
+		GameData.add_craft_material("gunpowder", 1)
+		FloatingText.spawn(global_position + Vector2(0.0, -36.0), GameData.t("RIGGED BLAST! +2 MATS", "KÍP NỔ! +2 NL"), UITheme.AMBER, 14)
+	if GameData.has_method("record_vehicle_detonated"):
+		GameData.call("record_vehicle_detonated")
+	elif GameData.has_method("report_bounty_event"):
 		GameData.call("report_bounty_event", "car_explode", 1)
 	var scene: Node = get_tree().current_scene if get_tree() else null
 	if is_instance_valid(scene):
@@ -215,7 +224,7 @@ func _explode_vehicle() -> void:
 		var ring := Polygon2D.new()
 		var rpts := PackedVector2Array()
 		for i in range(20):
-			rpts.append(Vector2.from_angle((TAU / 20.0) * float(i)) * 190.0)
+			rpts.append(Vector2.from_angle((TAU / 20.0) * float(i)) * blast_r)
 		ring.polygon = rpts
 		ring.color = Color(0.98, 0.45, 0.14, 0.55)
 		ring.global_position = global_position

@@ -260,7 +260,7 @@ func _build_ui() -> void:
 
 	codex_list = VBoxContainer.new()
 	codex_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	codex_list.add_theme_constant_override("separation", 5)
+	codex_list.add_theme_constant_override("separation", 6)
 	list_scroll.add_child(codex_list)
 
 	codex_detail_panel = PanelContainer.new()
@@ -952,6 +952,8 @@ func _render_medals() -> void:
 		btn.custom_minimum_size = Vector2(0, 30)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.add_theme_font_size_override("font_size", 11)
+		if UITheme.bold_font():
+			btn.add_theme_font_override("font", UITheme.bold_font())
 		var badge := "[OK] " if unlocked else "[--] "
 		btn.text = badge + GameData.t(str(medal["title_en"]), str(medal["title_vi"]))
 		var sel: bool = (i == _selected_medal_idx)

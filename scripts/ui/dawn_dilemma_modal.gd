@@ -264,11 +264,14 @@ func _build_ui() -> void:
 	btn_a.clip_text = true
 	btn_a.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	btn_a.add_theme_font_size_override("font_size", 13)
-	UITheme.style_button(btn_a, Color("#7C2D12"), Color("#FDE047"), Color("#FFFBEB"))
+	UITheme.style_button(btn_a, Color("#8C3414"), Color("#FDE047"), Color("#FFFBEB"))
 	for st: String in ["normal", "hover", "pressed"]:
 		var sb_a: StyleBoxFlat = btn_a.get_theme_stylebox(st) as StyleBoxFlat
 		if sb_a:
 			sb_a.set_border_width_all(2)
+			sb_a.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+			sb_a.shadow_size = 3
+			sb_a.shadow_offset = Vector2(0, 2)
 			if st == "normal":
 				sb_a.border_width_bottom = 3
 	btn_a.pressed.connect(func(): _choose(true))
@@ -284,6 +287,9 @@ func _build_ui() -> void:
 		var sb_b: StyleBoxFlat = btn_b.get_theme_stylebox(st) as StyleBoxFlat
 		if sb_b:
 			sb_b.set_border_width_all(2)
+			sb_b.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+			sb_b.shadow_size = 3
+			sb_b.shadow_offset = Vector2(0, 2)
 			if st == "normal":
 				sb_b.border_width_bottom = 3
 	btn_b.pressed.connect(func(): _choose(false))

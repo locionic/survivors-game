@@ -3046,7 +3046,8 @@ func get_zombie_separation(position: Vector2, source: Node2D) -> Vector2:
 
 func _on_zombie_killed() -> void:
 	_kill_streak += 1
-	_kill_streak_timer = 2.2
+	var has_momentum: bool = GameData.has_perk("momentum_rush")
+	_kill_streak_timer = 3.2 if has_momentum else 2.2
 	if _kill_streak > GameData.best_kill_streak:
 		GameData.best_kill_streak = _kill_streak
 	GameData.check_field_medals()
@@ -3070,6 +3071,12 @@ func _on_zombie_killed() -> void:
 		GameData.add_gold(bonus_scrap)
 		if is_instance_valid(hud) and hud.has_method("show_streak_callout"):
 			hud.show_streak_callout(streak_title, bonus_scrap)
+	if has_momentum and (_kill_streak == 5 or _kill_streak == 8 or (_kill_streak >= 12 and (_kill_streak - 12) % 4 == 0)) and is_instance_valid(player):
+		if player.has_method("restore_stamina"):
+			player.call("restore_stamina", 15.0)
+		if player.has_method("refill_active_magazine"):
+			player.call("refill_active_magazine", 0.25)
+		FloatingText.spawn(player.global_position + Vector2(0.0, -46.0), GameData.t("MOMENTUM! +15 STAM +MAG", "XUNG NHỊP! +15 TL +ĐẠN"), Color("#38BDF8"), 13)
 	var max_active: int = _get_max_active_zombies()
 	while not _zombie_spawn_queue.is_empty() and _get_live_zombie_count() < max_active:
 		var next_spawn: Dictionary = _zombie_spawn_queue.pop_front()

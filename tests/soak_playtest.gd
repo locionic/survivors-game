@@ -52,6 +52,7 @@ var _metrics: Dictionary = {
 	"airdrops_opened": 0,
 	"corrosive_kills": 0,
 	"rank_v_verified": false,
+	"vehicles_detonated": 0,
 }
 var _can_capture: bool = false
 
@@ -496,6 +497,7 @@ func _ready() -> void:
 	var saved_total_reforged: int = GameData.total_weapons_reforged
 	var saved_total_airdrops: int = GameData.total_airdrops_opened
 	var saved_total_corrosive_kills: int = GameData.total_corrosive_kills
+	var saved_total_vehicles: int = GameData.total_vehicles_detonated
 	var saved_night_cond: String = GameData.active_night_condition
 	var saved_low_fx: bool = GameData.low_fx_mode
 	var saved_show_fps: bool = GameData.show_fps_counter
@@ -841,6 +843,15 @@ func _ready() -> void:
 				if GameData.has_method("reforge_weapon_modifier"):
 					GameData.call("reforge_weapon_modifier")
 				_metrics["weapons_reforged"] = int(_metrics["weapons_reforged"]) + maxi(0, GameData.total_weapons_reforged - soak_rf_pre)
+				var soak_veh_pre: int = GameData.total_vehicles_detonated
+				var soak_car: CarAlarm = CarAlarm.new()
+				soak_car.vehicle_kind = "police"
+				soak_car.global_position = arena.player.global_position + Vector2(210.0, 0.0)
+				arena.props_layer.add_child(soak_car)
+				soak_car._explode_vehicle()
+				_metrics["vehicles_detonated"] = int(_metrics["vehicles_detonated"]) + maxi(0, GameData.total_vehicles_detonated - soak_veh_pre)
+				if is_instance_valid(soak_car):
+					soak_car.queue_free()
 			arena._zombie_spawn_queue.clear()
 			_kill_all_live_zombies(arena)
 
@@ -1088,6 +1099,7 @@ func _ready() -> void:
 	GameData.total_weapons_reforged = saved_total_reforged
 	GameData.total_airdrops_opened = saved_total_airdrops
 	GameData.total_corrosive_kills = saved_total_corrosive_kills
+	GameData.total_vehicles_detonated = saved_total_vehicles
 	GameData.active_night_condition = saved_night_cond
 	GameData.low_fx_mode = saved_low_fx
 	GameData.show_fps_counter = saved_show_fps

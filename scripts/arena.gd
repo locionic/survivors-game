@@ -3537,6 +3537,9 @@ func _spawn_zombie(forced_kind: String = "", forced_dist: float = -1.0, from_que
 			kind = "runner"
 		else:
 			kind = "walker"
+		if kind == "walker" and GameData.current_wave >= 2 and (GameData.active_night_condition == "acid_rain" or (not GameData.is_daily_outbreak and GameData.has_mutator("caustic_front"))):
+			if randf() < 0.12:
+				kind = "spitter"
 
 	var is_boss_kind: bool = kind in ["alpha", "boss", "juggernaut_boss", "cryo_boss"]
 	if not is_boss_kind and _get_live_zombie_count() >= _get_max_active_zombies():

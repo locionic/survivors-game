@@ -253,9 +253,9 @@ func _build_ui() -> void:
 
 	# Top-Left HUD Translucent Backing Plate
 	var left_backdrop := Panel.new()
-	left_backdrop.offset_left = 10
+	left_backdrop.offset_left = 12
 	left_backdrop.offset_top = 8
-	left_backdrop.offset_right = 218
+	left_backdrop.offset_right = 222
 	left_backdrop.offset_bottom = 70
 	left_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left_backdrop.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.BORDER, 6, 1))
@@ -291,7 +291,7 @@ func _build_ui() -> void:
 	# Top HUD Bar
 	var top_margin := MarginContainer.new()
 	top_margin.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_margin.add_theme_constant_override("margin_left", 16)
+	top_margin.add_theme_constant_override("margin_left", 18)
 	top_margin.add_theme_constant_override("margin_right", 20)
 	top_margin.add_theme_constant_override("margin_top", 12)
 	top_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -647,8 +647,10 @@ func _build_ui() -> void:
 
 	planks_lbl = Label.new()
 	planks_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	planks_lbl.add_theme_font_size_override("font_size", 11)
+	planks_lbl.add_theme_font_size_override("font_size", 12)
 	planks_lbl.add_theme_color_override("font_color", UITheme.AMBER)
+	planks_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+	planks_lbl.add_theme_constant_override("outline_size", 2)
 	if UITheme.bold_font():
 		planks_lbl.add_theme_font_override("font", UITheme.bold_font())
 	right_hb.add_child(planks_lbl)

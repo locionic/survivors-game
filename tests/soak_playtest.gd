@@ -50,6 +50,7 @@ var _metrics: Dictionary = {
 	"weapons_reforged": 0,
 	"corrosive_applied": 0,
 	"airdrops_opened": 0,
+	"corrosive_kills": 0,
 }
 var _can_capture: bool = false
 
@@ -493,6 +494,7 @@ func _ready() -> void:
 	var saved_total_storms: int = GameData.total_storms_survived
 	var saved_total_reforged: int = GameData.total_weapons_reforged
 	var saved_total_airdrops: int = GameData.total_airdrops_opened
+	var saved_total_corrosive_kills: int = GameData.total_corrosive_kills
 	var saved_night_cond: String = GameData.active_night_condition
 	var saved_low_fx: bool = GameData.low_fx_mode
 	var saved_show_fps: bool = GameData.show_fps_counter
@@ -807,11 +809,13 @@ func _ready() -> void:
 				var affix_w6: String = str(soak_elite_vol.get("elite_affix"))
 				if not affix_w6.is_empty() and not (affix_w6 in (_metrics["elite_affixes_seen"] as Array)):
 					(_metrics["elite_affixes_seen"] as Array).append(affix_w6)
+				var soak_corr_kills_pre: int = GameData.total_corrosive_kills
 				if soak_elite_vol.has_method("apply_corrosive"):
 					soak_elite_vol.apply_corrosive(4.0, 7.0)
 					if float(soak_elite_vol.get("corrosive_timer")) > 0.0:
 						_metrics["corrosive_applied"] = int(_metrics["corrosive_applied"]) + 1
 				soak_elite_vol.take_damage(soak_elite_vol.hp + 500.0, arena.player.global_position, true, 120.0, 2, true)
+				_metrics["corrosive_kills"] = int(_metrics["corrosive_kills"]) + maxi(0, GameData.total_corrosive_kills - soak_corr_kills_pre)
 				_metrics["elites_slain"] = int(_metrics["elites_slain"]) + maxi(0, GameData.total_elites_slain - soak_elites_pre6)
 				var soak_ad_pre: int = GameData.total_airdrops_opened
 				if GameData.has_method("record_airdrop_opened"):
@@ -1052,6 +1056,7 @@ func _ready() -> void:
 	GameData.total_storms_survived = saved_total_storms
 	GameData.total_weapons_reforged = saved_total_reforged
 	GameData.total_airdrops_opened = saved_total_airdrops
+	GameData.total_corrosive_kills = saved_total_corrosive_kills
 	GameData.active_night_condition = saved_night_cond
 	GameData.low_fx_mode = saved_low_fx
 	GameData.show_fps_counter = saved_show_fps

@@ -180,13 +180,13 @@ func _build_ui() -> void:
 
 	repair_btn = Button.new()
 	repair_btn.custom_minimum_size = Vector2(226, 44)
-	UITheme.style_button(repair_btn, Color("#7E2240"), Color("#FECDD3"), Color("#FFE4E6"))
+	UITheme.style_button(repair_btn, Color("#9F1239"), Color("#FFE4E6"), Color("#FFF1F2"))
 	for st: String in ["normal", "hover", "pressed"]:
 		var rps: StyleBoxFlat = repair_btn.get_theme_stylebox(st) as StyleBoxFlat
 		if rps:
 			if st == "hover":
-				rps.bg_color = Color("#962B4E")
-				rps.border_color = Color("#FECDD3")
+				rps.bg_color = Color("#BE123C")
+				rps.border_color = Color("#FFE4E6")
 			rps.set_border_width_all(2)
 	repair_btn.pressed.connect(_on_repair)
 	bot.add_child(repair_btn)
@@ -392,6 +392,11 @@ func _craft_recipe(recipe_id: String) -> void:
 	_refresh()
 	_refresh_craft()
 
+func _wb_cost(base_cost: int) -> int:
+	if GameData.has_method("get_workbench_cost"):
+		return int(GameData.call("get_workbench_cost", base_cost))
+	return base_cost
+
 func _refresh_craft() -> void:
 	if not is_instance_valid(materials_lbl):
 		return
@@ -400,15 +405,15 @@ func _refresh_craft() -> void:
 	if is_instance_valid(craft_close_btn):
 		craft_close_btn.text = GameData.t("BACK TO WORKBENCH", "QUAY LẠI BÀN CHẾ TẠO")
 	var recipe_labels: Array[String] = [
-		GameData.t("Weapon + random modifier — 2 Parts + Powder / 40 Scrap", "Vũ khí + hiệu ứng — 2 Linh kiện + Thuốc súng / 40 Phế"),
-		GameData.t("Random throwable + charges — 2 Powder / 25 Scrap", "Vật ném ngẫu nhiên + lượt dùng — 2 Thuốc súng / 25 Phế"),
-		GameData.t("Cryo Canister — Med Chem + Powder / 20 Scrap", "Bình Đạn Băng — Y tế + Thuốc súng / 20 Phế"),
-		GameData.t("Survival Stim — Med Chemicals + Rations / 20 Scrap", "Thuốc sinh tồn — Hóa chất y tế + Lương thực / 20 Phế"),
-		GameData.t("Barricade Kit — 3 Planks / 15 Scrap; repairs nearest door", "Bộ Chắn — 3 Ván / 15 Phế; sửa cửa gần nhất"),
-		GameData.t("Suppressor Mod — 1 Powder / 10 Scrap; -30 Noise", "Nòng Giảm Thanh — 1 Thuốc súng / 10 Phế; -30 Tiếng động"),
-		GameData.t("Antibiotic Pack — 2 Med + 1 Ration / 20 Scrap", "Bộ Kháng Sinh — 2 Y tế + 1 Lương thực / 20 Phế"),
-		GameData.t("Proximity Arc Mine — 1 Part + 1 Powder / 24 Scrap", "Mìn Xung Điện — 1 Linh kiện + 1 Thuốc súng / 24 Phế"),
-		GameData.t("Reforge Weapon Mod — 1 Part / 18 Scrap", "Đổi Mod Vũ Khí — 1 Linh kiện / 18 Phế")
+		GameData.t("Weapon + random modifier — 2 Parts + Powder / %d Scrap", "Vũ khí + hiệu ứng — 2 Linh kiện + Thuốc súng / %d Phế") % _wb_cost(40),
+		GameData.t("Random throwable + charges — 2 Powder / %d Scrap", "Vật ném ngẫu nhiên + lượt dùng — 2 Thuốc súng / %d Phế") % _wb_cost(25),
+		GameData.t("Cryo Canister — Med Chem + Powder / %d Scrap", "Bình Đạn Băng — Y tế + Thuốc súng / %d Phế") % _wb_cost(20),
+		GameData.t("Survival Stim — Med Chemicals + Rations / %d Scrap", "Thuốc sinh tồn — Hóa chất y tế + Lương thực / %d Phế") % _wb_cost(20),
+		GameData.t("Barricade Kit — 3 Planks / %d Scrap; repairs nearest door", "Bộ Chắn — 3 Ván / %d Phế; sửa cửa gần nhất") % _wb_cost(15),
+		GameData.t("Suppressor Mod — 1 Powder / %d Scrap; -30 Noise", "Nòng Giảm Thanh — 1 Thuốc súng / %d Phế; -30 Tiếng động") % _wb_cost(10),
+		GameData.t("Antibiotic Pack — 2 Med + 1 Ration / %d Scrap", "Bộ Kháng Sinh — 2 Y tế + 1 Lương thực / %d Phế") % _wb_cost(20),
+		GameData.t("Proximity Arc Mine — 1 Part + 1 Powder / %d Scrap", "Mìn Xung Điện — 1 Linh kiện + 1 Thuốc súng / %d Phế") % _wb_cost(24),
+		GameData.t("Reforge Weapon Mod — 1 Part / %d Scrap", "Đổi Mod Vũ Khí — 1 Linh kiện / %d Phế") % _wb_cost(18)
 	]
 	for i in range(mini(recipe_labels.size(), craft_recipe_btns.size())):
 		craft_recipe_btns[i].text = recipe_labels[i]
@@ -673,7 +678,7 @@ func _gear_icon_path(item: Dictionary) -> String:
 			filename = "riot_shield.png"
 		"hp":
 			filename = "medkit_food.png"
-		"lifesteal", "stamina":
+		"lifesteal", "stamina", "hazmat_filter":
 			filename = "bio_vial.png"
 		"healing":
 			filename = "medkit_food.png"
@@ -744,10 +749,11 @@ func _roll_offers(respect_locks: bool = true) -> void:
 			break
 
 func _on_reroll() -> void:
-	if GameData.run_gold < reroll_cost:
+	var eff_reroll_cost: int = _wb_cost(reroll_cost)
+	if GameData.run_gold < eff_reroll_cost:
 		SoundFX.play("deny")
 		return
-	GameData.run_gold -= reroll_cost
+	GameData.run_gold -= eff_reroll_cost
 	reroll_cost += 5
 	GameData.emit_signal("gold_updated", GameData.total_gold, GameData.run_gold)
 	_roll_offers(true)
@@ -812,8 +818,9 @@ func _make_framed_icon(tex: Texture2D, accent: Color, box_size: Vector2) -> Pane
 func _refresh() -> void:
 	title_lbl.text = GameData.t("SAFEHOUSE WORKBENCH — WAVE %d", "BÀN CHẾ TẠO — ĐỢT %d") % GameData.current_wave
 	gold_lbl.text = GameData.t("SCRAP: %d", "PHẾ LIỆU: %d") % GameData.run_gold
-	reroll_btn.text = GameData.t("REROLL (%d SCRAP)", "ĐỔI (%d PHẾ)") % reroll_cost
-	reroll_btn.disabled = GameData.run_gold < reroll_cost
+	var eff_reroll: int = _wb_cost(reroll_cost)
+	reroll_btn.text = GameData.t("REROLL (%d SCRAP)", "ĐỔI (%d PHẾ)") % eff_reroll
+	reroll_btn.disabled = GameData.run_gold < eff_reroll
 	repair_btn.text = GameData.t("REPAIR +35 HP (25 SCRAP)", "HỒI +35 MÁU (25 PHẾ)")
 	repair_btn.disabled = GameData.run_gold < 25
 	craft_btn.text = GameData.t("CRAFT", "CHẾ TẠO")

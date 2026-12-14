@@ -1816,6 +1816,24 @@ func _die() -> void:
 	GameData.record_zombie_kill(kind)
 	if GameData.has_method("report_bounty_event"):
 		GameData.call("report_bounty_event", "kill", 1)
+	if corrosive_timer > 0.0:
+		if GameData.has_method("record_corrosive_kill"):
+			GameData.call("record_corrosive_kill")
+		if not GameData.is_daily_outbreak and GameData.has_mutator("caustic_front") and is_instance_valid(arena):
+			var acid_ring: Polygon2D = Polygon2D.new()
+			var apts: PackedVector2Array = PackedVector2Array()
+			for ai in range(16):
+				apts.append(Vector2.from_angle((TAU / 16.0) * float(ai)) * 44.0)
+			acid_ring.polygon = apts
+			acid_ring.color = Color(0.52, 0.80, 0.09, 0.52)
+			acid_ring.global_position = global_position
+			acid_ring.scale = Vector2(0.25, 0.25)
+			acid_ring.z_index = 6
+			arena.add_child(acid_ring)
+			var artw: Tween = acid_ring.create_tween()
+			artw.tween_property(acid_ring, "scale", Vector2.ONE, 0.24)
+			artw.parallel().tween_property(acid_ring, "modulate:a", 0.0, 0.24)
+			artw.tween_callback(acid_ring.queue_free)
 	if is_elite:
 		var elite_aura: Node = get_node_or_null("EliteAuraGlow")
 		if is_instance_valid(elite_aura):

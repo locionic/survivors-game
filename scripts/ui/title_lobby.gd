@@ -419,9 +419,9 @@ func _build_ui() -> void:
 	armory_panel = PanelContainer.new()
 	armory_panel.name = "LobbyArmoryPanel"
 	armory_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var armory_sb: StyleBoxFlat = _make_lobby_panel(Color(0.10, 0.115, 0.165, 0.96), Color("#D97706", 0.72))
+	var armory_sb: StyleBoxFlat = _make_lobby_panel(Color(0.115, 0.135, 0.195, 0.97), Color("#F59E0B", 0.85), 2, 2)
 	armory_sb.shadow_color = Color(0, 0, 0, 0.50)
-	armory_sb.shadow_size = 4
+	armory_sb.shadow_size = 6
 	armory_sb.shadow_offset = Vector2(0, 3)
 	armory_panel.add_theme_stylebox_override("panel", armory_sb)
 	body.add_child(armory_panel)

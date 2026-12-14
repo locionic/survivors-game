@@ -22,7 +22,7 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.14.0"
+const GAME_VERSION: String = "2.15.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -55,6 +55,7 @@ var total_traps_triggered: int = 0
 var total_storms_survived: int = 0
 var total_weapons_reforged: int = 0
 var total_airdrops_opened: int = 0
+var total_corrosive_kills: int = 0
 var quest_claimed: Dictionary = {
 	"vanguard_radio": false, "broadcast": false, "shelter": false,
 	"maya": false,
@@ -209,6 +210,16 @@ const SAFEHOUSE_UPGRADES: Array[Dictionary] = [
 		"max_rank": 3,
 		"base_cost": 35,
 		"cost_step": 25
+	},
+	{
+		"id": "salvage_bench",
+		"name_en": "Salvage Workbench",
+		"name_vi": "Bàn Tái Chế",
+		"desc_en": "-10% Workbench crafting & reroll scrap cost per rank",
+		"desc_vi": "-10% phế liệu chế tạo & đổi hàng mỗi cấp",
+		"max_rank": 3,
+		"base_cost": 35,
+		"cost_step": 25
 	}
 ]
 
@@ -218,7 +229,8 @@ var camp_upgrades: Dictionary = {
 	"quiet_boots": 0,
 	"field_vest": 0,
 	"scavengers_eye": 0,
-	"field_generator": 0
+	"field_generator": 0,
+	"salvage_bench": 0
 }
 
 # Active run state
@@ -624,6 +636,17 @@ const INTEL_LOGS: Array[Dictionary] = [
 		"body_en": "Autonomous cargo drones drop flare-marked crates along quarantine roads every wave. Hold inside the green beacon ring to crack the seal for Tier-2 wildcards, gear, and gadgets.",
 		"body_vi": "Drone chở hàng tự hành thả thùng pháo sáng dọc đường khu cách ly mỗi đợt. Đứng trong vòng xanh để phá niêm phong lấy vũ khí bậc 2, trang bị và vật ném."
 	},
+	{
+		"id": "log_caustic",
+		"district": "quarantine_lab",
+		"speaker": "DR. VANCE",
+		"hint_en": "Slay any Corroded infected mutant",
+		"hint_vi": "Hạ bất kỳ zombie nào đang bị Ăn Mòn",
+		"title_en": "INTEL #12 — CAUSTIC SOLVENTS",
+		"title_vi": "TÌNH BÁO #12 — DUNG MÔI ĂN MÒN",
+		"body_en": "Industrial acid rain strips keratin plating off Breachers and frost shells off Sector 12 mutants. Pairing Corrosive rounds with Caustic Payload melts armored packs before they breach the Safehouse.",
+		"body_vi": "Mưa axit công nghiệp làm tan lớp giáp của Breacher và vỏ băng của đột biến Khu 12. Kết hợp đạn Ăn Mòn với Đầu Đạn Axit giúp hạ nhanh bầy quái giáp dày trước khi chúng phá cửa."
+	},
 ]
 
 const BESTIARY_DATA: Array[Dictionary] = [
@@ -796,7 +819,8 @@ const WAVE_BOUNTIES: Array[Dictionary] = [
 	{"id": "elite_hunter", "event": "elite_kill", "target": 2, "reward_run": 45, "reward_meta": 15, "title_en": "Slay 2 Elite infected", "title_vi": "Hạ 2 quái Tinh Anh"},
 	{"id": "trap_specialist", "event": "trap_trigger", "target": 2, "reward_run": 40, "reward_meta": 15, "title_en": "Detonate 2 Arc Mines", "title_vi": "Kích nổ 2 Mìn Xung Điện"},
 	{"id": "scrap_smith", "event": "reforge", "target": 1, "reward_run": 35, "reward_meta": 15, "title_en": "Forge or Reforge 1 weapon", "title_vi": "Rèn hoặc Đổi mod 1 vũ khí"},
-	{"id": "airdrop_raider", "event": "airdrop", "target": 1, "reward_run": 40, "reward_meta": 15, "title_en": "Crack 1 Supply Airdrop", "title_vi": "Mở 1 Thùng Tiếp Tế"}
+	{"id": "airdrop_raider", "event": "airdrop", "target": 1, "reward_run": 40, "reward_meta": 15, "title_en": "Crack 1 Supply Airdrop", "title_vi": "Mở 1 Thùng Tiếp Tế"},
+	{"id": "acid_dissolve", "event": "corrosive_kill", "target": 4, "reward_run": 40, "reward_meta": 15, "title_en": "Slay 4 Corroded infected", "title_vi": "Hạ 4 xác sống bị Ăn Mòn"}
 ]
 
 const BIMS: Dictionary = {
@@ -821,6 +845,7 @@ var run_bonuses: Dictionary = {
 	"max_stamina_bonus": 0.0,
 	"search_speed_mult": 1.0,
 	"bleed_resist": 0.0,
+	"fever_resist": 0.0,
 	"fire_rate_mult": 1.0,
 	"speed_mult": 1.0,
 	"max_hp_bonus": 0.0,
@@ -1167,7 +1192,8 @@ const SHOP_ITEMS: Array[Dictionary] = [
 	{"id": "magnet_coil", "name_en": "Loot Magnet", "name_vi": "Nam Châm Thu Gom", "desc_en": "+45% Pickup Radius", "desc_vi": "+45% Bán Kính Hút Đồ", "price": 26, "stat": "magnet", "val": 0.45},
 	{"id": "field_medkit", "name_en": "Field Medkit", "name_vi": "Túi Cứu Thương Dã Chiến", "desc_en": "+25% Healing", "desc_vi": "+25% Hiệu Quả Hồi Máu", "price": 35, "stat": "healing", "val": 0.25},
 	{"id": "adrenaline_shot", "name_en": "Stamina Injector", "name_vi": "Ống Tiêm Thể Lực", "desc_en": "+25 Max Stamina & +10% Move Speed", "desc_vi": "+25 Thể Lực Tối Đa & +10% Tốc Chạy", "price": 32, "stat": "stamina", "val": 25.0},
-	{"id": "armor_plate", "name_en": "Composite Plate", "name_vi": "Tấm Giáp Tổng Hợp", "desc_en": "+2 Armor & +15% Bleed Resist", "desc_vi": "+2 Giáp & +15% Kháng Chảy Máu", "price": 36, "stat": "composite_armor", "val": 2.0}
+	{"id": "armor_plate", "name_en": "Composite Plate", "name_vi": "Tấm Giáp Tổng Hợp", "desc_en": "+2 Armor & +15% Bleed Resist", "desc_vi": "+2 Giáp & +15% Kháng Chảy Máu", "price": 36, "stat": "composite_armor", "val": 2.0},
+	{"id": "hazmat_filter", "name_en": "Hazmat Filter", "name_vi": "Mặt Nạ Lọc Độc", "desc_en": "-25% Fever Gain & +15% Bleed Resist", "desc_vi": "-25% Tốc Độ Sốt & +15% Kháng Chảy Máu", "price": 34, "stat": "hazmat_filter", "val": 0.25}
 ]
 
 const SYNERGY_PERKS: Array[Dictionary] = [
@@ -1199,7 +1225,8 @@ const RUN_MUTATORS: Array[Dictionary] = [
 	{"id": "horde_surge", "name_en": "Overdrive Horde", "name_vi": "Bầy Đàn Quá Tải", "desc_en": "+35% zombie spawn rate & +8 active cap; +15% stamina regen (+35% Meta Scrap).", "desc_vi": "+35% tốc độ ra zombie & +8 giới hạn bầy; +15% hồi thể lực (+35% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 3", "unlock_hint_vi": "Mở: Đạt Đợt 3", "scrap_bonus": 0.35},
 	{"id": "cryo_blackout", "name_en": "Permafrost Blackout", "name_vi": "Đêm Mất Điện Băng Giá", "desc_en": "Longer guaranteed night blackouts & -10% blackout speed; +1 Molotov (+40% Meta Scrap).", "desc_vi": "Mất điện đêm kéo dài & -10% tốc chạy trong bóng tối; +1 Molotov (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 5 or slay any Apex Boss", "unlock_hint_vi": "Mở: Đạt Đợt 5 hoặc hạ 1 Trùm Cuối", "scrap_bonus": 0.40},
 	{"id": "elite_horde", "name_en": "Apex Strain", "name_vi": "Chủng Tinh Anh", "desc_en": "2x Elite zombie spawn rate; start with +1 Gun Parts & +1 Gunpowder (+40% Meta Scrap).", "desc_vi": "Gấp đôi tỷ lệ quái Tinh Anh; khởi đầu +1 Linh kiện & +1 Thuốc súng (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or slay any Apex Boss", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc hạ 1 Trùm Cuối", "scrap_bonus": 0.40},
-	{"id": "iron_man", "name_en": "Zero-Margin Protocol", "name_vi": "Giao Thức Khắc Nghiệt", "desc_en": "No Second Wind revive & -20% healing; start with Arc Mine & +35 Scrap (+45% Meta Scrap).", "desc_vi": "Không hồi sinh Second Wind & -20% hồi máu; khởi đầu Mìn Điện & +35 Phế (+45% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 8 or slay 3 Elites", "unlock_hint_vi": "Mở: Đạt Đợt 8 hoặc hạ 3 Tinh Anh", "scrap_bonus": 0.45}
+	{"id": "iron_man", "name_en": "Zero-Margin Protocol", "name_vi": "Giao Thức Khắc Nghiệt", "desc_en": "No Second Wind revive & -20% healing; start with Arc Mine & +35 Scrap (+45% Meta Scrap).", "desc_vi": "Không hồi sinh Second Wind & -20% hồi máu; khởi đầu Mìn Điện & +35 Phế (+45% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 8 or slay 3 Elites", "unlock_hint_vi": "Mở: Đạt Đợt 8 hoặc hạ 3 Tinh Anh", "scrap_bonus": 0.45},
+	{"id": "caustic_front", "name_en": "Caustic Front", "name_vi": "Mặt Trận Axit", "desc_en": "Storms (Acid Rain / Ion Storm) lock from Wave 2+; start with Corrosive gun (+45% Meta Scrap).", "desc_vi": "Bão Axit / Ion cố định từ Đợt 2+; súng khởi đầu Ăn Mòn (+45% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 7 or crack 2 Airdrops", "unlock_hint_vi": "Mở: Đạt Đợt 7 hoặc mở 2 Thùng Tiếp Tế", "scrap_bonus": 0.45}
 ]
 
 const FIELD_MEDALS: Array[Dictionary] = [
@@ -1220,7 +1247,8 @@ const FIELD_MEDALS: Array[Dictionary] = [
 	{"id": "trap_master", "title_en": "Grid Trapper", "title_vi": "Bậc Thầy Gài Mìn", "desc_en": "Detonate 5 Proximity Arc Mines on infected across all runs.", "desc_vi": "Kích nổ 5 Mìn Xung Điện trúng zombie qua các lượt chơi.", "reward": 40, "color": "#A855F7"},
 	{"id": "storm_walker", "title_en": "Storm Veteran", "title_vi": "Chiến Binh Bão Đêm", "desc_en": "Survive 3 special Night Weather storms across all runs.", "desc_vi": "Sống sót qua 3 cơn Bão Đêm đặc biệt qua các lượt chơi.", "reward": 45, "color": "#A855F7"},
 	{"id": "master_smith", "title_en": "Master Gunsmith", "title_vi": "Thợ Rèn Vũ Khí", "desc_en": "Reforge weapon modifiers 3 times across all runs.", "desc_vi": "Đổi hiệu ứng vũ khí 3 lần qua các lượt chơi.", "reward": 40, "color": "#F97316"},
-	{"id": "supply_raider", "title_en": "Supply Raider", "title_vi": "Thợ Săn Tiếp Tế", "desc_en": "Crack 3 Military Supply Airdrops across all runs.", "desc_vi": "Mở 3 Thùng Tiếp Tế Quân Sự qua các lượt chơi.", "reward": 45, "color": "#22C55E"}
+	{"id": "supply_raider", "title_en": "Supply Raider", "title_vi": "Thợ Săn Tiếp Tế", "desc_en": "Crack 3 Military Supply Airdrops across all runs.", "desc_vi": "Mở 3 Thùng Tiếp Tế Quân Sự qua các lượt chơi.", "reward": 45, "color": "#22C55E"},
+	{"id": "acid_alchemist", "title_en": "Acid Alchemist", "title_vi": "Nhà Giả Kim Axit", "desc_en": "Eliminate 15 Corroded infected across all runs.", "desc_vi": "Hạ 15 xác sống bị Ăn Mòn qua các lượt chơi.", "reward": 45, "color": "#84CC16"}
 ]
 
 func _ready() -> void:
@@ -1322,6 +1350,8 @@ func t(en_text: String, vi_text: String) -> String:
 	return vi_text if locale == "vi" else en_text
 
 func add_fever(amount: float) -> void:
+	if amount > 0.0:
+		amount *= (1.0 - clampf(float(run_bonuses.get("fever_resist", 0.0)), 0.0, 0.75))
 	fever_level = clampf(fever_level + amount, 0.0, 100.0)
 	emit_signal("fever_updated", fever_level, antibiotics_count)
 
@@ -1482,6 +1512,7 @@ func start_new_run() -> void:
 		"vision_range_mult": 1.0 + float(get_active_safehouse_rank("tactical_flashlight")) * 0.10,
 		"move_noise_mult": maxf(0.25, 1.0 - float(get_active_safehouse_rank("quiet_boots")) * 0.08),
 		"bleed_resist": float(op["bleed_resist"]),
+		"fever_resist": 0.0,
 		"hp_regen_inside": 0.0,
 		"fire_rate_mult": 1.0,
 		"speed_mult": float(op["speed_mult"]) + float(meta_upgrades["speed"]) * 0.08,
@@ -1535,6 +1566,8 @@ func start_new_run() -> void:
 			run_gold += 35
 			equipped_bim = "emp_mine"
 			bim_charges = bim_max_charges
+		if has_mutator("caustic_front") and equipped_weapons.size() > 1:
+			equipped_weapons[1]["modifier"] = "corrosive"
 	save_game()
 	emit_signal("run_started")
 	emit_signal("arsenal_updated", equipped_weapons)
@@ -1701,6 +1734,7 @@ func check_field_medals(victory: bool = false) -> Array[String]:
 		"storm_walker": total_storms_survived >= 3,
 		"master_smith": total_weapons_reforged >= 3,
 		"supply_raider": total_airdrops_opened >= 3,
+		"acid_alchemist": total_corrosive_kills >= 15,
 	}
 	for entry in FIELD_MEDALS:
 		var mid := str(entry["id"])
@@ -1757,6 +1791,8 @@ func roll_night_condition(wave_num: int, forced_id: String = "") -> String:
 	var next_cond: String = "clear_storm"
 	if not forced_id.is_empty() and NIGHT_CONDITIONS.has(forced_id):
 		next_cond = forced_id
+	elif not is_daily_outbreak and has_mutator("caustic_front") and wave_num >= 2:
+		next_cond = "acid_rain" if (wave_num % 2 == 0) else "emp_storm"
 	elif wave_num < 3:
 		next_cond = "clear_storm"
 	else:
@@ -1801,6 +1837,13 @@ func record_airdrop_opened() -> void:
 	total_airdrops_opened += 1
 	report_bounty_event("airdrop", 1)
 	unlock_intel_log("log_airdrops")
+	check_field_medals()
+	save_game()
+
+func record_corrosive_kill() -> void:
+	total_corrosive_kills += 1
+	report_bounty_event("corrosive_kill", 1)
+	unlock_intel_log("log_caustic")
 	check_field_medals()
 	save_game()
 
@@ -2122,8 +2165,13 @@ func loot_weapon(weapon_id: String, tier: int = 1, modifier: String = "") -> int
 		return 1
 	return 0
 
+func get_workbench_cost(base_cost: int) -> int:
+	var rank: int = get_active_safehouse_rank("salvage_bench")
+	var mult: float = clampf(1.0 - float(rank) * 0.10, 0.50, 1.0)
+	return maxi(1, int(round(float(base_cost) * mult)))
+
 func can_craft_weapon() -> bool:
-	if run_gold < 40 or not has_craft_materials({"gun_parts": 2, "gunpowder": 1}):
+	if run_gold < get_workbench_cost(40) or not has_craft_materials({"gun_parts": 2, "gunpowder": 1}):
 		return false
 	if equipped_weapons.size() < MAX_WEAPON_SLOTS:
 		return true
@@ -2136,6 +2184,7 @@ func can_craft_weapon() -> bool:
 func craft_random_weapon() -> Dictionary:
 	if not can_craft_weapon():
 		return {}
+	var scrap_cost: int = get_workbench_cost(40)
 	var modifier: String = WEAPON_MODIFIERS[randi() % WEAPON_MODIFIERS.size()]
 	if equipped_weapons.size() >= MAX_WEAPON_SLOTS:
 		var mergeable_indices: Array[int] = []
@@ -2150,7 +2199,7 @@ func craft_random_weapon() -> Dictionary:
 		var total_parts: int = 2 + _merge_parts_cost(cur_tier)
 		if not consume_craft_materials({"gun_parts": total_parts, "gunpowder": 1}):
 			return {}
-		run_gold -= 40
+		run_gold -= scrap_cost
 		var next_tier: int = mini(MAX_WEAPON_TIER, cur_tier + 1)
 		equipped_weapons[chosen_idx]["tier"] = next_tier
 		equipped_weapons[chosen_idx]["modifier"] = modifier
@@ -2171,13 +2220,13 @@ func craft_random_weapon() -> Dictionary:
 	if result == 0:
 		return {}
 	consume_craft_materials({"gun_parts": 2, "gunpowder": 1})
-	run_gold -= 40
+	run_gold -= scrap_cost
 	report_bounty_event("reforge", 1)
 	emit_signal("gold_updated", total_gold, run_gold)
 	return {"id": weapon_id, "tier": 1, "modifier": modifier, "result": result}
 
 func can_reforge_weapon(slot_index: int = -1) -> bool:
-	if run_gold < 18 or not has_craft_materials({"gun_parts": 1}) or equipped_weapons.is_empty():
+	if run_gold < get_workbench_cost(18) or not has_craft_materials({"gun_parts": 1}) or equipped_weapons.is_empty():
 		return false
 	if slot_index >= 0 and slot_index >= equipped_weapons.size():
 		return false
@@ -2189,7 +2238,7 @@ func reforge_weapon_modifier(slot_index: int = -1) -> Dictionary:
 	var idx: int = slot_index if (slot_index >= 0 and slot_index < equipped_weapons.size()) else (1 if equipped_weapons.size() > 1 else 0)
 	if not consume_craft_materials({"gun_parts": 1}):
 		return {}
-	run_gold -= 18
+	run_gold -= get_workbench_cost(18)
 	var old_mod: String = str(equipped_weapons[idx].get("modifier", ""))
 	var pool: Array[String] = []
 	for m: String in WEAPON_MODIFIERS:
@@ -2209,7 +2258,7 @@ func reforge_weapon_modifier(slot_index: int = -1) -> Dictionary:
 	return {"slot": idx, "id": str(equipped_weapons[idx].get("id", "")), "old_modifier": old_mod, "modifier": new_mod}
 
 func can_craft_gadget() -> bool:
-	return run_gold >= 25 and has_craft_materials({"gunpowder": 2})
+	return run_gold >= get_workbench_cost(25) and has_craft_materials({"gunpowder": 2})
 
 func craft_gadget() -> bool:
 	if not can_craft_gadget():
@@ -2219,19 +2268,19 @@ func craft_gadget() -> bool:
 	bim_max_charges += 1
 	bim_charges = mini(bim_max_charges, bim_charges + 2)
 	consume_craft_materials({"gunpowder": 2})
-	run_gold -= 25
+	run_gold -= get_workbench_cost(25)
 	emit_signal("gold_updated", total_gold, run_gold)
 	emit_signal("bim_updated", equipped_bim, bim_charges, bim_max_charges)
 	return true
 
 func can_craft_cryo_canister() -> bool:
-	return run_gold >= 20 and has_craft_materials({"med_chemicals": 1, "gunpowder": 1})
+	return run_gold >= get_workbench_cost(20) and has_craft_materials({"med_chemicals": 1, "gunpowder": 1})
 
 func craft_cryo_canister() -> bool:
 	if not can_craft_cryo_canister():
 		return false
 	consume_craft_materials({"med_chemicals": 1, "gunpowder": 1})
-	run_gold -= 20
+	run_gold -= get_workbench_cost(20)
 	var already_cryo: bool = (equipped_bim == "cryo_grenade")
 	equipped_bim = "cryo_grenade"
 	var charge_cap: int = clampi(bim_max_charges, 1, 2)
@@ -2244,13 +2293,13 @@ func craft_cryo_canister() -> bool:
 	return true
 
 func can_craft_emp_mine() -> bool:
-	return run_gold >= 24 and has_craft_materials({"gun_parts": 1, "gunpowder": 1})
+	return run_gold >= get_workbench_cost(24) and has_craft_materials({"gun_parts": 1, "gunpowder": 1})
 
 func craft_emp_mine() -> bool:
 	if not can_craft_emp_mine():
 		return false
 	consume_craft_materials({"gun_parts": 1, "gunpowder": 1})
-	run_gold -= 24
+	run_gold -= get_workbench_cost(24)
 	var already_emp: bool = (equipped_bim == "emp_mine")
 	equipped_bim = "emp_mine"
 	var charge_cap: int = clampi(bim_max_charges, 1, 2)
@@ -2263,13 +2312,13 @@ func craft_emp_mine() -> bool:
 	return true
 
 func can_craft_stim() -> bool:
-	return run_gold >= 20 and has_craft_materials({"med_chemicals": 1, "food_rations": 1})
+	return run_gold >= get_workbench_cost(20) and has_craft_materials({"med_chemicals": 1, "food_rations": 1})
 
 func craft_survival_stim() -> bool:
 	if not can_craft_stim():
 		return false
 	consume_craft_materials({"med_chemicals": 1, "food_rations": 1})
-	run_gold -= 20
+	run_gold -= get_workbench_cost(20)
 	run_bonuses["max_hp_bonus"] = float(run_bonuses.get("max_hp_bonus", 0.0)) + 15.0
 	run_bonuses["speed_mult"] = float(run_bonuses.get("speed_mult", 1.0)) + 0.08
 	run_bonuses["hp_regen"] = float(run_bonuses.get("hp_regen", 0.0)) + 1.0
@@ -2283,13 +2332,13 @@ func craft_survival_stim() -> bool:
 	return true
 
 func can_craft_barricade_kit() -> bool:
-	return run_gold >= 15 and has_craft_materials({"wood_planks": 3})
+	return run_gold >= get_workbench_cost(15) and has_craft_materials({"wood_planks": 3})
 
 func craft_barricade_kit() -> bool:
 	if not can_craft_barricade_kit():
 		return false
 	consume_craft_materials({"wood_planks": 3})
-	run_gold -= 15
+	run_gold -= get_workbench_cost(15)
 	barricade_kit_count += 1
 	var player := get_tree().get_first_node_in_group("player")
 	var nearest_house: Node2D = null
@@ -2310,13 +2359,13 @@ func craft_barricade_kit() -> bool:
 	return true
 
 func can_craft_suppressor_mod() -> bool:
-	return run_gold >= 10 and has_craft_materials({"gunpowder": 1})
+	return run_gold >= get_workbench_cost(10) and has_craft_materials({"gunpowder": 1})
 
 func craft_suppressor_mod() -> bool:
 	if not can_craft_suppressor_mod():
 		return false
 	consume_craft_materials({"gunpowder": 1})
-	run_gold -= 10
+	run_gold -= get_workbench_cost(10)
 	set_noise(maxf(0.0, noiseRating - 30.0))
 	run_bonuses["noise_resist"] = float(run_bonuses.get("noise_resist", 0.0)) + 0.30
 	emit_signal("gold_updated", total_gold, run_gold)
@@ -2324,13 +2373,13 @@ func craft_suppressor_mod() -> bool:
 	return true
 
 func can_craft_antibiotic_pack() -> bool:
-	return run_gold >= 20 and has_craft_materials({"med_chemicals": 2, "food_rations": 1})
+	return run_gold >= get_workbench_cost(20) and has_craft_materials({"med_chemicals": 2, "food_rations": 1})
 
 func craft_antibiotic_pack() -> bool:
 	if not can_craft_antibiotic_pack():
 		return false
 	consume_craft_materials({"med_chemicals": 2, "food_rations": 1})
-	run_gold -= 20
+	run_gold -= get_workbench_cost(20)
 	add_bandages(2)
 	add_antibiotics(2)
 	fever_level = maxf(0.0, fever_level - 15.0)
@@ -2392,6 +2441,9 @@ func _apply_stat_bonus(stat: String, val: float) -> void:
 			run_bonuses["speed_mult"] = float(run_bonuses.get("speed_mult", 1.0)) + 0.10
 		"composite_armor":
 			run_bonuses["armor_bonus"] = int(run_bonuses.get("armor_bonus", 0)) + int(val)
+			run_bonuses["bleed_resist"] = minf(0.95, float(run_bonuses.get("bleed_resist", 0.0)) + 0.15)
+		"hazmat_filter":
+			run_bonuses["fever_resist"] = minf(0.75, float(run_bonuses.get("fever_resist", 0.0)) + val)
 			run_bonuses["bleed_resist"] = minf(0.95, float(run_bonuses.get("bleed_resist", 0.0)) + 0.15)
 	emit_signal("stats_updated")
 
@@ -2466,6 +2518,8 @@ func is_mutator_unlocked(mut_id: String) -> bool:
 			return best_wave >= 6 or int(zombie_kills_by_kind.get("boss", 0)) >= 1 or int(zombie_kills_by_kind.get("juggernaut_boss", 0)) >= 1 or int(zombie_kills_by_kind.get("cryo_boss", 0)) >= 1
 		"iron_man":
 			return best_wave >= 8 or total_elites_slain >= 3
+		"caustic_front":
+			return best_wave >= 7 or total_airdrops_opened >= 2
 		_:
 			return false
 
@@ -2604,6 +2658,7 @@ func save_game() -> void:
 	cfg.set_value("meta", "total_storms_survived", total_storms_survived)
 	cfg.set_value("meta", "total_weapons_reforged", total_weapons_reforged)
 	cfg.set_value("meta", "total_airdrops_opened", total_airdrops_opened)
+	cfg.set_value("meta", "total_corrosive_kills", total_corrosive_kills)
 	cfg.set_value("meta", "zombie_kills_by_kind", zombie_kills_by_kind)
 	cfg.set_value("meta", "selected_operator", selected_operator)
 	cfg.set_value("meta", "selected_district", selected_district)
@@ -2653,6 +2708,7 @@ func save_game() -> void:
 			"total_storms_survived": total_storms_survived,
 			"total_weapons_reforged": total_weapons_reforged,
 			"total_airdrops_opened": total_airdrops_opened,
+			"total_corrosive_kills": total_corrosive_kills,
 			"zombie_kills_by_kind": zombie_kills_by_kind,
 			"selected_operator": selected_operator,
 			"selected_district": selected_district,
@@ -2709,6 +2765,7 @@ func load_save() -> void:
 					total_storms_survived = maxi(0, int(saved.get("total_storms_survived", 0)))
 					total_weapons_reforged = maxi(0, int(saved.get("total_weapons_reforged", 0)))
 					total_airdrops_opened = maxi(0, int(saved.get("total_airdrops_opened", 0)))
+					total_corrosive_kills = maxi(0, int(saved.get("total_corrosive_kills", 0)))
 					var saved_zk: Variant = saved.get("zombie_kills_by_kind", {})
 					if saved_zk is Dictionary:
 						for zk_key in saved_zk.keys():
@@ -2789,6 +2846,7 @@ func load_save() -> void:
 	total_storms_survived = maxi(0, int(cfg.get_value("meta", "total_storms_survived", 0)))
 	total_weapons_reforged = maxi(0, int(cfg.get_value("meta", "total_weapons_reforged", 0)))
 	total_airdrops_opened = maxi(0, int(cfg.get_value("meta", "total_airdrops_opened", 0)))
+	total_corrosive_kills = maxi(0, int(cfg.get_value("meta", "total_corrosive_kills", 0)))
 	var saved_zk_cfg: Variant = cfg.get_value("meta", "zombie_kills_by_kind", {})
 	if saved_zk_cfg is Dictionary:
 		for zk_key in saved_zk_cfg.keys():

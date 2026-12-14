@@ -178,6 +178,8 @@ func get_elite_affix_color() -> Color:
 			return Color("#22D3EE")
 		"volatile":
 			return Color("#EF4444")
+		"leech_alpha":
+			return Color("#10B981")
 		_:
 			return Color("#F59E0B")
 
@@ -187,6 +189,8 @@ func _get_elite_sprite_tint() -> Color:
 			return Color(0.86, 1.08, 1.24)
 		"volatile":
 			return Color(1.22, 0.84, 0.84)
+		"leech_alpha":
+			return Color(0.84, 1.20, 0.96)
 		_:
 			return Color(1.18, 1.04, 0.78)
 
@@ -194,7 +198,7 @@ func apply_elite_variant(forced_affix: String = "") -> void:
 	if is_boss or is_elite:
 		return
 	is_elite = true
-	var affixes: Array[String] = ["berserker", "cryo_shell", "volatile"]
+	var affixes: Array[String] = ["berserker", "cryo_shell", "volatile", "leech_alpha"]
 	if forced_affix in affixes:
 		elite_affix = forced_affix
 	else:
@@ -515,6 +519,8 @@ func _physics_process(delta: float) -> void:
 				return
 	if emp_slow_timer > 0.0:
 		emp_slow_timer = maxf(0.0, emp_slow_timer - delta)
+	if is_elite and elite_affix == "leech_alpha" and not is_dead and hp < max_hp and burn_timer <= 0.0 and ai_state == AIState.CHASE:
+		hp = minf(max_hp, hp + max_hp * 0.045 * delta)
 	var player: Node2D = get_tree().get_first_node_in_group("player") as Node2D
 	if not is_instance_valid(player):
 		return
@@ -878,6 +884,9 @@ func _physics_process(delta: float) -> void:
 			if dist < (60.0 if is_boss else 40.0) and stagger_t <= 0.0 and player.has_method("take_damage"):
 				SoundFX.play("zombie_bite", 0.10, -7.0)
 				player.take_damage(contact_dmg)
+				if is_elite and elite_affix == "leech_alpha" and not is_dead:
+					hp = minf(max_hp, hp + 25.0)
+					FloatingText.spawn(global_position + Vector2(0.0, -34.0), GameData.t("SIPHON!", "HÚT MÁU!"), Color("#10B981"), 13)
 	elif dist < (54.0 if is_boss else 36.0) and stagger_t <= 0.0 and _dmg_cd <= 0.0:
 		_attack_telegraph_t = 0.14
 		if randf() < 0.45:
@@ -1905,6 +1914,14 @@ func _die() -> void:
 			elite_mat.setup("material", 1.0, {"material_id": elite_mat_ids[randi() % elite_mat_ids.size()]})
 			elite_mat.global_position = global_position + Vector2(randf_range(-16.0, 16.0), randf_range(-12.0, 12.0))
 			scene.call_deferred("add_child", elite_mat)
+		if is_elite and elite_affix == "leech_alpha":
+			var leech_drop: Pickup = PICKUP_SCENE.instantiate() as Pickup
+			if randf() < 0.50:
+				leech_drop.setup("food", 25.0, {})
+			else:
+				leech_drop.setup("material", 1.0, {"material_id": "med_chemicals"})
+			leech_drop.global_position = global_position + Vector2(randf_range(-14.0, 14.0), randf_range(-10.0, 10.0))
+			scene.call_deferred("add_child", leech_drop)
 
 		if randf() < (0.025 if not is_boss else 0.45):
 			var ammo: Pickup = PICKUP_SCENE.instantiate() as Pickup

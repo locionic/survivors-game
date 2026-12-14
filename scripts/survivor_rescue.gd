@@ -31,6 +31,7 @@ var _hp_flash_col: Color = Color.WHITE
 var _medic_heal_fx_cd: float = 0.0
 var _medic_aura_active: bool = false
 var _last_drawn_hp: float = -1.0
+var _camp_greet_cd: float = 0.0
 
 func setup(id: String, display_name: String, building: String, spawn_position: Vector2, safehouse_pad: Vector2) -> void:
 	survivor_id = id
@@ -139,7 +140,21 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(player) or state == STATE_RESCUED:
 		if is_instance_valid(prompt):
 			prompt.set_active(false)
-		_animate_npc(delta, 0.0)
+		if state == STATE_RESCUED and is_instance_valid(player):
+			_camp_greet_cd = maxf(0.0, _camp_greet_cd - delta)
+			if visible and _camp_greet_cd <= 0.0 and player.global_position.distance_to(global_position) <= 90.0:
+				_camp_greet_cd = 25.0
+				match survivor_id:
+					"vance":
+						speak("Vitals holding—med bay is stocked for the next wave.", "Mạch ổn định—trạm y tế đã sẵn sàng cho đợt tới.", get_role_color(), 2.4)
+					"ash":
+						speak("Bench is hot. Bring parts and I'll keep the door tight.", "Bàn rèn sẵn sàng. Mang linh kiện về, tôi lo cửa chắn.", get_role_color(), 2.4)
+					"kuro":
+						speak("Fuses wired. I'll slip extra ordnance into your pack.", "Ngòi nổ ổn rồi. Tôi sẽ tiếp thêm đồ ném mỗi đợt.", get_role_color(), 2.4)
+					_:
+						speak("Perimeter looks clear. Stay sharp out there.", "Vành đai tạm ổn. Cẩn thận khi ra ngoài nhé.", get_role_color(), 2.4)
+		if visible:
+			_animate_npc(delta, 0.0)
 		return
 	if state == STATE_FOLLOWING:
 		if is_instance_valid(prompt):
@@ -150,7 +165,8 @@ func _process(delta: float) -> void:
 		if move_delta.length_squared() > 0.01:
 			_last_dir = move_delta.normalized()
 		var move_spd := move_delta.length() / maxf(0.001, delta)
-		_animate_npc(delta, move_spd)
+		if visible:
+			_animate_npc(delta, move_spd)
 		_damage_cooldown = maxf(0.0, _damage_cooldown - delta)
 		_speech_cd = maxf(0.0, _speech_cd - delta)
 		_medic_heal_fx_cd = maxf(0.0, _medic_heal_fx_cd - delta)
@@ -204,7 +220,8 @@ func _process(delta: float) -> void:
 	var arena := get_tree().current_scene if get_tree() else null
 	if is_instance_valid(arena) and arena.has_method("is_world_point_visible_to_player"):
 		visible = arena.is_world_point_visible_to_player(global_position)
-	_animate_npc(delta, 0.0)
+	if visible:
+		_animate_npc(delta, 0.0)
 	if is_instance_valid(prompt):
 		prompt.set_active(state == STATE_TRAPPED and barricade_broken and close)
 		if prompt.visible:

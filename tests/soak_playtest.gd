@@ -47,6 +47,7 @@ var _metrics: Dictionary = {
 	"avg_step_ms": 0.0,
 	"traps_triggered": 0,
 	"storms_survived": 0,
+	"weapons_reforged": 0,
 }
 var _can_capture: bool = false
 
@@ -488,6 +489,7 @@ func _ready() -> void:
 	var saved_total_elites: int = GameData.total_elites_slain
 	var saved_total_traps: int = GameData.total_traps_triggered
 	var saved_total_storms: int = GameData.total_storms_survived
+	var saved_total_reforged: int = GameData.total_weapons_reforged
 	var saved_night_cond: String = GameData.active_night_condition
 	var saved_low_fx: bool = GameData.low_fx_mode
 	var saved_show_fps: bool = GameData.show_fps_counter
@@ -804,6 +806,25 @@ func _ready() -> void:
 					(_metrics["elite_affixes_seen"] as Array).append(affix_w6)
 				soak_elite_vol.take_damage(soak_elite_vol.hp + 500.0, arena.player.global_position, true, 120.0, 2, true)
 				_metrics["elites_slain"] = int(_metrics["elites_slain"]) + maxi(0, GameData.total_elites_slain - soak_elites_pre6)
+			elif wave_i == 8:
+				var soak_elites_pre8: int = GameData.total_elites_slain
+				var soak_elite_leech: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+				soak_elite_leech.global_position = arena.player.global_position + Vector2(130.0, 0.0)
+				arena.world_layer.add_child(soak_elite_leech)
+				soak_elite_leech.setup("walker", 8, 0)
+				if soak_elite_leech.has_method("apply_elite_variant"):
+					soak_elite_leech.apply_elite_variant("leech_alpha")
+				var affix_w8: String = str(soak_elite_leech.get("elite_affix"))
+				if not affix_w8.is_empty() and not (affix_w8 in (_metrics["elite_affixes_seen"] as Array)):
+					(_metrics["elite_affixes_seen"] as Array).append(affix_w8)
+				soak_elite_leech.take_damage(soak_elite_leech.hp + 500.0, arena.player.global_position, true, 120.0, 2, true)
+				_metrics["elites_slain"] = int(_metrics["elites_slain"]) + maxi(0, GameData.total_elites_slain - soak_elites_pre8)
+				var soak_rf_pre: int = GameData.total_weapons_reforged
+				GameData.run_gold += 25
+				GameData.run_materials["gun_parts"] = int(GameData.run_materials.get("gun_parts", 0)) + 1
+				if GameData.has_method("reforge_weapon_modifier"):
+					GameData.call("reforge_weapon_modifier")
+				_metrics["weapons_reforged"] = int(_metrics["weapons_reforged"]) + maxi(0, GameData.total_weapons_reforged - soak_rf_pre)
 			arena._zombie_spawn_queue.clear()
 			_kill_all_live_zombies(arena)
 
@@ -1018,6 +1039,7 @@ func _ready() -> void:
 	GameData.total_elites_slain = saved_total_elites
 	GameData.total_traps_triggered = saved_total_traps
 	GameData.total_storms_survived = saved_total_storms
+	GameData.total_weapons_reforged = saved_total_reforged
 	GameData.active_night_condition = saved_night_cond
 	GameData.low_fx_mode = saved_low_fx
 	GameData.show_fps_counter = saved_show_fps

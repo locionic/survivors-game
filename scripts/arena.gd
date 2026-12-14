@@ -2004,8 +2004,32 @@ func _begin_wave(wave_num: int, announce_survival: bool = false, survived_wave: 
 	if not _qa_visual_mode:
 		_spawn_crates_and_barrels(10 + wave_num)
 	_begin_scavenge_phase(announce_survival, survived_wave)
+	if wave_num >= 2 and not _qa_visual_mode:
+		_deliver_specialist_wave_support()
 	if not _qa_visual_mode:
 		_trigger_wave_story_dispatch(wave_num)
+
+func _deliver_specialist_wave_support() -> void:
+	if not is_instance_valid(player):
+		return
+	if bool(GameData.rescued_survivors.get("vance", false)):
+		if player.has_method("heal"):
+			player.heal(12.0)
+		GameData.add_fever(-8.0)
+		FloatingText.spawn(player.global_position + Vector2(-28.0, -48.0), GameData.t("VANCE: +12 HP", "VANCE: +12 MÁU"), Color("#38BDF8"), 13)
+	if bool(GameData.rescued_survivors.get("ash", false)):
+		var ash_mat: String = "gun_parts" if randf() < 0.5 else "gunpowder"
+		GameData.add_craft_material(ash_mat, 1)
+		GameData.add_wood_planks(1)
+		FloatingText.spawn(player.global_position + Vector2(28.0, -48.0), GameData.t("ASH: +1 MAT +1 PLANK", "ASH: +1 NL +1 VÁN"), Color("#F59E0B"), 13)
+	if bool(GameData.rescued_survivors.get("kuro", false)):
+		if GameData.bim_charges < GameData.bim_max_charges:
+			GameData.bim_charges = mini(GameData.bim_max_charges, GameData.bim_charges + 1)
+			GameData.emit_signal("bim_updated", GameData.equipped_bim, GameData.bim_charges, GameData.bim_max_charges)
+			FloatingText.spawn(player.global_position + Vector2(0.0, -64.0), GameData.t("KURO: +1 TOOL", "KURO: +1 NÉM"), Color("#C084FC"), 13)
+		else:
+			GameData.add_gold(12)
+			FloatingText.spawn(player.global_position + Vector2(0.0, -64.0), GameData.t("KURO: +12 SCRAP", "KURO: +12 PHẾ"), Color("#C084FC"), 13)
 
 func _trigger_wave_story_dispatch(wave_num: int) -> void:
 	if not is_instance_valid(hud) or not hud.has_method("show_radio_dispatch"):
@@ -3064,6 +3088,8 @@ func _complete_night() -> void:
 		GameData.check_field_medals()
 		if is_instance_valid(player) and player.has_method("reset_wave_passives"):
 			player.call("reset_wave_passives")
+		if not _qa_visual_mode:
+			_deliver_specialist_wave_support()
 		if GameData.has_method("roll_wave_bounty"):
 			GameData.call("roll_wave_bounty", GameData.current_wave)
 		_begin_horde_phase()

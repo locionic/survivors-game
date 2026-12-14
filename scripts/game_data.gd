@@ -22,11 +22,12 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.12.0"
+const GAME_VERSION: String = "2.13.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
 const MAX_WAVES: int = 10
+const WEAPON_MODIFIERS: Array[String] = ["incendiary", "piercing", "chain_shock", "crit_boost", "cryo_tipped", "vampiric"]
 
 var locale: String = "en" # "en" default, "vi" optional
 var bgm_volume: float = 0.80
@@ -52,6 +53,7 @@ var total_thermal_shocks: int = 0
 var total_elites_slain: int = 0
 var total_traps_triggered: int = 0
 var total_storms_survived: int = 0
+var total_weapons_reforged: int = 0
 var quest_claimed: Dictionary = {
 	"vanguard_radio": false, "broadcast": false, "shelter": false,
 	"maya": false,
@@ -780,7 +782,8 @@ const WAVE_BOUNTIES: Array[Dictionary] = [
 	{"id": "vehicle_blast", "event": "car_explode", "target": 1, "reward_run": 40, "reward_meta": 15, "title_en": "Detonate 1 vehicle", "title_vi": "Cho nổ 1 xe hơi"},
 	{"id": "shatter_combo", "event": "thermal_shock", "target": 1, "reward_run": 40, "reward_meta": 15, "title_en": "Trigger 1 Cryo Shatter", "title_vi": "Kích hoạt 1 Vỡ Băng"},
 	{"id": "elite_hunter", "event": "elite_kill", "target": 2, "reward_run": 45, "reward_meta": 15, "title_en": "Slay 2 Elite infected", "title_vi": "Hạ 2 quái Tinh Anh"},
-	{"id": "trap_specialist", "event": "trap_trigger", "target": 2, "reward_run": 40, "reward_meta": 15, "title_en": "Detonate 2 Arc Mines", "title_vi": "Kích nổ 2 Mìn Xung Điện"}
+	{"id": "trap_specialist", "event": "trap_trigger", "target": 2, "reward_run": 40, "reward_meta": 15, "title_en": "Detonate 2 Arc Mines", "title_vi": "Kích nổ 2 Mìn Xung Điện"},
+	{"id": "scrap_smith", "event": "reforge", "target": 1, "reward_run": 35, "reward_meta": 15, "title_en": "Forge or Reforge 1 weapon", "title_vi": "Rèn hoặc Đổi mod 1 vũ khí"}
 ]
 
 const BIMS: Dictionary = {
@@ -1200,7 +1203,8 @@ const FIELD_MEDALS: Array[Dictionary] = [
 	{"id": "elite_slayer", "title_en": "Apex Hunter", "title_vi": "Thợ Săn Tinh Anh", "desc_en": "Eliminate 5 Elite infected across all runs.", "desc_vi": "Hạ 5 quái Tinh Anh qua các lượt chơi.", "reward": 45, "color": "#F59E0B"},
 	{"id": "master_operator", "title_en": "Field Veteran", "title_vi": "Chiến Binh Tinh Thông", "desc_en": "Reach Operator Mastery Rank IV with any operator.", "desc_vi": "Đạt Cấp Tinh Thông IV với bất kỳ đặc nhiệm nào.", "reward": 50, "color": "#38BDF8"},
 	{"id": "trap_master", "title_en": "Grid Trapper", "title_vi": "Bậc Thầy Gài Mìn", "desc_en": "Detonate 5 Proximity Arc Mines on infected across all runs.", "desc_vi": "Kích nổ 5 Mìn Xung Điện trúng zombie qua các lượt chơi.", "reward": 40, "color": "#A855F7"},
-	{"id": "storm_walker", "title_en": "Storm Veteran", "title_vi": "Chiến Binh Bão Đêm", "desc_en": "Survive 3 special Night Weather storms across all runs.", "desc_vi": "Sống sót qua 3 cơn Bão Đêm đặc biệt qua các lượt chơi.", "reward": 45, "color": "#A855F7"}
+	{"id": "storm_walker", "title_en": "Storm Veteran", "title_vi": "Chiến Binh Bão Đêm", "desc_en": "Survive 3 special Night Weather storms across all runs.", "desc_vi": "Sống sót qua 3 cơn Bão Đêm đặc biệt qua các lượt chơi.", "reward": 45, "color": "#A855F7"},
+	{"id": "master_smith", "title_en": "Master Gunsmith", "title_vi": "Thợ Rèn Vũ Khí", "desc_en": "Reforge weapon modifiers 3 times across all runs.", "desc_vi": "Đổi hiệu ứng vũ khí 3 lần qua các lượt chơi.", "reward": 40, "color": "#F97316"}
 ]
 
 func _ready() -> void:
@@ -1679,6 +1683,7 @@ func check_field_medals(victory: bool = false) -> Array[String]:
 		"master_operator": has_master_op,
 		"trap_master": total_traps_triggered >= 5,
 		"storm_walker": total_storms_survived >= 3,
+		"master_smith": total_weapons_reforged >= 3,
 	}
 	for entry in FIELD_MEDALS:
 		var mid := str(entry["id"])
@@ -2107,8 +2112,7 @@ func can_craft_weapon() -> bool:
 func craft_random_weapon() -> Dictionary:
 	if not can_craft_weapon():
 		return {}
-	var modifiers: Array[String] = ["incendiary", "piercing", "chain_shock", "crit_boost", "cryo_tipped", "vampiric"]
-	var modifier: String = modifiers[randi() % modifiers.size()]
+	var modifier: String = WEAPON_MODIFIERS[randi() % WEAPON_MODIFIERS.size()]
 	if equipped_weapons.size() >= MAX_WEAPON_SLOTS:
 		var mergeable_indices: Array[int] = []
 		for i in range(equipped_weapons.size()):
@@ -2127,6 +2131,7 @@ func craft_random_weapon() -> Dictionary:
 		equipped_weapons[chosen_idx]["tier"] = next_tier
 		equipped_weapons[chosen_idx]["modifier"] = modifier
 		var upgraded_id: String = str(equipped_weapons[chosen_idx].get("id", ""))
+		report_bounty_event("reforge", 1)
 		emit_signal("arsenal_updated", equipped_weapons)
 		emit_signal("gold_updated", total_gold, run_gold)
 		return {"id": upgraded_id, "tier": next_tier, "modifier": modifier, "result": 2}
@@ -2143,8 +2148,41 @@ func craft_random_weapon() -> Dictionary:
 		return {}
 	consume_craft_materials({"gun_parts": 2, "gunpowder": 1})
 	run_gold -= 40
+	report_bounty_event("reforge", 1)
 	emit_signal("gold_updated", total_gold, run_gold)
 	return {"id": weapon_id, "tier": 1, "modifier": modifier, "result": result}
+
+func can_reforge_weapon(slot_index: int = -1) -> bool:
+	if run_gold < 18 or not has_craft_materials({"gun_parts": 1}) or equipped_weapons.is_empty():
+		return false
+	if slot_index >= 0 and slot_index >= equipped_weapons.size():
+		return false
+	return true
+
+func reforge_weapon_modifier(slot_index: int = -1) -> Dictionary:
+	if not can_reforge_weapon(slot_index):
+		return {}
+	var idx: int = slot_index if (slot_index >= 0 and slot_index < equipped_weapons.size()) else (1 if equipped_weapons.size() > 1 else 0)
+	if not consume_craft_materials({"gun_parts": 1}):
+		return {}
+	run_gold -= 18
+	var old_mod: String = str(equipped_weapons[idx].get("modifier", ""))
+	var pool: Array[String] = []
+	for m: String in WEAPON_MODIFIERS:
+		if m != old_mod:
+			pool.append(m)
+	if pool.is_empty():
+		for m: String in WEAPON_MODIFIERS:
+			pool.append(m)
+	var new_mod: String = pool[randi() % pool.size()]
+	equipped_weapons[idx]["modifier"] = new_mod
+	total_weapons_reforged += 1
+	report_bounty_event("reforge", 1)
+	check_field_medals()
+	save_game()
+	emit_signal("arsenal_updated", equipped_weapons)
+	emit_signal("gold_updated", total_gold, run_gold)
+	return {"slot": idx, "id": str(equipped_weapons[idx].get("id", "")), "old_modifier": old_mod, "modifier": new_mod}
 
 func can_craft_gadget() -> bool:
 	return run_gold >= 25 and has_craft_materials({"gunpowder": 2})
@@ -2540,6 +2578,7 @@ func save_game() -> void:
 	cfg.set_value("meta", "total_elites_slain", total_elites_slain)
 	cfg.set_value("meta", "total_traps_triggered", total_traps_triggered)
 	cfg.set_value("meta", "total_storms_survived", total_storms_survived)
+	cfg.set_value("meta", "total_weapons_reforged", total_weapons_reforged)
 	cfg.set_value("meta", "zombie_kills_by_kind", zombie_kills_by_kind)
 	cfg.set_value("meta", "selected_operator", selected_operator)
 	cfg.set_value("meta", "selected_district", selected_district)
@@ -2587,6 +2626,7 @@ func save_game() -> void:
 			"total_elites_slain": total_elites_slain,
 			"total_traps_triggered": total_traps_triggered,
 			"total_storms_survived": total_storms_survived,
+			"total_weapons_reforged": total_weapons_reforged,
 			"zombie_kills_by_kind": zombie_kills_by_kind,
 			"selected_operator": selected_operator,
 			"selected_district": selected_district,
@@ -2641,6 +2681,7 @@ func load_save() -> void:
 					total_elites_slain = maxi(0, int(saved.get("total_elites_slain", 0)))
 					total_traps_triggered = maxi(0, int(saved.get("total_traps_triggered", 0)))
 					total_storms_survived = maxi(0, int(saved.get("total_storms_survived", 0)))
+					total_weapons_reforged = maxi(0, int(saved.get("total_weapons_reforged", 0)))
 					var saved_zk: Variant = saved.get("zombie_kills_by_kind", {})
 					if saved_zk is Dictionary:
 						for zk_key in saved_zk.keys():
@@ -2719,6 +2760,7 @@ func load_save() -> void:
 	total_elites_slain = maxi(0, int(cfg.get_value("meta", "total_elites_slain", 0)))
 	total_traps_triggered = maxi(0, int(cfg.get_value("meta", "total_traps_triggered", 0)))
 	total_storms_survived = maxi(0, int(cfg.get_value("meta", "total_storms_survived", 0)))
+	total_weapons_reforged = maxi(0, int(cfg.get_value("meta", "total_weapons_reforged", 0)))
 	var saved_zk_cfg: Variant = cfg.get_value("meta", "zombie_kills_by_kind", {})
 	if saved_zk_cfg is Dictionary:
 		for zk_key in saved_zk_cfg.keys():

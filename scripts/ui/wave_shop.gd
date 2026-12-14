@@ -204,6 +204,12 @@ func _build_ui() -> void:
 	next_btn = Button.new()
 	next_btn.custom_minimum_size = Vector2(260, 42)
 	UITheme.style_button(next_btn, UITheme.AMBER, Color("#B45309"), Color("#080B10"))
+	for st: String in ["normal", "hover", "pressed"]:
+		var nsb: StyleBoxFlat = next_btn.get_theme_stylebox(st) as StyleBoxFlat
+		if nsb:
+			nsb.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+			nsb.shadow_size = 3
+			nsb.shadow_offset = Vector2(0, 2)
 	next_btn.pressed.connect(_on_next_wave)
 	bot.add_child(next_btn)
 	_build_draft_ui()
@@ -285,7 +291,8 @@ func _build_craft_panel() -> void:
 		{"id": "barricade_kit", "label_en": "Barricade Kit — 3 Planks / 15 Scrap; repairs nearest door", "label_vi": "Bộ Chắn — 3 Ván / 15 Phế; sửa cửa gần nhất"},
 		{"id": "suppressor_mod", "label_en": "Suppressor Mod — 1 Powder / 10 Scrap; -30 Noise", "label_vi": "Nòng Giảm Thanh — 1 Thuốc súng / 10 Phế; -30 Tiếng động"},
 		{"id": "antibiotic_pack", "label_en": "Antibiotic Pack — 2 Med + 1 Ration / 20 Scrap", "label_vi": "Bộ Kháng Sinh — 2 Y tế + 1 Lương thực / 20 Phế"},
-		{"id": "emp_mine", "label_en": "Proximity Arc Mine — 1 Part + 1 Powder / 24 Scrap", "label_vi": "Mìn Xung Điện — 1 Linh kiện + 1 Thuốc súng / 24 Phế"}
+		{"id": "emp_mine", "label_en": "Proximity Arc Mine — 1 Part + 1 Powder / 24 Scrap", "label_vi": "Mìn Xung Điện — 1 Linh kiện + 1 Thuốc súng / 24 Phế"},
+		{"id": "reforge_mod", "label_en": "Reforge Weapon Mod — 1 Part / 18 Scrap", "label_vi": "Đổi Mod Vũ Khí — 1 Linh kiện / 18 Phế"}
 	]:
 		var recipe_button := Button.new()
 		recipe_button.custom_minimum_size = Vector2(0, 34)
@@ -356,6 +363,28 @@ func _craft_recipe(recipe_id: String) -> void:
 				SoundFX.play("powerup")
 			else:
 				SoundFX.play("deny")
+		"reforge_mod":
+			var reforge_res: Dictionary = {}
+			if GameData.has_method("reforge_weapon_modifier"):
+				var res_v: Variant = GameData.call("reforge_weapon_modifier")
+				if res_v is Dictionary:
+					reforge_res = res_v as Dictionary
+			if reforge_res.is_empty():
+				SoundFX.play("deny")
+			else:
+				SoundFX.play("level_up")
+				var r_wid: String = str(reforge_res.get("id", ""))
+				var r_w_entry: Dictionary = GameData.WEAPONS.get(r_wid, {}) as Dictionary
+				var r_w_name: String = GameData.t(str(r_w_entry.get("name_en", r_wid)), str(r_w_entry.get("name_vi", r_wid))).to_upper()
+				var r_mod_id: String = str(reforge_res.get("modifier", ""))
+				var r_mod_pair: Array = MODIFIER_LABELS.get(r_mod_id, [r_mod_id.to_upper(), r_mod_id.to_upper()]) as Array
+				var r_mod_name: String = GameData.t(str(r_mod_pair[0]), str(r_mod_pair[1])).to_upper()
+				FloatingText.spawn(
+					Vector2(480, 250),
+					GameData.t("REFORGED: %s • %s", "ĐÃ ĐỔI MOD: %s • %s") % [r_w_name, r_mod_name],
+					UITheme.AMBER,
+					16
+				)
 	_refresh()
 	_refresh_craft()
 
@@ -374,7 +403,8 @@ func _refresh_craft() -> void:
 		GameData.t("Barricade Kit — 3 Planks / 15 Scrap; repairs nearest door", "Bộ Chắn — 3 Ván / 15 Phế; sửa cửa gần nhất"),
 		GameData.t("Suppressor Mod — 1 Powder / 10 Scrap; -30 Noise", "Nòng Giảm Thanh — 1 Thuốc súng / 10 Phế; -30 Tiếng động"),
 		GameData.t("Antibiotic Pack — 2 Med + 1 Ration / 20 Scrap", "Bộ Kháng Sinh — 2 Y tế + 1 Lương thực / 20 Phế"),
-		GameData.t("Proximity Arc Mine — 1 Part + 1 Powder / 24 Scrap", "Mìn Xung Điện — 1 Linh kiện + 1 Thuốc súng / 24 Phế")
+		GameData.t("Proximity Arc Mine — 1 Part + 1 Powder / 24 Scrap", "Mìn Xung Điện — 1 Linh kiện + 1 Thuốc súng / 24 Phế"),
+		GameData.t("Reforge Weapon Mod — 1 Part / 18 Scrap", "Đổi Mod Vũ Khí — 1 Linh kiện / 18 Phế")
 	]
 	for i in range(mini(recipe_labels.size(), craft_recipe_btns.size())):
 		craft_recipe_btns[i].text = recipe_labels[i]
@@ -385,7 +415,7 @@ func _refresh_craft() -> void:
 		int(GameData.run_materials["gun_parts"]), int(GameData.run_materials["gunpowder"]),
 		int(GameData.run_materials["med_chemicals"]), int(GameData.run_materials["food_rations"]), GameData.run_gold
 	]
-	if craft_recipe_btns.size() < 8:
+	if craft_recipe_btns.size() < 9:
 		return
 	craft_recipe_btns[0].disabled = not GameData.can_craft_weapon() or mid_wave
 	craft_recipe_btns[1].disabled = not GameData.can_craft_gadget() or mid_wave
@@ -396,6 +426,8 @@ func _refresh_craft() -> void:
 	craft_recipe_btns[6].disabled = not GameData.can_craft_antibiotic_pack() or mid_wave
 	var can_emp: bool = GameData.has_method("can_craft_emp_mine") and bool(GameData.call("can_craft_emp_mine"))
 	craft_recipe_btns[7].disabled = not can_emp or mid_wave
+	var can_reforge: bool = GameData.has_method("can_reforge_weapon") and bool(GameData.call("can_reforge_weapon"))
+	craft_recipe_btns[8].disabled = not can_reforge or mid_wave
 
 func open_scavenged_draft() -> void:
 	if not GameData.has_scavenged_draft():

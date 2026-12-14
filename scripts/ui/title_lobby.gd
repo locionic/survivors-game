@@ -193,19 +193,24 @@ func _build_ui() -> void:
 	ranks_btn.name = "LeaderboardButton"
 	ranks_btn.custom_minimum_size = Vector2(74, 32)
 	ranks_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	UITheme.style_button(ranks_btn, Color("#0E2230"), UITheme.CYAN, UITheme.CYAN)
+	UITheme.style_button(ranks_btn, Color("#0E2230"), Color("#38BDF8"), UITheme.CYAN)
 	ranks_btn.pressed.connect(func():
 		SoundFX.play("click")
 		open_leaderboard_modal()
 	)
 	top.add_child(ranks_btn)
-	for top_btn in [lang_btn, story_btn, ranks_btn]:
+	for top_btn: Button in [lang_btn, story_btn, ranks_btn]:
 		top_btn.add_theme_font_size_override("font_size", 12)
-		for state in ["normal", "hover", "pressed", "disabled"]:
-			var sb := top_btn.get_theme_stylebox(state) as StyleBoxFlat
+		for state: String in ["normal", "hover", "pressed", "disabled"]:
+			var sb: StyleBoxFlat = top_btn.get_theme_stylebox(state) as StyleBoxFlat
 			if sb:
 				sb.content_margin_left = 8
 				sb.content_margin_right = 8
+	for r_state: String in ["normal", "hover", "pressed"]:
+		var r_sb: StyleBoxFlat = ranks_btn.get_theme_stylebox(r_state) as StyleBoxFlat
+		if r_sb:
+			r_sb.border_color = Color("#38BDF8")
+			r_sb.set_border_width_all(2)
 
 	# Main 2-Column Body
 	var body := HBoxContainer.new()

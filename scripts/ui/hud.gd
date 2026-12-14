@@ -869,7 +869,7 @@ func _build_ui() -> void:
 	boss_lbl.add_theme_font_size_override("font_size", 13)
 	boss_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
 	boss_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
-	boss_lbl.add_theme_constant_override("outline_size", 2)
+	boss_lbl.add_theme_constant_override("outline_size", 3)
 	if UITheme.bold_font():
 		boss_lbl.add_theme_font_override("font", UITheme.bold_font())
 	boss_vb.add_child(boss_lbl)
@@ -2602,11 +2602,11 @@ func _make_quick_slot(title: String, border_col: Color = UITheme.BORDER) -> Pane
 	panel.add_child(label)
 	return panel
 
-func _weapon_slot_style(border: Color) -> StyleBoxFlat:
+func _weapon_slot_style(border: Color, border_width: int = 1) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = UITheme.PANEL_BG
 	style.border_color = border
-	style.set_border_width_all(1)
+	style.set_border_width_all(border_width)
 	style.set_corner_radius_all(4)
 	style.content_margin_left = 1
 	style.content_margin_right = 1
@@ -2645,21 +2645,23 @@ func update_guns(weapons: Array) -> void:
 		overlay.visible = false
 		if has_weapon:
 			var weapon: Dictionary = weapons[i]
-			var weapon_id: String = weapon["id"]
-			var tier := int(weapon.get("tier", 1))
-			var weapon_data: Dictionary = GameData.WEAPONS[weapon_id]
-			var border := UITheme.CYAN if i == active_weapon_slot else UITheme.TIER_COLORS[clampi(tier - 1, 0, UITheme.TIER_COLORS.size() - 1)]
+			var weapon_id: String = str(weapon["id"])
+			var tier: int = int(weapon.get("tier", 1))
+			var weapon_data: Dictionary = GameData.WEAPONS[weapon_id] as Dictionary
+			var is_active_slot: bool = (i == active_weapon_slot)
+			var border: Color = Color("#F59E0B") if is_active_slot else UITheme.TIER_COLORS[clampi(tier - 1, 0, UITheme.TIER_COLORS.size() - 1)]
 			icon.texture = load(weapon_data["texture"]) if ResourceLoader.exists(weapon_data["texture"]) else null
 			tier_lbl.text = GameData.t("MELEE", "CẬN CHIẾN") if str(weapon_data.get("mode", "")) == "melee" else GameData.t("GUN", "SÚNG")
 			tier_lbl.add_theme_color_override("font_color", border)
 			tier_lbl.visible = true
 			empty_lbl.visible = false
-			(widget["panel"] as PanelContainer).add_theme_stylebox_override("panel", _weapon_slot_style(border))
+			(widget["panel"] as PanelContainer).add_theme_stylebox_override("panel", _weapon_slot_style(border, 2 if is_active_slot else 1))
 		else:
+			var is_active_empty: bool = (i == active_weapon_slot)
 			icon.texture = null
 			tier_lbl.visible = false
 			empty_lbl.visible = true
-			(widget["panel"] as PanelContainer).add_theme_stylebox_override("panel", _weapon_slot_style(UITheme.BORDER))
+			(widget["panel"] as PanelContainer).add_theme_stylebox_override("panel", _weapon_slot_style(Color("#F59E0B") if is_active_empty else UITheme.BORDER, 2 if is_active_empty else 1))
 
 func set_active_weapon_slot(slot_index: int) -> void:
 	active_weapon_slot = slot_index

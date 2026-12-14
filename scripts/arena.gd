@@ -3044,6 +3044,10 @@ func get_zombie_separation(position: Vector2, source: Node2D) -> Vector2:
 					separation += offset / distance * (1.0 - distance / 38.0)
 	return separation
 
+func _on_stomp_killed() -> void:
+	if GameData.has_method("record_stomp_kill"):
+		GameData.call("record_stomp_kill")
+
 func _on_zombie_killed() -> void:
 	_kill_streak += 1
 	var has_momentum: bool = GameData.has_perk("momentum_rush")

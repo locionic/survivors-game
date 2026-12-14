@@ -14,6 +14,7 @@ signal active_weapon_changed(slot_index: int)
 signal weapon_status_changed(slots: Array)
 signal panic_changed(level: float, pulse: float)
 signal cryo_chill_changed(intensity: float)
+signal ammo_updated(cur: int, mag_size: int)
 
 var base_max_hp: float = 100.0
 var max_hp: float = 100.0
@@ -96,6 +97,8 @@ var _salvage_surge_timer: float = 0.0
 var _vamp_stomp_cd: float = 0.0
 var _trauma_plate_ready: bool = true
 var _triage_buff_timer: float = 0.0
+var _reactive_cd: float = 0.0
+var _reactive_speed_timer: float = 0.0
 var _cryo_chill_timer: float = 0.0
 var _cryo_chill_last_emitted: float = -1.0
 var _gamepad_aim_active: bool = false
@@ -878,6 +881,8 @@ func _physics_process(delta: float) -> void:
 	_dry_fire_lock = maxf(0.0, _dry_fire_lock - delta)
 	_adrenaline_timer = maxf(0.0, _adrenaline_timer - delta)
 	_salvage_surge_timer = maxf(0.0, _salvage_surge_timer - delta)
+	_reactive_cd = maxf(0.0, _reactive_cd - delta)
+	_reactive_speed_timer = maxf(0.0, _reactive_speed_timer - delta)
 	_vamp_stomp_cd = maxf(0.0, _vamp_stomp_cd - delta)
 	_triage_buff_timer = maxf(0.0, _triage_buff_timer - delta)
 	var prev_chill := _cryo_chill_timer
@@ -951,7 +956,7 @@ func _physics_process(delta: float) -> void:
 		var blackout_host: Node = cur_scene if (is_instance_valid(cur_scene) and cur_scene.get("_blackout_active") != null) else (get_parent().get_parent() if is_instance_valid(get_parent()) else null)
 		if is_instance_valid(blackout_host) and blackout_host.get("_blackout_active") == true:
 			blackout_slow = 0.90
-	var spd: float = base_speed * float(GameData.run_bonuses.get("speed_mult", 1.0)) * GameData.get_fever_speed_mult() * (1.25 if _adrenaline_timer > 0.0 else 1.0) * (1.15 if _salvage_surge_timer > 0.0 else 1.0) * (1.20 if _triage_buff_timer > 0.0 else 1.0) * (0.74 if _cryo_chill_timer > 0.0 else 1.0) * blackout_slow
+	var spd: float = base_speed * float(GameData.run_bonuses.get("speed_mult", 1.0)) * GameData.get_fever_speed_mult() * (1.25 if _adrenaline_timer > 0.0 else 1.0) * (1.15 if _salvage_surge_timer > 0.0 else 1.0) * (1.20 if _triage_buff_timer > 0.0 else 1.0) * (1.15 if _reactive_speed_timer > 0.0 else 1.0) * (0.74 if _cryo_chill_timer > 0.0 else 1.0) * blackout_slow
 	if grab_count > 0:
 		spd *= pow(0.55, mini(grab_count, 3))
 	elif sprinting:
@@ -1811,7 +1816,10 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 		var b_dir := dir.rotated(offset_ang)
 		var is_crit := randf() < crit_chance
 		b.direction = b_dir
-		b.speed = float(wdata["speed"])
+		var b_spd: float = float(wdata["speed"])
+		if GameData.has_perk("deadeye_focus"):
+			b_spd *= 1.20
+		b.speed = b_spd
 		b.max_range = float(wdata.get("range", 500.0))
 		b.damage = dmg * (1.75 if is_crit else 1.0)
 		b.pierce = int(wdata["pierce"]) + (2 if modifier == "piercing" else 0)
@@ -2130,6 +2138,20 @@ func refill_active_magazine(fraction: float = 0.5) -> void:
 				_emit_survival_state()
 				return
 
+func refund_active_mag_round() -> void:
+	for s_idx in [selected_weapon_slot, 1]:
+		if s_idx >= 0 and s_idx < _gun_slots.size():
+			var slot: Dictionary = _gun_slots[s_idx]
+			if not bool(slot.get("is_melee", true)) and int(slot.get("mag_size", 0)) > 0:
+				var mag_sz: int = int(slot["mag_size"])
+				var cur_ammo: int = int(slot.get("ammo", 0))
+				if cur_ammo < mag_sz:
+					var next_ammo: int = mini(mag_sz, cur_ammo + 1)
+					slot["ammo"] = next_ammo
+					_emit_survival_state()
+					emit_signal("ammo_updated", next_ammo, mag_sz)
+				return
+
 func trigger_adrenaline_surge(duration: float = 2.5) -> void:
 	_adrenaline_timer = maxf(_adrenaline_timer, duration)
 	FloatingText.spawn(global_position + Vector2(0, -34), GameData.t("COMBAT SURGE!", "XUNG KÍCH!"), UITheme.CYAN, 13)
@@ -2258,6 +2280,11 @@ func _perform_stomp(target: Zombie) -> void:
 		if arena and arena.has_method("add_screen_shake"):
 			arena.add_screen_shake(3.5)
 	if stomp_killed:
+		var arena_scene: Node = get_tree().current_scene
+		if is_instance_valid(arena_scene) and arena_scene.has_method("_on_stomp_killed"):
+			arena_scene.call("_on_stomp_killed")
+		elif GameData.has_method("record_stomp_kill"):
+			GameData.call("record_stomp_kill")
 		if GameData.has_perk("executioner_boot") and _vamp_stomp_cd <= 0.0:
 			_vamp_stomp_cd = 1.5
 			heal(6.0)
@@ -2419,6 +2446,24 @@ func take_damage(amount: float, can_bleed: bool = true) -> void:
 	var final_dmg: float = maxf(1.0, maxf(incoming * 0.50, incoming - float(armor)))
 	hp = maxf(0.0, hp - final_dmg)
 	invuln_timer = 0.35
+	if amount > 0.0 and GameData.has_perk("reactive_plating") and _reactive_cd <= 0.0:
+		_reactive_cd = 3.5
+		_reactive_speed_timer = 1.8
+		var reactive_dmg: float = 24.0 * float(GameData.run_bonuses.get("damage_mult", 1.0))
+		var r_tree: SceneTree = get_tree()
+		if r_tree:
+			for z_node in r_tree.get_nodes_in_group("zombies"):
+				if not is_instance_valid(z_node) or bool(z_node.get("is_dead")):
+					continue
+				var zb: Node2D = z_node as Node2D
+				if is_instance_valid(zb) and zb.global_position.distance_to(global_position) <= 110.0:
+					if zb.has_method("take_damage"):
+						zb.take_damage(reactive_dmg, global_position, false, 200.0, 99, false)
+					if not bool(zb.get("is_dead")) and not bool(zb.get("is_boss")) and zb.has_method("apply_knockdown"):
+						zb.apply_knockdown(global_position, 1.6)
+		_spawn_shockwave_ring(global_position, 110.0, Color("#38BDF8"))
+		SoundFX.play("shove", 0.08, -2.0, 0.92)
+		FloatingText.spawn(global_position + Vector2(0.0, -36.0), GameData.t("REACTIVE BLAST!", "GIÁP PHẢN XUNG!"), Color("#38BDF8"), 12)
 	if _trauma_plate_ready and GameData.has_perk("emergency_shield") and hp > 0.0 and hp <= max_hp * 0.35:
 		_trauma_plate_ready = false
 		invuln_timer = maxf(invuln_timer, 1.4)

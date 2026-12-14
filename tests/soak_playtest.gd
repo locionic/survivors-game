@@ -55,6 +55,7 @@ var _metrics: Dictionary = {
 	"vehicles_detonated": 0,
 	"career_best_kill_streak": 0,
 	"barricades_repaired": 0,
+	"stomp_kills": 0,
 }
 var _can_capture: bool = false
 
@@ -1061,6 +1062,22 @@ func _ready() -> void:
 	GameData.operator_stats = soak_rv_saved_stats
 	GameData.is_daily_outbreak = soak_rv_saved_daily
 	GameData.active_mutators = soak_rv_saved_muts
+
+	# Sprint #23: exercise record_stomp_kill() & refund_active_mag_round() with clean teardown
+	var soak_s23_stomp_pre: int = GameData.total_stomp_kills
+	var soak_s23_meta_pre: int = GameData.meta_scrap
+	var soak_s23_medals_pre: Array[String] = GameData.unlocked_medals.duplicate()
+	GameData.record_stomp_kill()
+	if GameData.total_stomp_kills == soak_s23_stomp_pre + 1:
+		_metrics["stomp_kills"] = int(_metrics["stomp_kills"]) + 1
+	else:
+		_add_issue("high", "stomp", "record_stomp_kill() did not increment total_stomp_kills")
+	if is_instance_valid(arena.player) and arena.player.has_method("refund_active_mag_round"):
+		arena.player.call("refund_active_mag_round")
+	GameData.total_stomp_kills = soak_s23_stomp_pre
+	GameData.meta_scrap = soak_s23_meta_pre
+	GameData.unlocked_medals = soak_s23_medals_pre
+	GameData.save_game()
 
 	var report := {
 		"status": "PASS" if _issues.is_empty() else "WARN",

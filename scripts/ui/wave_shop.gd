@@ -135,6 +135,9 @@ func _build_ui() -> void:
 	scrap_sb.content_margin_right = 10
 	scrap_sb.content_margin_top = 4
 	scrap_sb.content_margin_bottom = 4
+	scrap_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	scrap_sb.shadow_size = 3
+	scrap_sb.shadow_offset = Vector2(0, 2)
 	scrap_pill.add_theme_stylebox_override("panel", scrap_sb)
 	top.add_child(scrap_pill)
 
@@ -183,14 +186,17 @@ func _build_ui() -> void:
 
 	repair_btn = Button.new()
 	repair_btn.custom_minimum_size = Vector2(226, 44)
-	UITheme.style_button(repair_btn, Color("#9F1239"), Color("#FFE4E6"), Color("#FFF1F2"))
+	UITheme.style_button(repair_btn, Color("#B91C47"), Color("#FFE4E6"), Color("#FFF1F2"))
 	for st: String in ["normal", "hover", "pressed"]:
 		var rps: StyleBoxFlat = repair_btn.get_theme_stylebox(st) as StyleBoxFlat
 		if rps:
 			if st == "hover":
-				rps.bg_color = Color("#BE123C")
+				rps.bg_color = Color("#D62454")
 				rps.border_color = Color("#FFE4E6")
 			rps.set_border_width_all(2)
+			rps.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+			rps.shadow_size = 3
+			rps.shadow_offset = Vector2(0, 2)
 	repair_btn.pressed.connect(_on_repair)
 	bot.add_child(repair_btn)
 

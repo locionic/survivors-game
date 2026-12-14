@@ -643,7 +643,22 @@ func _draw_medal_crest() -> void:
 	])
 	var closed_bevel: PackedVector2Array = bevel_pts.duplicate()
 	closed_bevel.append(bevel_pts[0])
-	medal_crest_canvas.draw_polyline(closed_bevel, inner_rim_col, 1.0, true)
+	medal_crest_canvas.draw_polyline(closed_bevel, inner_rim_col, 1.3, true)
+
+	# Secondary inner bevel highlight ring for crisp crest depth
+	var ir_ring: float = r * 0.67
+	var inner_ring_pts := PackedVector2Array([
+		Vector2(cx, cy_s - ir_ring),
+		Vector2(cx + ir_ring * 0.77, cy_s - ir_ring * 0.45),
+		Vector2(cx + ir_ring * 0.75, cy_s + ir_ring * 0.27),
+		Vector2(cx, cy_s + ir_ring),
+		Vector2(cx - ir_ring * 0.75, cy_s + ir_ring * 0.27),
+		Vector2(cx - ir_ring * 0.77, cy_s - ir_ring * 0.45)
+	])
+	var closed_inner_ring: PackedVector2Array = inner_ring_pts.duplicate()
+	closed_inner_ring.append(inner_ring_pts[0])
+	var highlight_ring_col: Color = Color("#FFFBEB", 0.72) if _medal_crest_unlocked else Color("#94A3B8", 0.48)
+	medal_crest_canvas.draw_polyline(closed_inner_ring, highlight_ring_col, 1.0, true)
 
 	# Crisp inner beveled 4-point star emblem
 	var sr: float = r * 0.60

@@ -228,20 +228,36 @@ func _build_ui() -> void:
 	ration_pill.name = "DawnRationPill"
 	ration_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var ration_sb := StyleBoxFlat.new()
-	ration_sb.bg_color = Color("#0B2536")
-	ration_sb.border_color = UITheme.CYAN
+	ration_sb.bg_color = Color(0.08, 0.12, 0.19, 0.90)
+	ration_sb.border_color = Color("#38BDF8")
 	ration_sb.set_border_width_all(1)
 	ration_sb.set_corner_radius_all(4)
 	ration_sb.content_margin_left = 10
 	ration_sb.content_margin_right = 10
-	ration_sb.content_margin_top = 3
-	ration_sb.content_margin_bottom = 3
+	ration_sb.content_margin_top = 4
+	ration_sb.content_margin_bottom = 4
+	ration_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
+	ration_sb.shadow_size = 3
+	ration_sb.shadow_offset = Vector2(0, 2)
 	ration_pill.add_theme_stylebox_override("panel", ration_sb)
 	vb.add_child(ration_pill)
 
 	ration_lbl = Label.new()
 	ration_lbl.add_theme_font_size_override("font_size", 14)
 	ration_lbl.add_theme_color_override("font_color", Color("#BAE6FD"))
+	var ration_lbl_sb := StyleBoxFlat.new()
+	ration_lbl_sb.bg_color = Color(0.08, 0.12, 0.19, 0.90)
+	ration_lbl_sb.border_color = Color("#38BDF8")
+	ration_lbl_sb.set_border_width_all(1)
+	ration_lbl_sb.set_corner_radius_all(4)
+	ration_lbl_sb.content_margin_left = 6
+	ration_lbl_sb.content_margin_right = 6
+	ration_lbl_sb.content_margin_top = 2
+	ration_lbl_sb.content_margin_bottom = 2
+	ration_lbl_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
+	ration_lbl_sb.shadow_size = 3
+	ration_lbl_sb.shadow_offset = Vector2(0, 2)
+	ration_lbl.add_theme_stylebox_override("normal", ration_lbl_sb)
 	if UITheme.bold_font():
 		ration_lbl.add_theme_font_override("font", UITheme.bold_font())
 	ration_pill.add_child(ration_lbl)
@@ -331,12 +347,16 @@ func open_dilemma(ration_report: Dictionary) -> void:
 	var surv := int(ration_report.get("survivors", 1))
 	var surv_word := "SURVIVOR" if surv == 1 else "SURVIVORS"
 	var pill_sb: StyleBoxFlat = ration_pill.get_theme_stylebox("panel") as StyleBoxFlat if is_instance_valid(ration_pill) else null
+	var lbl_sb: StyleBoxFlat = ration_lbl.get_theme_stylebox("normal") as StyleBoxFlat if is_instance_valid(ration_lbl) else null
 	if starved > 0:
 		ration_lbl.text = GameData.t("DAWN RATIONS: %d/%d FED • HUNGER: -%d MAX HP!", "KHẨU PHẦN SÁNG: %d/%d NO • ĐÓI: -%d MÁU TỐI ĐA!") % [consumed, surv, starved * 10]
 		ration_lbl.add_theme_color_override("font_color", Color("#FCA5A5"))
 		if pill_sb:
 			pill_sb.bg_color = Color("#2A0F14")
 			pill_sb.border_color = UITheme.CRIMSON
+		if lbl_sb:
+			lbl_sb.bg_color = Color("#2A0F14")
+			lbl_sb.border_color = UITheme.CRIMSON
 	elif consumed == 0:
 		ration_lbl.text = GameData.t(
 			"DAWN RATIONS: 0 FOOD USED (%d %s FED)" % [surv, surv_word],
@@ -344,8 +364,11 @@ func open_dilemma(ration_report: Dictionary) -> void:
 		)
 		ration_lbl.add_theme_color_override("font_color", Color("#86EFAC"))
 		if pill_sb:
-			pill_sb.bg_color = Color("#0B2536")
-			pill_sb.border_color = UITheme.CYAN
+			pill_sb.bg_color = Color(0.08, 0.12, 0.19, 0.90)
+			pill_sb.border_color = Color("#38BDF8")
+		if lbl_sb:
+			lbl_sb.bg_color = Color(0.08, 0.12, 0.19, 0.90)
+			lbl_sb.border_color = Color("#38BDF8")
 	else:
 		ration_lbl.text = GameData.t(
 			"DAWN RATIONS: -%d FOOD (%d %s FED)" % [consumed, surv, surv_word],
@@ -353,8 +376,11 @@ func open_dilemma(ration_report: Dictionary) -> void:
 		)
 		ration_lbl.add_theme_color_override("font_color", Color("#86EFAC"))
 		if pill_sb:
-			pill_sb.bg_color = Color("#0B2536")
-			pill_sb.border_color = UITheme.CYAN
+			pill_sb.bg_color = Color(0.08, 0.12, 0.19, 0.90)
+			pill_sb.border_color = Color("#38BDF8")
+		if lbl_sb:
+			lbl_sb.bg_color = Color(0.08, 0.12, 0.19, 0.90)
+			lbl_sb.border_color = Color("#38BDF8")
 	var body_text := GameData.t(d["body_en"], d["body_vi"])
 	if str(d.get("id", "")) == "alarm_test":
 		var district_name := GameData.get_district_short_name()

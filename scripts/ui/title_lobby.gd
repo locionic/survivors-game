@@ -419,8 +419,8 @@ func _build_ui() -> void:
 	armory_panel = PanelContainer.new()
 	armory_panel.name = "LobbyArmoryPanel"
 	armory_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var armory_sb: StyleBoxFlat = _make_lobby_panel(Color(0.125, 0.148, 0.215, 0.97), Color("#D97706", 0.72), 2, 2)
-	armory_sb.shadow_color = Color(0, 0, 0, 0.50)
+	var armory_sb: StyleBoxFlat = _make_lobby_panel(Color(0.135, 0.155, 0.225, 0.97), Color("#F59E0B", 0.85), 2, 3)
+	armory_sb.shadow_color = Color(0, 0, 0, 0.52)
 	armory_sb.shadow_size = 6
 	armory_sb.shadow_offset = Vector2(0, 3)
 	armory_panel.add_theme_stylebox_override("panel", armory_sb)
@@ -434,16 +434,30 @@ func _build_ui() -> void:
 	armory_accent.name = "ArmoryTopAccentStrip"
 	armory_accent.custom_minimum_size = Vector2(0, 3)
 	armory_accent.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	armory_accent.color = Color("#D97706")
+	armory_accent.color = Color("#F59E0B")
 	armory_accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right_vb.add_child(armory_accent)
 
+	var meta_header_pill := PanelContainer.new()
+	meta_header_pill.name = "ArmoryHeaderPill"
+	var meta_hdr_sb := StyleBoxFlat.new()
+	meta_hdr_sb.bg_color = Color(0.24, 0.17, 0.06, 0.90)
+	meta_hdr_sb.border_color = Color("#F59E0B", 0.65)
+	meta_hdr_sb.set_border_width_all(1)
+	meta_hdr_sb.set_corner_radius_all(4)
+	meta_hdr_sb.content_margin_left = 8
+	meta_hdr_sb.content_margin_right = 8
+	meta_hdr_sb.content_margin_top = 3
+	meta_hdr_sb.content_margin_bottom = 3
+	meta_header_pill.add_theme_stylebox_override("panel", meta_hdr_sb)
+	right_vb.add_child(meta_header_pill)
+
 	meta_header_lbl = Label.new()
 	meta_header_lbl.add_theme_font_size_override("font_size", 16)
-	meta_header_lbl.add_theme_color_override("font_color", Color("#FDE68A"))
+	meta_header_lbl.add_theme_color_override("font_color", Color("#FEF3C7"))
 	if UITheme.bold_font():
 		meta_header_lbl.add_theme_font_override("font", UITheme.bold_font())
-	right_vb.add_child(meta_header_lbl)
+	meta_header_pill.add_child(meta_header_lbl)
 
 	var meta_grid := GridContainer.new()
 	meta_grid.columns = 2

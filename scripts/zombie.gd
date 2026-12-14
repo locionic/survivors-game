@@ -115,6 +115,7 @@ var _corrosive_callout_ms: int = -2000
 var emp_slow_timer: float = 0.0
 var _corpse_chain_depth: int = 0
 var _killed_by_explosive: bool = false
+var _killed_by_crit: bool = false
 static var _wildfire_spreading: bool = false
 static var _detonating_corpse: bool = false
 static var _cryo_bursting: bool = false
@@ -1658,6 +1659,7 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 	if hp > 0.0 and randf() < 0.30:
 		SoundFX.play("zombie_hurt", 0.12, -9.0)
 	_killed_by_explosive = is_explosive
+	_killed_by_crit = is_crit
 	if hp <= 0.0:
 		_die()
 
@@ -1738,6 +1740,12 @@ func _die() -> void:
 	if _killed_by_explosive and GameData.has_perk("shrapnel_magnet"):
 		GameData.add_gold(6)
 		FloatingText.spawn(global_position + Vector2(0.0, -34.0), GameData.t("+6 SCRAP", "+6 PHẾ"), UITheme.AMBER, 12)
+	if _killed_by_crit and GameData.has_perk("deadeye_focus"):
+		var d_tree: SceneTree = get_tree()
+		var p_node: Node = d_tree.get_first_node_in_group("player") if d_tree else null
+		if is_instance_valid(p_node) and p_node.has_method("refund_active_mag_round"):
+			p_node.call("refund_active_mag_round")
+		FloatingText.spawn(global_position + Vector2(0.0, -28.0), "+1 AMMO", Color("#FACC15"), 11)
 	_boss_charge_windup = 0.0
 	_boss_charge_t = 0.0
 	if is_instance_valid(_boss_charge_line):

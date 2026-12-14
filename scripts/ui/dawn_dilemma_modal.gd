@@ -264,11 +264,13 @@ func _build_ui() -> void:
 	btn_a.clip_text = true
 	btn_a.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	btn_a.add_theme_font_size_override("font_size", 13)
-	UITheme.style_button(btn_a, Color("#543410"), Color("#FBBF24"), Color("#FFFBEB"))
-	var sb_a: StyleBoxFlat = btn_a.get_theme_stylebox("normal") as StyleBoxFlat
-	if sb_a:
-		sb_a.set_border_width_all(2)
-		sb_a.border_width_bottom = 3
+	UITheme.style_button(btn_a, Color("#7C2D12"), Color("#FDE047"), Color("#FFFBEB"))
+	for st: String in ["normal", "hover", "pressed"]:
+		var sb_a: StyleBoxFlat = btn_a.get_theme_stylebox(st) as StyleBoxFlat
+		if sb_a:
+			sb_a.set_border_width_all(2)
+			if st == "normal":
+				sb_a.border_width_bottom = 3
 	btn_a.pressed.connect(func(): _choose(true))
 	vb.add_child(btn_a)
 

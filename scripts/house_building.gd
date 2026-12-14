@@ -1214,6 +1214,11 @@ func refuel_generator(consume_scrap: bool = true) -> bool:
 	var pct: float = clampf((generator_fuel / maxf(1.0, max_fuel)) * 100.0, 0.0, 100.0)
 	SoundFX.play("shop_buy", 0.06, -6.0)
 	FloatingText.spawn(get_generator_world_pos() + Vector2(0, -24), GameData.t("GENERATOR FUELED (%.0f%%)", "ĐÃ ĐỔ XĂNG MÁY PHÁT (%.0f%%)") % pct, UITheme.GREEN, 13)
+	if GameData.has_perk("bastion_pulse") and get_tree():
+		var pl: Node = get_tree().get_first_node_in_group("player")
+		if is_instance_valid(pl) and pl.has_method("heal"):
+			pl.call("heal", 18.0)
+		FloatingText.spawn(get_generator_world_pos() + Vector2(0.0, -44.0), GameData.t("BASTION SURGE! +18 HP", "XUNG PHÁO ĐÀI! +18 MÁU"), Color("#38BDF8"), 13)
 	_maybe_queue_redraw()
 	return true
 

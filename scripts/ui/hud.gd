@@ -282,7 +282,7 @@ func _build_ui() -> void:
 	controls_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	controls_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	controls_hint_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	controls_hint_lbl.add_theme_font_size_override("font_size", 10)
+	controls_hint_lbl.add_theme_font_size_override("font_size", 11)
 	controls_hint_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 	if UITheme.bold_font():
 		controls_hint_lbl.add_theme_font_override("font", UITheme.bold_font())
@@ -370,8 +370,8 @@ func _build_ui() -> void:
 	stamina_bar.value = 100.0
 	stamina_bar.show_percentage = false
 	var stamina_fill := StyleBoxFlat.new()
-	stamina_fill.bg_color = Color("#34D399")
-	stamina_fill.border_color = Color("#A7F3D0", 0.70)
+	stamina_fill.bg_color = Color("#10B981")
+	stamina_fill.border_color = Color("#6EE7B7", 0.85)
 	stamina_fill.border_width_top = 1
 	stamina_fill.set_corner_radius_all(3)
 	stamina_bar.add_theme_stylebox_override("fill", stamina_fill)

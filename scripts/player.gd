@@ -893,6 +893,8 @@ func _physics_process(delta: float) -> void:
 				if house.has_method("is_player_inside") and house.is_player_inside():
 					regen += float(GameData.run_bonuses["hp_regen_inside"])
 					break
+		if GameData.has_perk("bastion_pulse") and is_in_powered_safehouse():
+			regen += 1.5
 		if regen > 0.0:
 			heal(regen)
 	if bleeding_time > 0.0:
@@ -1795,6 +1797,8 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 	var dmg := float(wdata["damage"]) * tier_mult * float(GameData.run_bonuses.get("damage_mult", 1.0)) * float(GameData.run_bonuses.get("firearm_damage_mult", 1.0)) * GameData.get_fever_damage_mult() * modifier_damage
 	if wid == "flamer" or modifier == "incendiary":
 		dmg *= float(GameData.run_bonuses.get("fire_damage_mult", 1.0))
+	if GameData.has_perk("bastion_pulse") and is_in_powered_safehouse():
+		dmg *= 1.15
 	var pellets := int(wdata["pellets"]) + int(GameData.run_bonuses.get("extra_projectiles", 0))
 	var spread := deg_to_rad(float(wdata["spread_deg"]) + get_panic_spread_bonus_deg(wid))
 	var night_crit_bonus: float = 0.15 if (GameData.active_night_condition == "blood_moon" or (GameData.active_night_condition == "dense_fog" and is_stealthing())) else 0.0
@@ -2307,36 +2311,52 @@ func _spawn_stomp_ring(pos: Vector2) -> void:
 	tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.18)
 	tw.tween_callback(ring.queue_free)
 
+func is_in_powered_safehouse() -> bool:
+	if not get_tree():
+		return false
+	for house in get_tree().get_nodes_in_group("houses"):
+		if is_instance_valid(house) and house.has_method("is_player_inside") and bool(house.call("is_player_inside")) and house.has_method("is_generator_powered") and bool(house.call("is_generator_powered")):
+			return true
+	return false
+
 func _perform_shove() -> void:
 	# Tactical Shove: 0 Noise, knocks back & staggers zombies in front, breaks grabs
 	# SWAT Passive: Heavy Bash Shove — wider reach (124px), 1.6x knockback/stagger, 14 bash damage
-	var is_swat := GameData.selected_operator == "swat"
-	var shove_range := 124.0 if is_swat else 98.0
-	var force_mult := 1.6 if is_swat else 1.0
+	var is_swat: bool = GameData.selected_operator == "swat"
+	var has_ram: bool = GameData.has_perk("kinetic_shove")
+	var shove_range: float = (124.0 if is_swat else 98.0) + (28.0 if has_ram else 0.0)
+	var force_mult: float = (1.6 if is_swat else 1.0) * (1.25 if has_ram else 1.0)
 	SoundFX.play("shove", 0.10, -3.5 if is_swat else -4.5, 0.88 if is_swat else 1.0)
-	var shove_dir := get_aim_direction()
+	var shove_dir: Vector2 = get_aim_direction()
 	_lunge_offset = shove_dir * (8.5 if is_swat else 6.0)
 	_spawn_shove_arc(shove_dir)
-	var shoved := 0
-	var broke_grab := false
+	var shoved: int = 0
+	var broke_grab: bool = false
 	for z in get_tree().get_nodes_in_group("zombies"):
-		if not is_instance_valid(z) or z.get("is_dead"):
+		if not is_instance_valid(z) or bool(z.get("is_dead")):
 			continue
 		var to_z: Vector2 = z.global_position - global_position
-		var d := to_z.length()
+		var d: float = to_z.length()
 		if d <= shove_range and (d < 36.0 or to_z.normalized().dot(shove_dir) > 0.15):
-			if z.get("is_grabbing"):
+			if bool(z.get("is_grabbing")):
 				broke_grab = true
 			if z.has_method("apply_shove"):
 				z.apply_shove(global_position, force_mult)
-			if is_swat and z.has_method("take_damage"):
+			if has_ram:
+				if z.has_method("take_damage"):
+					z.take_damage(42.0 if is_swat else 28.0, global_position, false, 200.0, 2, false)
+				if is_instance_valid(z) and not bool(z.get("is_dead")) and not bool(z.get("is_boss")) and z.has_method("apply_knockdown"):
+					z.apply_knockdown(global_position, 1.8)
+			elif is_swat and z.has_method("take_damage"):
 				z.take_damage(14.0, global_position, false, 180.0)
 			shoved += 1
-	var arena := get_tree().current_scene
-	if (broke_grab or (is_swat and shoved > 0)) and arena and arena.has_method("trigger_hitstop"):
+	if has_ram and shoved >= 2:
+		restore_stamina(10.0)
+	var arena: Node = get_tree().current_scene
+	if (broke_grab or ((is_swat or has_ram) and shoved > 0)) and is_instance_valid(arena) and arena.has_method("trigger_hitstop"):
 		arena.trigger_hitstop(0.038)
-	var shove_txt := GameData.t("HEAVY SHOVE!", "HÚC MẠNH!") if is_swat else GameData.t("SHOVE!", "ĐẨY LÙI!")
-	FloatingText.spawn(global_position + Vector2(0, -54), shove_txt, UITheme.CYAN, 14)
+	var shove_txt: String = GameData.t("BREACH RAM!", "HÚC XUNG LỰC!") if has_ram else (GameData.t("HEAVY SHOVE!", "HÚC MẠNH!") if is_swat else GameData.t("SHOVE!", "ĐẨY LÙI!"))
+	FloatingText.spawn(global_position + Vector2(0, -54), shove_txt, Color("#38BDF8") if has_ram else UITheme.CYAN, 14)
 
 func _spawn_shove_arc(direction: Vector2) -> void:
 	var scene := get_tree().current_scene

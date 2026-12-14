@@ -22,7 +22,7 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.15.0"
+const GAME_VERSION: String = "2.16.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -220,6 +220,16 @@ const SAFEHOUSE_UPGRADES: Array[Dictionary] = [
 		"max_rank": 3,
 		"base_cost": 35,
 		"cost_step": 25
+	},
+	{
+		"id": "ammo_press",
+		"name_en": "Field Ammo Press",
+		"name_vi": "Máy Nạp Đạn Dã Chiến",
+		"desc_en": "+15% starting reserve ammo per rank (min +2)",
+		"desc_vi": "+15% đạn dự trữ khởi đầu mỗi cấp (tối thiểu +2)",
+		"max_rank": 3,
+		"base_cost": 35,
+		"cost_step": 25
 	}
 ]
 
@@ -230,7 +240,8 @@ var camp_upgrades: Dictionary = {
 	"field_vest": 0,
 	"scavengers_eye": 0,
 	"field_generator": 0,
-	"salvage_bench": 0
+	"salvage_bench": 0,
+	"ammo_press": 0
 }
 
 # Active run state
@@ -359,13 +370,13 @@ func get_operator_mastery_bonus_text(op_id: String) -> String:
 	var oid: String = op_id if OPERATORS.has(op_id) else "swat"
 	match oid:
 		"swat":
-			return t("R II: +10% Reload • R IV: +4 Shells", "R II: +10% Nạp Đạn • R IV: +4 Đạn Shotgun")
+			return t("R II: +10% Reload • R IV: +4 Shells • R V: +1 Armor", "R II: +10% Nạp • R IV: +4 Đạn • R V: +1 Giáp")
 		"scout":
-			return t("R II: +10% Search • R IV: +15 Stamina", "R II: +10% Lục Soát • R IV: +15 Thể Lực")
+			return t("R II: +10% Search • R IV: +15 Stamina • R V: +10% Crit", "R II: +10% Lục • R IV: +15 Thể Lực • R V: +10% Chí Mạng")
 		"pyro":
-			return t("R II: +10% Fire DMG • R IV: +1 Gunpowder", "R II: +10% ST Lửa • R IV: +1 Thuốc Súng")
+			return t("R II: +10% Fire • R IV: +1 Powder • R V: +1 Tool", "R II: +10% Lửa • R IV: +1 Thuốc Súng • R V: +1 Vật Ném")
 		"medic":
-			return t("R II: +10% Heal • R IV: +1 Antibiotics", "R II: +10% Hồi Máu • R IV: +1 Kháng Sinh")
+			return t("R II: +10% Heal • R IV: +1 Anti • R V: +1 Bandage/15% Res", "R II: +10% Hồi • R IV: +1 K.Sinh • R V: +1 Băng/15% Kháng")
 		_:
 			return ""
 
@@ -1216,7 +1227,9 @@ const SYNERGY_PERKS: Array[Dictionary] = [
 	{"id": "arc_overcharge", "name_en": "Overclocked Mines", "name_vi": "Mìn Quá Tải", "desc_en": "+25% Arc Mine & Nail Bomb radius; Arc Mines chain 2 arcs (35 DMG + slow) & 25% charge refund.", "desc_vi": "+25% bán kính Mìn Điện & Bom Đinh; Mìn Điện phóng thêm 2 tia sét (35 ST + chậm) & 25% hoàn lượt.", "price": 48, "tag": "TRAP", "icon_hint": "bomb"},
 	{"id": "field_triage", "name_en": "Combat Triage", "name_vi": "Sơ Cứu Chiến Trường", "desc_en": "Bandages & antibiotics grant +20% SPD & -30% DMG taken for 4s; +1 Bandage each wave.", "desc_vi": "Dùng băng hoặc kháng sinh tăng +20% Tốc & -30% ST nhận trong 4s; +1 Băng mỗi đợt.", "price": 46, "tag": "SURVIVAL", "icon_hint": "medkit"},
 	{"id": "acid_flask", "name_en": "Caustic Payload", "name_vi": "Đầu Đạn Axit", "desc_en": "Throwables & explosive barrels corrode zombies (4s, 7 DPS, strips armor & +20% DMG taken).", "desc_vi": "Vật ném & thùng nổ ăn mòn zombie (4s, 7 ST/s, phá giáp & +20% ST nhận).", "price": 48, "tag": "ACID", "icon_hint": "vial"},
-	{"id": "airdrop_beacon", "name_en": "Vanguard Beacon", "name_vi": "Đèn Hiệu Tiếp Tế", "desc_en": "Airdrops crack 2x faster (0.6s), grant +20 Scrap & +1 material, and knock down zombies (180px).", "desc_vi": "Thùng tiếp tế mở nhanh x2 (0.6s), tặng +20 Phế & +1 nguyên liệu, đánh ngã zombie (180px).", "price": 46, "tag": "LOOT", "icon_hint": "magnet"}
+	{"id": "airdrop_beacon", "name_en": "Vanguard Beacon", "name_vi": "Đèn Hiệu Tiếp Tế", "desc_en": "Airdrops crack 2x faster (0.6s), grant +20 Scrap & +1 material, and knock down zombies (180px).", "desc_vi": "Thùng tiếp tế mở nhanh x2 (0.6s), tặng +20 Phế & +1 nguyên liệu, đánh ngã zombie (180px).", "price": 46, "tag": "LOOT", "icon_hint": "magnet"},
+	{"id": "kinetic_shove", "name_en": "Breach Ram", "name_vi": "Húc Phá Vây", "desc_en": "Shove reaches +28px, deals 28 armor-piercing DMG (+14 SWAT), knocks prone & restores +10 stamina on 2+ hits.", "desc_vi": "Đẩy lùi xa +28px, gây 28 ST xuyên giáp (+14 SWAT), đánh ngã & hồi +10 thể lực khi trúng 2+.", "price": 46, "tag": "KINETIC", "icon_hint": "shield"},
+	{"id": "bastion_pulse", "name_en": "Safehouse Bastion", "name_vi": "Pháo Đài An Toàn", "desc_en": "Inside a powered Safehouse: +1.5 HP/s & +15% Gun DMG; refueling the generator heals +18 HP.", "desc_vi": "Trong Nhà An Toàn có điện: +1.5 Máu/s & +15% ST súng; đổ xăng máy phát hồi +18 Máu.", "price": 48, "tag": "BASE", "icon_hint": "shield"}
 ]
 
 const RUN_MUTATORS: Array[Dictionary] = [
@@ -1248,7 +1261,8 @@ const FIELD_MEDALS: Array[Dictionary] = [
 	{"id": "storm_walker", "title_en": "Storm Veteran", "title_vi": "Chiến Binh Bão Đêm", "desc_en": "Survive 3 special Night Weather storms across all runs.", "desc_vi": "Sống sót qua 3 cơn Bão Đêm đặc biệt qua các lượt chơi.", "reward": 45, "color": "#A855F7"},
 	{"id": "master_smith", "title_en": "Master Gunsmith", "title_vi": "Thợ Rèn Vũ Khí", "desc_en": "Reforge weapon modifiers 3 times across all runs.", "desc_vi": "Đổi hiệu ứng vũ khí 3 lần qua các lượt chơi.", "reward": 40, "color": "#F97316"},
 	{"id": "supply_raider", "title_en": "Supply Raider", "title_vi": "Thợ Săn Tiếp Tế", "desc_en": "Crack 3 Military Supply Airdrops across all runs.", "desc_vi": "Mở 3 Thùng Tiếp Tế Quân Sự qua các lượt chơi.", "reward": 45, "color": "#22C55E"},
-	{"id": "acid_alchemist", "title_en": "Acid Alchemist", "title_vi": "Nhà Giả Kim Axit", "desc_en": "Eliminate 15 Corroded infected across all runs.", "desc_vi": "Hạ 15 xác sống bị Ăn Mòn qua các lượt chơi.", "reward": 45, "color": "#84CC16"}
+	{"id": "acid_alchemist", "title_en": "Acid Alchemist", "title_vi": "Nhà Giả Kim Axit", "desc_en": "Eliminate 15 Corroded infected across all runs.", "desc_vi": "Hạ 15 xác sống bị Ăn Mòn qua các lượt chơi.", "reward": 45, "color": "#84CC16"},
+	{"id": "apex_conqueror", "title_en": "Quarantine Conqueror", "title_vi": "Chinh Phục Cách Ly", "desc_en": "Defeat all 3 District Apex Bosses (Bio-Titan, Juggernaut & Cryo-Stalker) across your career.", "desc_vi": "Hạ gục cả 3 Trùm Cuối Khu (Bio-Titan, Juggernaut & Cryo-Stalker) trong sự nghiệp.", "reward": 75, "color": "#FACC15"}
 ]
 
 func _ready() -> void:
@@ -1528,6 +1542,10 @@ func start_new_run() -> void:
 	pending_start_bandages = 0
 	pending_start_planks = 0
 	if not is_daily_outbreak:
+		var ap_rank: int = get_active_safehouse_rank("ammo_press")
+		if ap_rank > 0 and ammo_reserve.has(ammo_type):
+			var ap_bonus: int = maxi(ap_rank * 2, int(round(float(int(op["starting_reserve"])) * float(ap_rank) * 0.15)))
+			ammo_reserve[ammo_type] = int(ammo_reserve[ammo_type]) + ap_bonus
 		var mastery_rank: int = get_operator_mastery_rank(selected_operator)
 		if mastery_rank >= 2:
 			match selected_operator:
@@ -1549,6 +1567,18 @@ func start_new_run() -> void:
 					run_materials["gunpowder"] = int(run_materials.get("gunpowder", 0)) + 1
 				"medic":
 					antibiotics_count += 1
+		if mastery_rank >= 5:
+			match selected_operator:
+				"swat":
+					run_bonuses["armor_bonus"] = int(run_bonuses.get("armor_bonus", 0)) + 1
+				"scout":
+					run_bonuses["crit_chance"] = minf(0.85, float(run_bonuses.get("crit_chance", 0.05)) + 0.10)
+				"pyro":
+					bim_max_charges += 1
+					bim_charges = bim_max_charges
+				"medic":
+					bandage_count += 1
+					run_bonuses["fever_resist"] = minf(0.75, float(run_bonuses.get("fever_resist", 0.0)) + 0.15)
 		if has_mutator("mutant_strain"):
 			grant_perk("fever_mutation")
 			fever_level = maxf(fever_level, 45.0)
@@ -1735,6 +1765,7 @@ func check_field_medals(victory: bool = false) -> Array[String]:
 		"master_smith": total_weapons_reforged >= 3,
 		"supply_raider": total_airdrops_opened >= 3,
 		"acid_alchemist": total_corrosive_kills >= 15,
+		"apex_conqueror": int(zombie_kills_by_kind.get("boss", 0)) >= 1 and int(zombie_kills_by_kind.get("juggernaut_boss", 0)) >= 1 and int(zombie_kills_by_kind.get("cryo_boss", 0)) >= 1,
 	}
 	for entry in FIELD_MEDALS:
 		var mid := str(entry["id"])

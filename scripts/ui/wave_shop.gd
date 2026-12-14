@@ -37,6 +37,7 @@ const PERK_TAG_VI: Dictionary = {
 	"LOOT": "CHIẾN LỢI",
 	"SURVIVAL": "SINH TỒN",
 	"ACID": "AXIT",
+	"KINETIC": "XUNG LỰC",
 	"PERK": "KỸ NĂNG"
 }
 
@@ -194,10 +195,13 @@ func _build_ui() -> void:
 	craft_btn = Button.new()
 	craft_btn.custom_minimum_size = Vector2(134, 44)
 	UITheme.style_button(craft_btn, Color("#0F2536"), UITheme.CYAN, Color("#BAE6FD"))
-	for st in ["normal", "hover", "pressed"]:
-		var crs := craft_btn.get_theme_stylebox(st) as StyleBoxFlat
+	for st: String in ["normal", "hover", "pressed"]:
+		var crs: StyleBoxFlat = craft_btn.get_theme_stylebox(st) as StyleBoxFlat
 		if crs:
 			crs.set_border_width_all(2)
+			crs.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+			crs.shadow_size = 3
+			crs.shadow_offset = Vector2(0, 2)
 	craft_btn.pressed.connect(open_craft_panel)
 	bot.add_child(craft_btn)
 

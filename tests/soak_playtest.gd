@@ -51,6 +51,7 @@ var _metrics: Dictionary = {
 	"corrosive_applied": 0,
 	"airdrops_opened": 0,
 	"corrosive_kills": 0,
+	"rank_v_verified": false,
 }
 var _can_capture: bool = false
 
@@ -1008,8 +1009,38 @@ func _ready() -> void:
 	assert(arena.player.hp > 0.0 and not arena.hud.end_overlay.visible and not get_tree().paused, "Second Wind must revive player and resume run")
 	_metrics["normal_death_and_revive_ok"] = true
 	_metrics["bounties_completed"] = int(_metrics["bounties_completed"]) + GameData.run_bounties_completed
+	GameData.check_field_medals()
+	if not ("apex_conqueror" in GameData.unlocked_medals):
+		_add_issue("high", "medals", "Expected apex_conqueror medal after slaying all 3 district bosses")
 	_metrics["medals_unlocked"] = GameData.unlocked_medals.duplicate()
 	_metrics["intel_logs_unlocked"] = GameData.unlocked_intel_logs.duplicate()
+
+	# Verify Rank V Operator Mastery passive cleanly without leaking operator_stats
+	var soak_rv_saved_op: String = GameData.selected_operator
+	var soak_rv_saved_stats: Dictionary = GameData.operator_stats.duplicate(true)
+	var soak_rv_saved_daily: bool = GameData.is_daily_outbreak
+	var soak_rv_saved_muts: Array[String] = GameData.active_mutators.duplicate()
+	GameData.active_mutators.clear()
+	GameData.selected_operator = "swat"
+	GameData.operator_stats["swat"] = {"kills": 0, "best_wave": 0, "extractions": 0}
+	GameData.configure_run_seed(false, 20261269)
+	GameData.start_new_run()
+	var soak_rv_base_armor: int = int(GameData.run_bonuses.get("armor_bonus", 0))
+	GameData.end_run(false)
+	GameData.operator_stats["swat"] = {"kills": 300, "best_wave": 12, "extractions": 1}
+	var soak_rv_rank: int = GameData.get_operator_mastery_rank("swat")
+	GameData.configure_run_seed(false, 20261269)
+	GameData.start_new_run()
+	var soak_rv_v_armor: int = int(GameData.run_bonuses.get("armor_bonus", 0))
+	GameData.end_run(false)
+	if soak_rv_rank == 5 and soak_rv_v_armor == soak_rv_base_armor + 1:
+		_metrics["rank_v_verified"] = true
+	else:
+		_add_issue("high", "mastery", "Rank V SWAT passive check failed (rank=%d, armor %d -> %d)" % [soak_rv_rank, soak_rv_base_armor, soak_rv_v_armor])
+	GameData.selected_operator = soak_rv_saved_op
+	GameData.operator_stats = soak_rv_saved_stats
+	GameData.is_daily_outbreak = soak_rv_saved_daily
+	GameData.active_mutators = soak_rv_saved_muts
 
 	var report := {
 		"status": "PASS" if _issues.is_empty() else "WARN",

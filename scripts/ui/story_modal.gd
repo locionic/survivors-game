@@ -327,7 +327,7 @@ func _build_ui() -> void:
 
 	medal_crest_canvas = Control.new()
 	medal_crest_canvas.name = "MedalCrestCanvas"
-	medal_crest_canvas.custom_minimum_size = Vector2(42, 44)
+	medal_crest_canvas.custom_minimum_size = Vector2(46, 48)
 	medal_crest_canvas.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	medal_crest_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	medal_crest_canvas.draw.connect(_draw_medal_crest)

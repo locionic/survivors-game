@@ -76,9 +76,10 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_flare_light):
 		var flare_on: bool = is_visible_in_tree() and is_instance_valid(pl) and pl.global_position.distance_squared_to(global_position) <= 600.0 * 600.0
 		_flare_light.enabled = flare_on
+	var eff_crack_time: float = CRACK_TIME * (0.5 if GameData.has_perk("airdrop_beacon") else 1.0)
 	if is_instance_valid(pl) and pl.global_position.distance_to(global_position) <= 78.0:
-		_crack_progress = minf(CRACK_TIME, _crack_progress + delta)
-		if _crack_progress >= CRACK_TIME:
+		_crack_progress = minf(eff_crack_time, _crack_progress + delta)
+		if _crack_progress >= eff_crack_time:
 			SoundFX.play("powerup", 0.08, 0.0)
 			_shatter()
 			return
@@ -94,7 +95,8 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, 76.0, Color(0.13, 0.77, 0.37, 0.10))
 	draw_arc(Vector2.ZERO, 76.0, 0.0, TAU, 28, Color(0.13, 0.77, 0.37, 0.55), 2.0)
 	if _crack_progress > 0.01:
-		var pct := _crack_progress / CRACK_TIME
+		var eff_crack_time: float = CRACK_TIME * (0.5 if GameData.has_perk("airdrop_beacon") else 1.0)
+		var pct: float = clampf(_crack_progress / maxf(0.01, eff_crack_time), 0.0, 1.0)
 		draw_arc(Vector2.ZERO, 44.0, -PI * 0.5, -PI * 0.5 + TAU * pct, 28, Color("#FACC15"), 5.0)
 
 func take_damage(amount: float) -> void:
@@ -120,6 +122,20 @@ func _shatter() -> void:
 	else:
 		SoundFX.play("hit", 0.15, -5.0)
 		_drop_loot()
+	if is_airdrop:
+		if GameData.has_method("record_airdrop_opened"):
+			GameData.call("record_airdrop_opened")
+		if GameData.has_perk("airdrop_beacon"):
+			GameData.add_gold(20)
+			var beacon_mats: Array[String] = ["gun_parts", "gunpowder", "med_chemicals", "food_rations"]
+			var b_mat: String = beacon_mats[randi() % beacon_mats.size()]
+			_spawn_pickup("material", 1.0, {"material_id": b_mat}, Vector2(randf_range(-18.0, 18.0), randf_range(-14.0, 14.0)))
+			if get_tree():
+				for z in get_tree().get_nodes_in_group("zombies"):
+					if is_instance_valid(z) and not bool(z.get("is_dead")) and not bool(z.get("is_boss")) and z is Node2D and (z as Node2D).global_position.distance_to(global_position) <= 180.0:
+						if z.has_method("apply_knockdown"):
+							z.apply_knockdown(global_position, 2.0)
+			FloatingText.spawn(global_position + Vector2(0.0, -34.0), GameData.t("BEACON PULSE! +20 SCRAP", "XUNG TIẾP TẾ! +20 PHẾ"), Color("#22D3EE"), 14)
 	if GameData.has_perk("scavenger_surge"):
 		var pl: Node = get_tree().get_first_node_in_group("player") if get_tree() else null
 		if is_instance_valid(pl) and pl.has_method("trigger_salvage_surge"):
@@ -159,6 +175,8 @@ func _explode_barrel() -> void:
 		if is_instance_valid(z) and z.global_position.distance_to(global_position) <= 200.0:
 			if z.has_method("take_damage"):
 				z.take_damage(160.0, global_position, true, 200.0, 1, true)
+			if GameData.has_perk("acid_flask") and is_instance_valid(z) and not bool(z.get("is_dead")) and z.has_method("apply_corrosive"):
+				z.apply_corrosive(4.0, 7.0)
 	for c in get_tree().get_nodes_in_group("crates"):
 		if is_instance_valid(c) and c != self and c.global_position.distance_to(global_position) <= 170.0:
 			if c.has_method("take_damage"):

@@ -1824,6 +1824,9 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 		if modifier == "cryo_tipped":
 			b.set("is_cryo", true)
 			b.bullet_color = Color("#38BDF8")
+		elif modifier == "corrosive":
+			b.set("is_corrosive", true)
+			b.bullet_color = Color("#84CC16")
 		else:
 			b.bullet_color = wdata["bullet_color"]
 		b.global_position = barrel_tip
@@ -1876,6 +1879,8 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 				zombie.apply_emp_slow(1.6)
 			if modifier == "incendiary" and not bool(zombie.get("is_dead")) and zombie.has_method("apply_burn"):
 				zombie.apply_burn(3.0, 6.0)
+			if modifier == "corrosive" and not bool(zombie.get("is_dead")) and zombie.has_method("apply_corrosive"):
+				zombie.apply_corrosive(4.0, 7.0)
 			if modifier == "chain_shock":
 				var shock_target: Node2D = null
 				var best_shock_d: float = 130.0

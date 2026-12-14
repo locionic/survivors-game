@@ -183,6 +183,8 @@ func _detonate() -> void:
 								if shatter_popups < 3:
 									shatter_popups += 1
 									FloatingText.spawn((z as Node2D).global_position + Vector2(0.0, -34.0), GameData.t("SHATTER!", "VỠ BĂNG!"), Color("#22D3EE"), 15)
+				if GameData.has_perk("acid_flask") and is_instance_valid(z) and not bool(z.get("is_dead")) and z.has_method("apply_corrosive"):
+					z.apply_corrosive(4.0, 7.0)
 
 	var overcharge_arc_targets: Array[Vector2] = []
 	if bim_type == "emp_mine" and emp_hits >= 1:

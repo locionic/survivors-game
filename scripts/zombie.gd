@@ -108,6 +108,10 @@ var _burn_tick_t: float = 0.0
 var bleed_timer: float = 0.0
 var bleed_dps: float = 4.0
 var _bleed_tick_t: float = 0.0
+var corrosive_timer: float = 0.0
+var corrosive_dps: float = 0.0
+var _corrosive_tick_t: float = 0.0
+var _corrosive_callout_ms: int = -2000
 var emp_slow_timer: float = 0.0
 var _corpse_chain_depth: int = 0
 static var _wildfire_spreading: bool = false
@@ -515,6 +519,15 @@ func _physics_process(delta: float) -> void:
 			_bleed_tick_t = 0.5
 			_spawn_dot_particle(Color("#DC2626"))
 			take_damage(maxf(1.5, bleed_dps * 0.5), global_position, false, 0.0, 99, true)
+			if is_dead:
+				return
+	if corrosive_timer > 0.0:
+		corrosive_timer = maxf(0.0, corrosive_timer - delta)
+		_corrosive_tick_t -= delta
+		if _corrosive_tick_t <= 0.0:
+			_corrosive_tick_t = 0.5
+			_spawn_dot_particle(Color("#84CC16"))
+			take_damage(maxf(2.0, corrosive_dps * 0.5), global_position, false, 0.0, 99, true)
 			if is_dead:
 				return
 	if emp_slow_timer > 0.0:
@@ -1146,6 +1159,19 @@ func apply_bleed(duration: float, dps: float = 4.0) -> void:
 	if _bleed_tick_t <= 0.0:
 		_bleed_tick_t = 0.35
 
+func apply_corrosive(duration: float, dps: float = 7.0) -> void:
+	if is_dead:
+		return
+	var acid_mult: float = 1.15 if _get_active_night_condition() == "acid_rain" else 1.0
+	corrosive_timer = maxf(corrosive_timer, duration)
+	corrosive_dps = maxf(corrosive_dps, dps * acid_mult)
+	if _corrosive_tick_t <= 0.0:
+		_corrosive_tick_t = 0.35
+	var now_ms: int = Time.get_ticks_msec()
+	if now_ms - _corrosive_callout_ms >= 900:
+		_corrosive_callout_ms = now_ms
+		FloatingText.spawn(global_position + Vector2(0.0, -40.0), GameData.t("CORRODE!", "ĂN MÒN!"), Color("#84CC16"), 13)
+
 func apply_emp_slow(duration: float) -> void:
 	if is_dead:
 		return
@@ -1571,25 +1597,27 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 	if kind == "cryo_boss":
 		if burn_timer > 0.0:
 			amount *= 1.25
-		elif not is_crit and not is_explosive:
+		elif not is_crit and not is_explosive and corrosive_timer <= 0.0:
 			amount *= 0.70
 			var now_ms: int = Time.get_ticks_msec()
 			if now_ms - _frost_armor_callout_ms >= 1200:
 				_frost_armor_callout_ms = now_ms
 				FloatingText.spawn(global_position + Vector2(0.0, -44.0), GameData.t("FROST ARMOR", "GIÁP BĂNG"), Color("#67E8F9"), 12)
 	elif kind == "breacher":
-		if pierce_level <= 1 and not is_crit and not is_explosive:
+		if pierce_level <= 1 and not is_crit and not is_explosive and corrosive_timer <= 0.0:
 			amount *= 0.75
 	elif kind == "juggernaut_boss":
-		if hp <= max_hp * 0.5 and pierce_level <= 1 and not is_explosive:
+		if hp <= max_hp * 0.5 and pierce_level <= 1 and not is_explosive and corrosive_timer <= 0.0:
 			amount *= 0.80
 	if is_elite and elite_affix == "cryo_shell":
 		if burn_timer > 0.0:
 			amount *= 1.20
-		elif not is_crit and not is_explosive:
+		elif not is_crit and not is_explosive and corrosive_timer <= 0.0:
 			amount *= 0.80
 	if emp_slow_timer > 0.0 and GameData.has_perk("cryo_shatter"):
 		amount *= 1.25
+	if corrosive_timer > 0.0:
+		amount *= 1.20
 	hp -= amount
 	if from_pos != Vector2.ZERO:
 		_death_direction = (global_position - from_pos).normalized()

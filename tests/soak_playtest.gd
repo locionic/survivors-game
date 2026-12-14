@@ -48,6 +48,8 @@ var _metrics: Dictionary = {
 	"traps_triggered": 0,
 	"storms_survived": 0,
 	"weapons_reforged": 0,
+	"corrosive_applied": 0,
+	"airdrops_opened": 0,
 }
 var _can_capture: bool = false
 
@@ -490,6 +492,7 @@ func _ready() -> void:
 	var saved_total_traps: int = GameData.total_traps_triggered
 	var saved_total_storms: int = GameData.total_storms_survived
 	var saved_total_reforged: int = GameData.total_weapons_reforged
+	var saved_total_airdrops: int = GameData.total_airdrops_opened
 	var saved_night_cond: String = GameData.active_night_condition
 	var saved_low_fx: bool = GameData.low_fx_mode
 	var saved_show_fps: bool = GameData.show_fps_counter
@@ -804,8 +807,16 @@ func _ready() -> void:
 				var affix_w6: String = str(soak_elite_vol.get("elite_affix"))
 				if not affix_w6.is_empty() and not (affix_w6 in (_metrics["elite_affixes_seen"] as Array)):
 					(_metrics["elite_affixes_seen"] as Array).append(affix_w6)
+				if soak_elite_vol.has_method("apply_corrosive"):
+					soak_elite_vol.apply_corrosive(4.0, 7.0)
+					if float(soak_elite_vol.get("corrosive_timer")) > 0.0:
+						_metrics["corrosive_applied"] = int(_metrics["corrosive_applied"]) + 1
 				soak_elite_vol.take_damage(soak_elite_vol.hp + 500.0, arena.player.global_position, true, 120.0, 2, true)
 				_metrics["elites_slain"] = int(_metrics["elites_slain"]) + maxi(0, GameData.total_elites_slain - soak_elites_pre6)
+				var soak_ad_pre: int = GameData.total_airdrops_opened
+				if GameData.has_method("record_airdrop_opened"):
+					GameData.call("record_airdrop_opened")
+				_metrics["airdrops_opened"] = int(_metrics["airdrops_opened"]) + maxi(0, GameData.total_airdrops_opened - soak_ad_pre)
 			elif wave_i == 8:
 				var soak_elites_pre8: int = GameData.total_elites_slain
 				var soak_elite_leech: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
@@ -1040,6 +1051,7 @@ func _ready() -> void:
 	GameData.total_traps_triggered = saved_total_traps
 	GameData.total_storms_survived = saved_total_storms
 	GameData.total_weapons_reforged = saved_total_reforged
+	GameData.total_airdrops_opened = saved_total_airdrops
 	GameData.active_night_condition = saved_night_cond
 	GameData.low_fx_mode = saved_low_fx
 	GameData.show_fps_counter = saved_show_fps

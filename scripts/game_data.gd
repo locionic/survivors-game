@@ -22,12 +22,12 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.13.0"
+const GAME_VERSION: String = "2.14.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
 const MAX_WAVES: int = 10
-const WEAPON_MODIFIERS: Array[String] = ["incendiary", "piercing", "chain_shock", "crit_boost", "cryo_tipped", "vampiric"]
+const WEAPON_MODIFIERS: Array[String] = ["incendiary", "piercing", "chain_shock", "crit_boost", "cryo_tipped", "vampiric", "corrosive"]
 
 var locale: String = "en" # "en" default, "vi" optional
 var bgm_volume: float = 0.80
@@ -54,6 +54,7 @@ var total_elites_slain: int = 0
 var total_traps_triggered: int = 0
 var total_storms_survived: int = 0
 var total_weapons_reforged: int = 0
+var total_airdrops_opened: int = 0
 var quest_claimed: Dictionary = {
 	"vanguard_radio": false, "broadcast": false, "shelter": false,
 	"maya": false,
@@ -612,6 +613,17 @@ const INTEL_LOGS: Array[Dictionary] = [
 		"body_en": "Atmospheric fallout is destabilizing the quarantine grid. Blood Moons whip infected into a frenzy, Acid Rain amplifies thermal and corrosive burns, and Cryo Fog blinds walkers while favoring stealth strikes.",
 		"body_vi": "Bụi sinh học đang làm biến đổi thời tiết khu cách ly. Trăng Máu khiến xác sống điên cuồng, Mưa Axit khuếch đại cháy và ăn mòn, còn Sương Mù Đặc làm giảm tầm nhìn của chúng."
 	},
+	{
+		"id": "log_airdrops",
+		"district": "sector_7",
+		"speaker": "VANGUARD-01",
+		"hint_en": "Crack any Military Supply Airdrop",
+		"hint_vi": "Mở bất kỳ Thùng Tiếp Tế Quân Sự nào",
+		"title_en": "INTEL #11 — VANGUARD SUPPLY DROPS",
+		"title_vi": "TÌNH BÁO #11 — TIẾP TẾ VANGUARD",
+		"body_en": "Autonomous cargo drones drop flare-marked crates along quarantine roads every wave. Hold inside the green beacon ring to crack the seal for Tier-2 wildcards, gear, and gadgets.",
+		"body_vi": "Drone chở hàng tự hành thả thùng pháo sáng dọc đường khu cách ly mỗi đợt. Đứng trong vòng xanh để phá niêm phong lấy vũ khí bậc 2, trang bị và vật ném."
+	},
 ]
 
 const BESTIARY_DATA: Array[Dictionary] = [
@@ -783,7 +795,8 @@ const WAVE_BOUNTIES: Array[Dictionary] = [
 	{"id": "shatter_combo", "event": "thermal_shock", "target": 1, "reward_run": 40, "reward_meta": 15, "title_en": "Trigger 1 Cryo Shatter", "title_vi": "Kích hoạt 1 Vỡ Băng"},
 	{"id": "elite_hunter", "event": "elite_kill", "target": 2, "reward_run": 45, "reward_meta": 15, "title_en": "Slay 2 Elite infected", "title_vi": "Hạ 2 quái Tinh Anh"},
 	{"id": "trap_specialist", "event": "trap_trigger", "target": 2, "reward_run": 40, "reward_meta": 15, "title_en": "Detonate 2 Arc Mines", "title_vi": "Kích nổ 2 Mìn Xung Điện"},
-	{"id": "scrap_smith", "event": "reforge", "target": 1, "reward_run": 35, "reward_meta": 15, "title_en": "Forge or Reforge 1 weapon", "title_vi": "Rèn hoặc Đổi mod 1 vũ khí"}
+	{"id": "scrap_smith", "event": "reforge", "target": 1, "reward_run": 35, "reward_meta": 15, "title_en": "Forge or Reforge 1 weapon", "title_vi": "Rèn hoặc Đổi mod 1 vũ khí"},
+	{"id": "airdrop_raider", "event": "airdrop", "target": 1, "reward_run": 40, "reward_meta": 15, "title_en": "Crack 1 Supply Airdrop", "title_vi": "Mở 1 Thùng Tiếp Tế"}
 ]
 
 const BIMS: Dictionary = {
@@ -1175,7 +1188,9 @@ const SYNERGY_PERKS: Array[Dictionary] = [
 	{"id": "emergency_shield", "name_en": "Trauma Plate", "name_vi": "Giáp Khẩn Cấp", "desc_en": "Once per wave at <=35% HP: 1.4s invulnerability & 110px shockwave knockdown (18 DMG).", "desc_vi": "Mỗi đợt 1 lần khi <=35% Máu: bất tử 1.4s và sóng xung kích 110px đánh ngã (18 ST).", "price": 50, "tag": "DEFENSE", "icon_hint": "shield"},
 	{"id": "quick_hands", "name_en": "Tactical Magwell", "name_vi": "Hộp Tiếp Đạn Nhanh", "desc_en": "+25% reload speed; finishing a reload restores +12 stamina & +15% move speed for 1.5s.", "desc_vi": "+25% tốc độ nạp đạn; nạp xong hồi +12 thể lực và +15% tốc chạy trong 1.5s.", "price": 46, "tag": "TEMPO", "icon_hint": "gun"},
 	{"id": "arc_overcharge", "name_en": "Overclocked Mines", "name_vi": "Mìn Quá Tải", "desc_en": "+25% Arc Mine & Nail Bomb radius; Arc Mines chain 2 arcs (35 DMG + slow) & 25% charge refund.", "desc_vi": "+25% bán kính Mìn Điện & Bom Đinh; Mìn Điện phóng thêm 2 tia sét (35 ST + chậm) & 25% hoàn lượt.", "price": 48, "tag": "TRAP", "icon_hint": "bomb"},
-	{"id": "field_triage", "name_en": "Combat Triage", "name_vi": "Sơ Cứu Chiến Trường", "desc_en": "Bandages & antibiotics grant +20% SPD & -30% DMG taken for 4s; +1 Bandage each wave.", "desc_vi": "Dùng băng hoặc kháng sinh tăng +20% Tốc & -30% ST nhận trong 4s; +1 Băng mỗi đợt.", "price": 46, "tag": "SURVIVAL", "icon_hint": "medkit"}
+	{"id": "field_triage", "name_en": "Combat Triage", "name_vi": "Sơ Cứu Chiến Trường", "desc_en": "Bandages & antibiotics grant +20% SPD & -30% DMG taken for 4s; +1 Bandage each wave.", "desc_vi": "Dùng băng hoặc kháng sinh tăng +20% Tốc & -30% ST nhận trong 4s; +1 Băng mỗi đợt.", "price": 46, "tag": "SURVIVAL", "icon_hint": "medkit"},
+	{"id": "acid_flask", "name_en": "Caustic Payload", "name_vi": "Đầu Đạn Axit", "desc_en": "Throwables & explosive barrels corrode zombies (4s, 7 DPS, strips armor & +20% DMG taken).", "desc_vi": "Vật ném & thùng nổ ăn mòn zombie (4s, 7 ST/s, phá giáp & +20% ST nhận).", "price": 48, "tag": "ACID", "icon_hint": "vial"},
+	{"id": "airdrop_beacon", "name_en": "Vanguard Beacon", "name_vi": "Đèn Hiệu Tiếp Tế", "desc_en": "Airdrops crack 2x faster (0.6s), grant +20 Scrap & +1 material, and knock down zombies (180px).", "desc_vi": "Thùng tiếp tế mở nhanh x2 (0.6s), tặng +20 Phế & +1 nguyên liệu, đánh ngã zombie (180px).", "price": 46, "tag": "LOOT", "icon_hint": "magnet"}
 ]
 
 const RUN_MUTATORS: Array[Dictionary] = [
@@ -1204,7 +1219,8 @@ const FIELD_MEDALS: Array[Dictionary] = [
 	{"id": "master_operator", "title_en": "Field Veteran", "title_vi": "Chiến Binh Tinh Thông", "desc_en": "Reach Operator Mastery Rank IV with any operator.", "desc_vi": "Đạt Cấp Tinh Thông IV với bất kỳ đặc nhiệm nào.", "reward": 50, "color": "#38BDF8"},
 	{"id": "trap_master", "title_en": "Grid Trapper", "title_vi": "Bậc Thầy Gài Mìn", "desc_en": "Detonate 5 Proximity Arc Mines on infected across all runs.", "desc_vi": "Kích nổ 5 Mìn Xung Điện trúng zombie qua các lượt chơi.", "reward": 40, "color": "#A855F7"},
 	{"id": "storm_walker", "title_en": "Storm Veteran", "title_vi": "Chiến Binh Bão Đêm", "desc_en": "Survive 3 special Night Weather storms across all runs.", "desc_vi": "Sống sót qua 3 cơn Bão Đêm đặc biệt qua các lượt chơi.", "reward": 45, "color": "#A855F7"},
-	{"id": "master_smith", "title_en": "Master Gunsmith", "title_vi": "Thợ Rèn Vũ Khí", "desc_en": "Reforge weapon modifiers 3 times across all runs.", "desc_vi": "Đổi hiệu ứng vũ khí 3 lần qua các lượt chơi.", "reward": 40, "color": "#F97316"}
+	{"id": "master_smith", "title_en": "Master Gunsmith", "title_vi": "Thợ Rèn Vũ Khí", "desc_en": "Reforge weapon modifiers 3 times across all runs.", "desc_vi": "Đổi hiệu ứng vũ khí 3 lần qua các lượt chơi.", "reward": 40, "color": "#F97316"},
+	{"id": "supply_raider", "title_en": "Supply Raider", "title_vi": "Thợ Săn Tiếp Tế", "desc_en": "Crack 3 Military Supply Airdrops across all runs.", "desc_vi": "Mở 3 Thùng Tiếp Tế Quân Sự qua các lượt chơi.", "reward": 45, "color": "#22C55E"}
 ]
 
 func _ready() -> void:
@@ -1684,6 +1700,7 @@ func check_field_medals(victory: bool = false) -> Array[String]:
 		"trap_master": total_traps_triggered >= 5,
 		"storm_walker": total_storms_survived >= 3,
 		"master_smith": total_weapons_reforged >= 3,
+		"supply_raider": total_airdrops_opened >= 3,
 	}
 	for entry in FIELD_MEDALS:
 		var mid := str(entry["id"])
@@ -1777,6 +1794,13 @@ func record_trap_trigger() -> void:
 
 func record_storm_survived() -> void:
 	total_storms_survived += 1
+	check_field_medals()
+	save_game()
+
+func record_airdrop_opened() -> void:
+	total_airdrops_opened += 1
+	report_bounty_event("airdrop", 1)
+	unlock_intel_log("log_airdrops")
 	check_field_medals()
 	save_game()
 
@@ -2579,6 +2603,7 @@ func save_game() -> void:
 	cfg.set_value("meta", "total_traps_triggered", total_traps_triggered)
 	cfg.set_value("meta", "total_storms_survived", total_storms_survived)
 	cfg.set_value("meta", "total_weapons_reforged", total_weapons_reforged)
+	cfg.set_value("meta", "total_airdrops_opened", total_airdrops_opened)
 	cfg.set_value("meta", "zombie_kills_by_kind", zombie_kills_by_kind)
 	cfg.set_value("meta", "selected_operator", selected_operator)
 	cfg.set_value("meta", "selected_district", selected_district)
@@ -2627,6 +2652,7 @@ func save_game() -> void:
 			"total_traps_triggered": total_traps_triggered,
 			"total_storms_survived": total_storms_survived,
 			"total_weapons_reforged": total_weapons_reforged,
+			"total_airdrops_opened": total_airdrops_opened,
 			"zombie_kills_by_kind": zombie_kills_by_kind,
 			"selected_operator": selected_operator,
 			"selected_district": selected_district,
@@ -2682,6 +2708,7 @@ func load_save() -> void:
 					total_traps_triggered = maxi(0, int(saved.get("total_traps_triggered", 0)))
 					total_storms_survived = maxi(0, int(saved.get("total_storms_survived", 0)))
 					total_weapons_reforged = maxi(0, int(saved.get("total_weapons_reforged", 0)))
+					total_airdrops_opened = maxi(0, int(saved.get("total_airdrops_opened", 0)))
 					var saved_zk: Variant = saved.get("zombie_kills_by_kind", {})
 					if saved_zk is Dictionary:
 						for zk_key in saved_zk.keys():
@@ -2761,6 +2788,7 @@ func load_save() -> void:
 	total_traps_triggered = maxi(0, int(cfg.get_value("meta", "total_traps_triggered", 0)))
 	total_storms_survived = maxi(0, int(cfg.get_value("meta", "total_storms_survived", 0)))
 	total_weapons_reforged = maxi(0, int(cfg.get_value("meta", "total_weapons_reforged", 0)))
+	total_airdrops_opened = maxi(0, int(cfg.get_value("meta", "total_airdrops_opened", 0)))
 	var saved_zk_cfg: Variant = cfg.get_value("meta", "zombie_kills_by_kind", {})
 	if saved_zk_cfg is Dictionary:
 		for zk_key in saved_zk_cfg.keys():

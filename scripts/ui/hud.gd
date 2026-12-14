@@ -1297,11 +1297,11 @@ func _build_ui() -> void:
 	perks_box.custom_minimum_size = Vector2(348, 56)
 	var perks_sb := StyleBoxFlat.new()
 	perks_sb.bg_color = Color("#101B2E")
-	perks_sb.border_color = Color("#38BDF8")
+	perks_sb.border_color = Color("#7DD3FC")
 	perks_sb.set_border_width_all(2)
 	perks_sb.set_corner_radius_all(6)
-	perks_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
-	perks_sb.shadow_size = 4
+	perks_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.60)
+	perks_sb.shadow_size = 6
 	perks_sb.shadow_offset = Vector2(0, 2)
 	perks_sb.content_margin_left = 10
 	perks_sb.content_margin_right = 10
@@ -2373,7 +2373,7 @@ func update_survival_resources() -> void:
 		GameData.bim_charges
 	]
 	if is_instance_valid(tool_slot_panel):
-		tool_slot_panel.add_theme_stylebox_override("panel", _weapon_slot_style(_bim_slot_border_color(GameData.equipped_bim)))
+		tool_slot_panel.add_theme_stylebox_override("panel", _weapon_slot_style(_bim_slot_border_color(GameData.equipped_bim), 2 if GameData.bim_charges > 0 else 1))
 	heal_slot_lbl.text = GameData.t("%s  HEAL\nBANDAGE x%d", "%s  HỒI\nBĂNG x%d") % [heal_k, GameData.bandage_count]
 
 func update_rescue_objective(display_name: String, accent: Color = UITheme.AMBER) -> void:
@@ -2632,7 +2632,7 @@ func update_bim(bim_id: String, charges: int, max_charges: int) -> void:
 	var bname: String = _short_bim_name(bim_id)
 	tool_slot_lbl.text = GameData.t("%s  TOOL\n%s %d/%d", "%s  NÉM\n%s %d/%d") % [tool_k, bname, charges, max_charges]
 	if is_instance_valid(tool_slot_panel):
-		tool_slot_panel.add_theme_stylebox_override("panel", _weapon_slot_style(_bim_slot_border_color(bim_id)))
+		tool_slot_panel.add_theme_stylebox_override("panel", _weapon_slot_style(_bim_slot_border_color(bim_id), 2 if charges > 0 else 1))
 
 func update_guns(weapons: Array) -> void:
 	for i in range(weapon_slot_widgets.size()):

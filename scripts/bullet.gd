@@ -18,6 +18,7 @@ var is_incendiary: bool = false
 var is_flare: bool = false
 var is_sawblade: bool = false
 var is_cryo: bool = false
+var is_corrosive: bool = false
 var max_range: float = 500.0
 var bounces_left: int = 0
 var _hit_ids: Dictionary = {}
@@ -323,6 +324,8 @@ func _on_body_entered(body: Node2D) -> void:
 			body.apply_burn(3.0, 6.0)
 		if is_cryo and str(body.get("kind")) != "cryo_boss" and body.has_method("apply_emp_slow"):
 			body.apply_emp_slow(1.6)
+		if is_corrosive and body.has_method("apply_corrosive"):
+			body.apply_corrosive(4.0, 7.0)
 		var arena_z: Node = get_tree().current_scene
 		if arena_z:
 			if arena_z.has_method("spawn_impact_sparks"):

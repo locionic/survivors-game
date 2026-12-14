@@ -3634,9 +3634,24 @@ func spawn_boss_slam_vfx(pos: Vector2, radius: float, ring_col: Color, is_cryo: 
 	## Spawns multi-ring shockwave, debris/frost ember bursts, and a persistent blast crater on boss slam impact.
 	if not is_instance_valid(props_layer):
 		return
+	if is_cryo:
+		var back_ring: Line2D = Line2D.new()
+		back_ring.name = "CryoSlamContrastRing"
+		back_ring.width = 8.0
+		back_ring.default_color = Color(0.02, 0.06, 0.12, 0.85)
+		back_ring.closed = true
+		for i in range(32):
+			back_ring.add_point(Vector2.from_angle((TAU / 32.0) * float(i)) * (radius * 0.45))
+		back_ring.global_position = pos
+		back_ring.z_index = 3
+		world_layer.add_child(back_ring)
+		var btw: Tween = back_ring.create_tween()
+		btw.tween_property(back_ring, "scale", Vector2(2.35, 2.35), 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		btw.parallel().tween_property(back_ring, "modulate:a", 0.0, 0.34)
+		btw.tween_callback(back_ring.queue_free)
 	var wave_ring: Line2D = Line2D.new()
-	wave_ring.width = 4.2 if is_cryo else 4.0
-	wave_ring.default_color = Color("#67E8F9", 0.92) if is_cryo else Color(ring_col.r, ring_col.g, ring_col.b, 0.92)
+	wave_ring.width = 5.2 if is_cryo else 4.0
+	wave_ring.default_color = Color("#67E8F9", 0.98) if is_cryo else Color(ring_col.r, ring_col.g, ring_col.b, 0.92)
 	wave_ring.closed = true
 	for i in range(32):
 		wave_ring.add_point(Vector2.from_angle((TAU / 32.0) * float(i)) * (radius * 0.45))

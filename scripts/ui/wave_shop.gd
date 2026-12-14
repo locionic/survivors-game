@@ -36,6 +36,7 @@ const PERK_TAG_VI: Dictionary = {
 	"CRYO": "BĂNG",
 	"LOOT": "CHIẾN LỢI",
 	"SURVIVAL": "SINH TỒN",
+	"ACID": "AXIT",
 	"PERK": "KỸ NĂNG"
 }
 
@@ -45,7 +46,8 @@ const MODIFIER_LABELS: Dictionary = {
 	"chain_shock": ["CHAIN SHOCK", "GIẬT LAN"],
 	"crit_boost": ["CRIT BOOST", "CHÍ MẠNG"],
 	"cryo_tipped": ["Cryo-Tipped", "Đầu Đạn Băng"],
-	"vampiric": ["Vampiric", "Hút Huyết"]
+	"vampiric": ["Vampiric", "Hút Huyết"],
+	"corrosive": ["Corrosive", "Ăn Mòn"]
 }
 
 var offers: Array[Dictionary] = []
@@ -125,8 +127,8 @@ func _build_ui() -> void:
 	scrap_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var scrap_sb := StyleBoxFlat.new()
 	scrap_sb.bg_color = Color("#231A0B")
-	scrap_sb.border_color = Color("#B45309")
-	scrap_sb.set_border_width_all(1)
+	scrap_sb.border_color = Color("#F59E0B")
+	scrap_sb.set_border_width_all(2)
 	scrap_sb.set_corner_radius_all(4)
 	scrap_sb.content_margin_left = 10
 	scrap_sb.content_margin_right = 10
@@ -153,6 +155,8 @@ func _build_ui() -> void:
 				r_sb.bg_color = Color("#1B4D6B")
 				r_sb.border_color = Color("#7DD3FC")
 			r_sb.set_border_width_all(2)
+			r_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.40)
+			r_sb.shadow_size = 3
 	reroll_btn.pressed.connect(_on_reroll)
 	top.add_child(reroll_btn)
 

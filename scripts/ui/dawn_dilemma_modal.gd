@@ -277,7 +277,7 @@ func _build_ui() -> void:
 	btn_b.clip_text = true
 	btn_b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	btn_b.add_theme_font_size_override("font_size", 13)
-	UITheme.style_button(btn_b, Color("#326799"), Color("#BFDBFE"), Color("#F8FAFC"))
+	UITheme.style_button(btn_b, Color("#3872A8"), Color("#DBEAFE"), Color("#F8FAFC"))
 	for st: String in ["normal", "hover", "pressed"]:
 		var sb_b: StyleBoxFlat = btn_b.get_theme_stylebox(st) as StyleBoxFlat
 		if sb_b:

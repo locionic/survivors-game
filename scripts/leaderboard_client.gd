@@ -11,6 +11,39 @@ var _cached_by_date: Dictionary = {}
 var _online_by_date: Dictionary = {}
 var _active_requests: Array[HTTPRequest] = []
 
+func _ready() -> void:
+	if not GameData.run_ended.is_connected(_on_run_ended):
+		GameData.run_ended.connect(_on_run_ended)
+
+func _on_run_ended(victory: bool) -> void:
+	submit_run_telemetry(victory)
+
+func submit_run_telemetry(victory: bool) -> void:
+	var base_url: String = get_api_url()
+	if base_url.is_empty() or DisplayServer.get_name() == "headless" or GameData.run_time < 5.0:
+		return
+	var payload: Dictionary = {
+		"operator": GameData.selected_operator,
+		"district": GameData.selected_district,
+		"wave": GameData.current_wave,
+		"kills": GameData.run_kills,
+		"victory": victory,
+		"is_daily": GameData.is_daily_outbreak,
+		"duration_sec": int(round(GameData.run_time)),
+		"version": GameData.GAME_VERSION,
+	}
+	var req: HTTPRequest = HTTPRequest.new()
+	req.timeout = 4.0
+	add_child(req)
+	_active_requests.append(req)
+	req.request_completed.connect(func(_result: int, _response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+		_cleanup_request(req)
+	)
+	var headers: PackedStringArray = PackedStringArray(["Content-Type: application/json"])
+	var err: Error = req.request("%s/api/telemetry" % base_url, headers, HTTPClient.METHOD_POST, JSON.stringify(payload))
+	if err != OK:
+		_cleanup_request(req)
+
 func get_api_url() -> String:
 	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
 		var web_url := str(JavaScriptBridge.eval("try { String(window.Z_SURVIVOR_LEADERBOARD_URL || ''); } catch(e) { ''; }")).strip_edges()

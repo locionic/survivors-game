@@ -119,4 +119,135 @@ const badRes = await handleRequest(
 );
 assert.equal(badRes.status, 400);
 
+// 6. Sector 12 ("quarantine_lab") district is preserved on daily leaderboard submit
+const BASE_URL = "http://localhost";
+const sub3 = await handleRequest(
+  new Request(`${BASE_URL}/api/daily/submit`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      date: today,
+      client_id: "player_charlie_03",
+      callsign: "VANCE",
+      operator: "medic",
+      district: "quarantine_lab",
+      score: 2100,
+      wave: 8,
+      kills: 75,
+      streak: 10,
+      victory: false,
+    }),
+  }),
+  env
+);
+assert.equal(sub3.status, 200);
+const sub3Json = await sub3.json();
+const charlieEntry = sub3Json.entries.find((e) => e.client_id === "player_charlie_03");
+assert.ok(charlieEntry, "Expected quarantine_lab submission to be recorded");
+assert.equal(charlieEntry.district, "quarantine_lab");
+
+// 7. Telemetry: record two runs (including Wave 12 -> "11+" bucket and a victory) & verify summary
+const tel1 = await handleRequest(
+  new Request(`${BASE_URL}/api/telemetry`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      operator: "pyro",
+      district: "quarantine_lab",
+      wave: 12,
+      kills: 210,
+      victory: true,
+      is_daily: true,
+      duration_sec: 540,
+      version: "2.19.0",
+    }),
+  }),
+  env
+);
+assert.equal(tel1.status, 200);
+const tel1Json = await tel1.json();
+assert.equal(tel1Json.ok, true);
+assert.equal(tel1Json.date, today);
+
+const tel2 = await handleRequest(
+  new Request(`${BASE_URL}/api/telemetry`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      operator: "scout",
+      district: "sector_7",
+      wave: 4,
+      kills: 45,
+      victory: false,
+      is_daily: false,
+      duration_sec: 180,
+      version: "2.19.0",
+    }),
+  }),
+  env
+);
+assert.equal(tel2.status, 200);
+
+const summaryRes = await handleRequest(
+  new Request(`${BASE_URL}/api/telemetry/summary?date=${today}`),
+  env
+);
+assert.equal(summaryRes.status, 200);
+const summaryJson = await summaryRes.json();
+assert.equal(summaryJson.ok, true);
+assert.equal(summaryJson.date, today);
+assert.equal(summaryJson.summary.runs, 2);
+assert.equal(summaryJson.summary.victories, 1);
+assert.equal(summaryJson.summary.daily_runs, 1);
+assert.equal(summaryJson.summary.total_duration_sec, 720);
+assert.equal(summaryJson.summary.total_kills, 255);
+assert.equal(summaryJson.summary.by_operator.pyro, 1);
+assert.equal(summaryJson.summary.by_operator.scout, 1);
+assert.equal(summaryJson.summary.by_district.quarantine_lab, 1);
+assert.equal(summaryJson.summary.by_district.sector_7, 1);
+assert.equal(summaryJson.summary.by_wave["11+"], 1);
+assert.equal(summaryJson.summary.by_wave["4"], 1);
+assert.equal(summaryJson.summary.by_version["2.19.0"], 2);
+
+// 8. Reject out-of-bounds telemetry payload with 400
+const badTelRes = await handleRequest(
+  new Request(`${BASE_URL}/api/telemetry`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      operator: "swat",
+      district: "sector_7",
+      wave: 150,
+      kills: 999999,
+      victory: false,
+      is_daily: false,
+      duration_sec: -10,
+      version: "2.19.0",
+    }),
+  }),
+  env
+);
+assert.equal(badTelRes.status, 400);
+
+// 9. Reject null / non-object JSON bodies cleanly with 400
+const nullTelRes = await handleRequest(
+  new Request(`${BASE_URL}/api/telemetry`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "null",
+  }),
+  env
+);
+assert.equal(nullTelRes.status, 400);
+
+const nullDailyRes = await handleRequest(
+  new Request(`${BASE_URL}/api/daily/submit`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "null",
+  }),
+  env
+);
+assert.equal(nullDailyRes.status, 400);
+
 console.log("All Cloudflare Worker leaderboard tests passed.");

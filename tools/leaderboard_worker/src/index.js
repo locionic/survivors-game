@@ -5,12 +5,15 @@
  *   GET  /api/health
  *   GET  /api/daily?date=YYYY-MM-DD
  *   POST /api/daily/submit
+ *   POST /api/telemetry
+ *   GET  /api/telemetry/summary?date=YYYY-MM-DD
  */
 
 const MAX_ENTRIES = 50;
 const TTL_SECONDS = 14 * 24 * 60 * 60; // 14 days
+const TELEMETRY_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
 const VALID_OPERATORS = new Set(["swat", "scout", "pyro", "medic"]);
-const VALID_DISTRICTS = new Set(["sector_7", "industrial_yard"]);
+const VALID_DISTRICTS = new Set(["sector_7", "industrial_yard", "quarantine_lab"]);
 
 function corsHeaders(env, request) {
   const allowed = (env && env.ALLOWED_ORIGINS) || "*";
@@ -18,7 +21,7 @@ function corsHeaders(env, request) {
   return {
     "Access-Control-Allow-Origin": allowed === "*" ? "*" : origin,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, X-Admin-Token",
     "Access-Control-Max-Age": "86400",
   };
 }
@@ -64,6 +67,27 @@ function sanitizeCallsign(raw) {
 function sanitizeClientId(raw) {
   if (typeof raw !== "string") return "";
   return raw.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32);
+}
+
+function sanitizeVersion(raw) {
+  if (typeof raw !== "string") return "unknown";
+  const cleaned = raw.replace(/[^a-zA-Z0-9._-]/g, "").slice(0, 24);
+  return cleaned.length > 0 ? cleaned : "unknown";
+}
+
+function emptyTelemetrySummary(date) {
+  return {
+    date,
+    runs: 0,
+    victories: 0,
+    daily_runs: 0,
+    total_duration_sec: 0,
+    total_kills: 0,
+    by_operator: {},
+    by_district: {},
+    by_wave: {},
+    by_version: {},
+  };
 }
 
 function sortEntries(entries) {
@@ -126,6 +150,9 @@ export async function handleRequest(request, env) {
       body = await request.json();
     } catch {
       return jsonResponse({ ok: false, error: "Invalid JSON body" }, 400, env, request);
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return jsonResponse({ ok: false, error: "Invalid JSON object body" }, 400, env, request);
     }
 
     const date = typeof body.date === "string" ? body.date : utcDateString(0);
@@ -223,6 +250,93 @@ export async function handleRequest(request, env) {
       env,
       request
     );
+  }
+
+  if (path === "/api/telemetry" && request.method === "POST") {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return jsonResponse({ ok: false, error: "Invalid JSON body" }, 400, env, request);
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return jsonResponse({ ok: false, error: "Invalid JSON object body" }, 400, env, request);
+    }
+
+    const wave = Number(body.wave);
+    const kills = Number(body.kills);
+    const durationSec = Number(body.duration_sec);
+    if (
+      !Number.isFinite(wave) ||
+      wave < 1 ||
+      wave > 99 ||
+      !Number.isFinite(kills) ||
+      kills < 0 ||
+      kills > 10000 ||
+      !Number.isFinite(durationSec) ||
+      durationSec < 0 ||
+      durationSec > 14400
+    ) {
+      return jsonResponse({ ok: false, error: "Telemetry stats out of valid bounds" }, 400, env, request);
+    }
+
+    const waveInt = Math.max(1, Math.min(99, Math.round(wave)));
+    const killsInt = Math.max(0, Math.min(10000, Math.round(kills)));
+    const durationInt = Math.max(0, Math.min(14400, Math.round(durationSec)));
+    const operator = VALID_OPERATORS.has(body.operator) ? body.operator : "swat";
+    const district = VALID_DISTRICTS.has(body.district) ? body.district : "sector_7";
+    const victory = Boolean(body.victory);
+    const isDaily = Boolean(body.is_daily);
+    const version = sanitizeVersion(body.version);
+
+    const date = utcDateString(0);
+    const kvKey = `telemetry:${date}`;
+    const raw = env && env.LEADERBOARD_KV ? await env.LEADERBOARD_KV.get(kvKey) : null;
+    const summary = raw ? JSON.parse(raw) : emptyTelemetrySummary(date);
+
+    summary.date = date;
+    summary.runs = (summary.runs || 0) + 1;
+    if (victory) summary.victories = (summary.victories || 0) + 1;
+    if (isDaily) summary.daily_runs = (summary.daily_runs || 0) + 1;
+    summary.total_duration_sec = (summary.total_duration_sec || 0) + durationInt;
+    summary.total_kills = (summary.total_kills || 0) + killsInt;
+
+    summary.by_operator = summary.by_operator || {};
+    summary.by_operator[operator] = (summary.by_operator[operator] || 0) + 1;
+
+    summary.by_district = summary.by_district || {};
+    summary.by_district[district] = (summary.by_district[district] || 0) + 1;
+
+    const waveBucket = waveInt >= 11 ? "11+" : String(waveInt);
+    summary.by_wave = summary.by_wave || {};
+    summary.by_wave[waveBucket] = (summary.by_wave[waveBucket] || 0) + 1;
+
+    summary.by_version = summary.by_version || {};
+    summary.by_version[version] = (summary.by_version[version] || 0) + 1;
+
+    if (env && env.LEADERBOARD_KV) {
+      await env.LEADERBOARD_KV.put(kvKey, JSON.stringify(summary), { expirationTtl: TELEMETRY_TTL_SECONDS });
+    }
+
+    return jsonResponse({ ok: true, date }, 200, env, request);
+  }
+
+  if (path === "/api/telemetry/summary" && request.method === "GET") {
+    if (env && env.ADMIN_TOKEN) {
+      const provided = request.headers.get("X-Admin-Token");
+      if (provided !== env.ADMIN_TOKEN) {
+        return jsonResponse({ ok: false, error: "Unauthorized" }, 401, env, request);
+      }
+    }
+
+    const date = url.searchParams.get("date") || utcDateString(0);
+    if (!isValidDateLabel(date)) {
+      return jsonResponse({ ok: false, error: "Invalid date format (expected YYYY-MM-DD)" }, 400, env, request);
+    }
+
+    const raw = env && env.LEADERBOARD_KV ? await env.LEADERBOARD_KV.get(`telemetry:${date}`) : null;
+    const summary = raw ? JSON.parse(raw) : emptyTelemetrySummary(date);
+    return jsonResponse({ ok: true, date, summary }, 200, env, request);
   }
 
   return jsonResponse({ ok: false, error: "Not found" }, 404, env, request);

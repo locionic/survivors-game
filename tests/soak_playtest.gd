@@ -565,6 +565,8 @@ func _ready() -> void:
 	_metrics["avg_step_ms"] = snappedf(day_step_elapsed_ms / float(day_step_n), 0.01)
 	if arena.has_method("get_active_point_light_count"):
 		_metrics["active_point_lights_day"] = int(arena.call("get_active_point_light_count"))
+		if int(_metrics["active_point_lights_day"]) > 14:
+			_add_issue("high", "perf", "Day active PointLight2D count exceeded budget (%d > 14)" % int(_metrics["active_point_lights_day"]))
 	await _record_frame("s7_day_spawn", "Sector 7 — Day 1 Spawn & Street Props", 3)
 
 	# ---------------------------------------------------------
@@ -774,6 +776,8 @@ func _ready() -> void:
 			arena._process(0.05)
 			if wave_i == 4 and arena.has_method("get_active_point_light_count"):
 				_metrics["active_point_lights_night"] = int(arena.call("get_active_point_light_count"))
+				if int(_metrics["active_point_lights_night"]) > 16:
+					_add_issue("high", "perf", "Night active PointLight2D count exceeded budget (%d > 16)" % int(_metrics["active_point_lights_night"]))
 			if wave_i == 3:
 				arena.trigger_grid_blackout(6.0)
 				await _record_frame("s7_night3_blackout", "Night 3 — Grid Blackout", 3)

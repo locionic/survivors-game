@@ -1,6 +1,6 @@
 # Z-Survivor: Outbreak
 
-Z-Survivor: Outbreak is a 960x540 tactical zombie survival game built with Godot 4.3. It combines scavenging, stealth, building defense, close-quarters survival combat, and Day/Night hordes across quarantined districts.
+Z-Survivor: Outbreak (`v2.19.0`) is a 960x540 tactical zombie survival game built with Godot 4.3. It combines scavenging, stealth, building defense, close-quarters survival combat, and Day/Night hordes across 3 quarantined districts.
 
 ## Core Loop
 
@@ -11,46 +11,46 @@ Z-Survivor: Outbreak is a 960x540 tactical zombie survival game built with Godot
 - **Breakable & Vaultable Windows:** buildings feature interactive West/East windows that can be opened, shattered, cleared of glass, vaulted through (`F`), or boarded up (`Hold B`); non-boss zombies climb through open/broken windows and tumble prone inside.
 - **Fog of War:** flashlight cones, proximity light, burning barrels, building shadows, and window sightlines control visibility.
 - **Stealth & Noise:** crouching, controlled movement, gunfire, glass shatters, car alarms, and barricades affect how quickly hordes arrive.
-- **Safehouse Backup Generator:** start and refuel (`F`, 10 scrap) the Safehouse diesel generator to keep floodlights burning through Grid Blackouts, cut panic, heal HP/stamina, and auto-repair the Safehouse door—at the cost of diesel hum noise that draws nearby zombies.
+- **Safehouse Backup Generator & 9 Permanent Camp Upgrades:** start and refuel (`F` / `X`, 10 scrap) the Safehouse diesel generator to keep floodlights burning through Grid Blackouts, cut panic, heal HP/stamina, and auto-repair the Safehouse door—at the cost of diesel hum noise that draws nearby zombies—and invest Meta Scrap across **9 Safehouse Camp Upgrades** (including *Auxiliary Battery*, *Salvage Workbench*, *Field Ammo Press*, and *Field Trauma Kit*).
 - **Extraction:** endure 10 waves, defeat boss threats, and hold the central LZ as the animated Vanguard Extraction Chopper descends through rotor wash—or choose Endless Mode to continue Wave 11+.
-- **Districts & Sectors:** Sector 7 — Suburbs (with North Transit Gate to Sector 4 — Rail Yard freight tracks & boxcars) and Sector 9 — Industrial Yard (tighter alleys, heavier horde pressure, Juggernaut boss).
-- **Dawn Dilemmas & Synergy Perks:** 11 rotating bilingual Dawn Dilemmas plus 12 rule-breaking Synergy Perks (`ricochet_slugs`, `incendiary_rounds`, `shockwave_stomp`, `arc_alarm`, `corpse_detonation`, `barricade_thorns`, and more) offered in the Wave Shop and Supply Drafts.
+- **3 Playable Districts & 5 Night Weather Events:** **Sector 7 — Suburbs** (*Apex Bio-Titan*), **Sector 9 — Industrial Yard** (tighter alleys, heavier horde pressure, *Juggernaut* boss), and **Sector 12 — Flooded Cryo Lab** (cryo/sludge hazards, *Cryo-Stalker* boss), paired with **5 dynamic Night Weather events** (*Blood Moon*, *Acid Rain*, *Cryo Fog*, *Ion Storm*, and Clear).
+- **Dawn Dilemmas & 28 Synergy Perks:** rotating bilingual Dawn Dilemmas plus **28 rule-breaking Synergy Perks** (*Reactive Plating*, *Deadeye Focus*, *Steel Bracing*, *Scrap Scavenger*, *Ricochet Rounds*, *Dragon's Breath*, *Seismic Boot*, *Tesla Alarm*, *Volatile Blood*, *Spiked Planks*, and more) offered in the Wave Shop and Supply Drafts.
 - **Destructible Vehicles, Kill Streaks & Boss Kill-Cam:** Damaging cars sets off alarms, leaks burning gas, and detonates vehicles in chain-reaction blasts; ejecting brass/shotgun shell casings, `3/5/8/12+` multi-kill streak callouts, and boss slow-mo execution cams punch up every fight.
-- **Special Threats:** Breachers smash doors and barricades, Screamers telegraph and emit noise spikes that pull nearby hordes, and Juggernauts charge and slam doors.
-- **Daily Seed, Top-50 Leaderboard, Run Mutators & PNG Autopsy Cards:** Run deterministic daily outbreaks with a global + local Top-50 Daily Leaderboard and custom callsigns, toggle unlockable Run Mutators (`Mutant Strain`, `Volatile Streets`, `Overdrive Horde`) in the Lobby for bonus Meta Scrap, and download a `640×360` visual Outbreak Report PNG card after every run.
+- **Special Threats & 4 Elite Affixes:** Breachers smash doors and barricades, Screamers telegraph and emit noise spikes that pull nearby hordes, Juggernauts charge and slam doors, and glowing **Elite Infected** spawn with **4 tactical affixes** (*Berserker*, *Cryo Shell*, *Volatile*, *Siphoner*).
+- **Daily Seed, Top-50 Leaderboard, 8 Run Mutators, 11 Bounties & 22 Career Field Medals:** Run deterministic daily outbreaks with a global + local Top-50 Daily Leaderboard and custom callsigns, toggle **8 unlockable Run Mutators** (*Lethal Protocol*, *Caustic Front*, *Mutant Strain*, *Volatile Streets*, *Overdrive Horde*, etc.) in the Lobby for bonus Meta Scrap, complete **11 rotating Wave Bounties** (including *Stomp Executioner*), track **13 Intel Logs** and **22 Career Field Medals** (including *Boot Executioner*) in the 5-tab Codex, and download a `640×360` visual Outbreak Report PNG card after every run.
 
 ## Playable Cast & Art/Audio Pipeline
 
-- 4 operators (SWAT, Scout, Pyro, Medic) on 3-Band Toon 3D-to-pixel Split-Rigs (16-angle upper body + 4-direction legs)
-- 8 undead/boss archetypes and 3 distinct rescue NPCs (Dr. Vance, Ash, Kuro) on cohesive 3-Band Toon 4-direction sheets
-- Unified FLUX tactical codec portraits (operators, rescue NPCs, Vanguard command) across Title Lobby, Radio Dispatches, Story Briefing, and Intel Codex, plus FLUX twilight key art & themed 16-bit interior floors (wood, clinic tile, industrial concrete)
-- 12 weapons across melee and firearm classes with distinct firearm/melee/stomp/shove/glass/barricade/weather SFX, indoor-ducked rain ambience, dedicated Boss BGM, and tactical radio voice stingers
-- Named Safehouse/Clinic/Diner/Hardware/Police landmarks
+- 4 operators (SWAT, Scout, Pyro, Medic) with persistent Career Mastery **Ranks I–V** on 3-Band Toon 3D-to-pixel Split-Rigs (16-angle upper body + 4-direction legs)
+- 10 undead/boss archetypes (plus 4 Elite affixes) and 3 distinct rescue specialists (Dr. Vance, Ash, Kuro) with active wave-start dispatches on cohesive 3-Band Toon 4-direction sheets
+- Unified FLUX tactical codec portraits (operators, rescue NPCs, Vanguard command) across Title Lobby, Radio Dispatches, Story Briefing, and Intel Codex, plus FLUX twilight key art & themed 16-bit interior floors (wood, clinic tile, industrial concrete, cryo lab ceramics)
+- **14 weapons** across melee and firearm classes (with **7 weapon modifiers** including *Corrosive*) and **12 Shop Gear items**, paired with distinct firearm/melee/stomp/shove/glass/barricade/weather SFX, indoor-ducked rain ambience, dedicated Boss BGM, and tactical radio voice stingers
+- Named Safehouse/Clinic/Diner/Hardware/Police/Warehouse/Power Station/Cryo Lab landmarks
 - English and Vietnamese UI/localization
 
 ## Controls
 
-| Action | Keyboard / Pointer |
-|---|---|
-| Move | WASD or arrow keys |
-| Crouch / stealth (quieter movement & lower car-alarm risk) | Ctrl or C |
-| Sprint | Shift |
-| Shove / Stomp downed zombie | Space |
-| Search / pry trunk / rescue / open door / vault window | F |
-| Barricade door or window | Hold B |
-| Reload | R |
-| Throw tool | E |
-| Quick heal (bandage) | Q |
-| Take antibiotics (fever) | H |
-| Aim | Mouse / aim mode button |
-| Pause (with BGM & SFX volume sliders) | Esc |
-| Switch weapon | 1 / 2 |
+Full **Mouse + Keyboard**, **Twin-Stick Gamepad / Controller**, and **Mobile Touch** support (auto-enables virtual joystick + action bar on touch, with live KBM/Gamepad prompt switching).
 
-Touch devices use the on-screen movement control and HUD actions.
+| Action | Keyboard / Pointer | Gamepad / Controller |
+|---|---|---|
+| Move | WASD or Arrow keys | Left Stick |
+| Aim & Attack | Mouse + Left Click (or Auto-Aim toggle) | Right Stick + RT (Hold to Fire) |
+| Crouch / stealth (quieter movement & lower car-alarm risk) | Ctrl or C | L3 |
+| Sprint | Shift | LT |
+| Shove / Stomp downed zombie | Space | A |
+| Search / pry trunk / rescue / open door / vault window / generator | F | X |
+| Barricade door or window | Hold B | Hold B |
+| Reload | R | Y |
+| Throw tool | E | RB |
+| Quick heal (bandage) | Q | D-Pad Up |
+| Take antibiotics (fever) | H | D-Pad Down |
+| Switch weapon | 1 / 2 | LB |
+| Minimap / FPS Counter / Pause (with BGM & SFX sliders) | M / F3 / Esc | Back / — / Start |
 
 ## Tactical Crafting
 
-The Safehouse workbench offers six recipes: Weapon, Gadget, Survival Stim, Barricade Kit, Suppressor Mod, and Antibiotic Pack. Barricade Kits repair a nearby door, Suppressor Mods reduce run noise, and Antibiotic Packs add bandages and antibiotics while easing fever.
+The Safehouse workbench offers **9 recipes** (including Molotovs, Nail Bombs, Firecracker Decoys, Cryo Canisters, Proximity Arc Mines, Barricade Kits, Suppressor Mods, Antibiotic Packs, and **Weapon Mod Reforging** across all **7 traits** using salvaged Gun Parts). Between runs, invest Meta Scrap across **9 permanent Safehouse Camp Upgrades** (including *Field Trauma Kit*, *Salvage Workbench*, and *Field Ammo Press*).
 
 ## Run Locally
 

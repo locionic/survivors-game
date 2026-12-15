@@ -1677,7 +1677,8 @@ func _process(delta: float) -> void:
 				if player.global_position.distance_to(to_global(win["local_pos"])) <= 92.0:
 					peeking_window = true
 					break
-		var revealed := _player_inside or door_open or peeking_window
+		var near_open_door: bool = door_open and is_instance_valid(player) and get_interior_rect().grow(120.0).has_point(player.global_position)
+		var revealed := _player_inside or near_open_door or peeking_window
 		var target_a := 0.06 if revealed else 1.0
 		_roof_alpha = lerpf(_roof_alpha, target_a, clampf(10.0 * delta, 0.0, 1.0))
 		_roof_node.modulate.a = _roof_alpha
@@ -1692,7 +1693,7 @@ func _process(delta: float) -> void:
 			var win_barricade: Node = win.get("barricade") as Node
 			if is_instance_valid(win_barricade) and win_barricade.has_method("repair"):
 				win_barricade.call("repair", repair_amount)
-	var within_cam_range: bool = (global_position.distance_squared_to(player.global_position) <= 780.0 * 780.0) if is_instance_valid(player) else true
+	var within_cam_range: bool = (global_position.distance_squared_to(player.global_position) <= 420.0 * 420.0) if is_instance_valid(player) else true
 	var indoor_lights_on: bool = (_roof_alpha < 0.96) and within_cam_range
 	for l: PointLight2D in _indoor_lights:
 		if is_instance_valid(l):

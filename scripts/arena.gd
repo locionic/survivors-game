@@ -1187,6 +1187,191 @@ func _spawn_street_debris() -> void:
 			props_layer.add_child(ssp)
 			placed_surfaces += 1
 
+	# 4. Center-corridor & intersection ground detail (deterministic, non-colliding, <= 35 nodes)
+	var center_lz: Vector2 = Vector2(0.0, 60.0)
+	var near_center_spots: Array[Vector2] = [
+		center_lz + Vector2(-95.0, -78.0),
+		center_lz + Vector2(108.0, -86.0),
+		center_lz + Vector2(-130.0, 68.0),
+		center_lz + Vector2(124.0, 74.0),
+		center_lz + Vector2(-42.0, -142.0),
+		center_lz + Vector2(54.0, 148.0),
+		center_lz + Vector2(-218.0, -24.0),
+		center_lz + Vector2(212.0, 18.0),
+		center_lz + Vector2(-186.0, 162.0),
+		center_lz + Vector2(194.0, -154.0),
+		center_lz + Vector2(-28.0, 265.0),
+	]
+	var near_pool: Array[Texture2D] = []
+	if crack_tex:
+		near_pool.append(crack_tex)
+	if tar_tex:
+		near_pool.append(tar_tex)
+	if puddle_tex:
+		near_pool.append(puddle_tex)
+	if is_lab_dist:
+		if lab_frost_tex:
+			near_pool.append(lab_frost_tex)
+		if lab_sludge_tex:
+			near_pool.append(lab_sludge_tex)
+	if not near_pool.is_empty():
+		for ni in range(near_center_spots.size()):
+			var npos: Vector2 = near_center_spots[ni]
+			if _inside_any_house(npos, 20.0):
+				continue
+			var ntex: Texture2D = near_pool[ni % near_pool.size()]
+			var nsp: Sprite2D = Sprite2D.new()
+			nsp.name = "CenterGroundDetail_%d" % ni
+			nsp.texture = ntex
+			nsp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			nsp.position = npos
+			var nh: float = absf(sin(float(ni) * 1.93 + npos.x * 0.031))
+			var nsc: float = lerpf(0.75, 1.20, nh)
+			nsp.scale = Vector2(nsc, nsc)
+			nsp.rotation = float(ni % 4) * (PI * 0.5) + lerpf(-0.18, 0.18, nh)
+			nsp.flip_h = (ni % 2 == 1)
+			nsp.modulate = Color(1.0, 1.0, 1.0, lerpf(0.76, 0.90, nh))
+			nsp.z_index = -7 if (is_lab_dist and (ntex == lab_frost_tex or ntex == lab_sludge_tex)) else -8
+			nsp.add_to_group("street_debris")
+			props_layer.add_child(nsp)
+
+	var detail_root: Node2D = Node2D.new()
+	detail_root.name = "CenterRoadDetailRoot"
+	detail_root.z_index = -8
+	detail_root.add_to_group("street_debris")
+	props_layer.add_child(detail_root)
+
+	if is_lab_dist:
+		# Crisp lab expansion-joint grid lines flanking the central intersection
+		var joint_defs: Array = [
+			[Vector2(-240.0, -48.0), Vector2(240.0, -48.0), Color("#38BDF8", 0.22)],
+			[Vector2(-240.0, 168.0), Vector2(240.0, 168.0), Color("#38BDF8", 0.22)],
+			[Vector2(-108.0, -210.0), Vector2(-108.0, 320.0), Color("#1E3A5F", 0.24)],
+			[Vector2(108.0, -210.0), Vector2(108.0, 320.0), Color("#1E3A5F", 0.24)],
+		]
+		for ji in range(joint_defs.size()):
+			var jdef: Array = joint_defs[ji]
+			var jline: Line2D = Line2D.new()
+			jline.name = "LabExpansionJoint_%d" % ji
+			jline.width = 2.0
+			jline.default_color = jdef[2] as Color
+			jline.add_point(jdef[0] as Vector2)
+			jline.add_point(jdef[1] as Vector2)
+			detail_root.add_child(jline)
+
+		# 2 yellow-black hazard chevron plates near Cryo Bay / Reactor approaches
+		var plate_centers: Array[Vector2] = [Vector2(-188.0, 60.0), Vector2(188.0, 60.0)]
+		for pi in range(plate_centers.size()):
+			var ppos: Vector2 = plate_centers[pi]
+			if _inside_any_house(ppos, 18.0):
+				continue
+			var plate_bg: Polygon2D = Polygon2D.new()
+			plate_bg.name = "LabHazardPlateBg_%d" % pi
+			plate_bg.position = ppos
+			plate_bg.color = Color("#0F172A", 0.42)
+			plate_bg.polygon = PackedVector2Array([
+				Vector2(-18.0, -34.0), Vector2(18.0, -34.0),
+				Vector2(18.0, 34.0), Vector2(-18.0, 34.0),
+			])
+			detail_root.add_child(plate_bg)
+			var chevron: Polygon2D = Polygon2D.new()
+			chevron.name = "LabHazardChevron_%d" % pi
+			chevron.position = ppos
+			chevron.color = Color("#F59E0B", 0.30)
+			chevron.polygon = PackedVector2Array([
+				Vector2(-14.0, -24.0), Vector2(-4.0, -24.0), Vector2(14.0, 0.0),
+				Vector2(-4.0, 24.0), Vector2(-14.0, 24.0), Vector2(4.0, 0.0),
+			])
+			detail_root.add_child(chevron)
+	else:
+		# 4 weathered crosswalk / lane-threshold bars flanking the central intersection
+		var bar_defs: Array = [
+			[Vector2(0.0, -104.0), 0.0, Color("#CBD5E1", 0.25)],
+			[Vector2(0.0, 224.0), 0.0, Color("#CBD5E1", 0.24)],
+			[Vector2(-164.0, 60.0), PI * 0.5, Color("#D97706", 0.25)],
+			[Vector2(164.0, 60.0), PI * 0.5, Color("#D97706", 0.23)],
+		]
+		for bi in range(bar_defs.size()):
+			var bdef: Array = bar_defs[bi]
+			var bpos: Vector2 = bdef[0] as Vector2
+			if _inside_any_house(bpos, 18.0):
+				continue
+			var bar_poly: Polygon2D = Polygon2D.new()
+			bar_poly.name = "WeatheredLaneBar_%d" % bi
+			bar_poly.position = bpos
+			bar_poly.rotation = float(bdef[1])
+			bar_poly.color = bdef[2] as Color
+			bar_poly.polygon = PackedVector2Array([
+				Vector2(-52.0, -5.0), Vector2(-12.0, -5.5), Vector2(-6.0, -2.0),
+				Vector2(10.0, -5.0), Vector2(50.0, -4.5), Vector2(52.0, 4.5),
+				Vector2(14.0, 5.0), Vector2(4.0, 2.0), Vector2(-16.0, 5.5),
+				Vector2(-50.0, 4.0),
+			])
+			detail_root.add_child(bar_poly)
+
+	# 4 recessed storm-drain grates near road edges (3 lightweight nodes each)
+	var drain_spots: Array[Vector2] = [
+		Vector2(-72.0, -122.0),
+		Vector2(72.0, -122.0),
+		Vector2(-72.0, 242.0),
+		Vector2(72.0, 242.0),
+	]
+	for di in range(drain_spots.size()):
+		var dpos: Vector2 = drain_spots[di]
+		if _inside_any_house(dpos, 16.0):
+			continue
+		var frame: Polygon2D = Polygon2D.new()
+		frame.name = "StormDrainFrame_%d" % di
+		frame.position = dpos
+		frame.color = Color("#1E293B", 0.88)
+		frame.polygon = PackedVector2Array([
+			Vector2(-13.0, -9.0), Vector2(13.0, -9.0),
+			Vector2(13.0, 9.0), Vector2(-13.0, 9.0),
+		])
+		detail_root.add_child(frame)
+		var slats: Line2D = Line2D.new()
+		slats.name = "StormDrainSlats_%d" % di
+		slats.position = dpos
+		slats.width = 2.0
+		slats.default_color = Color("#090D14", 0.85)
+		slats.points = PackedVector2Array([
+			Vector2(-9.5, -5.0), Vector2(9.5, -5.0),
+			Vector2(9.5, 0.0), Vector2(-9.5, 0.0),
+			Vector2(-9.5, 5.0), Vector2(9.5, 5.0),
+		])
+		detail_root.add_child(slats)
+		var rim: Line2D = Line2D.new()
+		rim.name = "StormDrainRim_%d" % di
+		rim.position = dpos
+		rim.width = 1.4
+		rim.closed = true
+		rim.default_color = Color("#64748B", 0.55)
+		rim.points = PackedVector2Array([
+			Vector2(-13.0, -9.0), Vector2(13.0, -9.0),
+			Vector2(13.0, 9.0), Vector2(-13.0, 9.0),
+		])
+		detail_root.add_child(rim)
+
+	# 3 curved rubber tire skid arcs near the central road approaches
+	var skid_arcs: Array = [
+		PackedVector2Array([
+			Vector2(-245.0, 32.0), Vector2(-205.0, 36.0), Vector2(-168.0, 48.0), Vector2(-138.0, 68.0),
+		]),
+		PackedVector2Array([
+			Vector2(248.0, 92.0), Vector2(210.0, 86.0), Vector2(174.0, 72.0), Vector2(146.0, 50.0),
+		]),
+		PackedVector2Array([
+			Vector2(-22.0, -238.0), Vector2(-14.0, -198.0), Vector2(2.0, -162.0), Vector2(24.0, -134.0),
+		]),
+	]
+	for ski in range(skid_arcs.size()):
+		var skid: Line2D = Line2D.new()
+		skid.name = "TireSkidArc_%d" % ski
+		skid.width = 4.0
+		skid.default_color = Color("#090D14", 0.26)
+		skid.points = skid_arcs[ski] as PackedVector2Array
+		detail_root.add_child(skid)
+
 func _spawn_burning_barrels() -> void:
 	var barrel_sf_path := "res://assets/textures/custom/burning_barrel_spriteframes.tres"
 	if not ResourceLoader.exists(barrel_sf_path):
@@ -3693,19 +3878,83 @@ func spawn_boss_slam_vfx(pos: Vector2, radius: float, ring_col: Color, is_cryo: 
 		itw.tween_property(inner_flash, "scale", Vector2(1.95, 1.95), 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		itw.parallel().tween_property(inner_flash, "modulate:a", 0.0, 0.26)
 		itw.tween_callback(inner_flash.queue_free)
-		var frost_pulse: PointLight2D = PointLight2D.new()
-		frost_pulse.name = "CryoSlamPulse"
-		frost_pulse.texture = UITheme.radial_light_texture()
-		frost_pulse.color = Color("#67E8F9")
-		frost_pulse.energy = 0.85
-		frost_pulse.height = 48.0
-		frost_pulse.texture_scale = clampf((radius * 2.1) / 128.0, 1.8, 3.2)
-		frost_pulse.blend_mode = Light2D.BLEND_MODE_ADD
-		frost_pulse.global_position = pos
-		world_layer.add_child(frost_pulse)
-		var ptw: Tween = frost_pulse.create_tween()
-		ptw.tween_property(frost_pulse, "energy", 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		ptw.tween_callback(frost_pulse.queue_free)
+
+		# Jagged crystalline outer ring expanding with wave_ring
+		var jagged_ring: Line2D = Line2D.new()
+		jagged_ring.name = "CryoJaggedRing"
+		jagged_ring.width = 2.4
+		jagged_ring.default_color = Color("#E0F2FE", 0.95)
+		jagged_ring.closed = true
+		for ji in range(36):
+			var spike_r: float = radius * (0.52 if ji % 2 == 0 else 0.42)
+			jagged_ring.add_point(Vector2.from_angle((TAU / 36.0) * float(ji)) * spike_r)
+		jagged_ring.global_position = pos
+		jagged_ring.z_index = 5
+		world_layer.add_child(jagged_ring)
+		var jtw: Tween = jagged_ring.create_tween()
+		jtw.tween_property(jagged_ring, "scale", Vector2(2.35, 2.35), 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		jtw.parallel().tween_property(jagged_ring, "modulate:a", 0.0, 0.34)
+		jtw.tween_callback(jagged_ring.queue_free)
+
+		# 8 radial ice-shard faceted wedges expanding & rotating outward
+		var shard_burst: Node2D = Node2D.new()
+		shard_burst.name = "CryoShardBurst"
+		shard_burst.global_position = pos
+		shard_burst.scale = Vector2(0.6, 0.6)
+		shard_burst.z_index = 5
+		var shard_inner: float = radius * 0.26
+		var shard_outer: float = radius * 0.56
+		for si in range(8):
+			var ang: float = (TAU / 8.0) * float(si)
+			var wedge: Polygon2D = Polygon2D.new()
+			wedge.name = "CryoIceShard_%d" % si
+			wedge.color = Color("#BAE6FD", 0.84) if si % 2 == 0 else Color("#38BDF8", 0.78)
+			wedge.polygon = PackedVector2Array([
+				Vector2.from_angle(ang - 0.11) * shard_inner,
+				Vector2.from_angle(ang) * shard_outer,
+				Vector2.from_angle(ang + 0.11) * shard_inner,
+			])
+			shard_burst.add_child(wedge)
+		world_layer.add_child(shard_burst)
+		var stw: Tween = shard_burst.create_tween()
+		stw.tween_property(shard_burst, "scale", Vector2(2.35, 2.35), 0.36).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		stw.parallel().tween_property(shard_burst, "rotation", 0.18, 0.36).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		stw.parallel().tween_property(shard_burst, "modulate:a", 0.0, 0.36)
+		stw.tween_callback(shard_burst.queue_free)
+
+		# Subtle rotating cryo frost decal pulse inside the expanding wave
+		var frost_pulse_path: String = "res://assets/textures/env/decal_cryo_frost.png"
+		if ResourceLoader.exists(frost_pulse_path):
+			var frost_sp: Sprite2D = Sprite2D.new()
+			frost_sp.name = "CryoFrostWaveDecal"
+			frost_sp.texture = UITheme.load_lit_texture(frost_pulse_path)
+			frost_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			frost_sp.global_position = pos
+			frost_sp.scale = Vector2(1.05, 1.05)
+			frost_sp.rotation = randf() * TAU
+			frost_sp.modulate = Color(0.80, 0.96, 1.0, 0.55)
+			frost_sp.z_index = 3
+			world_layer.add_child(frost_sp)
+			var ftw: Tween = frost_sp.create_tween()
+			ftw.tween_property(frost_sp, "scale", Vector2(2.35, 2.35), 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			ftw.parallel().tween_property(frost_sp, "rotation", frost_sp.rotation + 0.42, 0.34)
+			ftw.parallel().tween_property(frost_sp, "modulate:a", 0.0, 0.34)
+			ftw.tween_callback(frost_sp.queue_free)
+
+		if not _is_low_fx_mode():
+			var frost_pulse: PointLight2D = PointLight2D.new()
+			frost_pulse.name = "CryoSlamPulse"
+			frost_pulse.texture = UITheme.radial_light_texture()
+			frost_pulse.color = Color("#67E8F9")
+			frost_pulse.energy = 0.85
+			frost_pulse.height = 48.0
+			frost_pulse.texture_scale = clampf((radius * 2.1) / 128.0, 1.8, 3.2)
+			frost_pulse.blend_mode = Light2D.BLEND_MODE_ADD
+			frost_pulse.global_position = pos
+			world_layer.add_child(frost_pulse)
+			var ptw: Tween = frost_pulse.create_tween()
+			ptw.tween_property(frost_pulse, "energy", 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			ptw.tween_callback(frost_pulse.queue_free)
 
 	spawn_impact_sparks(pos, Vector2.UP, Color("#7DD3FC") if is_cryo else Color("#FB923C"), 10)
 

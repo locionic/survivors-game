@@ -145,7 +145,8 @@ func _ready() -> void:
 	ai_state = AIState.IDLE if randf() < 0.45 else AIState.WANDER
 	_wander_wait = randf_range(0.6, 2.2)
 	_wander_target = _pick_wander_point()
-	_shadow_node = UITheme.make_ground_shadow(Vector2(16.0, 6.5), 14.0, 0.42)
+	var shadow_alpha: float = 0.52 if GameData.selected_district == "quarantine_lab" else 0.44
+	_shadow_node = UITheme.make_ground_shadow(Vector2(16.0, 6.5), 14.0, shadow_alpha)
 	add_child(_shadow_node)
 	if _setup_applied:
 		_shadow_node.scale = Vector2(1.55, 1.55) if is_boss else Vector2.ONE
@@ -235,6 +236,7 @@ func apply_elite_variant(forced_affix: String = "") -> void:
 	add_child(elite_glow)
 	if is_instance_valid(sprite):
 		sprite.modulate = _get_elite_sprite_tint()
+		_apply_silhouette_material()
 
 func _get_spriteframes_id() -> String:
 	match kind:
@@ -324,6 +326,7 @@ func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
 		sp.visible = true
 		sp.play("walk_right")
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_apply_silhouette_material()
 		return
 	var sf_path := "res://assets/textures/custom/%s_spriteframes.tres" % sf_id
 	if not ResourceLoader.exists(sf_path):
@@ -366,6 +369,76 @@ func _apply_zombie_spriteframes(sp: AnimatedSprite2D, sf_id: String) -> void:
 	sp.visible = true
 	sp.play("walk_down")
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_apply_silhouette_material()
+
+static func _get_hit_shader() -> Shader:
+	if _hit_shader == null:
+		_hit_shader = Shader.new()
+		_hit_shader.code = """shader_type canvas_item;
+uniform float flash : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 rim_color : source_color = vec4(0.82, 0.88, 0.96, 0.55);
+uniform float rim_strength : hint_range(0.0, 1.0) = 0.45;
+void fragment() {
+	vec4 c = texture(TEXTURE, UV);
+	if (c.a > 0.15) {
+		COLOR = vec4(mix(c.rgb, vec3(1.0, 0.94, 0.94), flash), c.a);
+	} else if (rim_strength > 0.01) {
+		float a1 = texture(TEXTURE, UV + vec2(TEXTURE_PIXEL_SIZE.x, 0.0)).a;
+		float a2 = texture(TEXTURE, UV - vec2(TEXTURE_PIXEL_SIZE.x, 0.0)).a;
+		float a3 = texture(TEXTURE, UV + vec2(0.0, TEXTURE_PIXEL_SIZE.y)).a;
+		float a4 = texture(TEXTURE, UV - vec2(0.0, TEXTURE_PIXEL_SIZE.y)).a;
+		if (max(max(a1, a2), max(a3, a4)) > 0.35) {
+			COLOR = vec4(rim_color.rgb, rim_color.a * rim_strength);
+		} else {
+			COLOR = vec4(0.0);
+		}
+	} else {
+		COLOR = vec4(0.0);
+	}
+}
+"""
+	return _hit_shader
+
+func _apply_silhouette_material() -> void:
+	if not is_instance_valid(sprite):
+		return
+	var shader: Shader = _get_hit_shader()
+	var sm: ShaderMaterial = null
+	var prev_flash: float = 0.0
+	if sprite.material is ShaderMaterial:
+		sm = sprite.material as ShaderMaterial
+		var prev_val: Variant = sm.get_shader_parameter("flash")
+		if prev_val is float or prev_val is int:
+			prev_flash = float(prev_val)
+		if sm.shader != shader:
+			sm.shader = shader
+	else:
+		sm = ShaderMaterial.new()
+		sm.shader = shader
+		sprite.material = sm
+	var rim_col: Color = Color("#CBD5E1", 0.58)
+	var rim_str: float = 0.48
+	if kind == "cryo_boss":
+		rim_col = Color("#67E8F9", 0.88)
+		rim_str = 0.85
+	elif kind == "juggernaut_boss":
+		rim_col = Color("#FB923C", 0.88)
+		rim_str = 0.85
+	elif kind == "boss" or kind == "alpha":
+		rim_col = Color("#F43F5E", 0.88)
+		rim_str = 0.85
+	elif not elite_affix.is_empty():
+		var affix_col: Color = get_elite_affix_color()
+		rim_col = Color(affix_col.r, affix_col.g, affix_col.b, 0.80)
+		rim_str = 0.78
+	elif GameData.selected_district == "quarantine_lab":
+		rim_col = Color("#FDE68A", 0.72)
+		rim_str = 0.65
+	if GameData.low_fx_mode:
+		rim_str *= 0.5
+	sm.set_shader_parameter("flash", prev_flash)
+	sm.set_shader_parameter("rim_color", rim_col)
+	sm.set_shader_parameter("rim_strength", rim_str)
 
 func _pick_wander_point() -> Vector2:
 	return _patrol_origin + Vector2.from_angle(randf() * TAU) * randf_range(38.0, 140.0)
@@ -1643,16 +1716,11 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 		if hit_arena and hit_arena.has_method("trigger_hitstop"):
 			hit_arena.trigger_hitstop(0.022)
 	if sprite:
-		if _hit_shader == null:
-			_hit_shader = Shader.new()
-			_hit_shader.code = "shader_type canvas_item;\nuniform float flash : hint_range(0.0, 1.0) = 0.0;\nvoid fragment() { vec4 c = texture(TEXTURE, UV); COLOR = vec4(mix(c.rgb, vec3(1.0, 0.94, 0.94), flash), c.a); }"
-		if not (sprite.material is ShaderMaterial):
-			var sm: ShaderMaterial = ShaderMaterial.new()
-			sm.shader = _hit_shader
-			sprite.material = sm
+		if not (sprite.material is ShaderMaterial) or (sprite.material as ShaderMaterial).shader != _get_hit_shader():
+			_apply_silhouette_material()
 		(sprite.material as ShaderMaterial).set_shader_parameter("flash", 1.0)
 		var tw: Tween = create_tween()
-		tw.tween_method(func(v: float): if is_instance_valid(sprite): (sprite.material as ShaderMaterial).set_shader_parameter("flash", v), 1.0, 0.0, 0.06)
+		tw.tween_method(func(v: float): if is_instance_valid(sprite) and sprite.material is ShaderMaterial: (sprite.material as ShaderMaterial).set_shader_parameter("flash", v), 1.0, 0.0, 0.06)
 	if GameData.damage_numbers_enabled:
 		FloatingText.spawn(global_position + Vector2(0, -14), str(int(round(amount))) + ("!" if is_crit else ""), UITheme.AMBER if is_crit else Color.WHITE, 16 if is_crit else 13)
 	_spawn_hit_sparks(from_pos, is_crit)

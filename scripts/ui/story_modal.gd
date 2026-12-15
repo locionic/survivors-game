@@ -26,6 +26,7 @@ var medal_crest_canvas: Control
 var medal_reward_lbl: Label
 var _medal_crest_color: Color = UITheme.AMBER
 var _medal_crest_unlocked: bool = false
+var _medal_crest_id: String = ""
 
 var _slides: Array[Dictionary] = []
 var _idx: int = 0
@@ -618,7 +619,7 @@ func _draw_medal_crest() -> void:
 	closed_rr.append(right_ribbon[0])
 	medal_crest_canvas.draw_polyline(closed_rr, ribbon_edge, 1.2, true)
 
-	# Outer tactical shield crest + inner bevel frame
+	# Outer tactical shield crest + soft drop shadow
 	var outer_pts := PackedVector2Array([
 		Vector2(cx, cy_s - r),
 		Vector2(cx + r * 0.80, cy_s - r * 0.48),
@@ -627,10 +628,44 @@ func _draw_medal_crest() -> void:
 		Vector2(cx - r * 0.78, cy_s + r * 0.30),
 		Vector2(cx - r * 0.80, cy_s - r * 0.48)
 	])
+	var shadow_off := Vector2(1.5, 2.0)
+	var shadow_pts := PackedVector2Array()
+	for pt: Vector2 in outer_pts:
+		shadow_pts.append(pt + shadow_off)
+	medal_crest_canvas.draw_colored_polygon(shadow_pts, Color(0.0, 0.0, 0.0, 0.45))
+
 	medal_crest_canvas.draw_colored_polygon(outer_pts, fill_col)
+
+	# Diagonal metallic sheen band across upper-left shield half
+	var sheen_col: Color = Color(1.0, 1.0, 1.0, 0.14) if _medal_crest_unlocked else Color(1.0, 1.0, 1.0, 0.06)
+	var sheen_pts := PackedVector2Array([
+		Vector2(cx, cy_s - r * 0.92),
+		Vector2(cx + r * 0.34, cy_s - r * 0.70),
+		Vector2(cx - r * 0.70, cy_s + r * 0.24),
+		Vector2(cx - r * 0.74, cy_s - r * 0.44)
+	])
+	medal_crest_canvas.draw_colored_polygon(sheen_pts, sheen_col)
+
 	var closed_outer: PackedVector2Array = outer_pts.duplicate()
 	closed_outer.append(outer_pts[0])
 	medal_crest_canvas.draw_polyline(closed_outer, rim_col, 2.2, true)
+
+	# Flanking laurel-wreath arc strokes on lower left/right rim of unlocked medals
+	if _medal_crest_unlocked:
+		var laurel_col := Color("#FDE047", 0.72)
+		var laurel_r: float = r * 1.02
+		medal_crest_canvas.draw_arc(Vector2(cx, cy_s + r * 0.04), laurel_r, deg_to_rad(118.0), deg_to_rad(172.0), 10, laurel_col, 1.5, true)
+		medal_crest_canvas.draw_arc(Vector2(cx, cy_s + r * 0.04), laurel_r, deg_to_rad(8.0), deg_to_rad(62.0), 10, laurel_col, 1.5, true)
+		for l_deg: float in [128.0, 146.0, 164.0]:
+			var rad_l: float = deg_to_rad(l_deg)
+			var base_l := Vector2(cx, cy_s + r * 0.04) + Vector2(cos(rad_l), sin(rad_l)) * laurel_r
+			var tip_l := base_l + Vector2(cos(rad_l - 0.55), sin(rad_l - 0.55)) * 3.0
+			medal_crest_canvas.draw_line(base_l, tip_l, laurel_col, 1.1, true)
+		for r_deg: float in [16.0, 34.0, 52.0]:
+			var rad_r: float = deg_to_rad(r_deg)
+			var base_r := Vector2(cx, cy_s + r * 0.04) + Vector2(cos(rad_r), sin(rad_r)) * laurel_r
+			var tip_r := base_r + Vector2(cos(rad_r + 0.55), sin(rad_r + 0.55)) * 3.0
+			medal_crest_canvas.draw_line(base_r, tip_r, laurel_col, 1.1, true)
 
 	var br: float = r * 0.78
 	var bevel_pts := PackedVector2Array([
@@ -660,32 +695,149 @@ func _draw_medal_crest() -> void:
 	var highlight_ring_col: Color = Color("#FFFBEB", 0.72) if _medal_crest_unlocked else Color("#94A3B8", 0.48)
 	medal_crest_canvas.draw_polyline(closed_inner_ring, highlight_ring_col, 1.0, true)
 
-	# Crisp inner beveled 4-point star emblem
-	var sr: float = r * 0.60
-	var ir: float = r * 0.22
-	var center_pt := Vector2(cx, cy_s)
-	var p_n := Vector2(cx, cy_s - sr)
-	var p_ne := Vector2(cx + ir, cy_s - ir)
-	var p_e := Vector2(cx + sr, cy_s)
-	var p_se := Vector2(cx + ir, cy_s + ir)
-	var p_s := Vector2(cx, cy_s + sr)
-	var p_sw := Vector2(cx - ir, cy_s + ir)
-	var p_w := Vector2(cx - sr, cy_s)
-	var p_nw := Vector2(cx - ir, cy_s - ir)
-	var star_hi: Color = Color("#FEF08A") if _medal_crest_unlocked else Color("#94A3B8")
-	var star_lo: Color = _medal_crest_color.lightened(0.08) if _medal_crest_unlocked else Color("#64748B")
-	# Upper-left bright facets
-	medal_crest_canvas.draw_colored_polygon(PackedVector2Array([center_pt, p_nw, p_n]), star_hi)
-	medal_crest_canvas.draw_colored_polygon(PackedVector2Array([center_pt, p_w, p_nw]), star_hi)
-	medal_crest_canvas.draw_colored_polygon(PackedVector2Array([center_pt, p_n, p_ne]), star_hi.darkened(0.08))
-	medal_crest_canvas.draw_colored_polygon(PackedVector2Array([center_pt, p_sw, p_w]), star_hi.darkened(0.10))
-	# Lower-right shaded bevel facets
-	medal_crest_canvas.draw_colored_polygon(PackedVector2Array([center_pt, p_ne, p_e]), star_lo)
-	medal_crest_canvas.draw_colored_polygon(PackedVector2Array([center_pt, p_e, p_se]), star_lo.darkened(0.16))
-	medal_crest_canvas.draw_colored_polygon(PackedVector2Array([center_pt, p_se, p_s]), star_lo.darkened(0.18))
-	medal_crest_canvas.draw_colored_polygon(PackedVector2Array([center_pt, p_s, p_sw]), star_lo)
-	var star_outline := PackedVector2Array([p_n, p_ne, p_e, p_se, p_s, p_sw, p_w, p_nw, p_n])
-	medal_crest_canvas.draw_polyline(star_outline, Color("#FFFBEB", 0.85) if _medal_crest_unlocked else Color("#CBD5E1", 0.55), 1.0, true)
+	# 4 tiny metallic corner rivets at shield shoulders/flanks
+	var rivet_col: Color = Color("#E2E8F0", 0.90) if _medal_crest_unlocked else Color("#64748B", 0.75)
+	var rivet_hi: Color = Color("#FFFBEB", 0.95) if _medal_crest_unlocked else Color("#94A3B8", 0.65)
+	var rivet_positions: Array[Vector2] = [
+		Vector2(cx - r * 0.64, cy_s - r * 0.36),
+		Vector2(cx + r * 0.64, cy_s - r * 0.36),
+		Vector2(cx - r * 0.61, cy_s + r * 0.22),
+		Vector2(cx + r * 0.61, cy_s + r * 0.22)
+	]
+	for rv: Vector2 in rivet_positions:
+		medal_crest_canvas.draw_circle(rv, 1.35, rivet_col)
+		medal_crest_canvas.draw_circle(rv + Vector2(-0.35, -0.35), 0.55, rivet_hi)
+
+	# Category-specific central emblem based on _medal_crest_id
+	var emb_hi: Color = Color("#FEF08A") if _medal_crest_unlocked else Color("#94A3B8")
+	var emb_lo: Color = _medal_crest_color.lightened(0.08) if _medal_crest_unlocked else Color("#64748B")
+	var emb_edge: Color = Color("#FFFBEB", 0.85) if _medal_crest_unlocked else Color("#CBD5E1", 0.55)
+	var mid: String = _medal_crest_id
+
+	if mid in ["first_blood", "streak_breaker", "elite_slayer", "stomp_master", "bounty_hunter", "master_operator"]:
+		# Combat / Streak / Stomp: Crossed blades + tactical chevron
+		var bl: float = r * 0.48
+		medal_crest_canvas.draw_line(Vector2(cx - bl, cy_s - bl * 0.85), Vector2(cx + bl, cy_s + bl * 0.85), emb_lo, 2.4, true)
+		medal_crest_canvas.draw_line(Vector2(cx + bl, cy_s - bl * 0.85), Vector2(cx - bl, cy_s + bl * 0.85), emb_hi, 2.4, true)
+		medal_crest_canvas.draw_line(Vector2(cx - bl * 0.82, cy_s - bl * 0.72), Vector2(cx + bl * 0.82, cy_s + bl * 0.72), emb_edge, 1.0, true)
+		medal_crest_canvas.draw_line(Vector2(cx + bl * 0.82, cy_s - bl * 0.72), Vector2(cx - bl * 0.82, cy_s + bl * 0.72), emb_edge, 1.0, true)
+		var chev := PackedVector2Array([
+			Vector2(cx - r * 0.34, cy_s + r * 0.36),
+			Vector2(cx, cy_s + r * 0.08),
+			Vector2(cx + r * 0.34, cy_s + r * 0.36)
+		])
+		medal_crest_canvas.draw_polyline(chev, emb_hi, 2.0, true)
+		medal_crest_canvas.draw_circle(Vector2(cx, cy_s - r * 0.06), r * 0.14, emb_hi)
+		medal_crest_canvas.draw_arc(Vector2(cx, cy_s - r * 0.06), r * 0.14, 0.0, TAU, 10, emb_edge, 0.9, true)
+	elif mid in ["titan_slayer", "juggernaut_breaker", "cryo_hunter", "apex_conqueror", "dawn_survivor", "endless_legend"]:
+		# Boss / Extraction / Conquest: 3-peak crown + faceted gem center
+		var cw: float = r * 0.50
+		var ch: float = r * 0.36
+		var crown_pts := PackedVector2Array([
+			Vector2(cx - cw * 0.82, cy_s + ch * 0.85),
+			Vector2(cx - cw, cy_s - ch * 0.45),
+			Vector2(cx - cw * 0.38, cy_s + ch * 0.08),
+			Vector2(cx, cy_s - ch * 0.98),
+			Vector2(cx + cw * 0.38, cy_s + ch * 0.08),
+			Vector2(cx + cw, cy_s - ch * 0.45),
+			Vector2(cx + cw * 0.82, cy_s + ch * 0.85)
+		])
+		medal_crest_canvas.draw_colored_polygon(crown_pts, emb_hi)
+		var crown_band := PackedVector2Array([
+			Vector2(cx - cw * 0.82, cy_s + ch * 0.85),
+			Vector2(cx + cw * 0.82, cy_s + ch * 0.85),
+			Vector2(cx + cw * 0.86, cy_s + ch * 0.42),
+			Vector2(cx - cw * 0.86, cy_s + ch * 0.42)
+		])
+		medal_crest_canvas.draw_colored_polygon(crown_band, emb_lo)
+		var closed_crown: PackedVector2Array = crown_pts.duplicate()
+		closed_crown.append(crown_pts[0])
+		medal_crest_canvas.draw_polyline(closed_crown, emb_edge, 1.1, true)
+		var gem_r: float = r * 0.15
+		var gem_pts := PackedVector2Array([
+			Vector2(cx, cy_s + ch * 0.12 - gem_r),
+			Vector2(cx + gem_r, cy_s + ch * 0.12),
+			Vector2(cx, cy_s + ch * 0.12 + gem_r),
+			Vector2(cx - gem_r, cy_s + ch * 0.12)
+		])
+		medal_crest_canvas.draw_colored_polygon(gem_pts, Color("#38BDF8") if _medal_crest_unlocked else Color("#CBD5E1"))
+		var closed_gem: PackedVector2Array = gem_pts.duplicate()
+		closed_gem.append(gem_pts[0])
+		medal_crest_canvas.draw_polyline(closed_gem, emb_edge, 0.9, true)
+	elif mid in ["barricade_eng", "squad_savior", "master_smith", "supply_raider"]:
+		# Defense / Rescue / Supply / Craft: Crenellated fortress wall + tactical cross/diamond core
+		var fw: float = r * 0.46
+		var fh: float = r * 0.42
+		var wall_pts := PackedVector2Array([
+			Vector2(cx - fw, cy_s + fh * 0.88),
+			Vector2(cx - fw, cy_s - fh * 0.65),
+			Vector2(cx - fw * 0.48, cy_s - fh * 0.65),
+			Vector2(cx - fw * 0.48, cy_s - fh * 0.22),
+			Vector2(cx - fw * 0.20, cy_s - fh * 0.22),
+			Vector2(cx - fw * 0.20, cy_s - fh * 0.65),
+			Vector2(cx + fw * 0.20, cy_s - fh * 0.65),
+			Vector2(cx + fw * 0.20, cy_s - fh * 0.22),
+			Vector2(cx + fw * 0.48, cy_s - fh * 0.22),
+			Vector2(cx + fw * 0.48, cy_s - fh * 0.65),
+			Vector2(cx + fw, cy_s - fh * 0.65),
+			Vector2(cx + fw, cy_s + fh * 0.88)
+		])
+		medal_crest_canvas.draw_colored_polygon(wall_pts, emb_lo)
+		var closed_wall: PackedVector2Array = wall_pts.duplicate()
+		closed_wall.append(wall_pts[0])
+		medal_crest_canvas.draw_polyline(closed_wall, emb_edge, 1.1, true)
+		var cross_r: float = r * 0.20
+		var cross_cy: float = cy_s + fh * 0.28
+		medal_crest_canvas.draw_line(Vector2(cx - cross_r, cross_cy), Vector2(cx + cross_r, cross_cy), emb_hi, 2.4, true)
+		medal_crest_canvas.draw_line(Vector2(cx, cross_cy - cross_r), Vector2(cx, cross_cy + cross_r), emb_hi, 2.4, true)
+	elif mid in ["acid_alchemist", "storm_walker", "thermal_alchemist", "thermal_master", "demolition_expert", "mutator_veteran", "trap_master"]:
+		# Elemental / Hazard / Mutator / Demolition: Hazard diamond + lightning bolt
+		var dr: float = r * 0.54
+		var dia_pts := PackedVector2Array([
+			Vector2(cx, cy_s - dr),
+			Vector2(cx + dr * 0.86, cy_s),
+			Vector2(cx, cy_s + dr),
+			Vector2(cx - dr * 0.86, cy_s)
+		])
+		medal_crest_canvas.draw_colored_polygon(dia_pts, emb_lo.darkened(0.28))
+		var closed_dia: PackedVector2Array = dia_pts.duplicate()
+		closed_dia.append(dia_pts[0])
+		medal_crest_canvas.draw_polyline(closed_dia, emb_edge, 1.2, true)
+		var bolt_pts := PackedVector2Array([
+			Vector2(cx + r * 0.14, cy_s - r * 0.44),
+			Vector2(cx - r * 0.22, cy_s + r * 0.04),
+			Vector2(cx + r * 0.04, cy_s + r * 0.04),
+			Vector2(cx - r * 0.16, cy_s + r * 0.46),
+			Vector2(cx + r * 0.24, cy_s - r * 0.06),
+			Vector2(cx - r * 0.02, cy_s - r * 0.06)
+		])
+		medal_crest_canvas.draw_colored_polygon(bolt_pts, emb_hi)
+		var closed_bolt: PackedVector2Array = bolt_pts.duplicate()
+		closed_bolt.append(bolt_pts[0])
+		medal_crest_canvas.draw_polyline(closed_bolt, emb_edge, 0.9, true)
+	else:
+		# Default fallback: Crisp inner beveled 4-point star emblem
+		var sr: float = r * 0.60
+		var ir: float = r * 0.22
+		var center_pt := Vector2(cx, cy_s)
+		var p_n := Vector2(cx, cy_s - sr)
+		var p_ne := Vector2(cx + ir, cy_s - ir)
+		var p_e := Vector2(cx + sr, cy_s)
+		var p_se := Vector2(cx + ir, cy_s + ir)
+		var p_s := Vector2(cx, cy_s + sr)
+		var p_sw := Vector2(cx - ir, cy_s + ir)
+		var p_w := Vector2(cx - sr, cy_s)
+		var p_nw := Vector2(cx - ir, cy_s - ir)
+		medal_crest_canvas.draw_colored_polygon(PackedVector2Array([center_pt, p_nw, p_n]), emb_hi)
+		medal_crest_canvas.draw_colored_polygon(PackedVector2Array([center_pt, p_w, p_nw]), emb_hi)
+		medal_crest_canvas.draw_colored_polygon(PackedVector2Array([center_pt, p_n, p_ne]), emb_hi.darkened(0.08))
+		medal_crest_canvas.draw_colored_polygon(PackedVector2Array([center_pt, p_sw, p_w]), emb_hi.darkened(0.10))
+		medal_crest_canvas.draw_colored_polygon(PackedVector2Array([center_pt, p_ne, p_e]), emb_lo)
+		medal_crest_canvas.draw_colored_polygon(PackedVector2Array([center_pt, p_e, p_se]), emb_lo.darkened(0.16))
+		medal_crest_canvas.draw_colored_polygon(PackedVector2Array([center_pt, p_se, p_s]), emb_lo.darkened(0.18))
+		medal_crest_canvas.draw_colored_polygon(PackedVector2Array([center_pt, p_s, p_sw]), emb_lo)
+		var star_outline := PackedVector2Array([p_n, p_ne, p_e, p_se, p_s, p_sw, p_w, p_nw, p_n])
+		medal_crest_canvas.draw_polyline(star_outline, emb_edge, 1.0, true)
 
 func _set_codex_detail_border(border_col: Color, bw: int = 1) -> void:
 	if not is_instance_valid(codex_detail_panel):
@@ -969,15 +1121,13 @@ func _render_medals() -> void:
 		btn.add_theme_font_size_override("font_size", 11)
 		if UITheme.bold_font():
 			btn.add_theme_font_override("font", UITheme.bold_font())
-		var badge := "[OK] " if unlocked else "[--] "
+		var badge: String = "[+] " if unlocked else "[-] "
 		btn.text = badge + GameData.t(str(medal["title_en"]), str(medal["title_vi"]))
 		var sel: bool = (i == _selected_medal_idx)
-		UITheme.style_button(
-			btn,
-			Color("#1E293B") if sel else Color(0.10, 0.14, 0.21, 0.94),
-			col if sel else (UITheme.BORDER if unlocked else Color("#334155")),
-			UITheme.TEXT if (unlocked or sel) else Color("#CBD5E1")
-		)
+		var btn_bg: Color = Color("#1E293B") if sel else (Color(col.r * 0.14, col.g * 0.14, col.b * 0.14, 0.94) if unlocked else Color(0.10, 0.14, 0.21, 0.94))
+		var btn_border: Color = col if sel else (col.darkened(0.25) if unlocked else Color("#334155"))
+		var btn_fg: Color = UITheme.TEXT if sel else (col.lightened(0.32) if unlocked else Color("#CBD5E1"))
+		UITheme.style_button(btn, btn_bg, btn_border, btn_fg)
 		_style_codex_list_button(btn)
 		var cap_i := i
 		btn.pressed.connect(func():
@@ -1002,6 +1152,7 @@ func _render_medals() -> void:
 		if mb_sb:
 			mb_sb.border_color = active_col if active_unlocked else Color("#475569")
 			mb_sb.bg_color = Color(active_col.r * 0.16, active_col.g * 0.14, active_col.b * 0.08, 0.94) if active_unlocked else Color(0.10, 0.14, 0.21, 0.94)
+		_medal_crest_id = active_id
 		_medal_crest_color = active_col
 		_medal_crest_unlocked = active_unlocked
 		if is_instance_valid(medal_crest_canvas):

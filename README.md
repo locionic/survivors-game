@@ -1,6 +1,6 @@
 # Z-Survivor: Outbreak
 
-Z-Survivor: Outbreak (`v2.19.0`) is a 960x540 tactical zombie survival game built with Godot 4.3. It combines scavenging, stealth, building defense, close-quarters survival combat, and Day/Night hordes across 3 quarantined districts.
+Z-Survivor: Outbreak (`v2.20.0`) is a 960x540 tactical zombie survival game built with Godot 4.3. It combines scavenging, stealth, building defense, close-quarters survival combat, and Day/Night hordes across 3 quarantined districts.
 
 ## Core Loop
 

@@ -258,7 +258,11 @@ func _build_ui() -> void:
 	left_backdrop.offset_right = 222
 	left_backdrop.offset_bottom = 70
 	left_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left_backdrop.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.BORDER, 6, 1))
+	var left_bg_sb: StyleBoxFlat = UITheme.make_panel(UITheme.PANEL_BG, Color("#334155"), 6, 1)
+	left_bg_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+	left_bg_sb.shadow_size = 4
+	left_bg_sb.shadow_offset = Vector2(0, 2)
+	left_backdrop.add_theme_stylebox_override("panel", left_bg_sb)
 	root.add_child(left_backdrop)
 
 	_controls_hint_panel = PanelContainer.new()
@@ -359,7 +363,7 @@ func _build_ui() -> void:
 	stamina_lbl.text = GameData.t("STAMINA", "THỂ LỰC")
 	stamina_lbl.custom_minimum_size = Vector2(58, 0)
 	stamina_lbl.add_theme_font_size_override("font_size", 10)
-	stamina_lbl.add_theme_color_override("font_color", Color("#6EE7B7"))
+	stamina_lbl.add_theme_color_override("font_color", Color("#7DD3FC"))
 	if UITheme.bold_font():
 		stamina_lbl.add_theme_font_override("font", UITheme.bold_font())
 	stamina_hb.add_child(stamina_lbl)
@@ -370,20 +374,44 @@ func _build_ui() -> void:
 	stamina_bar.value = 100.0
 	stamina_bar.show_percentage = false
 	var stamina_fill := StyleBoxFlat.new()
-	stamina_fill.bg_color = Color("#10B981")
-	stamina_fill.border_color = Color("#6EE7B7", 0.85)
+	stamina_fill.bg_color = Color("#0EA5E9")
+	stamina_fill.border_color = Color("#BAE6FD", 0.90)
 	stamina_fill.border_width_top = 1
 	stamina_fill.set_corner_radius_all(3)
 	stamina_bar.add_theme_stylebox_override("fill", stamina_fill)
 	var stamina_track := StyleBoxFlat.new()
-	stamina_track.bg_color = Color("#071712")
-	stamina_track.border_color = Color("#059669")
+	stamina_track.bg_color = Color("#082F49")
+	stamina_track.border_color = Color("#38BDF8")
 	stamina_track.set_border_width_all(1)
 	stamina_track.set_corner_radius_all(3)
 	stamina_track.shadow_color = Color(0, 0, 0, 0.55)
 	stamina_track.shadow_size = 3
 	stamina_track.shadow_offset = Vector2(0, 2)
 	stamina_bar.add_theme_stylebox_override("background", stamina_track)
+	var stamina_top_hi := ColorRect.new()
+	stamina_top_hi.name = "StaminaTopHighlight"
+	stamina_top_hi.anchor_left = 0.0
+	stamina_top_hi.anchor_right = 1.0
+	stamina_top_hi.offset_left = 2.0
+	stamina_top_hi.offset_right = -2.0
+	stamina_top_hi.offset_top = 1.0
+	stamina_top_hi.offset_bottom = 2.0
+	stamina_top_hi.color = Color("#BAE6FD", 0.55)
+	stamina_top_hi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stamina_bar.add_child(stamina_top_hi)
+	for tick_frac: float in [0.25, 0.50, 0.75]:
+		var seg_tick := ColorRect.new()
+		seg_tick.anchor_left = tick_frac
+		seg_tick.anchor_right = tick_frac
+		seg_tick.anchor_top = 0.0
+		seg_tick.anchor_bottom = 1.0
+		seg_tick.offset_left = 0.0
+		seg_tick.offset_right = 1.0
+		seg_tick.offset_top = 1.0
+		seg_tick.offset_bottom = -1.0
+		seg_tick.color = Color("#082F49", 0.65)
+		seg_tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stamina_bar.add_child(seg_tick)
 	stamina_hb.add_child(stamina_bar)
 
 	_noise_hb = HBoxContainer.new()
@@ -1307,11 +1335,11 @@ func _build_ui() -> void:
 	perks_box.name = "PausePerksBox"
 	perks_box.custom_minimum_size = Vector2(348, 56)
 	var perks_sb := StyleBoxFlat.new()
-	perks_sb.bg_color = Color("#101B2E")
-	perks_sb.border_color = Color("#7DD3FC")
+	perks_sb.bg_color = Color("#0A111D")
+	perks_sb.border_color = Color("#38BDF8", 0.75)
 	perks_sb.set_border_width_all(2)
 	perks_sb.set_corner_radius_all(6)
-	perks_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.60)
+	perks_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.65)
 	perks_sb.shadow_size = 6
 	perks_sb.shadow_offset = Vector2(0, 2)
 	perks_sb.content_margin_left = 10
@@ -2328,9 +2356,11 @@ func update_combo(combo: int, time_left: float = 0.0) -> void:
 func update_stamina(cur: float, max_value: float) -> void:
 	stamina_bar.max_value = max_value
 	stamina_bar.value = cur
-	var style := stamina_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	var style: StyleBoxFlat = stamina_bar.get_theme_stylebox("fill") as StyleBoxFlat
 	if style:
-		style.bg_color = Color("#F59E0B") if cur < 25.0 else Color("#34D399")
+		var low_stam: bool = cur < 25.0
+		style.bg_color = Color("#F59E0B") if low_stam else Color("#0EA5E9")
+		style.border_color = Color("#FDE68A", 0.90) if low_stam else Color("#BAE6FD", 0.90)
 
 func update_survival_state(bleeding: bool, ammo: int, reserve: int, durability: float) -> void:
 	_last_bleeding = bleeding

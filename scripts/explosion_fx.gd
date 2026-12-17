@@ -9,6 +9,7 @@ var fx_radius: float = 120.0
 var fx_duration: float = 0.44
 var _age: float = 0.0
 var _tick_accum: float = 0.0
+var _redraw_accum: float = 0.0
 var _tick_damage: float = 0.0
 var _burn_dps: float = 0.0
 var _puffs: Array[Dictionary] = []
@@ -17,8 +18,21 @@ var _flames: Array[Dictionary] = []
 var _decoy_tex: Texture2D = null
 var _owner_scene: Node = null
 
-const MAX_ACTIVE_BLASTS: int = 8
-const MAX_ACTIVE_FIRE_ZONES: int = 8
+const MAX_ACTIVE_BLASTS: int = 6
+const MAX_ACTIVE_FIRE_ZONES: int = 6
+static var _unshaded_mat: CanvasItemMaterial = null
+
+static func _get_unshaded_material() -> CanvasItemMaterial:
+	if _unshaded_mat == null:
+		_unshaded_mat = CanvasItemMaterial.new()
+		_unshaded_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	return _unshaded_mat
+
+func _ready() -> void:
+	light_mask = 0
+	material = _get_unshaded_material()
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	queue_redraw()
 
 static func _target_layer(scene: Node, ground: bool) -> Node:
 	if not is_instance_valid(scene):
@@ -118,8 +132,8 @@ static func spawn_decoy_fx(scene: Node, world_pos: Vector2, duration: float = 4.
 
 func _init_blast_particles() -> void:
 	var low: bool = _is_low_fx()
-	var puff_count: int = 5 if low else 9
-	var spark_count: int = 8 if low else 16
+	var puff_count: int = 4 if low else 6
+	var spark_count: int = 6 if low else 10
 	_puffs.clear()
 	_sparks.clear()
 	# Central core puff + ring of billowing cloud puffs
@@ -156,7 +170,7 @@ func _init_blast_particles() -> void:
 
 func _init_fire_tongues() -> void:
 	var low: bool = _is_low_fx()
-	var count: int = 8 if low else 15
+	var count: int = 6 if low else 10
 	_flames.clear()
 	for i in range(count):
 		var a: float = (TAU / float(count)) * float(i) + randf_range(-0.25, 0.25)
@@ -190,7 +204,11 @@ func _process(delta: float) -> void:
 			_owner_scene.active_decoys.erase(self)
 		queue_free()
 		return
-	queue_redraw()
+	_redraw_accum += delta
+	var redraw_step: float = 0.033 if fx_mode == "blast" else 0.066
+	if _redraw_accum >= redraw_step:
+		_redraw_accum = 0.0
+		queue_redraw()
 
 func _apply_fire_zone_tick() -> void:
 	var tree: SceneTree = get_tree()

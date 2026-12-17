@@ -138,6 +138,7 @@ var _last_kills_locale: String = ""
 var _last_dash_key: String = ""
 var _last_noise_key: String = ""
 var _last_nav_sig: String = ""
+var _last_res_key: String = ""
 
 var joy_base: Control
 var joy_knob: ColorRect
@@ -223,6 +224,7 @@ func _reset_dirty_caches() -> void:
 	_last_dash_key = ""
 	_last_noise_key = ""
 	_last_nav_sig = ""
+	_last_res_key = ""
 
 func _current_input_mode() -> String:
 	var val: Variant = GameData.get("active_input_mode")
@@ -2450,12 +2452,19 @@ func _short_bim_name(bim_id: String) -> String:
 func update_survival_resources() -> void:
 	var food: int = int(GameData.run_materials.get("food_rations", 0))
 	var planks: int = int(GameData.run_materials.get("wood_planks", 0))
+	var tool_k: String = _prompt_key("tool", "E")
+	var heal_k: String = _prompt_key("heal", "Q")
+	var res_key: String = "%s|%d|%d|%d|%s|%d|%d|%s|%s" % [
+		GameData.locale, food, planks, GameData.run_gold,
+		GameData.equipped_bim, GameData.bim_charges, GameData.bandage_count, tool_k, heal_k
+	]
+	if res_key == _last_res_key:
+		return
+	_last_res_key = res_key
 	planks_lbl.text = GameData.t(
 		"FOOD %d • WOOD %d • SCRAP %d",
 		"ĐỒ ĂN %d • GỖ %d • PHẾ %d"
 	) % [food, planks, GameData.run_gold]
-	var tool_k: String = _prompt_key("tool", "E")
-	var heal_k: String = _prompt_key("heal", "Q")
 	_sync_quick_slot(tool_slot_panel, tool_k, "%s x%d" % [_short_bim_name(GameData.equipped_bim), GameData.bim_charges], UITheme.bim_icon_path(GameData.equipped_bim), _bim_slot_border_color(GameData.equipped_bim), GameData.bim_charges > 0)
 	_sync_quick_slot(heal_slot_panel, heal_k, GameData.t("BANDAGE x%d", "BĂNG x%d") % GameData.bandage_count, "res://assets/textures/medkit_food.png", UITheme.GREEN, GameData.bandage_count > 0)
 
@@ -2727,6 +2736,10 @@ func _make_quick_slot(key_hint: String, title: String, border_col: Color = UIThe
 func _sync_quick_slot(panel: PanelContainer, key_hint: String, caption: String, icon_path: String, border_col: Color, active_charges: bool) -> void:
 	if not is_instance_valid(panel):
 		return
+	var sig: String = "%s|%s|%s|%s|%d" % [key_hint, caption, icon_path, border_col.to_html(false), 1 if active_charges else 0]
+	if str(panel.get_meta("_slot_sig", "")) == sig:
+		return
+	panel.set_meta("_slot_sig", sig)
 	var key_lbl := panel.get_node_or_null("SlotRoot/KeyLabel") as Label
 	if is_instance_valid(key_lbl):
 		key_lbl.text = key_hint
@@ -2736,8 +2749,10 @@ func _sync_quick_slot(panel: PanelContainer, key_hint: String, caption: String, 
 		lbl.add_theme_color_override("font_color", UITheme.TEXT if active_charges else UITheme.MUTED)
 	var icon_rect := panel.get_node_or_null("SlotRoot/Icon") as TextureRect
 	if is_instance_valid(icon_rect):
-		if not icon_path.is_empty() and ResourceLoader.exists(icon_path):
-			icon_rect.texture = UITheme.cropped_icon_texture(load(icon_path) as Texture2D)
+		if str(panel.get_meta("_slot_icon_path", "")) != icon_path:
+			panel.set_meta("_slot_icon_path", icon_path)
+			if not icon_path.is_empty() and ResourceLoader.exists(icon_path):
+				icon_rect.texture = UITheme.cropped_icon_texture(load(icon_path) as Texture2D)
 		icon_rect.modulate = Color.WHITE if active_charges else Color(0.55, 0.58, 0.65, 0.72)
 	panel.add_theme_stylebox_override("panel", _weapon_slot_style(border_col, 2 if active_charges else 1))
 

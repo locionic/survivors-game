@@ -6675,6 +6675,8 @@ func _ready() -> void:
 	assert(get_tree().get_nodes_in_group("explosion_blasts").size() >= 1, "BimBomb detonation must spawn layered ExplosionFX blast")
 	assert(get_tree().get_nodes_in_group("active_fire_zones").size() >= 1, "Molotov detonation must spawn lightweight ExplosionFX fire zone")
 	for fz in get_tree().get_nodes_in_group("active_fire_zones"):
+		assert((fz as CanvasItem).light_mask == 0, "ExplosionFX fire zone must set light_mask=0 to avoid WebGL multi-light overdraw")
+		assert((fz as CanvasItem).material is CanvasItemMaterial and ((fz as CanvasItem).material as CanvasItemMaterial).light_mode == CanvasItemMaterial.LIGHT_MODE_UNSHADED, "ExplosionFX must use unshaded CanvasItemMaterial")
 		for ch_fz in fz.get_children():
 			assert(not (ch_fz is CPUParticles2D), "ExplosionFX fire zone must not spawn CPUParticles2D")
 	for fi_ft in range(12):

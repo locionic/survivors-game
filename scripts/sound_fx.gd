@@ -6,6 +6,7 @@ var is_muted: bool = false
 var bgm_volume: float = 0.80
 var sfx_volume: float = 0.90
 var _tab_hidden: bool = false
+var _web_hidden_poll_t: float = 0.0
 var _is_boss_bgm: bool = false
 var _sfx: Dictionary = {}
 var _sfx_variants: Dictionary = {}
@@ -291,9 +292,12 @@ func set_tab_hidden(hidden: bool) -> void:
 
 func _process(delta: float) -> void:
 	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
-		var hidden_now := bool(JavaScriptBridge.eval("try { Boolean(document.hidden); } catch(e) { false; }"))
-		if hidden_now != _tab_hidden:
-			set_tab_hidden(hidden_now)
+		_web_hidden_poll_t -= delta
+		if _web_hidden_poll_t <= 0.0:
+			_web_hidden_poll_t = 0.25
+			var hidden_now := bool(JavaScriptBridge.eval("try { Boolean(document.hidden); } catch(e) { false; }"))
+			if hidden_now != _tab_hidden:
+				set_tab_hidden(hidden_now)
 	if is_instance_valid(_rain_player) and _rain_player.stream != null and not is_muted:
 		_rain_player.volume_db = lerpf(_rain_player.volume_db, _scaled_sfx_db(_rain_target_db), clampf(delta * 3.0, 0.0, 1.0))
 	if is_instance_valid(_chopper_player) and _chopper_active and not is_muted:

@@ -21,9 +21,12 @@ var _blink_t: float = 0.0
 var _spin_angle: float = 0.0
 var _arc_h: float = 0.0
 var _sprite_tex: Texture2D = null
+var _redraw_t: float = 0.0
 
 func _ready() -> void:
 	z_index = 8
+	light_mask = 0
+	material = ExplosionFX._get_unshaded_material()
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	start_pos = global_position
 	var icon_path: String = UITheme.bim_icon_path(bim_type)
@@ -90,7 +93,12 @@ func _physics_process(delta: float) -> void:
 			_fuse -= delta
 			if _fuse <= 0.0:
 				_detonate()
-	queue_redraw()
+				return
+	_redraw_t += delta
+	var step: float = 0.033 if not _landed else 0.083
+	if _redraw_t >= step:
+		_redraw_t = 0.0
+		queue_redraw()
 
 func _draw() -> void:
 	var led_col: Color = Color("#FACC15")

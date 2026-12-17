@@ -1300,9 +1300,19 @@ const FIELD_MEDALS: Array[Dictionary] = [
 	{"id": "stomp_master", "title_en": "Boot Executioner", "title_vi": "Đao Phủ Ủng Thép", "desc_en": "Stomp 15 downed infected across all runs.", "desc_vi": "Giẫm hạ 15 xác sống ngã qua các lượt chơi.", "reward": 45, "color": "#38BDF8"}
 ]
 
+var _save_dirty: bool = false
+var _save_flush_timer: float = 0.0
+
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	load_save()
 	ensure_player_identity()
+
+func _process(delta: float) -> void:
+	if _save_dirty:
+		_save_flush_timer -= delta
+		if _save_flush_timer <= 0.0:
+			save_game(true)
 
 func sanitize_callsign(raw: String) -> String:
 	var upper := raw.strip_edges().to_upper()
@@ -1704,7 +1714,7 @@ func end_run(victory: bool) -> void:
 				"victory": victory,
 				"date": daily_seed_label,
 			})
-	save_game()
+	save_game(true)
 	emit_signal("gold_updated", total_gold, run_gold)
 	emit_signal("meta_scrap_updated", meta_scrap)
 	emit_signal("run_ended", victory)
@@ -2737,7 +2747,15 @@ func claim_npc_quest(npc_id: String) -> bool:
 			return true
 	return false
 
-func save_game() -> void:
+func save_game(force_now: bool = false) -> void:
+	# Debounce synchronous ConfigFile + localStorage writes during live combat to prevent WebGL blast stalls.
+	if not force_now and is_run_active and DisplayServer.get_name() != "headless":
+		_save_dirty = true
+		if _save_flush_timer <= 0.0:
+			_save_flush_timer = 3.0
+		return
+	_save_dirty = false
+	_save_flush_timer = 0.0
 	var cfg := ConfigFile.new()
 	cfg.set_value("meta", "locale", locale)
 	cfg.set_value("audio", "bgm_volume", bgm_volume)

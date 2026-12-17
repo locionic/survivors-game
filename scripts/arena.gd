@@ -71,6 +71,7 @@ var _hitstop_cd: float = 0.0
 var _hitstop_token: int = 0
 var _blood_frame_id: int = -1
 var _blood_frame_count: int = 0
+var _web_blur_poll_t: float = 0.0
 var _streetlamp_lights: Array[PointLight2D] = []
 var _light_clock: float = 0.0
 var _houses: Array[HouseBuilding] = []
@@ -2671,11 +2672,14 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
-		if bool(JavaScriptBridge.eval("try { Boolean(window.__zSurvivorBlurRequested); } catch(e) { false; }")):
-			JavaScriptBridge.eval("try { window.__zSurvivorBlurRequested = false; } catch(e) {}")
-			handle_focus_lost()
-			if get_tree().paused:
-				return
+		_web_blur_poll_t -= delta
+		if _web_blur_poll_t <= 0.0:
+			_web_blur_poll_t = 0.25
+			if bool(JavaScriptBridge.eval("try { Boolean(window.__zSurvivorBlurRequested); } catch(e) { false; }")):
+				JavaScriptBridge.eval("try { window.__zSurvivorBlurRequested = false; } catch(e) {}")
+				handle_focus_lost()
+				if get_tree().paused:
+					return
 	if _qa_visual_mode:
 		_qa_visual_state_timer -= delta
 		if _qa_visual_state_timer <= 0.0:
@@ -4162,7 +4166,8 @@ func trigger_boss_kill_cam(boss_pos: Vector2) -> void:
 	)
 
 func trigger_hitstop(duration: float = 0.028) -> void:
-	if DisplayServer.get_name() == "headless" or _boss_kill_cam_active:
+	# Skip Engine.time_scale drops on WebGL where timer-based time_scale changes hitch browser RAF pacing.
+	if DisplayServer.get_name() == "headless" or OS.has_feature("web") or _boss_kill_cam_active:
 		return
 	if _hitstop_cd > 0.0 or Engine.time_scale < 0.25:
 		return

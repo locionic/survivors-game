@@ -64,6 +64,10 @@ var _prev_step_sin: float = 0.0
 var _squash_scale: Vector2 = Vector2.ONE
 var _hit_lean_angle: float = 0.0
 var _hit_jitter_t: float = 0.0
+var _in_dot_tick: bool = false
+var _hit_flash_t: float = 0.0
+static var _dot_particle_frame_id: int = -1
+static var _dot_particle_frame_count: int = 0
 var _attack_telegraph_t: float = 0.0
 var _attack_lunge_t: float = 0.0
 var _shadow_node: Polygon2D
@@ -578,13 +582,19 @@ func _physics_process(delta: float) -> void:
 		_shove_buildup_t = maxf(0.0, _shove_buildup_t - delta)
 		if _shove_buildup_t <= 0.0:
 			_shove_buildup = 0
+	if _hit_flash_t > 0.0:
+		_hit_flash_t = maxf(0.0, _hit_flash_t - delta)
+		if is_instance_valid(sprite) and sprite.material is ShaderMaterial:
+			(sprite.material as ShaderMaterial).set_shader_parameter("flash", clampf(_hit_flash_t / 0.06, 0.0, 1.0))
 	if burn_timer > 0.0:
 		burn_timer = maxf(0.0, burn_timer - delta)
 		_burn_tick_t -= delta
 		if _burn_tick_t <= 0.0:
 			_burn_tick_t = 0.5
 			_spawn_dot_particle(Color("#FB923C"))
+			_in_dot_tick = true
 			take_damage(maxf(2.0, burn_dps * 0.5), global_position, false, 0.0, 99, true)
+			_in_dot_tick = false
 			if is_dead:
 				return
 	if bleed_timer > 0.0:
@@ -593,7 +603,9 @@ func _physics_process(delta: float) -> void:
 		if _bleed_tick_t <= 0.0:
 			_bleed_tick_t = 0.5
 			_spawn_dot_particle(Color("#DC2626"))
+			_in_dot_tick = true
 			take_damage(maxf(1.5, bleed_dps * 0.5), global_position, false, 0.0, 99, true)
+			_in_dot_tick = false
 			if is_dead:
 				return
 	if corrosive_timer > 0.0:
@@ -602,7 +614,9 @@ func _physics_process(delta: float) -> void:
 		if _corrosive_tick_t <= 0.0:
 			_corrosive_tick_t = 0.5
 			_spawn_dot_particle(Color("#84CC16"))
+			_in_dot_tick = true
 			take_damage(maxf(2.0, corrosive_dps * 0.5), global_position, false, 0.0, 99, true)
+			_in_dot_tick = false
 			if is_dead:
 				return
 	if emp_slow_timer > 0.0:
@@ -1254,8 +1268,15 @@ func apply_emp_slow(duration: float) -> void:
 	emp_slow_timer = maxf(emp_slow_timer, eff_dur)
 
 func _spawn_dot_particle(col: Color) -> void:
-	if not visible:
+	if not visible or GameData.low_fx_mode:
 		return
+	var cur_f: int = Engine.get_process_frames()
+	if cur_f != _dot_particle_frame_id:
+		_dot_particle_frame_id = cur_f
+		_dot_particle_frame_count = 0
+	if _dot_particle_frame_count >= 3:
+		return
+	_dot_particle_frame_count += 1
 	var scene := get_tree().current_scene if get_tree() else null
 	if not scene:
 		return
@@ -1711,7 +1732,7 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 			wake_sleeper(from_pos)
 		else:
 			enter_investigate(from_pos, 3, 6.0, false)
-	if is_crit or hp <= 0.0:
+	if (is_crit or hp <= 0.0) and not _in_dot_tick and not is_explosive:
 		var hit_arena: Node = get_tree().current_scene
 		if hit_arena and hit_arena.has_method("trigger_hitstop"):
 			hit_arena.trigger_hitstop(0.022)
@@ -1719,8 +1740,7 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 		if not (sprite.material is ShaderMaterial) or (sprite.material as ShaderMaterial).shader != _get_hit_shader():
 			_apply_silhouette_material()
 		(sprite.material as ShaderMaterial).set_shader_parameter("flash", 1.0)
-		var tw: Tween = create_tween()
-		tw.tween_method(func(v: float): if is_instance_valid(sprite) and sprite.material is ShaderMaterial: (sprite.material as ShaderMaterial).set_shader_parameter("flash", v), 1.0, 0.0, 0.06)
+		_hit_flash_t = 0.06
 	if GameData.damage_numbers_enabled:
 		FloatingText.spawn(global_position + Vector2(0, -14), str(int(round(amount))) + ("!" if is_crit else ""), UITheme.AMBER if is_crit else Color.WHITE, 16 if is_crit else 13)
 	_spawn_hit_sparks(from_pos, is_crit)

@@ -1937,7 +1937,7 @@ func _start_run() -> void:
 	_begin_wave(1)
 	if GameData.has_mutator("volatile_streets") and not GameData.is_daily_outbreak:
 		_spawn_mutator_vehicles()
-	if not _qa_visual_mode and DisplayServer.get_name() != "headless":
+	if not _qa_visual_mode and DisplayServer.get_name() != "headless" and GameData.best_wave > 0:
 		_spawn_opening_ambush()
 	if OS.has_feature("web") and _qa_visual_mode:
 		_apply_qa_visual_state()
@@ -2364,7 +2364,8 @@ func _begin_scavenge_phase(announce_survival: bool, survived_wave: int = 0) -> v
 	phase = "scavenge"
 	phase_time_left = _get_scavenge_duration()
 	wave_time_left = phase_time_left
-	spawn_timer = 5.0
+	var first_run_breather: bool = (GameData.current_wave == 1 and GameData.best_wave == 0)
+	spawn_timer = 10.0 if first_run_breather else 5.0
 	airdrop_timer = 11.0
 	surge_triggered = false
 	_set_phase_environment(false)
@@ -2375,7 +2376,7 @@ func _begin_scavenge_phase(announce_survival: bool, survived_wave: int = 0) -> v
 		var definition: Dictionary = _house_defs[randi() % _house_defs.size()]
 		_spawn_searchable_container(str(definition["theme"]), _container_name_for_theme(str(definition["theme"])), definition["pos"] + Vector2(randf_range(-52.0, 52.0), randf_range(-32.0, 28.0)))
 
-	if not _qa_visual_mode:
+	if not _qa_visual_mode and not first_run_breather:
 		for _i in range(2):
 			_spawn_zombie("runner", randf_range(360.0, 440.0))
 		if GameData.current_wave >= 2:
@@ -2876,7 +2877,8 @@ func _process(delta: float) -> void:
 								z.take_damage(6.0, sl_pos, false, 0.0, 99, true)
 						break
 
-	hud.update_clock(GameData.day_count, GameData.time_of_day, is_night)
+	var scav_secs: int = int(ceil(maxf(0.0, phase_time_left))) if (phase == "scavenge" and not is_night) else -1
+	hud.update_clock(GameData.day_count, GameData.time_of_day, is_night, scav_secs)
 	hud.update_kills(GameData.run_kills)
 	var can_stomp := player.get_stomp_target() != null
 	hud.update_dash(player.dash_cd, 0.65, can_stomp)

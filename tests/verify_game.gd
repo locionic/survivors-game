@@ -1124,6 +1124,82 @@ func _ready() -> void:
 	arena._complete_onboarding_step(1)
 	arena._complete_onboarding_step(2)
 	assert(not arena._onboarding_active, "Completing all 3 steps should finish onboarding")
+
+	# First-60s P0 checks: non-overlapping top-center stack, radio vs dash_lbl, scavenge countdown, onboarding planks & breather
+	GameData.best_wave = 0
+	arena._init_onboarding()
+	game_hud.show_event_banner("PERIMETER CHECK", UITheme.AMBER, 2.0)
+	game_hud.update_boss_bar(true, 200.0, 200.0, "alpha")
+	await get_tree().process_frame
+	var ob_rect: Rect2 = game_hud.onboarding_panel.get_global_rect()
+	var ev_rect: Rect2 = game_hud._event_banner_panel.get_global_rect()
+	var bs_rect: Rect2 = game_hud.boss_panel.get_global_rect()
+	assert(not ob_rect.intersects(bs_rect), "Boss bar must not overlap onboarding strip (ob=%s, boss=%s)" % [str(ob_rect), str(bs_rect)])
+	assert(not ob_rect.intersects(ev_rect), "Event banner must not overlap onboarding strip (ob=%s, ev=%s)" % [str(ob_rect), str(ev_rect)])
+	assert(not bs_rect.intersects(ev_rect), "Event banner must not overlap boss bar (boss=%s, ev=%s)" % [str(bs_rect), str(ev_rect)])
+	if is_instance_valid(game_hud._event_banner_tween) and game_hud._event_banner_tween.is_valid():
+		game_hud._event_banner_tween.kill()
+	game_hud._event_banner_panel.visible = false
+	game_hud.update_boss_bar(false, 0.0, 1.0)
+	game_hud.setup_onboarding(false)
+	assert(is_equal_approx(game_hud.boss_panel.offset_top, 48.0) and is_equal_approx(game_hud._event_banner_panel.offset_top, 48.0), "Top-center banners should reset to offset_top=48 once onboarding hides")
+
+	game_hud.show_radio_dispatch("VANGUARD-01", "Check radio clearance over stomp prompt.", UITheme.AMBER)
+	game_hud.update_dash(0.0, 0.65, true)
+	await get_tree().process_frame
+	assert(not game_hud._radio_panel.get_global_rect().intersects(game_hud.dash_lbl.get_global_rect()), "Radio panel must stay clear of dash/stomp prompt (radio=%s, dash=%s)" % [str(game_hud._radio_panel.get_global_rect()), str(game_hud.dash_lbl.get_global_rect())])
+	assert(game_hud._radio_panel.grow_vertical == Control.GROW_DIRECTION_BEGIN, "Radio panel should grow upward away from dash prompt")
+	if is_instance_valid(game_hud._radio_tween) and game_hud._radio_tween.is_valid():
+		game_hud._radio_tween.kill()
+	game_hud._radio_panel.visible = false
+
+	var saved_endless_ob: bool = GameData.endless_mode
+	GameData.endless_mode = false
+	GameData.locale = "en"
+	game_hud.update_clock(1, 8.0, false, 25)
+	assert("DAY 1 • 08:00 — SCAVENGE 25s" in game_hud.wave_lbl.text and not game_hud.timer_lbl.visible, "Day clock should show scavenge countdown seconds while hiding timer_lbl (got: %s)" % game_hud.wave_lbl.text)
+	GameData.locale = "vi"
+	game_hud.update_clock(1, 8.0, false, 25)
+	assert("NGÀY 1 • 08:00 — LỤC SOÁT 25s" in game_hud.wave_lbl.text and not game_hud.timer_lbl.visible, "VI day clock should show scavenge countdown seconds (got: %s)" % game_hud.wave_lbl.text)
+	await get_tree().process_frame
+	var clock_scav_rect: Rect2 = game_hud.wave_lbl.get_global_rect()
+	assert(clock_scav_rect.position.x > hud_hp_rect.end.x + 20.0 and clock_scav_rect.end.x < hud_aim_rect.position.x, "Scavenge countdown clock label must fit cleanly between left bars and right buttons (rect=%s)" % str(clock_scav_rect))
+	GameData.locale = "en"
+	GameData.endless_mode = saved_endless_ob
+
+	var saved_ob_run_active: bool = GameData.is_run_active
+	var saved_ob_daily: bool = GameData.is_daily_outbreak
+	var saved_ob_timber: int = int(GameData.camp_upgrades.get("reinforced_timber", 0))
+	var saved_ob_pending_planks: int = GameData.pending_start_planks
+	var saved_ob_wave: int = GameData.current_wave
+	var saved_ob_phase: String = arena.phase
+	var saved_ob_spawn_timer: float = arena.spawn_timer
+	GameData.camp_upgrades["reinforced_timber"] = 0
+	GameData.pending_start_planks = 0
+	GameData.best_wave = 0
+	GameData.configure_run_seed(false)
+	GameData.start_new_run()
+	assert(int(GameData.run_materials.get("wood_planks", 0)) == 3, "First-run onboarding (best_wave == 0, non-daily) must start with 3 wood planks (got %d)" % int(GameData.run_materials.get("wood_planks", 0)))
+	for z_ob in get_tree().get_nodes_in_group("zombies"):
+		if is_instance_valid(z_ob):
+			z_ob.remove_from_group("zombies")
+			z_ob.queue_free()
+	arena._begin_scavenge_phase(false)
+	assert(is_equal_approx(arena.spawn_timer, 10.0) and get_tree().get_nodes_in_group("zombies").is_empty(), "First-run Wave 1 scavenge must grant a 10s breather with no immediate runners (spawn_timer=%.1f, zombies=%d)" % [arena.spawn_timer, get_tree().get_nodes_in_group("zombies").size()])
+	GameData.configure_run_seed(true)
+	GameData.start_new_run()
+	assert(int(GameData.run_materials.get("wood_planks", 0)) == 0, "Daily Seed must not receive onboarding wood planks")
+	GameData.configure_run_seed(false)
+	GameData.best_wave = maxi(1, saved_best_wave)
+	arena._begin_scavenge_phase(false)
+	assert(is_equal_approx(arena.spawn_timer, 5.0), "Returning player (best_wave > 0) should keep standard 5s initial scavenge spawn_timer")
+	GameData.camp_upgrades["reinforced_timber"] = saved_ob_timber
+	GameData.pending_start_planks = saved_ob_pending_planks
+	GameData.is_daily_outbreak = saved_ob_daily
+	GameData.is_run_active = saved_ob_run_active
+	GameData.current_wave = saved_ob_wave
+	arena.phase = saved_ob_phase
+	arena.spawn_timer = saved_ob_spawn_timer
 	GameData.best_wave = saved_best_wave
 
 	game_hud.update_hp(20.0, 100.0)

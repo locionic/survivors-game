@@ -927,10 +927,11 @@ func _build_ui() -> void:
 	_radio_panel = PanelContainer.new()
 	_radio_panel.visible = false
 	_radio_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_radio_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_radio_panel.offset_left = -264
 	_radio_panel.offset_right = 264
-	_radio_panel.offset_top = -134
-	_radio_panel.offset_bottom = -84
+	_radio_panel.offset_top = -150
+	_radio_panel.offset_bottom = -100
 	_radio_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PANEL_BG, UITheme.AMBER, 6, 1))
 	_radio_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_radio_panel)
@@ -1795,21 +1796,23 @@ func update_phase(phase: String, wave_num: int, time_left: float) -> void:
 			timer_lbl.text = GameData.t("SECURE AREA", "GIỮ AN TOÀN")
 			timer_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 
-func update_clock(day: int, hour_float: float, is_night: bool) -> void:
+func update_clock(day: int, hour_float: float, is_night: bool, scavenge_secs: int = -1) -> void:
 	var h: int = int(floorf(hour_float)) % 24
 	var m: int = int(floorf((hour_float - floorf(hour_float)) * 60.0)) % 60
 	if is_instance_valid(timer_lbl) and timer_lbl.visible:
 		timer_lbl.visible = false
 	if (not is_night) and (not GameData.endless_mode) and is_instance_valid(night_cond_lbl) and night_cond_lbl.visible:
 		night_cond_lbl.visible = false
-	var clock_key: String = "%s|%d|%d|%02d:%02d|%d|%s" % [
+	var show_scav_secs: int = scavenge_secs if (not is_night and not GameData.endless_mode and scavenge_secs >= 0) else -1
+	var clock_key: String = "%s|%d|%d|%02d:%02d|%d|%s|%d" % [
 		GameData.locale,
 		1 if GameData.endless_mode else 0,
 		GameData.current_wave if GameData.endless_mode else day,
 		h,
 		m,
 		1 if is_night else 0,
-		_last_night_cond
+		_last_night_cond,
+		show_scav_secs
 	]
 	if clock_key == _last_clock_key:
 		return
@@ -1821,6 +1824,9 @@ func update_clock(day: int, hour_float: float, is_night: bool) -> void:
 	if is_night:
 		wave_lbl.text = GameData.t("NIGHT %d • %02d:%02d — SURVIVE UNTIL 06:00", "ĐÊM %d • %02d:%02d — SỐNG TỚI 06:00") % [day, h, m]
 		wave_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
+	elif show_scav_secs >= 0:
+		wave_lbl.text = GameData.t("DAY %d • %02d:%02d — SCAVENGE %ds", "NGÀY %d • %02d:%02d — LỤC SOÁT %ds") % [day, h, m, show_scav_secs]
+		wave_lbl.add_theme_color_override("font_color", UITheme.AMBER)
 	else:
 		wave_lbl.text = GameData.t("DAY %d • %02d:%02d — SCAVENGE", "NGÀY %d • %02d:%02d — LỤC SOÁT") % [day, h, m]
 		wave_lbl.add_theme_color_override("font_color", UITheme.AMBER)
@@ -1864,10 +1870,27 @@ func update_wave_overtime(wave_num: int) -> void:
 	timer_lbl.text = GameData.t("DEFEAT THE BOSS!", "HẠ GỤC TRÙM!")
 	timer_lbl.add_theme_color_override("font_color", UITheme.CRIMSON)
 
+func _sync_top_center_stack() -> void:
+	var ob_vis: bool = is_instance_valid(onboarding_panel) and onboarding_panel.visible
+	var ob_bottom: float = onboarding_panel.offset_bottom if ob_vis else 0.0
+	if is_instance_valid(boss_panel):
+		var boss_top: float = (ob_bottom + 6.0) if ob_vis else 48.0
+		boss_panel.offset_top = boss_top
+		boss_panel.offset_bottom = boss_top + 34.0
+	if is_instance_valid(_event_banner_panel):
+		var ev_top: float = 48.0
+		if ob_vis:
+			ev_top = maxf(ev_top, ob_bottom + 6.0)
+		if is_instance_valid(boss_panel) and boss_panel.visible:
+			ev_top = maxf(ev_top, boss_panel.offset_bottom + 6.0)
+		_event_banner_panel.offset_top = ev_top
+		_event_banner_panel.offset_bottom = ev_top + 30.0
+
 func update_boss_bar(active: bool, cur: float, max_hp: float, boss_kind: String = "") -> void:
 	if not boss_panel:
 		return
 	boss_panel.visible = active
+	_sync_top_center_stack()
 	if active:
 		boss_bar.max_value = max_hp
 		boss_bar.value = cur
@@ -1941,12 +1964,14 @@ func show_event_banner(message: String, accent: Color = UITheme.AMBER, duration:
 	_event_banner_lbl.add_theme_color_override("font_color", accent)
 	_event_banner_panel.modulate.a = 1.0
 	_event_banner_panel.visible = true
+	_sync_top_center_stack()
 	_event_banner_tween = create_tween()
 	_event_banner_tween.tween_interval(maxf(0.5, duration))
 	_event_banner_tween.tween_property(_event_banner_panel, "modulate:a", 0.0, 0.5)
 	_event_banner_tween.tween_callback(func():
 		if is_instance_valid(_event_banner_panel):
 			_event_banner_panel.visible = false
+		_sync_top_center_stack()
 	)
 
 func show_streak_callout(title: String, bonus_scrap: int = 0) -> void:
@@ -1981,10 +2006,10 @@ func show_medal_toast(medal_title: String, reward_scrap: int) -> void:
 		"[MEDAL] %s  (+%d META SCRAP)",
 		"[HUY CHƯƠNG] %s  (+%d PHẾ TRẠI)"
 	) % [medal_title, reward_scrap]
-	var stack_busy: bool = (is_instance_valid(_streak_panel) and _streak_panel.visible) \
-		or (is_instance_valid(boss_panel) and boss_panel.visible) \
-		or (is_instance_valid(_event_banner_panel) and _event_banner_panel.visible)
-	var base_y: float = 118.0 if stack_busy else 84.0
+	var base_y: float = 84.0
+	for stack_panel: PanelContainer in [onboarding_panel, boss_panel, _event_banner_panel, _streak_panel]:
+		if is_instance_valid(stack_panel) and stack_panel.visible:
+			base_y = maxf(base_y, stack_panel.offset_bottom + 6.0)
 	if is_instance_valid(_bounty_toast_panel) and _bounty_toast_panel.visible:
 		base_y = maxf(base_y, _bounty_toast_panel.offset_bottom + 6.0)
 	_medal_toast_panel.modulate.a = 1.0
@@ -2042,10 +2067,10 @@ func show_bounty_completed_toast(title: String, reward_run: int, reward_meta: in
 		"[BOUNTY] %s  (+%d SCRAP, +%d META)",
 		"[NHIỆM VỤ] %s  (+%d PHẾ, +%d PHẾ TRẠI)"
 	) % [title, reward_run, reward_meta]
-	var stack_busy: bool = (is_instance_valid(_streak_panel) and _streak_panel.visible) \
-		or (is_instance_valid(boss_panel) and boss_panel.visible) \
-		or (is_instance_valid(_event_banner_panel) and _event_banner_panel.visible)
-	var base_y: float = 118.0 if stack_busy else 84.0
+	var base_y: float = 84.0
+	for stack_panel: PanelContainer in [onboarding_panel, boss_panel, _event_banner_panel, _streak_panel]:
+		if is_instance_valid(stack_panel) and stack_panel.visible:
+			base_y = maxf(base_y, stack_panel.offset_bottom + 6.0)
 	if is_instance_valid(_medal_toast_panel) and _medal_toast_panel.visible:
 		base_y = maxf(base_y, _medal_toast_panel.offset_bottom + 6.0)
 	_bounty_toast_panel.modulate.a = 1.0
@@ -2299,6 +2324,7 @@ func setup_onboarding(active: bool) -> void:
 			pill.visible = true
 			pill.modulate = Color.WHITE
 	_refresh_onboarding_labels()
+	_sync_top_center_stack()
 
 func complete_onboarding_step(step_idx: int) -> void:
 	if step_idx < 0 or step_idx >= 3 or _onboarding_done[step_idx]:
@@ -2318,6 +2344,7 @@ func complete_onboarding_step(step_idx: int) -> void:
 				_onboarding_active = false
 				if is_instance_valid(onboarding_panel):
 					onboarding_panel.visible = false
+				_sync_top_center_stack()
 		)
 
 func _refresh_onboarding_labels() -> void:

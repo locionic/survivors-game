@@ -1488,9 +1488,10 @@ func start_new_run() -> void:
 	current_wave = 1
 	scavenged_crates = 0
 	scavenged_levels = 0
+	var onboarding_planks: int = 3 if (best_wave == 0 and not is_daily_outbreak) else 0
 	run_materials = {
 		"gun_parts": 0, "gunpowder": 0, "med_chemicals": 0, "food_rations": 2,
-		"wood_planks": pending_start_planks + get_active_safehouse_rank("reinforced_timber")
+		"wood_planks": onboarding_planks + pending_start_planks + get_active_safehouse_rank("reinforced_timber")
 	}
 	ammo_reserve = {"9mm": 0, "shells": 0, "rifle": 0, "bolts": 0, "heavy": 0}
 	bandage_count = 1

@@ -88,8 +88,12 @@ var _holster_base_scale: Vector2 = Vector2.ONE
 var _split_rig_active: bool = false
 var _split_legs_sprite: Sprite2D = null
 var _split_upper_sprite: Sprite2D = null
+var _split_melee_sprite: Sprite2D = null
+var _split_melee_wid: String = ""
 var _split_stance_textures: Dictionary = {}
 var _split_muzzle_offsets: Dictionary = {}
+var _split_melee_hand_idle: Array[Vector2] = []
+var _split_melee_hand_action: Array[Vector2] = []
 var _split_leg_phase: float = 1.0
 var _split_draw_pop: float = 0.0
 var _adrenaline_timer: float = 0.0
@@ -412,11 +416,16 @@ func _setup_split_rig(op_id: String) -> void:
 		_split_rig_active = false
 		_split_stance_textures.clear()
 		_split_muzzle_offsets.clear()
+		_split_melee_hand_idle.clear()
+		_split_melee_hand_action.clear()
+		_split_melee_wid = ""
 		_split_current_stance = ""
 		if is_instance_valid(_split_legs_sprite):
 			_split_legs_sprite.visible = false
 		if is_instance_valid(_split_upper_sprite):
 			_split_upper_sprite.visible = false
+		if is_instance_valid(_split_melee_sprite):
+			_split_melee_sprite.visible = false
 		if is_instance_valid(sprite):
 			sprite.visible = true
 		return
@@ -430,6 +439,9 @@ func _setup_split_rig(op_id: String) -> void:
 	var stances_dict: Dictionary = meta.get("stances", {})
 	_split_stance_textures.clear()
 	_split_muzzle_offsets.clear()
+	_split_melee_hand_idle.clear()
+	_split_melee_hand_action.clear()
+	_split_melee_wid = ""
 	for st_key in stances_dict.keys():
 		var st_entry: Dictionary = stances_dict[st_key]
 		var st_sheet := str(st_entry.get("sheet", ""))
@@ -441,6 +453,13 @@ func _setup_split_rig(op_id: String) -> void:
 			if pt is Array and pt.size() >= 2:
 				vec_muzzles.append(Vector2(float(pt[0]), float(pt[1])))
 		_split_muzzle_offsets[str(st_key)] = vec_muzzles
+		if str(st_key) == "melee":
+			for pt_i in st_entry.get("hand_offsets_idle", []):
+				if pt_i is Array and pt_i.size() >= 2:
+					_split_melee_hand_idle.append(Vector2(float(pt_i[0]), float(pt_i[1])))
+			for pt_a in st_entry.get("hand_offsets_action", []):
+				if pt_a is Array and pt_a.size() >= 2:
+					_split_melee_hand_action.append(Vector2(float(pt_a[0]), float(pt_a[1])))
 
 	if _split_stance_textures.is_empty():
 		_split_rig_active = false
@@ -474,6 +493,16 @@ func _setup_split_rig(op_id: String) -> void:
 	_split_upper_sprite.position = SPLIT_RIG_BASE_POS
 	_split_upper_sprite.modulate = Color.WHITE
 	_split_upper_sprite.visible = true
+
+	if not is_instance_valid(_split_melee_sprite):
+		_split_melee_sprite = Sprite2D.new()
+		_split_melee_sprite.name = "SplitRigMeleeWeapon"
+		_split_melee_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_split_melee_sprite.z_index = 2
+		parent_node.add_child(_split_melee_sprite)
+	_split_melee_sprite.visible = false
+	_split_melee_wid = ""
+
 	_split_current_stance = ""
 	_split_leg_phase = 1.0
 	_split_rig_active = true
@@ -557,6 +586,33 @@ func _update_split_rig(delta: float, moving: bool, spd: float, backpedaling: boo
 	var cur_mod := _split_legs_sprite.modulate.lerp(target_tint, clampf(12.0 * delta, 0.0, 1.0))
 	_split_legs_sprite.modulate = cur_mod
 	_split_upper_sprite.modulate = cur_mod
+
+	# 3. Real per-weapon melee sprite anchored to the 3D-projected right fist with live swing sweep
+	if is_instance_valid(_split_melee_sprite):
+		if active_melee:
+			if _split_melee_wid != active_wid or _split_melee_sprite.texture == null:
+				_split_melee_wid = active_wid
+				var mw: Dictionary = GameData.WEAPONS.get(active_wid, {}) as Dictionary
+				var mtex_path: String = str(mw.get("texture", ""))
+				_split_melee_sprite.texture = (load(mtex_path) as Texture2D) if ResourceLoader.exists(mtex_path) else null
+			var hand_pt: Vector2 = Vector2(_aim_direction.x * 8.0, _aim_direction.y * 5.0 - 2.0)
+			if action_row == 1 and angle_col < _split_melee_hand_action.size():
+				hand_pt = _split_melee_hand_action[angle_col]
+			elif angle_col < _split_melee_hand_idle.size():
+				hand_pt = _split_melee_hand_idle[angle_col]
+			_split_melee_sprite.position = _split_upper_sprite.position + hand_pt * _split_upper_sprite.scale
+			var aim_left: bool = _aim_left_facing
+			_split_melee_sprite.flip_v = aim_left
+			_split_melee_sprite.offset = Vector2(20.5, 20.5) if aim_left else Vector2(20.5, -20.5)
+			var guard_rot: float = (_aim_direction.angle() - (PI * 0.25) + 0.55) if aim_left else (_aim_direction.angle() + (PI * 0.25) - 0.55)
+			_split_melee_sprite.rotation = guard_rot + _melee_swing_offset
+			var melee_sc: float = 0.62 if active_wid == "fire_axe" else (0.54 if active_wid == "machete" else (0.38 if active_wid == "knife" else 0.48))
+			_split_melee_sprite.scale = Vector2(melee_sc, melee_sc) * pop_scale
+			_split_melee_sprite.z_index = 0 if (_aim_direction.y < -0.45 and action_row == 0) else 2
+			_split_melee_sprite.modulate = cur_mod
+			_split_melee_sprite.visible = (_split_melee_sprite.texture != null)
+		else:
+			_split_melee_sprite.visible = false
 
 func _apply_survivor_spriteframes(sp: AnimatedSprite2D, op: Dictionary) -> void:
 	var sprite_id := str(op.get("sprite_id", ""))

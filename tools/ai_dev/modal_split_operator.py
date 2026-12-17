@@ -550,19 +550,19 @@ def build_weapon_and_arms(parent, stance_name):
         build_arm("L", sh_L, elb_L, hand_L)
 
     else:  # melee
-        # Tactical baton / combat blade held in right hand, ready guard stance (frame 0) -> slash (frame 1)
-        weapon_root.location = (-0.26, -0.30, 0.94)
-        add_cyl("melee_handle", weapon_root, (0.0, 0.0, 0.0), 0.042, 0.22, MATS["gun_dark"], rot=(math.radians(65), 0, math.radians(-18)))
-        add_rounded_box("melee_guard", weapon_root, (0.02, -0.10, 0.04), (0.14, 0.05, 0.06), MATS["gun_accent"], bevel_w=0.01)
-        add_rounded_box("melee_blade", weapon_root, (0.05, -0.34, 0.14), (0.06, 0.48, 0.10), MATS["blade"], rot=(math.radians(22), 0, math.radians(-12)), bevel_w=0.015)
-        muzzle.location = (0.08, -0.56, 0.22)
-
-        hand_R = Vector((-0.26, -0.30, 0.94))
-        hand_L = Vector((0.24, -0.24, 0.92))
-        elb_R = Vector((-0.34, -0.10, 0.92))
+        # Unarmed melee combat guard (frame 0) -> torso-driven slash follow-through (frame 1).
+        # The equipped per-weapon 2D pixel sprite (baton/knife/machete/fire_axe) attaches in-engine
+        # at the 3D-projected right hand_grip coordinate so every melee weapon looks distinct & anchored.
+        hand_R = Vector((-0.27, -0.22, 0.98))
+        hand_L = Vector((0.24, -0.26, 0.96))
+        elb_R = Vector((-0.34, 0.02, 0.94))
         elb_L = Vector((0.30, -0.06, 0.93))
         build_arm("R", sh_R, elb_R, hand_R)
         build_arm("L", sh_L, elb_L, hand_L)
+
+        weapon_root.parent = arms_holder
+        weapon_root.location = hand_R
+        muzzle.location = (0.02, -0.26, 0.14)
 
     return weapon_root, arms_holder, muzzle
 
@@ -650,6 +650,8 @@ else:
     base_arms_rot = arms_holder.rotation_euler.copy()
 
     muzzle_pixels = []
+    hand_pixels_idle = []
+    hand_pixels_action = []
     for angle_idx in range(16):
         godot_deg = angle_idx * 22.5
         yaw_deg = 90.0 - godot_deg
@@ -665,11 +667,11 @@ else:
                 arms_holder.rotation_euler = base_arms_rot
             else:
                 if stance == "melee":
-                    upper_root.rotation_euler = Euler((math.radians(8.0), 0.0, math.radians(38.0)), "XYZ")
-                    weapon_root.location = Vector((0.20, -0.40, 0.90))
-                    weapon_root.rotation_euler = Euler((math.radians(-18.0), math.radians(24.0), math.radians(78.0)), "XYZ")
-                    arms_holder.location = Vector((0.06, -0.06, -0.02))
-                    arms_holder.rotation_euler = Euler((0.0, 0.0, math.radians(22.0)), "XYZ")
+                    upper_root.rotation_euler = Euler((math.radians(8.0), 0.0, math.radians(32.0)), "XYZ")
+                    weapon_root.location = base_wpn_loc
+                    weapon_root.rotation_euler = base_wpn_rot
+                    arms_holder.location = Vector((0.04, -0.06, -0.02))
+                    arms_holder.rotation_euler = Euler((math.radians(-6.0), 0.0, math.radians(38.0)), "XYZ")
                 else:
                     kick = 0.09 if stance in ("long_gun", "heavy") else 0.06
                     upper_root.rotation_euler = Euler((math.radians(-5.0), 0.0, 0.0), "XYZ")
@@ -685,11 +687,22 @@ else:
                 px_x = round(co_ndc.x * 64.0 - 32.0, 2)
                 px_y = round((1.0 - co_ndc.y) * 64.0 - 32.0, 2)
                 muzzle_pixels.append([px_x, px_y])
+            if stance == "melee":
+                co_hand = world_to_camera_view(scene, cam_obj, weapon_root.matrix_world.translation)
+                hx = round(co_hand.x * 64.0 - 32.0, 2)
+                hy = round((1.0 - co_hand.y) * 64.0 - 32.0, 2)
+                if act_f == 0:
+                    hand_pixels_idle.append([hx, hy])
+                else:
+                    hand_pixels_action.append([hx, hy])
 
             scene.render.filepath = os.path.join(out_dir, f"upper_{stance}_{angle_idx:02d}_{act_f}.png")
             bpy.ops.render.render(write_still=True)
 
     meta_out["muzzle_offsets"] = muzzle_pixels
+    if stance == "melee":
+        meta_out["hand_offsets_idle"] = hand_pixels_idle
+        meta_out["hand_offsets_action"] = hand_pixels_action
     with open(os.path.join(out_dir, f"meta_{stance}.json"), "w", encoding="utf-8") as mf:
         json.dump(meta_out, mf)
 
@@ -768,13 +781,17 @@ def render_split_part(spec: Dict[str, Any], mode: str, stance: str = "long_gun",
             buf = io.BytesIO()
             sheet.save(buf, format="PNG")
             meta = json.loads((render_out / f"meta_{stance}.json").read_text(encoding="utf-8"))
-            return {
+            ret = {
                 "operator": spec["id"],
                 "mode": "upper",
                 "stance": stance,
                 "sheet_png": buf.getvalue(),
                 "muzzle_offsets": meta["muzzle_offsets"],
             }
+            if "hand_offsets_idle" in meta:
+                ret["hand_offsets_idle"] = meta["hand_offsets_idle"]
+                ret["hand_offsets_action"] = meta["hand_offsets_action"]
+            return ret
 
 
 def _audit_operator_sheet(legs_img, upper_long_gun_img) -> Dict[str, Any]:
@@ -836,7 +853,7 @@ def _load_sector7_tiles():
 
 
 @app.local_entrypoint()
-def main(operator: str = "swat", install: bool = True) -> None:
+def main(operator: str = "swat", install: bool = True, only_stance: str = "") -> None:
     from PIL import Image, ImageDraw, ImageFont
 
     if operator == "all":
@@ -846,13 +863,20 @@ def main(operator: str = "swat", install: bool = True) -> None:
     else:
         raise ValueError(f"Unknown operator '{operator}'. Choose from: ['all'] + {list(OPERATOR_SPECS.keys())}")
 
-    stances = ["pistol", "long_gun", "heavy", "melee"]
+    all_stances = ["pistol", "long_gun", "heavy", "melee"]
+    if only_stance:
+        if only_stance not in all_stances:
+            raise ValueError(f"Unknown stance '{only_stance}'. Choose from: {all_stances}")
+        stances = [only_stance]
+    else:
+        stances = all_stances
 
-    # Launch all Blender CPU jobs (5 per operator -> 20 in parallel for --operator all)
+    # Launch Blender CPU jobs in parallel
     handles = []
     for op in op_list:
         sp = OPERATOR_SPECS[op]
-        handles.append(render_split_part.spawn(sp, "legs", "legs", 64))
+        if not only_stance:
+            handles.append(render_split_part.spawn(sp, "legs", "legs", 64))
         for st in stances:
             handles.append(render_split_part.spawn(sp, "upper", st, 64))
     all_results = [h.get() for h in handles]
@@ -883,16 +907,20 @@ def main(operator: str = "swat", install: bool = True) -> None:
         out_dir = Path(f"tools/ai_dev/out/modal_split_{op}")
         out_dir.mkdir(parents=True, exist_ok=True)
 
-        meta: Dict[str, Any] = {
-            "operator": op,
-            "sprite_id": spec["sprite_id"],
-            "shader": "blender_3band_toon_cavity_ao",
-            "cell_size": 64,
-            "angles": 16,
-            "angle_step_deg": 22.5,
-            "leg_dirs": ["right", "down", "left", "up"],
-            "stances": {},
-        }
+        meta_fname = f"rig_{op}_meta.json"
+        if only_stance and (install_dir / meta_fname).is_file():
+            meta = json.loads((install_dir / meta_fname).read_text(encoding="utf-8"))
+        else:
+            meta = {
+                "operator": op,
+                "sprite_id": spec["sprite_id"],
+                "shader": "blender_3band_toon_cavity_ao",
+                "cell_size": 64,
+                "angles": 16,
+                "angle_step_deg": 22.5,
+                "leg_dirs": ["right", "down", "left", "up"],
+                "stances": {},
+            }
 
         legs_img = None
         upper_imgs: Dict[str, Image.Image] = {}
@@ -911,16 +939,23 @@ def main(operator: str = "swat", install: bool = True) -> None:
                 if install:
                     (install_dir / fname).write_bytes(res["sheet_png"])
                 upper_imgs[st] = Image.open(io.BytesIO(res["sheet_png"])).convert("RGBA")
-                meta["stances"][st] = {
+                st_meta: Dict[str, Any] = {
                     "sheet": f"res://assets/textures/custom/{fname}",
                     "muzzle_offsets": res["muzzle_offsets"],
                 }
+                if "hand_offsets_idle" in res:
+                    st_meta["hand_offsets_idle"] = res["hand_offsets_idle"]
+                    st_meta["hand_offsets_action"] = res["hand_offsets_action"]
+                meta["stances"][st] = st_meta
 
-        meta_fname = f"rig_{op}_meta.json"
         meta_text = json.dumps(meta, indent=2)
         (out_dir / meta_fname).write_text(meta_text, encoding="utf-8")
         if install:
             (install_dir / meta_fname).write_text(meta_text, encoding="utf-8")
+
+        if only_stance:
+            print(f"[modal_split_operator] DONE partial operator={op} stance={only_stance} (installed={install})")
+            continue
 
         qa = _audit_operator_sheet(legs_img, upper_imgs["long_gun"])
         summary_rows.append((op, legs_img, upper_imgs["long_gun"], qa))

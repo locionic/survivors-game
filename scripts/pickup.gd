@@ -92,40 +92,36 @@ func _apply_visual() -> void:
 			var s := target_dim / max_dim
 			sprite.scale = Vector2(s, s)
 		"material":
-			sprite.texture = load("res://assets/textures/tactical_gun.png")
-			sprite.scale = Vector2(0.5, 0.5)
+			sprite.texture = load("res://assets/textures/icon_ammo_dmg.png")
+			sprite.scale = Vector2(0.36, 0.36)
 		"gear":
 			var texture_path := "medkit_food.png"
 			match gear_item.get("stat", ""):
-				"armor":
+				"armor", "composite_armor":
 					texture_path = "riot_shield.png"
 				"hp":
 					texture_path = "medkit_food.png"
-				"lifesteal":
+				"lifesteal", "stamina", "hazmat_filter":
 					texture_path = "bio_vial.png"
 				"magnet":
 					texture_path = "super_magnet.png"
 				"damage", "fire_rate", "crit":
-					texture_path = "tactical_gun.png"
+					texture_path = "icon_ammo_dmg.png"
 				"speed":
-					texture_path = "food_burger.png"
+					texture_path = "icon_boot.png"
 			sprite.texture = load("res://assets/textures/" + texture_path)
-			sprite.scale = Vector2(0.55, 0.55)
+			sprite.scale = Vector2(0.45, 0.45)
 		"bim":
-			var throwable_texture: String = "molotov.png" if bim_id == "molotov" else ("firecracker.png" if bim_id == "firecracker" else "frag_grenade.png")
-			sprite.texture = load("res://assets/textures/" + throwable_texture)
-			if bim_id == "cryo_grenade":
-				sprite.modulate = Color("#22D3EE")
-			elif bim_id == "emp_mine":
-				sprite.modulate = Color("#A855F7")
-			sprite.scale = Vector2(0.6, 0.6)
+			var b_path: String = UITheme.bim_icon_path(bim_id)
+			sprite.texture = load(b_path) if ResourceLoader.exists(b_path) else load("res://assets/textures/frag_grenade.png")
+			sprite.scale = Vector2(0.45, 0.45)
 		"antibiotics":
 			sprite.texture = load("res://assets/textures/medkit_food.png")
 			sprite.modulate = Color("#38BDF8")
 			sprite.scale = Vector2(0.55, 0.55)
 		"ammo":
-			sprite.texture = load("res://assets/textures/tactical_gun.png")
-			sprite.scale = Vector2(0.5, 0.5)
+			sprite.texture = load("res://assets/textures/icon_ammo_dmg.png")
+			sprite.scale = Vector2(0.38, 0.38)
 		"bandage":
 			sprite.texture = load("res://assets/textures/medkit_food.png")
 			sprite.scale = Vector2(0.5, 0.5)

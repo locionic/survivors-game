@@ -6626,6 +6626,41 @@ func _ready() -> void:
 	var s24_stam_fill: StyleBoxFlat = arena.hud.stamina_bar.get_theme_stylebox("fill") as StyleBoxFlat
 	assert(s24_stam_fill != null and s24_stam_fill.bg_color.is_equal_approx(Color("#0EA5E9")), "Sprint #24: Stamina bar must use distinct #0EA5E9 cyan fill above 25%")
 
+	# Melee sprite rig + HUD hotbar + Shop icon polish verification
+	assert(arena.player._split_melee_hand_idle.size() == 16 and arena.player._split_melee_hand_action.size() == 16, "Split-Rig melee meta must load 16 idle and 16 action hand offsets")
+	var saved_melee_eq: Array = GameData.equipped_weapons.duplicate(true)
+	GameData.equipped_weapons = [{"id": "baton", "tier": 1}, {"id": "shotgun", "tier": 1}]
+	arena.player._rebuild_weapon_rig(GameData.equipped_weapons)
+	arena.player.select_weapon_slot(0)
+	arena.player._animate_body(0.016, Vector2.ZERO)
+	assert(is_instance_valid(arena.player._split_melee_sprite) and arena.player._split_melee_sprite.visible and arena.player._split_melee_sprite.texture != null, "Equipped melee must display real per-weapon sprite on Split-Rig")
+	var baton_tex_path: String = arena.player._split_melee_sprite.texture.resource_path
+	GameData.equipped_weapons = [{"id": "fire_axe", "tier": 2}, {"id": "shotgun", "tier": 1}]
+	arena.player._rebuild_weapon_rig(GameData.equipped_weapons)
+	arena.player.select_weapon_slot(0)
+	arena.player._animate_body(0.016, Vector2.ZERO)
+	assert(arena.player._split_melee_sprite.texture != null and arena.player._split_melee_sprite.texture.resource_path != baton_tex_path, "Swapping baton to fire_axe must update _split_melee_sprite texture")
+	arena.player.select_weapon_slot(1)
+	arena.player._animate_body(0.016, Vector2.ZERO)
+	assert(not arena.player._split_melee_sprite.visible, "Switching to firearm slot must hide _split_melee_sprite")
+	arena.hud.update_guns(GameData.equipped_weapons)
+	arena.hud.update_survival_resources()
+	await get_tree().process_frame
+	var s0_w: Dictionary = arena.hud.weapon_slot_widgets[0]
+	var s0_icon: TextureRect = s0_w["icon"] as TextureRect
+	var s0_tier: Label = s0_w["tier"] as Label
+	var s0_dur: ProgressBar = s0_w["durability"] as ProgressBar
+	assert(s0_icon.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "HUD weapon slot icon must use TEXTURE_FILTER_NEAREST")
+	assert(not s0_tier.get_global_rect().intersects(s0_dur.get_global_rect()), "Slot 1 MELEE label must not overlap durability bar (tier=%s, dur=%s)" % [str(s0_tier.get_global_rect()), str(s0_dur.get_global_rect())])
+	var tool_ic: TextureRect = arena.hud.tool_slot_panel.get_node_or_null("SlotRoot/Icon") as TextureRect
+	var heal_ic: TextureRect = arena.hud.heal_slot_panel.get_node_or_null("SlotRoot/Icon") as TextureRect
+	assert(is_instance_valid(tool_ic) and tool_ic.texture != null and is_instance_valid(heal_ic) and heal_ic.texture != null, "Quick slots E TOOL and Q HEAL must display pixel icons")
+	assert(UITheme.bim_icon_path("cryo_grenade").ends_with("icon_cryo_canister.png") and UITheme.bim_icon_path("emp_mine").ends_with("icon_emp_mine.png"), "Cryo Canister and EMP Mine must map to dedicated icons")
+	assert(arena.wave_shop._perk_icon_path({"icon_hint": "boot"}).ends_with("icon_boot.png"), "Boot perks must use icon_boot.png instead of burger")
+	assert(arena.wave_shop._gear_icon_path({"stat": "speed"}).ends_with("icon_boot.png") and arena.wave_shop._gear_icon_path({"stat": "damage"}).ends_with("icon_ammo_dmg.png"), "Speed & Damage gear must use dedicated boot & ammo icons")
+	GameData.equipped_weapons = saved_melee_eq
+	arena.player._rebuild_weapon_rig(GameData.equipped_weapons)
+
 	arena.spawn_boss_slam_vfx(Vector2(0.0, 60.0), 120.0, Color("#22D3EE"), true)
 	arena.spawn_blood_decal(Vector2.ZERO, Vector2.RIGHT)
 	assert(not arena._boss_craters.is_empty() and not arena._blood_decals.is_empty(), "Craters and blood decals should exist prior to cleanup")

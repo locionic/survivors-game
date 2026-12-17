@@ -566,6 +566,7 @@ func _build_draft_cards() -> void:
 			content.add_child(badge)
 		var icon := TextureRect.new()
 		icon.custom_minimum_size = Vector2(64, 64)
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -576,12 +577,12 @@ func _build_draft_cards() -> void:
 			var perk: Dictionary = choice["data"]
 			var p_icon := _perk_icon_path(perk)
 			if ResourceLoader.exists(p_icon):
-				icon.texture = load(p_icon)
+				icon.texture = UITheme.cropped_icon_texture(load(p_icon) as Texture2D)
 			title = GameData.t(str(perk["name_en"]), str(perk["name_vi"]))
 			description = GameData.t(str(perk["desc_en"]), str(perk["desc_vi"]))
 			accent = Color("#C084FC")
 		elif choice["type"] == "scrap":
-			icon.texture = load("res://assets/textures/coin.png")
+			icon.texture = UITheme.cropped_icon_texture(load("res://assets/textures/coin.png") as Texture2D)
 			title = GameData.t("Field Salvage", "Phế Liệu")
 			description = GameData.t("+20 Scrap", "+20 Phế Liệu")
 			accent = UITheme.AMBER
@@ -589,7 +590,7 @@ func _build_draft_cards() -> void:
 			var weapon_data: Dictionary = GameData.WEAPONS[choice["id"]]
 			var texture_path: String = weapon_data["texture"]
 			if ResourceLoader.exists(texture_path):
-				icon.texture = load(texture_path)
+				icon.texture = UITheme.cropped_icon_texture(load(texture_path) as Texture2D)
 			var weapon_name := GameData.t(weapon_data["name_en"], weapon_data["name_vi"])
 			title = "%s T%d" % [weapon_name, int(choice["tier"])]
 			description = GameData.t("Merge a matching tier or fill an open slot.", "Ghép cùng cấp hoặc thêm vào ô trống.")
@@ -598,7 +599,7 @@ func _build_draft_cards() -> void:
 			var item: Dictionary = choice["data"]
 			var icon_path := _gear_icon_path(item)
 			if ResourceLoader.exists(icon_path):
-				icon.texture = load(icon_path)
+				icon.texture = UITheme.cropped_icon_texture(load(icon_path) as Texture2D)
 			title = GameData.t(item["name_en"], item["name_vi"])
 			description = GameData.t(item["desc_en"], item["desc_vi"])
 		content.add_child(icon)
@@ -666,7 +667,7 @@ func _perk_icon_path(perk: Dictionary) -> String:
 	var filename := "bio_vial.png"
 	match str(perk.get("icon_hint", "")):
 		"gun":
-			filename = "tactical_gun.png"
+			filename = "icon_ammo_dmg.png"
 		"shield":
 			filename = "riot_shield.png"
 		"bomb":
@@ -676,7 +677,7 @@ func _perk_icon_path(perk: Dictionary) -> String:
 		"magnet":
 			filename = "super_magnet.png"
 		"boot":
-			filename = "food_burger.png"
+			filename = "icon_boot.png"
 		"medkit":
 			filename = "medkit_food.png"
 		_:
@@ -697,9 +698,9 @@ func _gear_icon_path(item: Dictionary) -> String:
 		"magnet":
 			filename = "super_magnet.png"
 		"damage", "fire_rate", "crit":
-			filename = "tactical_gun.png"
+			filename = "icon_ammo_dmg.png"
 		"speed":
-			filename = "food_burger.png"
+			filename = "icon_boot.png"
 	return "res://assets/textures/" + filename
 
 func _roll_offers(respect_locks: bool = true) -> void:
@@ -820,7 +821,7 @@ func _make_framed_icon(tex: Texture2D, accent: Color, box_size: Vector2) -> Pane
 
 	var icon := TextureRect.new()
 	icon.set_anchors_preset(Control.PRESET_FULL_RECT)
-	icon.texture = tex
+	icon.texture = UITheme.cropped_icon_texture(tex)
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -993,7 +994,7 @@ func _refresh() -> void:
 		elif offer["type"] == "bim":
 			var bid: String = str(offer["id"])
 			var b: Dictionary = GameData.BIMS.get(bid, GameData.BIMS["molotov"]) as Dictionary
-			var b_icon: String = "res://assets/textures/" + ("molotov.png" if bid == "molotov" else ("firecracker.png" if bid == "firecracker" else "frag_grenade.png"))
+			var b_icon: String = UITheme.bim_icon_path(bid)
 			offer_tex = load(b_icon) if ResourceLoader.exists(b_icon) else null
 			name_lbl.text = "%s (+1 MAX)" % GameData.t(b["name_en"], b["name_vi"])
 			var bim_col: Color = Color("#A855F7") if bid == "emp_mine" else (Color("#22D3EE") if bid == "cryo_grenade" else UITheme.CRIMSON)

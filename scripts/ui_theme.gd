@@ -27,6 +27,49 @@ static var _radial_light: Texture2D = null
 static var _cone_light: Texture2D = null
 static var _codec_portraits: Dictionary = {}
 static var _lit_textures: Dictionary = {}
+static var _cropped_icons: Dictionary = {}
+
+static func bim_icon_path(bim_id: String) -> String:
+	match bim_id:
+		"molotov":
+			return "res://assets/textures/molotov.png"
+		"firecracker":
+			return "res://assets/textures/firecracker.png"
+		"cryo_grenade":
+			return "res://assets/textures/icon_cryo_canister.png"
+		"emp_mine":
+			return "res://assets/textures/icon_emp_mine.png"
+		_:
+			return "res://assets/textures/frag_grenade.png"
+
+static func cropped_icon_texture(tex: Texture2D, pad: int = 2) -> Texture2D:
+	if tex == null:
+		return null
+	var key: String = "%s|%d" % [tex.resource_path, pad]
+	if not tex.resource_path.is_empty() and _cropped_icons.has(key):
+		return _cropped_icons[key] as Texture2D
+	var img: Image = tex.get_image()
+	if img == null or img.is_empty():
+		return tex
+	if img.is_compressed():
+		img.decompress()
+	var used: Rect2i = img.get_used_rect()
+	if not used.has_area():
+		return tex
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	var x0: int = maxi(0, used.position.x - pad)
+	var y0: int = maxi(0, used.position.y - pad)
+	var x1: int = mini(w, used.end.x + pad)
+	var y1: int = mini(h, used.end.y + pad)
+	var region := Rect2(float(x0), float(y0), float(maxi(1, x1 - x0)), float(maxi(1, y1 - y0)))
+	var atlas := AtlasTexture.new()
+	atlas.atlas = tex
+	atlas.region = region
+	atlas.filter_clip = true
+	if not tex.resource_path.is_empty():
+		_cropped_icons[key] = atlas
+	return atlas
 
 static func resolve_codec_portrait_id(speaker_or_id: String) -> String:
 	var key := speaker_or_id.strip_edges().to_lower()

@@ -496,6 +496,7 @@ func _build_ui() -> void:
 
 	radio_objective_icon = TextureRect.new()
 	radio_objective_icon.custom_minimum_size = Vector2(18, 18)
+	radio_objective_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	radio_objective_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	radio_objective_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	objective_row.add_child(radio_objective_icon)
@@ -762,10 +763,11 @@ func _build_ui() -> void:
 
 		var weapon_icon := TextureRect.new()
 		weapon_icon.set_anchors_preset(Control.PRESET_FULL_RECT)
-		weapon_icon.offset_left = 12
+		weapon_icon.offset_left = 10
 		weapon_icon.offset_top = 4
-		weapon_icon.offset_right = -5
-		weapon_icon.offset_bottom = -12
+		weapon_icon.offset_right = -6
+		weapon_icon.offset_bottom = -18 if slot_idx == 0 else -16
+		weapon_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		weapon_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		weapon_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		weapon_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -780,20 +782,39 @@ func _build_ui() -> void:
 
 		var index_lbl := Label.new()
 		index_lbl.text = str(slot_idx + 1)
-		index_lbl.position = Vector2(3, 0)
+		index_lbl.position = Vector2(4, 0)
 		index_lbl.add_theme_font_size_override("font_size", 10)
 		index_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+		if UITheme.bold_font():
+			index_lbl.add_theme_font_override("font", UITheme.bold_font())
 		index_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot_root.add_child(index_lbl)
 
+		var rank_lbl := Label.new()
+		rank_lbl.name = "TierBadge"
+		rank_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		rank_lbl.offset_left = -24
+		rank_lbl.offset_top = 0
+		rank_lbl.offset_right = -3
+		rank_lbl.offset_bottom = 12
+		rank_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		rank_lbl.add_theme_font_size_override("font_size", 9)
+		rank_lbl.add_theme_color_override("font_color", UITheme.MUTED)
+		if UITheme.bold_font():
+			rank_lbl.add_theme_font_override("font", UITheme.bold_font())
+		rank_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot_root.add_child(rank_lbl)
+
 		var tier_lbl := Label.new()
-		tier_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-		tier_lbl.offset_left = -54
-		tier_lbl.offset_top = -14
-		tier_lbl.offset_right = -2
-		tier_lbl.offset_bottom = -1
-		tier_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		tier_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		tier_lbl.offset_left = 2
+		tier_lbl.offset_right = -3
+		tier_lbl.offset_top = -18 if slot_idx == 0 else -15
+		tier_lbl.offset_bottom = -6 if slot_idx == 0 else -2
+		tier_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if slot_idx == 0 else HORIZONTAL_ALIGNMENT_RIGHT
 		tier_lbl.add_theme_font_size_override("font_size", 9)
+		if UITheme.bold_font():
+			tier_lbl.add_theme_font_override("font", UITheme.bold_font())
 		tier_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot_root.add_child(tier_lbl)
 
@@ -810,8 +831,8 @@ func _build_ui() -> void:
 		var durability_bar: ProgressBar = ProgressBar.new() if slot_idx == 0 else null
 		if is_instance_valid(durability_bar):
 			durability_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-			durability_bar.offset_left = 5
-			durability_bar.offset_right = -5
+			durability_bar.offset_left = 4
+			durability_bar.offset_right = -4
 			durability_bar.offset_top = -5
 			durability_bar.offset_bottom = -2
 			durability_bar.max_value = 100.0
@@ -839,7 +860,7 @@ func _build_ui() -> void:
 
 		weapon_slot_widgets.append({
 			"panel": slot_panel, "icon": weapon_icon, "overlay": cooldown_overlay,
-			"index": index_lbl, "tier": tier_lbl, "empty": empty_lbl, "durability": durability_bar
+			"index": index_lbl, "rank": rank_lbl, "tier": tier_lbl, "empty": empty_lbl, "durability": durability_bar
 		})
 		slot_panel.gui_input.connect(func(event: InputEvent):
 			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -847,12 +868,12 @@ func _build_ui() -> void:
 				slot_panel.accept_event()
 		)
 
-	tool_slot_panel = _make_quick_slot(GameData.t("E  TOOL", "E  NÉM"), Color("#D97706"))
-	heal_slot_panel = _make_quick_slot(GameData.t("Q  HEAL", "Q  HỒI"), UITheme.GREEN)
+	tool_slot_panel = _make_quick_slot("E", GameData.t("TOOL", "NÉM"), Color("#D97706"), UITheme.bim_icon_path(GameData.equipped_bim))
+	heal_slot_panel = _make_quick_slot("Q", GameData.t("BANDAGE", "BĂNG"), UITheme.GREEN, "res://assets/textures/medkit_food.png")
 	gun_slots_box.add_child(tool_slot_panel)
 	gun_slots_box.add_child(heal_slot_panel)
-	tool_slot_lbl = tool_slot_panel.get_node("Label") as Label
-	heal_slot_lbl = heal_slot_panel.get_node("Label") as Label
+	tool_slot_lbl = tool_slot_panel.get_node("SlotRoot/Label") as Label
+	heal_slot_lbl = heal_slot_panel.get_node("SlotRoot/Label") as Label
 	tool_slot_panel.gui_input.connect(func(event: InputEvent):
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			emit_signal("tool_pressed")
@@ -2435,14 +2456,8 @@ func update_survival_resources() -> void:
 	) % [food, planks, GameData.run_gold]
 	var tool_k: String = _prompt_key("tool", "E")
 	var heal_k: String = _prompt_key("heal", "Q")
-	tool_slot_lbl.text = GameData.t("%s  TOOL\n%s x%d", "%s  NÉM\n%s x%d") % [
-		tool_k,
-		_short_bim_name(GameData.equipped_bim),
-		GameData.bim_charges
-	]
-	if is_instance_valid(tool_slot_panel):
-		tool_slot_panel.add_theme_stylebox_override("panel", _weapon_slot_style(_bim_slot_border_color(GameData.equipped_bim), 2 if GameData.bim_charges > 0 else 1))
-	heal_slot_lbl.text = GameData.t("%s  HEAL\nBANDAGE x%d", "%s  HỒI\nBĂNG x%d") % [heal_k, GameData.bandage_count]
+	_sync_quick_slot(tool_slot_panel, tool_k, "%s x%d" % [_short_bim_name(GameData.equipped_bim), GameData.bim_charges], UITheme.bim_icon_path(GameData.equipped_bim), _bim_slot_border_color(GameData.equipped_bim), GameData.bim_charges > 0)
+	_sync_quick_slot(heal_slot_panel, heal_k, GameData.t("BANDAGE x%d", "BĂNG x%d") % GameData.bandage_count, "res://assets/textures/medkit_food.png", UITheme.GREEN, GameData.bandage_count > 0)
 
 func update_rescue_objective(display_name: String, accent: Color = UITheme.AMBER) -> void:
 	rescue_panel.visible = not display_name.is_empty()
@@ -2651,24 +2666,80 @@ func update_radio_objective() -> void:
 		var icon_path: String = icon_paths.get(npc["id"], "res://assets/textures/loot_crate.png")
 		radio_objective_icon.texture = load(icon_path) if ResourceLoader.exists(icon_path) else null
 
-func _make_quick_slot(title: String, border_col: Color = UITheme.BORDER) -> PanelContainer:
+func _make_quick_slot(key_hint: String, title: String, border_col: Color = UITheme.BORDER, icon_path: String = "") -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(82, 54)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.add_theme_stylebox_override("panel", _weapon_slot_style(border_col))
+
+	var slot_root := Control.new()
+	slot_root.name = "SlotRoot"
+	slot_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	slot_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(slot_root)
+
+	var key_lbl := Label.new()
+	key_lbl.name = "KeyLabel"
+	key_lbl.text = key_hint
+	key_lbl.position = Vector2(4, 0)
+	key_lbl.add_theme_font_size_override("font_size", 10)
+	key_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+	if UITheme.bold_font():
+		key_lbl.add_theme_font_override("font", UITheme.bold_font())
+	key_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot_root.add_child(key_lbl)
+
+	var icon_rect := TextureRect.new()
+	icon_rect.name = "Icon"
+	icon_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	icon_rect.offset_left = 18
+	icon_rect.offset_top = 3
+	icon_rect.offset_right = -18
+	icon_rect.offset_bottom = -17
+	icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not icon_path.is_empty() and ResourceLoader.exists(icon_path):
+		icon_rect.texture = UITheme.cropped_icon_texture(load(icon_path) as Texture2D)
+	slot_root.add_child(icon_rect)
+
 	var label := Label.new()
 	label.name = "Label"
+	label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	label.offset_left = 2
+	label.offset_right = -2
+	label.offset_top = -16
+	label.offset_bottom = -1
 	label.text = title
 	label.clip_text = true
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 11)
+	label.add_theme_font_size_override("font_size", 9)
 	label.add_theme_color_override("font_color", UITheme.TEXT)
 	if UITheme.bold_font():
 		label.add_theme_font_override("font", UITheme.bold_font())
-	panel.add_child(label)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot_root.add_child(label)
 	return panel
+
+func _sync_quick_slot(panel: PanelContainer, key_hint: String, caption: String, icon_path: String, border_col: Color, active_charges: bool) -> void:
+	if not is_instance_valid(panel):
+		return
+	var key_lbl := panel.get_node_or_null("SlotRoot/KeyLabel") as Label
+	if is_instance_valid(key_lbl):
+		key_lbl.text = key_hint
+	var lbl := panel.get_node_or_null("SlotRoot/Label") as Label
+	if is_instance_valid(lbl):
+		lbl.text = caption
+		lbl.add_theme_color_override("font_color", UITheme.TEXT if active_charges else UITheme.MUTED)
+	var icon_rect := panel.get_node_or_null("SlotRoot/Icon") as TextureRect
+	if is_instance_valid(icon_rect):
+		if not icon_path.is_empty() and ResourceLoader.exists(icon_path):
+			icon_rect.texture = UITheme.cropped_icon_texture(load(icon_path) as Texture2D)
+		icon_rect.modulate = Color.WHITE if active_charges else Color(0.55, 0.58, 0.65, 0.72)
+	panel.add_theme_stylebox_override("panel", _weapon_slot_style(border_col, 2 if active_charges else 1))
 
 func _weapon_slot_style(border: Color, border_width: int = 1) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -2698,15 +2769,14 @@ func update_bim(bim_id: String, charges: int, max_charges: int) -> void:
 		return
 	var tool_k: String = _prompt_key("tool", "E")
 	var bname: String = _short_bim_name(bim_id)
-	tool_slot_lbl.text = GameData.t("%s  TOOL\n%s %d/%d", "%s  NÉM\n%s %d/%d") % [tool_k, bname, charges, max_charges]
-	if is_instance_valid(tool_slot_panel):
-		tool_slot_panel.add_theme_stylebox_override("panel", _weapon_slot_style(_bim_slot_border_color(bim_id), 2 if charges > 0 else 1))
+	_sync_quick_slot(tool_slot_panel, tool_k, "%s %d/%d" % [bname, charges, max_charges], UITheme.bim_icon_path(bim_id), _bim_slot_border_color(bim_id), charges > 0)
 
 func update_guns(weapons: Array) -> void:
 	for i in range(weapon_slot_widgets.size()):
 		var widget: Dictionary = weapon_slot_widgets[i]
 		var has_weapon: bool = i < weapons.size() and not weapons[i].is_empty()
 		var icon: TextureRect = widget["icon"]
+		var rank_lbl: Label = widget.get("rank") as Label
 		var tier_lbl: Label = widget["tier"]
 		var empty_lbl: Label = widget["empty"]
 		var overlay: ColorRect = widget["overlay"]
@@ -2717,8 +2787,14 @@ func update_guns(weapons: Array) -> void:
 			var tier: int = int(weapon.get("tier", 1))
 			var weapon_data: Dictionary = GameData.WEAPONS[weapon_id] as Dictionary
 			var is_active_slot: bool = (i == active_weapon_slot)
-			var border: Color = Color("#F59E0B") if is_active_slot else UITheme.TIER_COLORS[clampi(tier - 1, 0, UITheme.TIER_COLORS.size() - 1)]
-			icon.texture = load(weapon_data["texture"]) if ResourceLoader.exists(weapon_data["texture"]) else null
+			var tier_col: Color = UITheme.TIER_COLORS[clampi(tier - 1, 0, UITheme.TIER_COLORS.size() - 1)]
+			var border: Color = Color("#F59E0B") if is_active_slot else tier_col
+			var raw_tex: Texture2D = (load(weapon_data["texture"]) as Texture2D) if ResourceLoader.exists(weapon_data["texture"]) else null
+			icon.texture = UITheme.cropped_icon_texture(raw_tex)
+			if is_instance_valid(rank_lbl):
+				rank_lbl.text = "T%d" % tier
+				rank_lbl.add_theme_color_override("font_color", tier_col)
+				rank_lbl.visible = true
 			tier_lbl.text = GameData.t("MELEE", "CẬN CHIẾN") if str(weapon_data.get("mode", "")) == "melee" else GameData.t("GUN", "SÚNG")
 			tier_lbl.add_theme_color_override("font_color", border)
 			tier_lbl.visible = true
@@ -2727,6 +2803,8 @@ func update_guns(weapons: Array) -> void:
 		else:
 			var is_active_empty: bool = (i == active_weapon_slot)
 			icon.texture = null
+			if is_instance_valid(rank_lbl):
+				rank_lbl.visible = false
 			tier_lbl.visible = false
 			empty_lbl.visible = true
 			(widget["panel"] as PanelContainer).add_theme_stylebox_override("panel", _weapon_slot_style(Color("#F59E0B") if is_active_empty else UITheme.BORDER, 2 if is_active_empty else 1))

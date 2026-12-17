@@ -212,6 +212,7 @@ func _ready() -> void:
 	add_child(hud)
 	hud.add_to_group("game_hud")
 	_build_fog_of_war()
+	ExplosionFX.ensure_textures()
 	_on_perf_settings_changed()
 
 	wave_shop = WaveShop.new()

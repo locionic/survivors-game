@@ -105,6 +105,13 @@ var _reactive_cd: float = 0.0
 var _reactive_speed_timer: float = 0.0
 var _cryo_chill_timer: float = 0.0
 var _cryo_chill_last_emitted: float = -1.0
+var _panic_scan_t: float = 0.0
+var _cached_nearby_standing: int = 0
+var _cached_grab_count: int = 0
+var _cached_boss_near: bool = false
+var _cached_in_safehouse: bool = false
+var _last_emitted_panic: float = -1.0
+var _last_emitted_pulse: float = -1.0
 var _gamepad_aim_active: bool = false
 var _last_stick_aim: Vector2 = Vector2.RIGHT
 var _split_current_stance: String = ""
@@ -218,40 +225,49 @@ func _update_panic(delta: float) -> void:
 		_heartbeat_dub_pending = false
 		_heartbeat_dub_t = 0.0
 		_heartbeat_pulse = move_toward(_heartbeat_pulse, 0.0, 4.5 * delta)
-		emit_signal("panic_changed", panic_level, _heartbeat_pulse)
+		if absf(panic_level - _last_emitted_panic) >= 0.01 or absf(_heartbeat_pulse - _last_emitted_pulse) >= 0.02:
+			_last_emitted_panic = panic_level
+			_last_emitted_pulse = _heartbeat_pulse
+			emit_signal("panic_changed", panic_level, _heartbeat_pulse)
 		return
-	var nearby_standing := 0
-	var grab_count := 0
-	var boss_near := false
-	var tree := get_tree()
-	if tree:
-		for z in tree.get_nodes_in_group("zombies"):
-			if not is_instance_valid(z) or bool(z.get("is_dead")) or bool(z.get("is_knocked_down")) or bool(z.get("is_sleeper")):
-				continue
-			if bool(z.get("is_grabbing")):
-				grab_count += 1
-			var d := global_position.distance_to((z as Node2D).global_position)
-			if d <= 155.0:
-				nearby_standing += 1
-			if bool(z.get("is_boss")) and d <= 240.0:
-				boss_near = true
+	_panic_scan_t -= delta
+	if _panic_scan_t <= 0.0:
+		_panic_scan_t = 0.10
+		var nearby_standing := 0
+		var grab_count := 0
+		var boss_near := false
+		var tree := get_tree()
+		if tree:
+			for z in tree.get_nodes_in_group("zombies"):
+				if not is_instance_valid(z) or bool(z.get("is_dead")) or bool(z.get("is_knocked_down")) or bool(z.get("is_sleeper")):
+					continue
+				if bool(z.get("is_grabbing")):
+					grab_count += 1
+				var d_sq: float = global_position.distance_squared_to((z as Node2D).global_position)
+				if d_sq <= 155.0 * 155.0:
+					nearby_standing += 1
+				if bool(z.get("is_boss")) and d_sq <= 240.0 * 240.0:
+					boss_near = true
+			var in_sh := false
+			for h in tree.get_nodes_in_group("houses"):
+				if is_instance_valid(h) and h.has_method("is_safehouse") and h.is_safehouse() and h.has_method("is_player_inside") and h.is_player_inside():
+					in_sh = true
+					break
+			_cached_in_safehouse = in_sh
+		_cached_nearby_standing = nearby_standing
+		_cached_grab_count = grab_count
+		_cached_boss_near = boss_near
 	var target_panic := clampf(
-		maxf(0.0, float(nearby_standing - 1)) * 0.18 + float(grab_count) * 0.48 + (0.35 if boss_near else 0.0) + _panic_spike,
+		maxf(0.0, float(_cached_nearby_standing - 1)) * 0.18 + float(_cached_grab_count) * 0.48 + (0.35 if _cached_boss_near else 0.0) + _panic_spike,
 		0.0,
 		1.0
 	)
 	_panic_spike = move_toward(_panic_spike, 0.0, 0.35 * delta)
-	var in_safehouse := false
-	if tree:
-		for h in tree.get_nodes_in_group("houses"):
-			if is_instance_valid(h) and h.has_method("is_safehouse") and h.is_safehouse() and h.has_method("is_player_inside") and h.is_player_inside():
-				in_safehouse = true
-				break
 	if target_panic > panic_level:
 		var rise_rate := 1.6 * (0.80 if GameData.selected_operator == "swat" else 1.0)
 		panic_level = move_toward(panic_level, target_panic, rise_rate * delta)
 	else:
-		var decay_rate := 0.38 if in_safehouse else 0.22
+		var decay_rate := 0.38 if _cached_in_safehouse else 0.22
 		panic_level = move_toward(panic_level, target_panic, decay_rate * delta)
 	if panic_level >= 0.30:
 		var beat_interval := lerpf(0.83, 0.41, clampf((panic_level - 0.30) / 0.70, 0.0, 1.0))
@@ -273,7 +289,10 @@ func _update_panic(delta: float) -> void:
 		_heartbeat_dub_pending = false
 		_heartbeat_dub_t = 0.0
 	_heartbeat_pulse = move_toward(_heartbeat_pulse, 0.0, 4.5 * delta)
-	emit_signal("panic_changed", panic_level, _heartbeat_pulse)
+	if absf(panic_level - _last_emitted_panic) >= 0.01 or absf(_heartbeat_pulse - _last_emitted_pulse) >= 0.02:
+		_last_emitted_panic = panic_level
+		_last_emitted_pulse = _heartbeat_pulse
+		emit_signal("panic_changed", panic_level, _heartbeat_pulse)
 
 func get_flashlight_target_scale() -> float:
 	var is_night := GameData.is_night_time()
@@ -1005,7 +1024,7 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("dash"):
 		trigger_shove()
 
-	var grab_count: int = _get_grabbing_zombie_count()
+	var grab_count: int = _cached_grab_count
 	var blackout_slow: float = 1.0
 	if not GameData.is_daily_outbreak and GameData.has_mutator("cryo_blackout"):
 		var cur_scene: Node = get_tree().current_scene
@@ -1097,13 +1116,9 @@ func _draw() -> void:
 		draw_rect(Rect2(-18, -32, 36, 5), Color("#0F172A"))
 		draw_rect(Rect2(-17, -31, 34.0 * pct, 3), UITheme.AMBER)
 
-func _process_bim_regen(delta: float) -> void:
-	if GameData.bim_charges < GameData.bim_max_charges:
-		_bim_regen_t += delta
-		if _bim_regen_t >= 3.8:
-			_bim_regen_t = 0.0
-			GameData.bim_charges += 1
-			GameData.emit_signal("bim_updated", GameData.equipped_bim, GameData.bim_charges, GameData.bim_max_charges)
+func _process_bim_regen(_delta: float) -> void:
+	# Throwables are finite consumables replenished via Workbench crafting, crates, Wave Shop, and Kuro dispatches.
+	pass
 
 func throw_bim(aim_world_pos: Vector2 = Vector2.INF) -> void:
 	if GameData.bim_charges <= 0 or hp <= 0.0:
@@ -1345,7 +1360,10 @@ func _animate_body(delta: float, move_vec: Vector2) -> void:
 	var target_tint := Color(0.76, 0.84, 0.94, 0.88) if stealth_active else _base_sprite_modulate
 	if _cryo_chill_timer > 0.0:
 		target_tint = Color(0.74, 0.94, 1.0, 0.88 if stealth_active else 1.0)
-	sprite.modulate = sprite.modulate.lerp(target_tint, clampf(12.0 * delta, 0.0, 1.0))
+	if _hurt_anim_t > 0.0:
+		var flash_f: float = clampf(_hurt_anim_t / 0.14, 0.0, 1.0)
+		target_tint = target_tint.lerp(Color(2.2, 0.85, 0.85, target_tint.a), flash_f)
+	sprite.modulate = sprite.modulate.lerp(target_tint, clampf(22.0 * delta, 0.0, 1.0))
 
 	var hop := 0.0
 	var breath := 0.0
@@ -2554,30 +2572,14 @@ func take_damage(amount: float, can_bleed: bool = true) -> void:
 	emit_signal("hp_changed", hp, max_hp)
 	_hurt_anim_t = 0.18
 	_squash_scale = Vector2(1.14, 0.86)
-	var flash_targets: Array[CanvasItem] = []
+	# Tint-based hit flash avoids lazy WebGL GLSL shader compilation & per-hit Tween stalls.
 	if _split_rig_active:
 		if is_instance_valid(_split_legs_sprite):
-			flash_targets.append(_split_legs_sprite)
+			_split_legs_sprite.modulate = Color(2.2, 0.85, 0.85, 1.0)
 		if is_instance_valid(_split_upper_sprite):
-			flash_targets.append(_split_upper_sprite)
+			_split_upper_sprite.modulate = Color(2.2, 0.85, 0.85, 1.0)
 	elif is_instance_valid(sprite):
-		flash_targets.append(sprite)
-	if not flash_targets.is_empty():
-		if _hit_shader == null:
-			_hit_shader = Shader.new()
-			_hit_shader.code = HIT_FLASH_CODE
-		for target in flash_targets:
-			if not (target.material is ShaderMaterial) or (target.material as ShaderMaterial).shader != _hit_shader:
-				var sm := ShaderMaterial.new()
-				sm.shader = _hit_shader
-				target.material = sm
-			(target.material as ShaderMaterial).set_shader_parameter("flash", 1.0)
-		var tw := create_tween()
-		tw.tween_method(func(v: float):
-			for t in flash_targets:
-				if is_instance_valid(t) and t.material is ShaderMaterial:
-					(t.material as ShaderMaterial).set_shader_parameter("flash", v)
-		, 1.0, 0.0, 0.14)
+		sprite.modulate = Color(2.2, 0.85, 0.85, 1.0)
 	if hp <= 0.0:
 		emit_signal("died")
 

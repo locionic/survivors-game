@@ -109,26 +109,27 @@ func _draw() -> void:
 		"cryo_grenade": led_col = Color("#22D3EE")
 		"emp_mine": led_col = Color("#A855F7")
 
-	# Blast radius / proximity indicator on landing / timer
+	var ring_tex: Texture2D = ExplosionFX.get_ring_texture()
+	# Blast radius / proximity indicator on landing / timer (batched quad — zero draw_arc tessellation)
 	if _landed and bim_type == "nail_bomb":
-		var pulse: float = 0.25 + 0.2 * absf(sin(_fuse * 14.0))
+		var pulse: float = 0.30 + 0.25 * absf(sin(_fuse * 14.0))
 		var draw_r: float = blast_radius * (1.25 if GameData.has_perk("arc_overcharge") else 1.0)
-		draw_arc(Vector2.ZERO, draw_r, 0.0, TAU, 32, Color(1.0, 0.25, 0.25, pulse), 2.5)
+		draw_texture_rect(ring_tex, Rect2(-draw_r, -draw_r, draw_r * 2.0, draw_r * 2.0), false, Color(1.0, 0.25, 0.25, pulse))
 	elif _landed and bim_type == "emp_mine":
 		if _armed:
-			var ring_a: float = 0.20 + 0.14 * absf(sin(_blink_t * 6.0))
-			draw_arc(Vector2.ZERO, 64.0, 0.0, TAU, 28, Color(0.66, 0.33, 0.97, ring_a), 1.8)
+			var ring_a: float = 0.24 + 0.16 * absf(sin(_blink_t * 6.0))
+			draw_texture_rect(ring_tex, Rect2(-64.0, -64.0, 128.0, 128.0), false, Color(0.66, 0.33, 0.97, ring_a))
 			if sin(_blink_t * 14.0) < 0.0:
 				led_col = Color("#581C87")
 		else:
-			var arm_pct: float = 1.0 - clampf(_arm_timer / 0.45, 0.0, 1.0)
-			draw_arc(Vector2.ZERO, 24.0, -PI * 0.5, -PI * 0.5 + TAU * arm_pct, 20, Color(0.66, 0.33, 0.97, 0.55), 2.0)
+			var arm_r: float = lerpf(10.0, 26.0, 1.0 - clampf(_arm_timer / 0.45, 0.0, 1.0))
+			draw_texture_rect(ring_tex, Rect2(-arm_r, -arm_r, arm_r * 2.0, arm_r * 2.0), false, Color(0.66, 0.33, 0.97, 0.58))
 	elif not _landed:
-		# Landing target ring + ground shadow directly beneath arc height
 		var local_target: Vector2 = to_local(target_pos)
-		draw_arc(local_target, 20.0, 0.0, TAU, 20, Color(led_col.r, led_col.g, led_col.b, 0.45), 2.0)
+		draw_texture_rect(ring_tex, Rect2(local_target.x - 20.0, local_target.y - 20.0, 40.0, 40.0), false, Color(led_col.r, led_col.g, led_col.b, 0.50))
 		var sh_scale: float = clampf(1.0 - _arc_h / 90.0, 0.45, 1.0)
-		draw_circle(Vector2(0.0, _arc_h + 4.0), 8.5 * sh_scale, Color(0.0, 0.0, 0.0, 0.34 * sh_scale))
+		var sh_r: float = 9.0 * sh_scale
+		draw_texture_rect(ExplosionFX.get_puff_texture(), Rect2(-sh_r, _arc_h + 4.0 - sh_r * 0.6, sh_r * 2.0, sh_r * 1.2), false, Color(0.0, 0.0, 0.0, 0.35 * sh_scale))
 
 	# Real pixel throwable sprite (spinning in flight) + subtle status glow
 	if _sprite_tex != null:
@@ -137,11 +138,10 @@ func _draw() -> void:
 		draw_texture_rect(_sprite_tex, Rect2(-sz * 0.5, sz), false, Color.WHITE)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		if _landed and bim_type == "emp_mine":
-			draw_circle(Vector2.ZERO, 3.2, led_col)
+			draw_rect(Rect2(-2.5, -2.5, 5.0, 5.0), led_col)
 	else:
-		draw_circle(Vector2.ZERO, 9.0, Color("#334155"))
-		draw_arc(Vector2.ZERO, 9.0, 0.0, TAU, 16, Color("#94A3B8"), 1.8)
-		draw_circle(Vector2.ZERO, 4.2, led_col)
+		draw_rect(Rect2(-7.0, -7.0, 14.0, 14.0), Color("#334155"))
+		draw_rect(Rect2(-3.0, -3.0, 6.0, 6.0), led_col)
 
 func _detonate() -> void:
 	if _detonated:

@@ -140,8 +140,9 @@ func _ready() -> void:
 	if not sprite:
 		sprite = get_node_or_null("AnimatedSprite2D")
 	collision_mask |= 4
-	_visibility_timer = randf_range(0.0, 0.06)
-	_vision_check_timer = randf_range(0.0, 0.08)
+	_visibility_timer = randf_range(0.01, 0.10)
+	_vision_check_timer = randf_range(0.02, 0.14)
+	_target_query_timer = randf_range(0.02, 0.24)
 	_sound_ripple_timer = randf_range(2.0, 5.0)
 	_patrol_origin = global_position
 	_last_dir = Vector2.from_angle(randf() * TAU)
@@ -488,6 +489,7 @@ func enter_investigate(pos: Vector2, priority: int = 1, duration: float = 5.5, s
 	_investigate_timer = duration
 	_noise_priority = priority
 	_noise_lock_t = 0.45
+	_target_query_timer = 0.0
 	if changed and show_telegraph and visible:
 		FloatingText.spawn(global_position + Vector2(0, -28), "?", UITheme.AMBER, 16)
 
@@ -501,6 +503,7 @@ func enter_chase(target_pos: Vector2, show_telegraph: bool = true) -> void:
 	_lost_los_timer = 0.0
 	_can_see_player_cached = true
 	if changed:
+		_target_query_timer = 0.0
 		_alert_jolt_t = 0.16
 		_squash_scale = Vector2(0.88, 1.14)
 		if show_telegraph:
@@ -519,10 +522,11 @@ func hear_noise(noise_pos: Vector2, radius: float, priority: int = 1) -> void:
 		if raw_dist <= radius and (priority >= 2 or raw_dist <= 220.0):
 			wake_sleeper(noise_pos)
 		return
-	var arena := get_tree().current_scene if get_tree() else null
-	if is_instance_valid(arena) and arena.has_method("has_unobstructed_sight"):
-		if not arena.has_unobstructed_sight(global_position, noise_pos) and raw_dist * 1.45 > radius:
-			return
+	if priority < 4:
+		var arena := get_tree().current_scene if get_tree() else null
+		if is_instance_valid(arena) and arena.has_method("has_unobstructed_sight"):
+			if not arena.has_unobstructed_sight(global_position, noise_pos) and raw_dist * 1.45 > radius:
+				return
 	if ai_state == AIState.CHASE:
 		if priority >= 2:
 			alert_target_pos = noise_pos
@@ -758,14 +762,14 @@ func _physics_process(delta: float) -> void:
 		if ai_state == AIState.CHASE:
 			_target_query_timer -= delta
 			var goal_pos := player.global_position if _can_see_player_cached else alert_target_pos
-			if distance_squared <= 170.0 * 170.0 or _target_query_timer <= 0.0:
-				_target_query_timer = 0.08 if distance_squared <= 320.0 * 320.0 else 0.25
+			if _target_query_timer <= 0.0 or global_position.distance_squared_to(_cached_move_target) <= 28.0 * 28.0:
+				_target_query_timer = 0.12 if distance_squared <= 220.0 * 220.0 else 0.28
 				_cached_move_target = _get_steered_target(goal_pos)
 		elif ai_state == AIState.INVESTIGATE:
 			_investigate_timer -= delta
 			_target_query_timer -= delta
-			if _target_query_timer <= 0.0 or global_position.distance_squared_to(investigate_pos) <= 180.0 * 180.0:
-				_target_query_timer = 0.08 if global_position.distance_squared_to(investigate_pos) <= 220.0 * 220.0 else 0.16
+			if _target_query_timer <= 0.0 or global_position.distance_squared_to(_cached_move_target) <= 28.0 * 28.0:
+				_target_query_timer = 0.12 if global_position.distance_squared_to(investigate_pos) <= 220.0 * 220.0 else 0.24
 				_cached_move_target = _get_steered_target(investigate_pos)
 			if (global_position.distance_to(investigate_pos) <= 24.0 and not is_instance_valid(_door_attack_house)) or _investigate_timer <= 0.0:
 				_patrol_origin = global_position
@@ -797,16 +801,6 @@ func _physics_process(delta: float) -> void:
 		if sep.length_squared() > 0.0001:
 			if sep.length() > 0.55:
 				sep = sep.normalized() * 0.55
-			var house_list: Array = []
-			var arena_houses: Variant = arena.get("_houses")
-			if arena_houses is Array:
-				house_list = arena_houses as Array
-			else:
-				house_list = get_tree().get_nodes_in_group("houses")
-			for h in house_list:
-				if is_instance_valid(h) and h.has_method("get_door_center") and global_position.distance_to(h.get_door_center()) <= 48.0:
-					sep *= 0.5
-					break
 			dir = (dir + sep).normalized()
 	if is_instance_valid(player) and stagger_t <= 0.0:
 		var p_off := global_position - player.global_position
@@ -949,11 +943,12 @@ func _physics_process(delta: float) -> void:
 	velocity = velocity.move_toward(desired_vel, 540.0 * delta)
 	knockback = knockback.move_toward(Vector2.ZERO, 600.0 * delta)
 	move_and_slide()
-	var min_p_sep := 48.0 if is_boss else 32.0
+	var min_p_sep := 42.0 if is_boss else 26.0
 	var p_delta := global_position - player.global_position
-	var p_len := p_delta.length()
-	if p_len > 0.001 and p_len < min_p_sep:
-		global_position = player.global_position + (p_delta / p_len) * min_p_sep
+	var p_len_sq := p_delta.length_squared()
+	if p_len_sq > 0.001 and p_len_sq < min_p_sep * min_p_sep:
+		var p_len := sqrt(p_len_sq)
+		global_position += (p_delta / p_len) * ((min_p_sep - p_len) * 0.35)
 	if _barricade_attack_cd <= 0.0:
 		for i in range(get_slide_collision_count()):
 			var collider := get_slide_collision(i).get_collider()

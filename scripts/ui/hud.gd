@@ -146,7 +146,12 @@ var joy_active: bool = false
 var joy_touch_id: int = -1
 var joy_center: Vector2 = Vector2.ZERO
 var joy_vector: Vector2 = Vector2.ZERO
+var _vignette_rect: ColorRect
 var _vignette_material: ShaderMaterial
+var _vig_hp: float = 0.0
+var _vig_fever: float = 0.0
+var _vig_panic: float = 0.0
+var _vig_cryo: float = 0.0
 var _noise_hb: HBoxContainer
 var _noise_pulse_tween: Tween
 var onboarding_panel: PanelContainer
@@ -251,6 +256,8 @@ func _build_ui() -> void:
 	_vignette_material = ShaderMaterial.new()
 	_vignette_material.shader = vignette_shader
 	vignette.material = _vignette_material
+	_vignette_rect = vignette
+	_vignette_rect.visible = false
 	root.add_child(vignette)
 
 	# Top-Left HUD Translucent Backing Plate
@@ -1674,28 +1681,40 @@ func _position_header_button(button: Button, width: float, right_offset: float) 
 	button.offset_top = 10
 	button.offset_bottom = 46
 
+func _sync_vignette_visibility() -> void:
+	if is_instance_valid(_vignette_rect):
+		_vignette_rect.visible = (_vig_hp > 0.005 or _vig_fever > 0.005 or _vig_panic > 0.005 or _vig_cryo > 0.005)
+
 func update_hp(cur: float, max_hp: float) -> void:
 	hp_bar.max_value = max_hp
 	hp_bar.value = cur
 	hp_lbl.text = "%d / %d HP" % [int(ceil(cur)), int(ceil(max_hp))]
 	if _vignette_material:
 		var hp_ratio := cur / maxf(1.0, max_hp)
-		_vignette_material.set_shader_parameter("hp_intensity", clampf((0.40 - hp_ratio) / 0.30, 0.0, 1.0) * 0.78)
+		_vig_hp = clampf((0.40 - hp_ratio) / 0.30, 0.0, 1.0) * 0.78
+		_vignette_material.set_shader_parameter("hp_intensity", _vig_hp)
+		_sync_vignette_visibility()
 
 func update_fever(fever_level: float) -> void:
 	if _vignette_material:
-		_vignette_material.set_shader_parameter("fever_intensity", clampf((fever_level - 35.0) / 65.0, 0.0, 1.0) * 0.68)
+		_vig_fever = clampf((fever_level - 35.0) / 65.0, 0.0, 1.0) * 0.68
+		_vignette_material.set_shader_parameter("fever_intensity", _vig_fever)
+		_sync_vignette_visibility()
 
 func update_panic(level: float, pulse: float) -> void:
 	if _vignette_material:
-		_vignette_material.set_shader_parameter("panic_intensity", clampf((level - 0.25) / 0.75, 0.0, 1.0) * 0.62)
+		_vig_panic = clampf((level - 0.25) / 0.75, 0.0, 1.0) * 0.62
+		_vignette_material.set_shader_parameter("panic_intensity", _vig_panic)
 		_vignette_material.set_shader_parameter("heartbeat_pulse", clampf(pulse, 0.0, 1.0))
+		_sync_vignette_visibility()
 
 func update_cryo_chill(intensity: float) -> void:
 	var clamped := clampf(intensity, 0.0, 1.0)
 	_cryo_chill_active = clamped > 0.01
 	if _vignette_material:
-		_vignette_material.set_shader_parameter("cryo_intensity", clamped * 0.72)
+		_vig_cryo = clamped * 0.72
+		_vignette_material.set_shader_parameter("cryo_intensity", _vig_cryo)
+		_sync_vignette_visibility()
 	_refresh_status_debuff_label()
 
 func _refresh_status_debuff_label() -> void:

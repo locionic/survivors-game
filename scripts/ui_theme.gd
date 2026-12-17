@@ -29,6 +29,33 @@ static var _codec_portraits: Dictionary = {}
 static var _lit_textures: Dictionary = {}
 static var _cropped_icons: Dictionary = {}
 
+# Precomputed tight crop rects so WebGL never calls Texture2D.get_image() (avoids synchronous glReadPixels GPU stalls).
+const ICON_CROP_RECTS: Dictionary = {
+	"res://assets/textures/axe.png": Rect2(3, 2, 57, 60),
+	"res://assets/textures/combat_machete.png": Rect2(5, 2, 54, 60),
+	"res://assets/textures/firecracker.png": Rect2(16, 1, 32, 62),
+	"res://assets/textures/frag_grenade.png": Rect2(10, 5, 44, 57),
+	"res://assets/textures/gun_crossbow.png": Rect2(2, 11, 60, 41),
+	"res://assets/textures/gun_flamer.png": Rect2(2, 13, 60, 38),
+	"res://assets/textures/gun_flare.png": Rect2(2, 10, 60, 43),
+	"res://assets/textures/gun_pistol.png": Rect2(2, 10, 60, 43),
+	"res://assets/textures/gun_rifle.png": Rect2(2, 17, 60, 29),
+	"res://assets/textures/gun_rpg.png": Rect2(2, 20, 60, 23),
+	"res://assets/textures/gun_sawblade.png": Rect2(2, 14, 60, 36),
+	"res://assets/textures/gun_sawed_off.png": Rect2(2, 19, 60, 26),
+	"res://assets/textures/gun_shotgun.png": Rect2(2, 23, 60, 18),
+	"res://assets/textures/gun_smg.png": Rect2(2, 9, 60, 45),
+	"res://assets/textures/icon_ammo_dmg.png": Rect2(10, 6, 48, 56),
+	"res://assets/textures/icon_boot.png": Rect2(0, 6, 60, 54),
+	"res://assets/textures/icon_cryo_canister.png": Rect2(14, 4, 36, 54),
+	"res://assets/textures/icon_emp_mine.png": Rect2(4, 4, 56, 52),
+	"res://assets/textures/medkit_food.png": Rect2(0, 6, 64, 52),
+	"res://assets/textures/melee_baton.png": Rect2(2, 2, 59, 60),
+	"res://assets/textures/melee_knife.png": Rect2(4, 2, 56, 60),
+	"res://assets/textures/molotov.png": Rect2(9, 1, 45, 62),
+	"res://assets/textures/riot_shield.png": Rect2(4, 2, 25, 46)
+}
+
 static func bim_icon_path(bim_id: String) -> String:
 	match bim_id:
 		"molotov":
@@ -42,33 +69,19 @@ static func bim_icon_path(bim_id: String) -> String:
 		_:
 			return "res://assets/textures/frag_grenade.png"
 
-static func cropped_icon_texture(tex: Texture2D, pad: int = 2) -> Texture2D:
+static func cropped_icon_texture(tex: Texture2D, _pad: int = 2) -> Texture2D:
 	if tex == null:
 		return null
-	var key: String = "%s|%d" % [tex.resource_path, pad]
-	if not tex.resource_path.is_empty() and _cropped_icons.has(key):
-		return _cropped_icons[key] as Texture2D
-	var img: Image = tex.get_image()
-	if img == null or img.is_empty():
+	var path: String = tex.resource_path
+	if path.is_empty() or not ICON_CROP_RECTS.has(path):
 		return tex
-	if img.is_compressed():
-		img.decompress()
-	var used: Rect2i = img.get_used_rect()
-	if not used.has_area():
-		return tex
-	var w: int = img.get_width()
-	var h: int = img.get_height()
-	var x0: int = maxi(0, used.position.x - pad)
-	var y0: int = maxi(0, used.position.y - pad)
-	var x1: int = mini(w, used.end.x + pad)
-	var y1: int = mini(h, used.end.y + pad)
-	var region := Rect2(float(x0), float(y0), float(maxi(1, x1 - x0)), float(maxi(1, y1 - y0)))
+	if _cropped_icons.has(path):
+		return _cropped_icons[path] as Texture2D
 	var atlas := AtlasTexture.new()
 	atlas.atlas = tex
-	atlas.region = region
+	atlas.region = ICON_CROP_RECTS[path] as Rect2
 	atlas.filter_clip = true
-	if not tex.resource_path.is_empty():
-		_cropped_icons[key] = atlas
+	_cropped_icons[path] = atlas
 	return atlas
 
 static func resolve_codec_portrait_id(speaker_or_id: String) -> String:

@@ -6689,6 +6689,24 @@ func _ready() -> void:
 		if is_instance_valid(eb_clean):
 			eb_clean.queue_free()
 
+	# Verify finite bomb charges (no 3.8s unlimited auto-regen), pre-baked ExplosionFX textures & idle vignette hiding
+	var saved_bim_fin: int = GameData.bim_charges
+	GameData.bim_charges = 0
+	arena.player._process_bim_regen(5.0)
+	assert(GameData.bim_charges == 0, "Throwables must stay finite (no unlimited 3.8s auto-regen)")
+	GameData.bim_charges = saved_bim_fin
+	assert(ExplosionFX.get_puff_texture() != null and ExplosionFX.get_ring_texture() != null, "ExplosionFX must pre-bake pixel quad textures")
+	var cropped_sg: Texture2D = UITheme.cropped_icon_texture(load("res://assets/textures/gun_shotgun.png") as Texture2D)
+	assert(cropped_sg is AtlasTexture, "UITheme.cropped_icon_texture must use precomputed static AtlasTexture rects")
+	arena.hud.update_hp(100.0, 100.0)
+	arena.hud.update_fever(0.0)
+	arena.hud.update_panic(0.0, 0.0)
+	arena.hud.update_cryo_chill(0.0)
+	assert(is_instance_valid(arena.hud._vignette_rect) and not arena.hud._vignette_rect.visible, "Full-screen vignette shader must hide when all intensities are 0")
+	arena.hud.update_panic(0.85, 1.0)
+	assert(arena.hud._vignette_rect.visible, "Vignette must show when panic intensity is active")
+	arena.hud.update_panic(0.0, 0.0)
+
 	arena.spawn_boss_slam_vfx(Vector2(0.0, 60.0), 120.0, Color("#22D3EE"), true)
 	arena.spawn_blood_decal(Vector2.ZERO, Vector2.RIGHT)
 	assert(not arena._boss_craters.is_empty() and not arena._blood_decals.is_empty(), "Craters and blood decals should exist prior to cleanup")

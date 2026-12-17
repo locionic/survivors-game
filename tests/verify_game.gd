@@ -6661,6 +6661,32 @@ func _ready() -> void:
 	GameData.equipped_weapons = saved_melee_eq
 	arena.player._rebuild_weapon_rig(GameData.equipped_weapons)
 
+	# ExplosionFX zero-CPUParticles2D + real bomb sprite + FloatingText AoE cap checks
+	var fx_bomb: BimBomb = BimBomb.new()
+	fx_bomb.bim_type = "molotov"
+	fx_bomb.damage = 60.0
+	fx_bomb.blast_radius = 120.0
+	fx_bomb.global_position = arena.player.global_position + Vector2(120.0, 0.0)
+	fx_bomb.target_pos = fx_bomb.global_position
+	arena.add_child(fx_bomb)
+	assert(fx_bomb._sprite_tex != null, "BimBomb must load real pixel sprite texture instead of flat gray circle")
+	fx_bomb._detonate()
+	await get_tree().process_frame
+	assert(get_tree().get_nodes_in_group("explosion_blasts").size() >= 1, "BimBomb detonation must spawn layered ExplosionFX blast")
+	assert(get_tree().get_nodes_in_group("active_fire_zones").size() >= 1, "Molotov detonation must spawn lightweight ExplosionFX fire zone")
+	for fz in get_tree().get_nodes_in_group("active_fire_zones"):
+		for ch_fz in fz.get_children():
+			assert(not (ch_fz is CPUParticles2D), "ExplosionFX fire zone must not spawn CPUParticles2D")
+	for fi_ft in range(12):
+		FloatingText.spawn(arena.player.global_position, str(42 + fi_ft), Color.WHITE, 13)
+	assert(get_tree().get_nodes_in_group("floating_texts").size() <= FloatingText.MAX_ACTIVE_LABELS, "FloatingText must enforce MAX_ACTIVE_LABELS cap under AoE blasts")
+	for fz_clean in get_tree().get_nodes_in_group("active_fire_zones"):
+		if is_instance_valid(fz_clean):
+			fz_clean.queue_free()
+	for eb_clean in get_tree().get_nodes_in_group("explosion_blasts"):
+		if is_instance_valid(eb_clean):
+			eb_clean.queue_free()
+
 	arena.spawn_boss_slam_vfx(Vector2(0.0, 60.0), 120.0, Color("#22D3EE"), true)
 	arena.spawn_blood_decal(Vector2.ZERO, Vector2.RIGHT)
 	assert(not arena._boss_craters.is_empty() and not arena._blood_decals.is_empty(), "Craters and blood decals should exist prior to cleanup")

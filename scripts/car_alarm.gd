@@ -221,35 +221,7 @@ func _explode_vehicle() -> void:
 		scorch.global_position = global_position
 		scorch.z_index = -5
 		scene.add_child(scorch)
-		var ring := Polygon2D.new()
-		var rpts := PackedVector2Array()
-		for i in range(20):
-			rpts.append(Vector2.from_angle((TAU / 20.0) * float(i)) * blast_r)
-		ring.polygon = rpts
-		ring.color = Color(0.98, 0.45, 0.14, 0.55)
-		ring.global_position = global_position
-		ring.scale = Vector2(0.18, 0.18)
-		ring.z_index = 6
-		scene.add_child(ring)
-		var rtw := ring.create_tween()
-		rtw.tween_property(ring, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		rtw.parallel().tween_property(ring, "modulate:a", 0.0, 0.25)
-		rtw.tween_callback(ring.queue_free)
-		var fx := CPUParticles2D.new()
-		fx.emitting = true
-		fx.one_shot = true
-		fx.explosiveness = 1.0
-		fx.amount = 28
-		fx.lifetime = 0.5
-		fx.spread = 180.0
-		fx.initial_velocity_min = 80.0
-		fx.initial_velocity_max = 210.0
-		fx.scale_amount_min = 4.0
-		fx.scale_amount_max = 10.0
-		fx.color = Color("#FB923C")
-		fx.global_position = global_position
-		scene.add_child(fx)
-		get_tree().create_timer(0.6).timeout.connect(fx.queue_free)
+		ExplosionFX.spawn_blast(scene, global_position, blast_r, "fire")
 	FloatingText.spawn(global_position + Vector2(0, -48), GameData.t("VEHICLE DETONATED!", "XE PHÁT NỔ!"), UITheme.CRIMSON, 16)
 	queue_redraw()
 

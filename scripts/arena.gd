@@ -68,6 +68,9 @@ var _kill_streak: int = 0
 var _kill_streak_timer: float = 0.0
 var _boss_kill_cam_active: bool = false
 var _hitstop_cd: float = 0.0
+var _hitstop_token: int = 0
+var _blood_frame_id: int = -1
+var _blood_frame_count: int = 0
 var _streetlamp_lights: Array[PointLight2D] = []
 var _light_clock: float = 0.0
 var _houses: Array[HouseBuilding] = []
@@ -4016,6 +4019,13 @@ func spawn_boss_slam_vfx(pos: Vector2, radius: float, ring_col: Color, is_cryo: 
 func spawn_blood_decal(pos: Vector2, dir: Vector2) -> void:
 	if not is_instance_valid(props_layer):
 		return
+	var cur_frame: int = Engine.get_process_frames()
+	if cur_frame != _blood_frame_id:
+		_blood_frame_id = cur_frame
+		_blood_frame_count = 0
+	if _blood_frame_count >= 4:
+		return
+	_blood_frame_count += 1
 	var decal := Polygon2D.new()
 	var r := randf_range(5.5, 10.5)
 	decal.polygon = PackedVector2Array([
@@ -4113,51 +4123,9 @@ func spawn_shell_casing(pos: Vector2, eject_dir: Vector2, is_shotgun: bool = fal
 func spawn_napalm_pools(center: Vector2, count: int = 3, duration: float = 4.5) -> void:
 	if not is_instance_valid(props_layer):
 		return
-	var ticks := maxi(1, int(round(duration / 0.5)))
 	for i in range(count):
-		var offset := Vector2.from_angle((TAU / float(maxi(1, count))) * float(i) + randf_range(-0.25, 0.25)) * randf_range(34.0, 56.0)
-		var pool := Node2D.new()
-		pool.add_to_group("napalm_pools")
-		pool.global_position = center + offset
-		pool.z_index = -3
-		var scorch := Polygon2D.new()
-		var spts := PackedVector2Array()
-		for si in range(14):
-			spts.append(Vector2.from_angle((TAU / 14.0) * float(si)) * 42.0)
-		scorch.polygon = spts
-		scorch.color = Color(0.18, 0.06, 0.03, 0.52)
-		pool.add_child(scorch)
-		var flames := CPUParticles2D.new()
-		flames.amount = 14
-		flames.lifetime = 0.45
-		flames.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
-		flames.emission_sphere_radius = 28.0
-		flames.direction = Vector2.UP
-		flames.spread = 30.0
-		flames.gravity = Vector2(0, -35)
-		flames.initial_velocity_min = 10.0
-		flames.initial_velocity_max = 26.0
-		flames.scale_amount_min = 3.0
-		flames.scale_amount_max = 5.5
-		flames.color = Color("#FB923C")
-		pool.add_child(flames)
-		props_layer.add_child(pool)
-		for t_i in range(ticks):
-			var tm := get_tree().create_timer(0.5 * float(t_i + 1))
-			tm.timeout.connect(func():
-				if not is_instance_valid(pool):
-					return
-				for z in get_tree().get_nodes_in_group("zombies"):
-					if is_instance_valid(z) and not z.get("is_dead") and (z as Node2D).global_position.distance_to(pool.global_position) <= 46.0:
-						if z.has_method("apply_burn"):
-							z.apply_burn(3.0, 10.0)
-						if z.has_method("take_damage"):
-							z.take_damage(8.0, pool.global_position, false, 0.0)
-			)
-		var ftw := pool.create_tween()
-		ftw.tween_interval(duration)
-		ftw.tween_property(pool, "modulate:a", 0.0, 0.35)
-		ftw.tween_callback(pool.queue_free)
+		var offset: Vector2 = Vector2.from_angle((TAU / float(maxi(1, count))) * float(i) + randf_range(-0.25, 0.25)) * randf_range(34.0, 56.0)
+		ExplosionFX.spawn_fire_zone(self, center + offset, 44.0, duration, 8.0, 10.0, "napalm_pools")
 
 func trigger_boss_kill_cam(boss_pos: Vector2) -> void:
 	if DisplayServer.get_name() == "headless" or get_tree().paused or _boss_kill_cam_active:
@@ -4196,14 +4164,18 @@ func trigger_boss_kill_cam(boss_pos: Vector2) -> void:
 func trigger_hitstop(duration: float = 0.028) -> void:
 	if DisplayServer.get_name() == "headless" or _boss_kill_cam_active:
 		return
-	if _hitstop_cd > 0.0 or Engine.time_scale < 0.1:
+	if _hitstop_cd > 0.0 or Engine.time_scale < 0.25:
 		return
-	_hitstop_cd = 0.15
-	var clamped_duration: float = clampf(duration, 0.020, 0.035)
-	var previous_scale: float = Engine.time_scale
-	Engine.time_scale = 0.08
+	_hitstop_cd = 0.18
+	_hitstop_token += 1
+	var token: int = _hitstop_token
+	var clamped_duration: float = clampf(duration, 0.018, 0.032)
+	Engine.time_scale = 0.12
 	var timer: SceneTreeTimer = get_tree().create_timer(clamped_duration, true, false, true)
-	timer.timeout.connect(func(): Engine.time_scale = previous_scale)
+	timer.timeout.connect(func():
+		if _hitstop_token == token and not _boss_kill_cam_active:
+			Engine.time_scale = 1.0
+	)
 
 func _init_onboarding() -> void:
 	_onboarding_active = (GameData.best_wave == 0 and not _qa_visual_mode)

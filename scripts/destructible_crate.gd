@@ -56,19 +56,6 @@ func _attach_flare_beacon() -> void:
 	tw.tween_property(flare_light, "energy", 0.45, 0.35).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(flare_light, "energy", 0.95, 0.35).set_trans(Tween.TRANS_SINE)
 
-	var sparks := CPUParticles2D.new()
-	sparks.amount = 14
-	sparks.lifetime = 0.9
-	sparks.direction = Vector2(0, -1)
-	sparks.spread = 28.0
-	sparks.initial_velocity_min = 24.0
-	sparks.initial_velocity_max = 58.0
-	sparks.gravity = Vector2(0, -12)
-	sparks.scale_amount_min = 2.5
-	sparks.scale_amount_max = 4.5
-	sparks.color = Color("#FB7185")
-	add_child(sparks)
-
 func _process(delta: float) -> void:
 	if not is_airdrop or is_broken:
 		return
@@ -154,22 +141,8 @@ func _explode_barrel() -> void:
 	if arena and arena.has_method("add_screen_shake"):
 		arena.add_screen_shake(14.0)
 	var kills_before := GameData.run_kills
-	var fx := CPUParticles2D.new()
-	fx.emitting = true
-	fx.one_shot = true
-	fx.explosiveness = 1.0
-	fx.amount = 24
-	fx.lifetime = 0.45
-	fx.spread = 180.0
-	fx.initial_velocity_min = 70.0
-	fx.initial_velocity_max = 180.0
-	fx.scale_amount_min = 4.0
-	fx.scale_amount_max = 9.0
-	fx.color = Color("#EF4444")
-	fx.global_position = global_position
-	if get_tree() and get_tree().current_scene:
-		get_tree().current_scene.add_child(fx)
-		get_tree().create_timer(0.55).timeout.connect(fx.queue_free)
+	if is_instance_valid(arena):
+		ExplosionFX.spawn_blast(arena, global_position, 195.0, "fire")
 
 	for z in get_tree().get_nodes_in_group("zombies"):
 		if is_instance_valid(z) and z.global_position.distance_to(global_position) <= 200.0:

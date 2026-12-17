@@ -435,34 +435,5 @@ func _explode() -> void:
 		if arena.has_method("add_screen_shake"):
 			arena.add_screen_shake(7.5)
 
-	# Pixel-art expanding shockwave ring (falls back to Polygon2D if missing)
-	var ring_tex := _get_fx_texture("noise_ring", "res://assets/textures/fx/fx_noise_ring.png")
-	if ring_tex != null:
-		var ring_sp := Sprite2D.new()
-		ring_sp.texture = ring_tex
-		ring_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		ring_sp.modulate = Color(1.0, 0.56, 0.20, 0.88)
-		ring_sp.global_position = global_position
-		var target_scale := (explosion_radius * 2.0) / maxf(1.0, float(ring_tex.get_width()))
-		ring_sp.scale = Vector2(target_scale * 0.2, target_scale * 0.2)
-		ring_sp.z_index = 10
-		get_tree().current_scene.add_child(ring_sp)
-		var tw := ring_sp.create_tween()
-		tw.tween_property(ring_sp, "scale", Vector2(target_scale, target_scale), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(ring_sp, "modulate:a", 0.0, 0.25)
-		tw.tween_callback(ring_sp.queue_free)
-	else:
-		var ring := Polygon2D.new()
-		var pts := PackedVector2Array()
-		for i in range(20):
-			pts.append(Vector2.from_angle((TAU / 20.0) * float(i)) * explosion_radius)
-		ring.polygon = pts
-		ring.color = Color(1.0, 0.45, 0.15, 0.65)
-		ring.global_position = global_position
-		ring.scale = Vector2(0.2, 0.2)
-		ring.z_index = 10
-		get_tree().current_scene.add_child(ring)
-		var tw := ring.create_tween()
-		tw.tween_property(ring, "scale", Vector2(1.0, 1.0), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.25)
-		tw.tween_callback(ring.queue_free)
+	if is_instance_valid(arena):
+		ExplosionFX.spawn_blast(arena, global_position, explosion_radius, "fire")

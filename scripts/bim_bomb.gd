@@ -18,10 +18,17 @@ var _armed: bool = false
 var _arm_timer: float = 0.45
 var _mine_lifetime: float = 18.0
 var _blink_t: float = 0.0
+var _spin_angle: float = 0.0
+var _arc_h: float = 0.0
+var _sprite_tex: Texture2D = null
 
 func _ready() -> void:
 	z_index = 8
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	start_pos = global_position
+	var icon_path: String = UITheme.bim_icon_path(bim_type)
+	if ResourceLoader.exists(icon_path):
+		_sprite_tex = load(icon_path) as Texture2D
 	if bim_type == "firecracker":
 		_flight_dur = 0.30
 		_fuse = 0.0
@@ -46,18 +53,19 @@ func _physics_process(delta: float) -> void:
 		_flight_t += delta / _flight_dur
 		if _flight_t >= 1.0:
 			_flight_t = 1.0
+			_arc_h = 0.0
 			_landed = true
 			global_position = target_pos
 			if bim_type == "firecracker" or bim_type == "molotov" or bim_type == "cryo_grenade":
 				_detonate()
 				return
 			elif bim_type == "emp_mine":
-				rotation = 0.0
+				_spin_angle = 0.0
 				SoundFX.play("click", 0.05, -6.0)
 		else:
-			var arc_h: float = sin(_flight_t * PI) * 44.0
-			global_position = start_pos.lerp(target_pos, _flight_t) + Vector2(0, -arc_h)
-			rotation += 10.0 * delta
+			_arc_h = sin(_flight_t * PI) * 44.0
+			global_position = start_pos.lerp(target_pos, _flight_t) + Vector2(0, -_arc_h)
+			_spin_angle += 11.0 * delta
 	else:
 		if bim_type == "emp_mine":
 			_blink_t += delta
@@ -97,25 +105,35 @@ func _draw() -> void:
 	if _landed and bim_type == "nail_bomb":
 		var pulse: float = 0.25 + 0.2 * absf(sin(_fuse * 14.0))
 		var draw_r: float = blast_radius * (1.25 if GameData.has_perk("arc_overcharge") else 1.0)
-		draw_arc(Vector2.ZERO, draw_r, 0.0, TAU, 36, Color(1.0, 0.25, 0.25, pulse), 2.5)
+		draw_arc(Vector2.ZERO, draw_r, 0.0, TAU, 32, Color(1.0, 0.25, 0.25, pulse), 2.5)
 	elif _landed and bim_type == "emp_mine":
 		if _armed:
 			var ring_a: float = 0.20 + 0.14 * absf(sin(_blink_t * 6.0))
-			draw_arc(Vector2.ZERO, 64.0, 0.0, TAU, 32, Color(0.66, 0.33, 0.97, ring_a), 1.8)
+			draw_arc(Vector2.ZERO, 64.0, 0.0, TAU, 28, Color(0.66, 0.33, 0.97, ring_a), 1.8)
 			if sin(_blink_t * 14.0) < 0.0:
 				led_col = Color("#581C87")
 		else:
 			var arm_pct: float = 1.0 - clampf(_arm_timer / 0.45, 0.0, 1.0)
 			draw_arc(Vector2.ZERO, 24.0, -PI * 0.5, -PI * 0.5 + TAU * arm_pct, 20, Color(0.66, 0.33, 0.97, 0.55), 2.0)
 	elif not _landed:
-		# Landing target ring
+		# Landing target ring + ground shadow directly beneath arc height
 		var local_target: Vector2 = to_local(target_pos)
 		draw_arc(local_target, 20.0, 0.0, TAU, 20, Color(led_col.r, led_col.g, led_col.b, 0.45), 2.0)
+		var sh_scale: float = clampf(1.0 - _arc_h / 90.0, 0.45, 1.0)
+		draw_circle(Vector2(0.0, _arc_h + 4.0), 8.5 * sh_scale, Color(0.0, 0.0, 0.0, 0.34 * sh_scale))
 
-	# Metallic BIM sphere + glowing core LED
-	draw_circle(Vector2.ZERO, 9.0, Color("#334155"))
-	draw_arc(Vector2.ZERO, 9.0, 0.0, TAU, 16, Color("#94A3B8"), 1.8)
-	draw_circle(Vector2.ZERO, 4.2, led_col)
+	# Real pixel throwable sprite (spinning in flight) + subtle status glow
+	if _sprite_tex != null:
+		draw_set_transform(Vector2.ZERO, _spin_angle, Vector2.ONE)
+		var sz: Vector2 = Vector2(24.0, 24.0)
+		draw_texture_rect(_sprite_tex, Rect2(-sz * 0.5, sz), false, Color.WHITE)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		if _landed and bim_type == "emp_mine":
+			draw_circle(Vector2.ZERO, 3.2, led_col)
+	else:
+		draw_circle(Vector2.ZERO, 9.0, Color("#334155"))
+		draw_arc(Vector2.ZERO, 9.0, 0.0, TAU, 16, Color("#94A3B8"), 1.8)
+		draw_circle(Vector2.ZERO, 4.2, led_col)
 
 func _detonate() -> void:
 	if _detonated:
@@ -166,7 +184,7 @@ func _detonate() -> void:
 					var was_burning: bool = bim_type == "cryo_grenade" and z.get("burn_timer") != null and float(z.get("burn_timer")) > 0.0
 					z.take_damage(eff_damage, global_position, true, 140.0, 1, true)
 					if bim_type == "nail_bomb":
-						_apply_bleed(z, scene)
+						_apply_bleed(z, eff_damage)
 					elif bim_type == "cryo_grenade":
 						if was_burning:
 							if GameData.has_method("record_thermal_shock"):
@@ -229,27 +247,9 @@ func _detonate() -> void:
 		scene.trigger_hitstop()
 
 	if scene:
-		# Scorch decal + expanding shockwave ring
-		var ring: Polygon2D = Polygon2D.new()
-		var pts: PackedVector2Array = PackedVector2Array()
-		for i in range(24):
-			var a: float = (TAU / 24.0) * float(i)
-			pts.append(Vector2.from_angle(a) * eff_radius)
-		ring.polygon = pts
-		if bim_type == "emp_mine":
-			ring.color = Color(0.66, 0.33, 0.97, 0.60)
-		elif bim_type == "cryo_grenade":
-			ring.color = Color(0.13, 0.83, 0.93, 0.58)
-		else:
-			ring.color = Color(1.0, 0.45, 0.12, 0.55)
-		ring.global_position = global_position
-		ring.scale = Vector2(0.2, 0.2)
-		ring.z_index = 9
-		scene.add_child(ring)
-		var tw: Tween = ring.create_tween()
-		tw.tween_property(ring, "scale", Vector2(1.0, 1.0), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.25)
-		tw.tween_callback(ring.queue_free)
+		# Crisp layered pixel-art blast VFX (single _draw call, zero CPUParticles2D stall)
+		var blast_style: String = "emp" if bim_type == "emp_mine" else ("cryo" if bim_type == "cryo_grenade" else ("molotov" if bim_type == "molotov" else "fire"))
+		ExplosionFX.spawn_blast(scene, global_position, eff_radius, blast_style)
 
 		if bim_type == "emp_mine":
 			for arc_pos: Vector2 in emp_arc_targets:
@@ -294,132 +294,18 @@ func _detonate() -> void:
 	queue_free()
 
 func _spawn_firecracker_decoy(scene: Node) -> void:
-	if not is_instance_valid(scene):
+	ExplosionFX.spawn_decoy_fx(scene, global_position, 4.5)
+
+func _apply_bleed(zombie: Node, src_damage: float) -> void:
+	if not is_instance_valid(zombie) or bool(zombie.get("is_dead")):
 		return
-	var decoy := Node2D.new()
-	decoy.name = "FirecrackerDecoy"
-	decoy.global_position = global_position
-	decoy.z_index = 4
-	decoy.add_to_group("noise_decoys")
-	decoy.add_to_group("decoys")
-	if "active_decoys" in scene and scene.active_decoys is Array:
-		scene.active_decoys.append(decoy)
-
-	# Blinking red/amber firecracker body
-	var body := Polygon2D.new()
-	body.polygon = PackedVector2Array([Vector2(-8, -5), Vector2(8, -5), Vector2(8, 5), Vector2(-8, 5)])
-	body.color = Color("#EF4444")
-	decoy.add_child(body)
-
-	var core := Polygon2D.new()
-	var cpts := PackedVector2Array()
-	for i in range(16):
-		cpts.append(Vector2.from_angle(TAU * float(i) / 16.0) * 6.0)
-	core.polygon = cpts
-	core.color = Color("#FACC15")
-	decoy.add_child(core)
-
-	# Expanding pulsing sound-wave ring (~220px lure zone)
-	var wave_ring := Polygon2D.new()
-	var wpts := PackedVector2Array()
-	for i in range(32):
-		wpts.append(Vector2.from_angle(TAU * float(i) / 32.0) * 220.0)
-	wave_ring.polygon = wpts
-	wave_ring.color = Color(0.98, 0.75, 0.15, 0.22)
-	wave_ring.scale = Vector2(0.1, 0.1)
-	wave_ring.z_index = -1
-	decoy.add_child(wave_ring)
-
-	# Rapid spark particles
-	var sparks := CPUParticles2D.new()
-	sparks.emitting = true
-	sparks.amount = 18
-	sparks.lifetime = 0.32
-	sparks.spread = 180.0
-	sparks.initial_velocity_min = 35.0
-	sparks.initial_velocity_max = 85.0
-	sparks.scale_amount_min = 2.0
-	sparks.scale_amount_max = 4.0
-	sparks.color = Color("#FACC15")
-	decoy.add_child(sparks)
-
-	scene.add_child(decoy)
-
-	var blink := decoy.create_tween().set_loops(18)
-	blink.tween_property(body, "color", Color("#FACC15"), 0.12)
-	blink.tween_property(body, "color", Color("#EF4444"), 0.12)
-
-	var pulse := decoy.create_tween().set_loops(6)
-	pulse.tween_property(wave_ring, "scale", Vector2(1.0, 1.0), 0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	pulse.parallel().tween_property(wave_ring, "color:a", 0.02, 0.72)
-	pulse.tween_callback(func():
-		if is_instance_valid(wave_ring):
-			wave_ring.scale = Vector2(0.1, 0.1)
-			wave_ring.color.a = 0.24
-	)
-
-	scene.get_tree().create_timer(4.5).timeout.connect(func():
-		if is_instance_valid(scene) and "active_decoys" in scene and scene.active_decoys is Array:
-			scene.active_decoys.erase(decoy)
-		if is_instance_valid(decoy):
-			decoy.queue_free()
-	)
-
-func _apply_bleed(zombie: Node, scene: Node) -> void:
-	for tick in range(3):
-		var timer := scene.get_tree().create_timer(0.65 * float(tick + 1))
-		timer.timeout.connect(func():
-			if is_instance_valid(zombie) and zombie.has_method("take_damage"):
-				zombie.take_damage(damage * 0.12, global_position, false, 140.0, 99, true)
-		)
+	if zombie.has_method("apply_bleed"):
+		zombie.apply_bleed(2.2, maxf(6.0, src_damage * 0.18))
 
 func _spawn_napalm_zone(scene: Node) -> void:
-	var zone := Node2D.new()
-	zone.global_position = global_position
-	zone.z_index = -2
-	var scorch := Polygon2D.new()
-	var spts := PackedVector2Array()
-	for i in range(20):
-		var a := (TAU / 20.0) * float(i)
-		spts.append(Vector2.from_angle(a) * (blast_radius * 0.78))
-	scorch.polygon = spts
-	scorch.color = Color(0.12, 0.05, 0.03, 0.45)
-	zone.add_child(scorch)
-
-	var flames := CPUParticles2D.new()
-	flames.amount = 28
-	flames.lifetime = 0.55
-	flames.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
-	flames.emission_sphere_radius = blast_radius * 0.65
-	flames.direction = Vector2.UP
-	flames.spread = 35.0
-	flames.gravity = Vector2(0, -40)
-	flames.initial_velocity_min = 12.0
-	flames.initial_velocity_max = 32.0
-	flames.scale_amount_min = 3.5
-	flames.scale_amount_max = 6.5
-	flames.color = Color("#FB923C")
-	flames.z_index = 2
-	zone.add_child(flames)
-	scene.add_child(zone)
-
-	# Burn ticks for 3.0s
-	for _t in range(6):
-		var timer := scene.get_tree().create_timer(0.5 * float(_t + 1))
-		timer.timeout.connect(func():
-			if not is_instance_valid(zone):
-				return
-			for z in scene.get_tree().get_nodes_in_group("zombies"):
-				if is_instance_valid(z) and z.global_position.distance_to(zone.global_position) <= blast_radius * 0.85:
-					if z.has_method("apply_burn"):
-						z.apply_burn(3.0, maxf(12.0, damage * 0.40))
-					if z.has_method("take_damage"):
-						z.take_damage(damage * 0.28, zone.global_position, false, 140.0, 99, true)
-		)
-	var tw := zone.create_tween()
-	tw.tween_interval(2.8)
-	tw.tween_property(zone, "modulate:a", 0.0, 0.4)
-	tw.tween_callback(zone.queue_free)
+	var burn_dps: float = maxf(12.0, damage * 0.40)
+	var tick_dmg: float = damage * 0.28
+	ExplosionFX.spawn_fire_zone(scene, global_position, blast_radius * 0.85, 3.2, tick_dmg, burn_dps, "napalm_pools")
 
 func _spawn_cryo_zone(scene: Node) -> void:
 	var zone := Node2D.new()

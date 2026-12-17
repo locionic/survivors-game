@@ -1731,10 +1731,20 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 	if hp <= 0.0:
 		_die()
 
+static var _spark_frame_id: int = -1
+static var _spark_frame_calls: int = 0
+
 func _spawn_hit_sparks(from_pos: Vector2, is_crit: bool) -> void:
 	var scene := get_tree().current_scene
-	if not scene or get_tree().get_nodes_in_group("hit_sparks").size() >= 40:
+	if not scene or get_tree().get_nodes_in_group("hit_sparks").size() >= 32:
 		return
+	var cur_f: int = Engine.get_process_frames()
+	if cur_f != _spark_frame_id:
+		_spark_frame_id = cur_f
+		_spark_frame_calls = 0
+	if _spark_frame_calls >= 3:
+		return
+	_spark_frame_calls += 1
 	var away := (global_position - from_pos).normalized() if from_pos != Vector2.ZERO else Vector2.UP
 	var count := 4 if is_crit else 2
 	for _i in range(count):
@@ -1781,20 +1791,7 @@ func _trigger_corpse_detonation(was_burning: bool, was_bleeding: bool, src_burn_
 					other.take_damage(blast_dmg, global_position, false, 160.0, 1, true)
 	var d_scene: Node = tree.current_scene if tree else null
 	if is_instance_valid(d_scene):
-		var ring: Polygon2D = Polygon2D.new()
-		var rpts: PackedVector2Array = PackedVector2Array()
-		for ri in range(18):
-			rpts.append(Vector2.from_angle((TAU / 18.0) * float(ri)) * 95.0)
-		ring.polygon = rpts
-		ring.color = Color(0.98, 0.35, 0.16, 0.55) if was_burning else Color(0.88, 0.14, 0.22, 0.55)
-		ring.global_position = global_position
-		ring.scale = Vector2(0.2, 0.2)
-		ring.z_index = 6
-		d_scene.add_child(ring)
-		var rtw: Tween = ring.create_tween()
-		rtw.tween_property(ring, "scale", Vector2.ONE, 0.18)
-		rtw.parallel().tween_property(ring, "modulate:a", 0.0, 0.22)
-		rtw.tween_callback(ring.queue_free)
+		ExplosionFX.spawn_blast(d_scene, global_position, 95.0, "molotov" if was_burning else "fire")
 		if d_scene.has_method("add_screen_shake"):
 			d_scene.add_screen_shake(4.0)
 	SoundFX.play("explosion", 0.08, -7.0, 1.35)
@@ -1964,20 +1961,7 @@ func _die() -> void:
 					if v_pl.has_method("take_damage"):
 						v_pl.take_damage(14.0, false)
 			if is_instance_valid(e_scene):
-				var v_ring: Polygon2D = Polygon2D.new()
-				var vpts: PackedVector2Array = PackedVector2Array()
-				for vi in range(18):
-					vpts.append(Vector2.from_angle((TAU / 18.0) * float(vi)) * 95.0)
-				v_ring.polygon = vpts
-				v_ring.color = Color(0.94, 0.27, 0.27, 0.56)
-				v_ring.global_position = global_position
-				v_ring.scale = Vector2(0.2, 0.2)
-				v_ring.z_index = 6
-				e_scene.add_child(v_ring)
-				var vrtw: Tween = v_ring.create_tween()
-				vrtw.tween_property(v_ring, "scale", Vector2.ONE, 0.18)
-				vrtw.parallel().tween_property(v_ring, "modulate:a", 0.0, 0.24)
-				vrtw.tween_callback(v_ring.queue_free)
+				ExplosionFX.spawn_blast(e_scene, global_position, 95.0, "fire")
 				if e_scene.has_method("add_screen_shake"):
 					e_scene.add_screen_shake(5.0)
 			SoundFX.play("explosion", 0.10, -5.0, 1.2)
@@ -2011,20 +1995,7 @@ func _die() -> void:
 			if is_instance_valid(pl) and pl.global_position.distance_to(global_position) <= 115.0:
 				if pl.has_method("take_damage"):
 					pl.take_damage(20.0)
-			var ring := Polygon2D.new()
-			var rpts := PackedVector2Array()
-			for i in range(18):
-				rpts.append(Vector2.from_angle((TAU / 18.0) * float(i)) * 110.0)
-			ring.polygon = rpts
-			ring.color = Color(0.52, 0.80, 0.09, 0.48)
-			ring.global_position = global_position
-			ring.scale = Vector2(0.2, 0.2)
-			ring.z_index = 5
-			scene.add_child(ring)
-			var rtw := ring.create_tween()
-			rtw.tween_property(ring, "scale", Vector2(1.0, 1.0), 0.16)
-			rtw.parallel().tween_property(ring, "modulate:a", 0.0, 0.22)
-			rtw.tween_callback(ring.queue_free)
+			ExplosionFX.spawn_blast(scene, global_position, 110.0, "toxic")
 
 		GameData.add_gold(gold_drop)
 

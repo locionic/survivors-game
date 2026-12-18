@@ -3154,16 +3154,24 @@ func _update_entity_visibility(delta: float, xform: Transform2D, is_night: bool)
 		return
 	_visibility_update_timer = 0.14
 	var vis_rect: Rect2 = Rect2(Vector2.ZERO, get_viewport_rect().size).grow(48.0)
+	var max_los_checks: int = 16
+	var los_checks: int = 0
 	for group in ["pickups", "searchable_containers", "crates", "burning_barrels"]:
 		for entity in get_tree().get_nodes_in_group(group):
 			if is_instance_valid(entity):
 				var entity_2d: Node2D = entity as Node2D
 				var screen_position: Vector2 = xform * entity_2d.global_position
 				var on_screen: bool = vis_rect.has_point(screen_position)
-				if group == "burning_barrels":
-					entity_2d.visible = on_screen and (not is_night or is_world_point_visible_to_player(entity_2d.global_position))
-				else:
-					entity_2d.visible = on_screen and is_world_point_visible_to_player(entity_2d.global_position)
+				if not on_screen:
+					entity_2d.visible = false
+					continue
+				if not is_night and group == "burning_barrels":
+					entity_2d.visible = true
+					continue
+				if los_checks >= max_los_checks:
+					continue
+				los_checks += 1
+				entity_2d.visible = is_world_point_visible_to_player(entity_2d.global_position)
 
 func _update_rescue_hud(delta: float) -> void:
 	_rescue_hud_timer -= delta

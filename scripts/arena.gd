@@ -71,6 +71,8 @@ var _hitstop_cd: float = 0.0
 var _hitstop_token: int = 0
 var _blood_frame_id: int = -1
 var _blood_frame_count: int = 0
+var _spark_frame_id: int = -1
+var _spark_frame_count: int = 0
 var _web_blur_poll_t: float = 0.0
 var _streetlamp_lights: Array[PointLight2D] = []
 var _light_clock: float = 0.0
@@ -2741,9 +2743,9 @@ func _process(delta: float) -> void:
 		pg_sp.modulate = Color(lit_col.r, lit_col.g, lit_col.b, minf(0.32, base_a * shimmer + flash_t * 0.14))
 	var low_fx: bool = _is_low_fx_mode()
 	var is_night_lights: bool = GameData.is_night_time()
+	var outdoor_lights_needed: bool = is_night_lights or phase == "horde" or _blackout_active
 	var cam_pos_lights: Vector2 = cam.global_position if is_instance_valid(cam) else player.global_position
-	var light_cull_sq: float = (580.0 * 580.0) if (is_night_lights or phase == "horde") else (640.0 * 640.0)
-	var low_fx_barrel_sq: float = 420.0 * 420.0
+	var light_cull_sq: float = (580.0 * 580.0) if outdoor_lights_needed else (420.0 * 420.0)
 	_barrel_cache_timer -= delta
 	if _barrel_cache_timer <= 0.0:
 		_barrel_cache_timer = 0.5
@@ -2754,7 +2756,7 @@ func _process(delta: float) -> void:
 			var fg: PointLight2D = b_node.get_node_or_null("FireGlow") as PointLight2D
 			if is_instance_valid(fg):
 				var b_dist_sq: float = b2d.global_position.distance_squared_to(cam_pos_lights)
-				var barrel_light_on: bool = b_dist_sq <= light_cull_sq and (not low_fx or is_night_lights or phase == "horde" or b_dist_sq <= low_fx_barrel_sq)
+				var barrel_light_on: bool = outdoor_lights_needed and b_dist_sq <= light_cull_sq
 				fg.enabled = barrel_light_on
 				if barrel_light_on:
 					fg.energy = (0.22 if _blackout_active else 0.38) + 0.03 * sin(_light_clock * 7.5 + b2d.position.x * 0.05)
@@ -2762,7 +2764,7 @@ func _process(delta: float) -> void:
 		var lamp: PointLight2D = _streetlamp_lights[i]
 		if is_instance_valid(lamp):
 			var lamp_dist_sq: float = lamp.global_position.distance_squared_to(cam_pos_lights)
-			var lamp_on: bool = (not _blackout_active) and (lamp_dist_sq <= light_cull_sq) and not (not is_night_lights and phase != "horde" and low_fx)
+			var lamp_on: bool = outdoor_lights_needed and (not _blackout_active) and (lamp_dist_sq <= light_cull_sq) and not low_fx
 			lamp.enabled = lamp_on
 			if lamp_on:
 				var lamp_base: float = 0.72 if phase == "horde" or phase == "clear" else 0.58
@@ -4028,10 +4030,12 @@ func spawn_blood_decal(pos: Vector2, dir: Vector2) -> void:
 	if cur_frame != _blood_frame_id:
 		_blood_frame_id = cur_frame
 		_blood_frame_count = 0
-	if _blood_frame_count >= 4:
+	if _blood_frame_count >= 3:
 		return
 	_blood_frame_count += 1
 	var decal := Polygon2D.new()
+	decal.light_mask = 0
+	decal.material = ExplosionFX._get_unshaded_material()
 	var r := randf_range(5.5, 10.5)
 	decal.polygon = PackedVector2Array([
 		Vector2(-r, -r * 0.4), Vector2(0, -r * 0.7), Vector2(r * 1.1, -r * 0.2),
@@ -4043,16 +4047,7 @@ func spawn_blood_decal(pos: Vector2, dir: Vector2) -> void:
 	decal.z_index = -4
 	props_layer.add_child(decal)
 	_blood_decals.append(decal)
-	for drop_i in range(2):
-		var drop := Polygon2D.new()
-		var dr := randf_range(2.0, 3.6)
-		drop.polygon = PackedVector2Array([Vector2(-dr, 0), Vector2(0, -dr), Vector2(dr, 0), Vector2(0, dr)])
-		drop.position = decal.position + Vector2.from_angle(randf() * TAU) * randf_range(6.0, 14.0)
-		drop.color = Color(0.36, 0.04, 0.04, 0.58)
-		drop.z_index = -4
-		props_layer.add_child(drop)
-		_blood_decals.append(drop)
-	while _blood_decals.size() > 75:
+	while _blood_decals.size() > 36:
 		var oldest := _blood_decals.pop_front() as Node2D
 		if is_instance_valid(oldest):
 			oldest.queue_free()
@@ -4078,11 +4073,21 @@ func spawn_wood_splinters(pos: Vector2, dir: Vector2, count: int = 5) -> void:
 		tw.tween_callback(sp.queue_free)
 
 func spawn_impact_sparks(pos: Vector2, dir: Vector2, col: Color = Color("#FFD166"), count: int = 4) -> void:
-	if not is_instance_valid(props_layer):
+	if not is_instance_valid(props_layer) or _is_low_fx_mode():
 		return
+	var cur_frame: int = Engine.get_process_frames()
+	if cur_frame != _spark_frame_id:
+		_spark_frame_id = cur_frame
+		_spark_frame_count = 0
+	if _spark_frame_count >= 2:
+		return
+	_spark_frame_count += 1
+	var unshaded: CanvasItemMaterial = ExplosionFX._get_unshaded_material()
 	var base_dir := (-dir).normalized() if dir.length_squared() > 0.001 else Vector2.UP
-	for _i in range(count):
+	for _i in range(mini(count, 3)):
 		var spark := ColorRect.new()
+		spark.light_mask = 0
+		spark.material = unshaded
 		spark.size = Vector2(randf_range(2.5, 4.5), 2.0)
 		spark.color = col
 		spark.position = pos
@@ -4096,9 +4101,11 @@ func spawn_impact_sparks(pos: Vector2, dir: Vector2, col: Color = Color("#FFD166
 		tw.tween_callback(spark.queue_free)
 
 func spawn_shell_casing(pos: Vector2, eject_dir: Vector2, is_shotgun: bool = false) -> void:
-	if not is_instance_valid(props_layer):
+	if not is_instance_valid(props_layer) or _is_low_fx_mode():
 		return
 	var shell := ColorRect.new()
+	shell.light_mask = 0
+	shell.material = ExplosionFX._get_unshaded_material()
 	shell.size = Vector2(4.0, 2.0) if is_shotgun else Vector2(3.0, 2.0)
 	shell.color = Color("#EF4444") if is_shotgun else Color("#FACC15")
 	shell.position = pos

@@ -6707,6 +6707,20 @@ func _ready() -> void:
 	assert(arena.hud._vignette_rect.visible, "Vignette must show when panic intensity is active")
 	arena.hud.update_panic(0.0, 0.0)
 
+	# Verify white-corpse fix, pooled FloatingText & zero-light daytime shooting
+	var corpse_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
+	corpse_z.global_position = arena.player.global_position + Vector2(140.0, 0.0)
+	arena.world_layer.add_child(corpse_z)
+	corpse_z.setup("walker", 1, 0)
+	corpse_z.take_damage(9999.0, arena.player.global_position, true, 140.0, 1, false)
+	assert(corpse_z.is_dead and corpse_z._hit_flash_t == 0.0 and corpse_z.sprite.material == null, "Lethal hit must clear flash shader so corpse never stays white")
+	corpse_z.queue_free()
+	assert(FloatingText._pool.size() == FloatingText.MAX_ACTIVE_LABELS, "FloatingText must reuse a fixed Label pool")
+	GameData.time_of_day = 10.0
+	arena.phase = "scavenge"
+	arena.player._update_flashlight(0.05)
+	assert(not arena.player._flashlight.enabled and not arena.player._personal_light.enabled, "Player lights must disable in daylight to avoid extra WebGL passes")
+
 	arena.spawn_boss_slam_vfx(Vector2(0.0, 60.0), 120.0, Color("#22D3EE"), true)
 	arena.spawn_blood_decal(Vector2.ZERO, Vector2.RIGHT)
 	assert(not arena._boss_craters.is_empty() and not arena._blood_decals.is_empty(), "Craters and blood decals should exist prior to cleanup")

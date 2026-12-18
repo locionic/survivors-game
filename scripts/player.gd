@@ -330,7 +330,8 @@ func _update_flashlight(delta: float) -> void:
 	var is_night := GameData.is_night_time()
 	var target_cone_scale := get_flashlight_target_scale()
 	_flashlight.texture_scale = lerpf(_flashlight.texture_scale, target_cone_scale, clampf(10.0 * delta, 0.0, 1.0))
-	var base_energy := 0.68 if is_night else 0.05
+	_flashlight.enabled = is_night
+	var base_energy := 0.68 if is_night else 0.0
 	if (hp < max_hp * 0.30 or panic_level > 0.70) and is_night:
 		var t_ms := float(Time.get_ticks_msec())
 		var flicker_depth := 0.28 if hp < max_hp * 0.30 else 0.14 * clampf((panic_level - 0.70) / 0.30, 0.0, 1.0)
@@ -338,7 +339,8 @@ func _update_flashlight(delta: float) -> void:
 	else:
 		_flashlight.energy = base_energy
 	if is_instance_valid(_personal_light):
-		_personal_light.energy = 0.50 if is_night else 0.05
+		_personal_light.enabled = is_night
+		_personal_light.energy = 0.50 if is_night else 0.0
 	_gun_recoil_offset = lerpf(_gun_recoil_offset, 0.0, clampf(18.0 * delta, 0.0, 1.0))
 	_gun_recoil_tilt = lerpf(_gun_recoil_tilt, 0.0, clampf(18.0 * delta, 0.0, 1.0))
 	var firearm := _firearm_slot()
@@ -2126,7 +2128,11 @@ func drop_weapon_slot(index: int) -> void:
 	FloatingText.spawn(global_position, "WEAPON DROPPED", UITheme.AMBER, 13)
 
 func _spawn_muzzle_flash(pos: Vector2, dir: Vector2, col: Color) -> void:
+	# Unshaded sprite/polygon flash (zero per-shot PointLight2D allocation to avoid WebGL light-pass stalls).
+	var unshaded: CanvasItemMaterial = ExplosionFX._get_unshaded_material()
 	var flash := Polygon2D.new()
+	flash.light_mask = 0
+	flash.material = unshaded
 	flash.polygon = PackedVector2Array([
 		Vector2(0, -6), Vector2(18, 0), Vector2(0, 6), Vector2(-3.5, 0)
 	])
@@ -2135,24 +2141,17 @@ func _spawn_muzzle_flash(pos: Vector2, dir: Vector2, col: Color) -> void:
 	flash.rotation = dir.angle()
 	flash.z_index = z_index + 8
 	var core := Polygon2D.new()
+	core.light_mask = 0
+	core.material = unshaded
 	core.polygon = PackedVector2Array([
 		Vector2(0, -2.2), Vector2(9, 0), Vector2(0, 2.2), Vector2(-1.5, 0)
 	])
 	core.color = Color(1.0, 1.0, 0.94, 0.98)
 	flash.add_child(core)
-	var flash_light := PointLight2D.new()
-	flash_light.texture = UITheme.radial_light_texture()
-	flash_light.texture_scale = 1.9
-	flash_light.height = 40.0
-	flash_light.color = Color("#FFF3D6").lerp(col, 0.20)
-	flash_light.energy = 0.38
-	flash_light.blend_mode = Light2D.BLEND_MODE_ADD
-	flash.add_child(flash_light)
 	get_tree().current_scene.add_child(flash)
 	var tw := flash.create_tween()
 	tw.tween_property(flash, "scale", Vector2(1.45, 1.45), 0.020)
 	tw.parallel().tween_property(flash, "modulate:a", 0.0, 0.055)
-	tw.parallel().tween_property(flash_light, "energy", 0.0, 0.055)
 	tw.tween_callback(flash.queue_free)
 	for _i in range(3):
 		var spark := ColorRect.new()

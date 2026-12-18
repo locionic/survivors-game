@@ -1748,23 +1748,29 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 
 static var _spark_frame_id: int = -1
 static var _spark_frame_calls: int = 0
+static var _death_burst_frame_id: int = -1
 
 func _spawn_hit_sparks(from_pos: Vector2, is_crit: bool) -> void:
+	if GameData.low_fx_mode:
+		return
 	var scene := get_tree().current_scene
-	if not scene or get_tree().get_nodes_in_group("hit_sparks").size() >= 32:
+	if not scene or get_tree().get_nodes_in_group("hit_sparks").size() >= 20:
 		return
 	var cur_f: int = Engine.get_process_frames()
 	if cur_f != _spark_frame_id:
 		_spark_frame_id = cur_f
 		_spark_frame_calls = 0
-	if _spark_frame_calls >= 3:
+	if _spark_frame_calls >= 2:
 		return
 	_spark_frame_calls += 1
 	var away := (global_position - from_pos).normalized() if from_pos != Vector2.ZERO else Vector2.UP
-	var count := 4 if is_crit else 2
+	var count := 3 if is_crit else 2
+	var unshaded: CanvasItemMaterial = ExplosionFX._get_unshaded_material()
 	for _i in range(count):
 		var p := ColorRect.new()
 		p.add_to_group("hit_sparks")
+		p.light_mask = 0
+		p.material = unshaded
 		p.size = Vector2(4, 4) if is_crit else Vector2(3, 3)
 		p.color = Color("#EF4444") if randf() < 0.7 else Color("#84CC16")
 		p.global_position = global_position
@@ -1772,8 +1778,8 @@ func _spawn_hit_sparks(from_pos: Vector2, is_crit: bool) -> void:
 		scene.add_child(p)
 		var vel := away.rotated(randf_range(-0.7, 0.7)) * randf_range(24.0, 62.0)
 		var tw := p.create_tween()
-		tw.tween_property(p, "global_position", global_position + vel, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(p, "modulate:a", 0.0, 0.22)
+		tw.tween_property(p, "global_position", global_position + vel, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(p, "modulate:a", 0.0, 0.18)
 		tw.tween_callback(p.queue_free)
 
 func _trigger_corpse_detonation(was_burning: bool, was_bleeding: bool, src_burn_dps: float, src_bleed_dps: float, chain_depth: int) -> void:
@@ -1986,9 +1992,11 @@ func _die() -> void:
 
 	var scene := get_tree().current_scene
 	if scene:
-		if get_tree().get_nodes_in_group("blood_splats").size() < 35:
+		if get_tree().get_nodes_in_group("blood_splats").size() < 24:
 			var splat := Polygon2D.new()
 			splat.add_to_group("blood_splats")
+			splat.light_mask = 0
+			splat.material = ExplosionFX._get_unshaded_material()
 			splat.polygon = PackedVector2Array([
 				Vector2(-10, -4), Vector2(-3, -11), Vector2(8, -7),
 				Vector2(12, 3), Vector2(3, 10), Vector2(-9, 7)
@@ -2062,6 +2070,12 @@ func _die() -> void:
 		if scene and scene.has_method("add_screen_shake"):
 			scene.add_screen_shake(12.0 if is_boss else 5.0)
 
+	_hit_flash_t = 0.0
+	if is_instance_valid(sprite):
+		if sprite.material is ShaderMaterial:
+			(sprite.material as ShaderMaterial).set_shader_parameter("flash", 0.0)
+			(sprite.material as ShaderMaterial).set_shader_parameter("rim_strength", 0.0)
+		sprite.material = null
 	set_physics_process(false)
 	_set_prone_player_pass_through(false)
 	var was_prone := is_knocked_down
@@ -2112,11 +2126,20 @@ func _die() -> void:
 	death_tween.tween_callback(queue_free)
 
 func _spawn_zombie_death_burst() -> void:
+	if GameData.low_fx_mode:
+		return
+	var cur_f: int = Engine.get_process_frames()
+	if cur_f == _death_burst_frame_id:
+		return
+	_death_burst_frame_id = cur_f
 	var scene := get_tree().current_scene
 	if not scene:
 		return
-	for _i in range(6):
+	var unshaded: CanvasItemMaterial = ExplosionFX._get_unshaded_material()
+	for _i in range(3):
 		var puff := Polygon2D.new()
+		puff.light_mask = 0
+		puff.material = unshaded
 		puff.polygon = PackedVector2Array([Vector2(-3, -2), Vector2(0, -3), Vector2(3, -2), Vector2(2, 2), Vector2(-2, 2)])
 		puff.color = Color("#DC2626") if randf() < 0.65 else Color("#64748B")
 		puff.global_position = global_position + Vector2(randf_range(-6.0, 6.0), randf_range(-10.0, 4.0))
@@ -2124,8 +2147,8 @@ func _spawn_zombie_death_burst() -> void:
 		scene.add_child(puff)
 		var vel := _death_direction * randf_range(14.0, 38.0) + Vector2(randf_range(-16.0, 16.0), randf_range(-18.0, 8.0))
 		var tw := puff.create_tween()
-		tw.tween_property(puff, "global_position", puff.global_position + vel, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(puff, "modulate:a", 0.0, 0.26)
+		tw.tween_property(puff, "global_position", puff.global_position + vel, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(puff, "modulate:a", 0.0, 0.24)
 		tw.tween_callback(puff.queue_free)
 
 func _spawn_boss_death_burst() -> void:

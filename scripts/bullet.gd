@@ -28,8 +28,11 @@ var _bounces_used: int = 0
 var _trail: Line2D = null
 var _flare_detonated: bool = false
 var _using_pixel_sprite: bool = false
+var _max_lifetime: float = 1.8
 
 static var _fx_textures: Dictionary = {}
+static var _shared_trail_curve: Curve = null
+static var _shared_trail_grads: Dictionary = {}
 
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
 
@@ -45,26 +48,36 @@ static func _get_fx_texture(key: String, path: String) -> Texture2D:
 func _ready() -> void:
 	add_to_group("bullets")
 	z_index = 6
+	light_mask = 0
+	material = ExplosionFX._get_unshaded_material()
 	body_entered.connect(_on_body_entered)
+	_max_lifetime = 2.4 if bounces_left > 0 else 1.8
 
-	# Crisp pixel-aligned tracer trail
-	_trail = Line2D.new()
-	_trail.top_level = true
-	_trail.z_index = 5
-	_trail.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_trail.width = 5.0 if explosion_radius > 0.0 else (6.5 if is_flame else (3.0 if is_crit else 2.2))
-	var width_curve := Curve.new()
-	width_curve.add_point(Vector2(0.0, 0.20))
-	width_curve.add_point(Vector2(1.0, 1.0))
-	_trail.width_curve = width_curve
-	var trail_col := Color("#FB923C") if (is_incendiary and not is_flame) else bullet_color
-	var grad := Gradient.new()
-	grad.colors = PackedColorArray([Color(trail_col.r, trail_col.g, trail_col.b, 0.0), Color(trail_col.r, trail_col.g, trail_col.b, 0.85)])
-	grad.offsets = PackedFloat32Array([0.0, 1.0])
-	_trail.gradient = grad
-	_trail.add_point(global_position)
-	_trail.add_point(global_position)
-	add_child(_trail)
+	# Crisp pixel-aligned tracer trail (shared Curve/Gradient, unshaded, skipped in Fast FX mode)
+	if not GameData.low_fx_mode:
+		_trail = Line2D.new()
+		_trail.top_level = true
+		_trail.z_index = 5
+		_trail.light_mask = 0
+		_trail.material = ExplosionFX._get_unshaded_material()
+		_trail.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_trail.width = 5.0 if explosion_radius > 0.0 else (6.5 if is_flame else (3.0 if is_crit else 2.2))
+		if _shared_trail_curve == null:
+			_shared_trail_curve = Curve.new()
+			_shared_trail_curve.add_point(Vector2(0.0, 0.20))
+			_shared_trail_curve.add_point(Vector2(1.0, 1.0))
+		_trail.width_curve = _shared_trail_curve
+		var trail_col := Color("#FB923C") if (is_incendiary and not is_flame) else bullet_color
+		var col_key: String = trail_col.to_html(false)
+		if not _shared_trail_grads.has(col_key):
+			var grad := Gradient.new()
+			grad.colors = PackedColorArray([Color(trail_col.r, trail_col.g, trail_col.b, 0.0), Color(trail_col.r, trail_col.g, trail_col.b, 0.85)])
+			grad.offsets = PackedFloat32Array([0.0, 1.0])
+			_shared_trail_grads[col_key] = grad
+		_trail.gradient = _shared_trail_grads[col_key] as Gradient
+		_trail.add_point(global_position)
+		_trail.add_point(global_position)
+		add_child(_trail)
 
 	_setup_pixel_projectile_sprite()
 	if is_flare:
@@ -78,11 +91,12 @@ func _ready() -> void:
 		add_child(f_light)
 	if not _using_pixel_sprite:
 		queue_redraw()
-	get_tree().create_timer(2.4 if bounces_left > 0 else 1.8).timeout.connect(queue_free)
 
 func _setup_pixel_projectile_sprite() -> void:
 	if not is_instance_valid(sprite):
 		return
+	sprite.light_mask = 0
+	sprite.material = ExplosionFX._get_unshaded_material()
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var tex: Texture2D = null
 	if is_flare:
@@ -147,6 +161,9 @@ func _draw() -> void:
 
 func _physics_process(delta: float) -> void:
 	_age += delta
+	if _age >= _max_lifetime:
+		queue_free()
+		return
 	var previous_position := global_position
 	var next_position := previous_position + direction * speed * delta
 	for barricade in get_tree().get_nodes_in_group("barricades"):

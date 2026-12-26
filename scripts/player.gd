@@ -106,6 +106,7 @@ var _reactive_speed_timer: float = 0.0
 var _vault_surge_cd: float = 0.0
 var _vault_surge_timer: float = 0.0
 var _stealth_ambush_timer: float = 0.0
+var _overwatch_hold_t: float = 0.0
 var _cryo_chill_timer: float = 0.0
 var _cryo_chill_last_emitted: float = -1.0
 var _panic_scan_t: float = 0.0
@@ -218,6 +219,8 @@ func get_panic_spread_bonus_deg(wid: String = "") -> float:
 		bonus *= 0.55
 	if is_stealthing():
 		bonus *= 0.65
+	if is_overwatch_braced():
+		bonus *= 0.60
 	return bonus
 
 func _update_panic(delta: float) -> void:
@@ -969,6 +972,10 @@ func _physics_process(delta: float) -> void:
 		_stealth_ambush_timer = 1.5
 	else:
 		_stealth_ambush_timer = maxf(0.0, _stealth_ambush_timer - delta)
+	if GameData.has_perk("overwatch_brace") and velocity.length() < 15.0:
+		_overwatch_hold_t = minf(2.0, _overwatch_hold_t + delta)
+	else:
+		_overwatch_hold_t = 0.0
 	_vamp_stomp_cd = maxf(0.0, _vamp_stomp_cd - delta)
 	_triage_buff_timer = maxf(0.0, _triage_buff_timer - delta)
 	var prev_chill := _cryo_chill_timer
@@ -1286,6 +1293,9 @@ func is_stealthing() -> bool:
 func is_stealth_ambush_active() -> bool:
 	return is_stealthing() or _stealth_ambush_timer > 0.0
 
+func is_overwatch_braced() -> bool:
+	return GameData.has_perk("overwatch_brace") and _overwatch_hold_t >= 0.55
+
 func trigger_vault_surge(landing_pos: Vector2) -> void:
 	if not GameData.has_perk("vault_surge") or _vault_surge_cd > 0.0:
 		return
@@ -1598,7 +1608,8 @@ func _attack_selected_weapon() -> void:
 	var wdata: Dictionary = GameData.WEAPONS[str(slot["id"])]
 	var direction: Vector2 = _current_aim_direction()
 	_fire_gun(slot, wdata, global_position + direction * 13.0, direction)
-	slot["cd"] = float(wdata["cooldown"]) / maxf(0.1, float(GameData.run_bonuses.get("fire_rate_mult", 1.0)))
+	var brace_cd_mult: float = 0.80 if is_overwatch_braced() else 1.0
+	slot["cd"] = (float(wdata["cooldown"]) / maxf(0.1, float(GameData.run_bonuses.get("fire_rate_mult", 1.0)))) * brace_cd_mult
 
 func _current_aim_direction() -> Vector2:
 	if _gamepad_aim_active:
@@ -1916,7 +1927,7 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 	if ghost_ambush_active:
 		dmg *= 1.35
 	var pellets := int(wdata["pellets"]) + int(GameData.run_bonuses.get("extra_projectiles", 0))
-	var spread := deg_to_rad(float(wdata["spread_deg"]) + get_panic_spread_bonus_deg(wid))
+	var spread := deg_to_rad(float(wdata["spread_deg"]) + get_panic_spread_bonus_deg(wid)) * (0.60 if is_overwatch_braced() else 1.0)
 	var night_crit_bonus: float = 0.15 if (GameData.active_night_condition == "blood_moon" or (GameData.active_night_condition == "dense_fog" and is_stealthing())) else 0.0
 	var crit_chance: float = maxf(0.02, float(GameData.run_bonuses.get("crit_chance", 0.05)) + float(wdata.get("crit_bonus", 0.0)) + (0.15 if modifier == "crit_boost" else 0.0) + (0.15 if ghost_ambush_active else 0.0) + night_crit_bonus - panic_level * 0.08)
 	var lifesteal: float = float(GameData.run_bonuses.get("lifesteal", 0.0)) + (0.06 if modifier == "vampiric" else 0.0)

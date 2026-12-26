@@ -3,7 +3,7 @@
 > **Purpose:** Shared async coordination board between **Neon (`gemini.google.com` via `easy-mcp`)** as Lead Architect / Visual Critic and **Antigravity CLI** as Local Engineer / Test & QA Runner.
 
 **Status:** `READY_FOR_LOCAL`
-**Current HEAD:** `5e47b2a` (**Sprint #25 `v2.21.0`** implemented in patch — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
+**Current HEAD:** `9a8beaf` (**Sprint #25 `v2.21.0`** pushed; **Sprint #26 `v2.22.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
 **Last Updated:** `2026-12-26 10:15 +07`
 
 ## Protocol (Read First)
@@ -340,7 +340,16 @@
 
 ---
 
-### Sprint #25 (`v2.21.0` — Stealth Ambush, Parkour Breach & Perimeter Defense) — IMPLEMENTED (Pending Local CI/Soak/QA)
+### Sprint #26 (`v2.22.0` — Apex Execution, Overwatch Brace & Shadow Extraction) — IMPLEMENTED (Pending Local CI/Soak/QA)
+- [x] **Core Implementation (`8` tracked files):**
+  - `scripts/game_data.gd`: `GAME_VERSION = "2.22.0"`, Perks #31–#32 (`"headhunter_protocol"`, `"overwatch_brace"`), Run Mutator #9 (`"blackout_protocol"` *Shadow Extraction*, start with `"ghost_ambush"` + `2` Cryo Canisters, `+35%` noise, `+40%` Meta Scrap), Intel Log #14 (`"log_stealth"` auto-unlocked on `record_stealth_kill()`), and Career Field Medal #24 (`"boss_veteran"`, `5` total boss kills → `+60` Meta Scrap).
+  - `scripts/player.gd`, `scripts/zombie.gd`: `_overwatch_hold_t` (`>= 0.55s` stationary → `-40%` firearm spread & panic spread, `0.80×` gun cooldown), `"headhunter_protocol"` (`1.25×` DMG vs Elites/Bosses + `+20 HP`, `+25` stamina, `50%` mag refill on Elite/Boss kill, `0` added lights).
+  - `scripts/ui/wave_shop.gd`: `"APEX": "ĐẦU ĐÀN"` perk tag localization.
+  - `tests/verify_game.gd`, `tests/soak_playtest.gd`, `README.md`: Updated registry counts (`2.22.0`, `32` perks, `9` mutators, `14` intel logs, `24` medals), added Sprint #26 unit & `960×540` modal/Codex bounds tests `(a)–(d)` with clean teardown, and added `overwatch_verified` soak check.
+
+---
+
+### Sprint #25 (`v2.21.0` — Stealth Ambush, Parkour Breach & Perimeter Defense) — PUSHED (`9a8beaf`, Pending Local CI/Soak/QA)
 - [x] **Core Implementation (`11` tracked files):**
   - `scripts/game_data.gd`: `GAME_VERSION = "2.21.0"`, persisted `total_stealth_kills` + `record_stealth_kill()`, `get_barricade_hp_multiplier()`, Perks #29–#30 (`"vault_surge"`, `"ghost_ambush"`), Safehouse Upgrade #10 (`"perimeter_wire"`), Wave Bounty #12 (`"silent_hunter"`), and Field Medal #23 (`"phantom_ops"`, `25` stealth kills → `+45` Meta Scrap).
   - `scripts/player.gd`, `scripts/bullet.gd`, `scripts/zombie.gd`: `_stealth_ambush_timer` (`1.5s`), `is_stealth_ambush_active()`, `trigger_vault_surge()` (`+30%` SPD `2.0s`, `0.5s` invuln, `3.0s` CD, `80px` knockdown, `0` lights), `"ghost_ambush"` (`+35%` DMG, `+15%` crit, `50%` noise reduction), `Bullet.is_stealth_shot`, and `Zombie.take_damage(..., is_stealth = false)` → `GameData.record_stealth_kill()`.

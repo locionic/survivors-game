@@ -1710,6 +1710,8 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 		amount *= 1.25
 	if corrosive_timer > 0.0:
 		amount *= 1.20
+	if (is_elite or is_boss) and GameData.has_perk("headhunter_protocol"):
+		amount *= 1.25
 	hp -= amount
 	if from_pos != Vector2.ZERO:
 		_death_direction = (global_position - from_pos).normalized()
@@ -1838,6 +1840,17 @@ func _die() -> void:
 		GameData.record_stealth_kill()
 		if GameData.has_perk("ghost_ambush"):
 			FloatingText.spawn(global_position + Vector2(0.0, -30.0), GameData.t("AMBUSH!", "ÁM SÁT!"), Color("#38BDF8"), 11)
+	if (is_elite or is_boss) and GameData.has_perk("headhunter_protocol"):
+		var hh_tree: SceneTree = get_tree()
+		var hh_player: Node = hh_tree.get_first_node_in_group("player") if hh_tree else null
+		if is_instance_valid(hh_player):
+			if hh_player.has_method("heal"):
+				hh_player.call("heal", 20.0)
+			if hh_player.has_method("restore_stamina"):
+				hh_player.call("restore_stamina", 25.0)
+			if hh_player.has_method("refill_active_magazine"):
+				hh_player.call("refill_active_magazine", 0.5)
+		FloatingText.spawn(global_position + Vector2(0.0, -40.0), GameData.t("APEX KILL! +20 HP", "HẠ ĐẦU ĐÀN! +20 MÁU"), Color("#38BDF8"), 13)
 	_boss_charge_windup = 0.0
 	_boss_charge_t = 0.0
 	if is_instance_valid(_boss_charge_line):

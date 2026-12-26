@@ -57,6 +57,7 @@ var _metrics: Dictionary = {
 	"barricades_repaired": 0,
 	"stomp_kills": 0,
 	"stealth_kills": 0,
+	"overwatch_verified": false,
 }
 var _can_capture: bool = false
 
@@ -1099,6 +1100,15 @@ func _ready() -> void:
 	GameData.meta_scrap = soak_s25_meta_pre
 	GameData.unlocked_medals = soak_s25_medals_pre
 	GameData.save_game()
+
+	# Sprint #26: verify overwatch_brace activation cleanly
+	var soak_s26_perks_pre: Array[String] = GameData.active_perks.duplicate()
+	GameData.grant_perk("overwatch_brace")
+	if is_instance_valid(arena.player) and arena.player.has_method("is_overwatch_braced"):
+		arena.player._overwatch_hold_t = 0.65
+		_metrics["overwatch_verified"] = bool(arena.player.call("is_overwatch_braced"))
+		arena.player._overwatch_hold_t = 0.0
+	GameData.active_perks = soak_s26_perks_pre
 
 	var report := {
 		"status": "PASS" if _issues.is_empty() else "WARN",

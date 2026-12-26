@@ -40,6 +40,7 @@ const PERK_TAG_VI: Dictionary = {
 	"KINETIC": "XUNG LỰC",
 	"PARKOUR": "VƯỢT RÀO",
 	"STEALTH": "ẨN NẤP",
+	"APEX": "ĐẦU ĐÀN",
 	"PERK": "KỸ NĂNG"
 }
 

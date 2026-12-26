@@ -22,7 +22,7 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.21.0"
+const GAME_VERSION: String = "2.22.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -695,6 +695,17 @@ const INTEL_LOGS: Array[Dictionary] = [
 		"body_en": "Fuel-logged sedans double as mobile claymores. Lure hordes with a car alarm, then ignite the chassis with explosives or Rigged Ignition to clear entire blocks and harvest Gun Parts.",
 		"body_vi": "Xe bỏ hoang còn xăng là mìn di động cực mạnh. Dụ bầy xác sống bằng còi xe rồi bắn nổ thân xe kết hợp Kíp Nổ Xe để quét sạch cả khu phố và thu thêm Linh Kiện."
 	},
+	{
+		"id": "log_stealth",
+		"district": "sector_7",
+		"speaker": "VANGUARD-01",
+		"hint_en": "Eliminate an infected from stealth crouch",
+		"hint_vi": "Hạ gục một xác sống từ trạng thái ẩn nấp",
+		"title_en": "INTEL #14 — ACOUSTIC DISCIPLINE",
+		"title_vi": "TÌNH BÁO #14 — KỶ LUẬT ÂM THANH",
+		"body_en": "Crouching cuts footstep noise and primes Silent Takedown ambushes for 1.5s after breaking cover. Pair low-profile movement with window vaults to outflank night packs without pulling the entire block.",
+		"body_vi": "Cúi người giảm tiếng bước chân và kích hoạt đòn Hạ Sát Thầm Lặng trong 1.5s sau khi rời ẩn nấp. Kết hợp di chuyển êm ái với trèo cửa sổ để đánh bọc hậu bầy đêm mà không kéo cả khu phố."
+	},
 ]
 
 const BESTIARY_DATA: Array[Dictionary] = [
@@ -1276,7 +1287,9 @@ const SYNERGY_PERKS: Array[Dictionary] = [
 	{"id": "reactive_plating", "name_en": "Reactive Plating", "name_vi": "Giáp Phản Xung", "desc_en": "Taking a hit blasts a 110px shockwave (24 armor-piercing DMG + knockdown, 3.5s CD) and +15% SPD for 1.8s.", "desc_vi": "Khi trúng đòn phát xung 110px (24 ST xuyên giáp + đánh ngã, hồi 3.5s) và +15% Tốc trong 1.8s.", "price": 48, "tag": "DEFENSE", "icon_hint": "shield"},
 	{"id": "deadeye_focus", "name_en": "Deadeye Focus", "name_vi": "Xạ Thủ Tập Trung", "desc_en": "+12% Crit Chance, +20% bullet speed, and critical kills refund +1 round into your active magazine.", "desc_vi": "+12% Chí mạng, +20% tốc độ đạn, và hạ gục chí mạng hoàn +1 viên vào băng đạn đang dùng.", "price": 48, "tag": "BALLISTIC", "icon_hint": "gun"},
 	{"id": "vault_surge", "name_en": "Parkour Breach", "name_vi": "Vượt Rào Xung Kích", "desc_en": "Vaulting a window grants +30% SPD (2s), 0.5s graze invuln (3s CD), and knocks down zombies within 80px.", "desc_vi": "Trèo cửa sổ tăng +30% Tốc (2s), 0.5s miễn thương (hồi 3s) và đánh ngã zombie trong 80px.", "price": 46, "tag": "PARKOUR", "icon_hint": "boot"},
-	{"id": "ghost_ambush", "name_en": "Silent Takedown", "name_vi": "Hạ Sát Thầm Lặng", "desc_en": "Attacks while crouched or within 1.5s of stealth deal +35% DMG, +15% Crit, and emit 50% less noise.", "desc_vi": "Đòn đánh khi cúi hoặc trong 1.5s sau ẩn nấp gây +35% ST, +15% Chí mạng và giảm 50% tiếng ồn.", "price": 48, "tag": "STEALTH", "icon_hint": "gun"}
+	{"id": "ghost_ambush", "name_en": "Silent Takedown", "name_vi": "Hạ Sát Thầm Lặng", "desc_en": "Attacks while crouched or within 1.5s of stealth deal +35% DMG, +15% Crit, and emit 50% less noise.", "desc_vi": "Đòn đánh khi cúi hoặc trong 1.5s sau ẩn nấp gây +35% ST, +15% Chí mạng và giảm 50% tiếng ồn.", "price": 48, "tag": "STEALTH", "icon_hint": "gun"},
+	{"id": "headhunter_protocol", "name_en": "Apex Hunter", "name_vi": "Thợ Săn Đầu Đàn", "desc_en": "+25% DMG vs Elites & Bosses; slaying one heals +20 HP, +25 stamina & refills 50% active mag.", "desc_vi": "+25% ST lên Tinh Anh & Trùm; hạ gục hồi +20 Máu, +25 thể lực & nạp 50% băng đạn.", "price": 52, "tag": "APEX", "icon_hint": "gun"},
+	{"id": "overwatch_brace", "name_en": "Overwatch Brace", "name_vi": "Thế Đứng Bắn Tỉa", "desc_en": "Holding still for 0.55s cuts firearm spread by 40% and boosts fire rate by +20%.", "desc_vi": "Đứng vững 0.55s giảm 40% độ tản đạn súng và tăng +20% tốc độ bắn.", "price": 46, "tag": "BALLISTIC", "icon_hint": "gun"}
 ]
 
 const RUN_MUTATORS: Array[Dictionary] = [
@@ -1287,7 +1300,8 @@ const RUN_MUTATORS: Array[Dictionary] = [
 	{"id": "elite_horde", "name_en": "Apex Strain", "name_vi": "Chủng Tinh Anh", "desc_en": "2x Elite zombie spawn rate; start with +1 Gun Parts & +1 Gunpowder (+40% Meta Scrap).", "desc_vi": "Gấp đôi tỷ lệ quái Tinh Anh; khởi đầu +1 Linh kiện & +1 Thuốc súng (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or slay any Apex Boss", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc hạ 1 Trùm Cuối", "scrap_bonus": 0.40},
 	{"id": "iron_man", "name_en": "Zero-Margin Protocol", "name_vi": "Giao Thức Khắc Nghiệt", "desc_en": "No Second Wind revive & -20% healing; start with Arc Mine & +35 Scrap (+45% Meta Scrap).", "desc_vi": "Không hồi sinh Second Wind & -20% hồi máu; khởi đầu Mìn Điện & +35 Phế (+45% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 8 or slay 3 Elites", "unlock_hint_vi": "Mở: Đạt Đợt 8 hoặc hạ 3 Tinh Anh", "scrap_bonus": 0.45},
 	{"id": "caustic_front", "name_en": "Caustic Front", "name_vi": "Mặt Trận Axit", "desc_en": "Storms (Acid Rain / Ion Storm) lock from Wave 2+; start with Corrosive gun (+45% Meta Scrap).", "desc_vi": "Bão Axit / Ion cố định từ Đợt 2+; súng khởi đầu Ăn Mòn (+45% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 7 or crack 2 Airdrops", "unlock_hint_vi": "Mở: Đạt Đợt 7 hoặc mở 2 Thùng Tiếp Tế", "scrap_bonus": 0.45},
-	{"id": "glass_cannon", "name_en": "Lethal Protocol", "name_vi": "Giao Thức Sát Thương", "desc_en": "Deal +35% all DMG & start with Crit Boost gun, but take +35% incoming DMG (+40% Meta Scrap).", "desc_vi": "Gây +35% mọi ST & súng khởi đầu Chí Mạng, nhưng nhận +35% ST (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or 10x kill streak", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc chuỗi hạ x10", "scrap_bonus": 0.40}
+	{"id": "glass_cannon", "name_en": "Lethal Protocol", "name_vi": "Giao Thức Sát Thương", "desc_en": "Deal +35% all DMG & start with Crit Boost gun, but take +35% incoming DMG (+40% Meta Scrap).", "desc_vi": "Gây +35% mọi ST & súng khởi đầu Chí Mạng, nhưng nhận +35% ST (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or 10x kill streak", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc chuỗi hạ x10", "scrap_bonus": 0.40},
+	{"id": "blackout_protocol", "name_en": "Shadow Extraction", "name_vi": "Chiến Dịch Bóng Đêm", "desc_en": "Start with Silent Takedown & 2 Cryo Canisters, but loud actions emit +35% noise (+40% Meta Scrap).", "desc_vi": "Khởi đầu Hạ Sát Thầm Lặng & 2 Bình Băng, nhưng tiếng ồn tăng +35% (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or 10 stealth kills", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc 10 hạ gục ẩn nấp", "scrap_bonus": 0.40}
 ]
 
 const FIELD_MEDALS: Array[Dictionary] = [
@@ -1313,7 +1327,8 @@ const FIELD_MEDALS: Array[Dictionary] = [
 	{"id": "apex_conqueror", "title_en": "Quarantine Conqueror", "title_vi": "Chinh Phục Cách Ly", "desc_en": "Defeat all 3 District Apex Bosses (Bio-Titan, Juggernaut & Cryo-Stalker) across your career.", "desc_vi": "Hạ gục cả 3 Trùm Cuối Khu (Bio-Titan, Juggernaut & Cryo-Stalker) trong sự nghiệp.", "reward": 75, "color": "#FACC15"},
 	{"id": "demolition_expert", "title_en": "Street Demolitionist", "title_vi": "Chuyên Gia Phá Nổ", "desc_en": "Detonate 3 vehicles across all runs.", "desc_vi": "Cho nổ 3 xe hơi qua các lượt chơi.", "reward": 45, "color": "#F97316"},
 	{"id": "stomp_master", "title_en": "Boot Executioner", "title_vi": "Đao Phủ Ủng Thép", "desc_en": "Stomp 15 downed infected across all runs.", "desc_vi": "Giẫm hạ 15 xác sống ngã qua các lượt chơi.", "reward": 45, "color": "#38BDF8"},
-	{"id": "phantom_ops", "title_en": "Shadow Operative", "title_vi": "Đặc Nhiệm Bóng Đêm", "desc_en": "Eliminate 25 infected from stealth across all runs.", "desc_vi": "Hạ 25 xác sống từ trạng thái ẩn nấp qua các lượt chơi.", "reward": 45, "color": "#38BDF8"}
+	{"id": "phantom_ops", "title_en": "Shadow Operative", "title_vi": "Đặc Nhiệm Bóng Đêm", "desc_en": "Eliminate 25 infected from stealth across all runs.", "desc_vi": "Hạ 25 xác sống từ trạng thái ẩn nấp qua các lượt chơi.", "reward": 45, "color": "#38BDF8"},
+	{"id": "boss_veteran", "title_en": "Apex Vanquisher", "title_vi": "Chinh Phục Trùm Cuối", "desc_en": "Defeat 5 total Bosses across all runs.", "desc_vi": "Hạ gục tổng cộng 5 Trùm qua các lượt chơi.", "reward": 60, "color": "#FACC15"}
 ]
 
 var _save_dirty: bool = false
@@ -1665,6 +1680,10 @@ func start_new_run() -> void:
 			run_bonuses["damage_mult"] = float(run_bonuses.get("damage_mult", 1.0)) * 1.35
 			if equipped_weapons.size() > 1 and str(equipped_weapons[1].get("modifier", "")).is_empty():
 				equipped_weapons[1]["modifier"] = "crit_boost"
+		if has_mutator("blackout_protocol"):
+			grant_perk("ghost_ambush")
+			equipped_bim = "cryo_grenade"
+			bim_charges = maxi(bim_charges, 2)
 	save_game()
 	emit_signal("run_started")
 	emit_signal("arsenal_updated", equipped_weapons)
@@ -1760,7 +1779,10 @@ func add_noise(amount: float) -> void:
 		noiseDecayPause = 0.8
 
 func get_noise_multiplier() -> float:
-	return clampf(1.0 - float(run_bonuses.get("noise_resist", 0.0)), 0.25, 1.0)
+	var base_mult: float = clampf(1.0 - float(run_bonuses.get("noise_resist", 0.0)), 0.25, 1.0)
+	if not is_daily_outbreak and has_mutator("blackout_protocol"):
+		base_mult *= 1.35
+	return base_mult
 
 func tick_noise(delta: float) -> void:
 	if noiseDecayPause > 0.0:
@@ -1836,6 +1858,7 @@ func check_field_medals(victory: bool = false) -> Array[String]:
 		"demolition_expert": total_vehicles_detonated >= 3,
 		"stomp_master": total_stomp_kills >= 15,
 		"phantom_ops": total_stealth_kills >= 25,
+		"boss_veteran": (int(zombie_kills_by_kind.get("boss", 0)) + int(zombie_kills_by_kind.get("juggernaut_boss", 0)) + int(zombie_kills_by_kind.get("cryo_boss", 0)) + int(zombie_kills_by_kind.get("alpha", 0))) >= 5,
 	}
 	for entry in FIELD_MEDALS:
 		var mid := str(entry["id"])
@@ -1972,6 +1995,7 @@ func record_stomp_kill() -> void:
 func record_stealth_kill() -> void:
 	total_stealth_kills += 1
 	report_bounty_event("stealth_kill", 1)
+	unlock_intel_log("log_stealth")
 	check_field_medals()
 	save_game()
 
@@ -2663,6 +2687,8 @@ func is_mutator_unlocked(mut_id: String) -> bool:
 			return best_wave >= 7 or total_airdrops_opened >= 2
 		"glass_cannon":
 			return best_wave >= 6 or best_kill_streak >= 10 or career_best_kill_streak >= 10
+		"blackout_protocol":
+			return best_wave >= 6 or total_stealth_kills >= 10
 		_:
 			return false
 

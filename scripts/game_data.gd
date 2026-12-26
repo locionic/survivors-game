@@ -22,7 +22,7 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.27.0"
+const GAME_VERSION: String = "2.28.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -889,7 +889,8 @@ const NIGHT_CONDITIONS: Dictionary = {
 	"blood_moon": {"id": "blood_moon", "name_en": "BLOOD MOON", "name_vi": "TRĂNG MÁU", "desc_en": "+15% zombie SPD • +15% Crit & +25% Scrap.", "desc_vi": "+15% tốc zombie • +15% Chí mạng & +25% Phế.", "color": "#EF4444"},
 	"acid_rain": {"id": "acid_rain", "name_en": "ACID RAIN", "name_vi": "MƯA AXIT", "desc_en": "+15% burn & corrosive damage.", "desc_vi": "+15% sát thương lửa & ăn mòn.", "color": "#84CC16"},
 	"dense_fog": {"id": "dense_fog", "name_en": "CRYO FOG", "name_vi": "SƯƠNG MÙ ĐẶC", "desc_en": "-20% zombie vision • +15% Stealth Crit.", "desc_vi": "-20% tầm nhìn zombie • +15% Chí mạng ẩn.", "color": "#94A3B8"},
-	"emp_storm": {"id": "emp_storm", "name_en": "ION STORM", "name_vi": "BÃO ION", "desc_en": "+35% EMP slow • +20% arc/mine DMG • +15% reload.", "desc_vi": "+35% làm chậm EMP • +20% ST sét/mìn • +15% nạp đạn.", "color": "#A855F7"}
+	"emp_storm": {"id": "emp_storm", "name_en": "ION STORM", "name_vi": "BÃO ION", "desc_en": "+35% EMP slow • +20% arc/mine DMG • +15% reload.", "desc_vi": "+35% làm chậm EMP • +20% ST sét/mìn • +15% nạp đạn.", "color": "#A855F7"},
+	"ash_squall": {"id": "ash_squall", "name_en": "ASH SQUALL", "name_vi": "BÃO TRO TÀN", "desc_en": "-25% noise radius • +20% melee DMG • +20% fire/blast DMG.", "desc_vi": "-25% bán kính tiếng động • +20% ST cận chiến • +20% ST lửa/nổ.", "color": "#F97316"}
 }
 
 const WAVE_BOUNTIES: Array[Dictionary] = [
@@ -1340,7 +1341,8 @@ const SYNERGY_PERKS: Array[Dictionary] = [
 	{"id": "overwatch_brace", "name_en": "Overwatch Brace", "name_vi": "Thế Đứng Bắn Tỉa", "desc_en": "Holding still for 0.55s cuts firearm spread by 40% and boosts fire rate by +20%.", "desc_vi": "Đứng vững 0.55s giảm 40% độ tản đạn súng và tăng +20% tốc độ bắn.", "price": 46, "tag": "BALLISTIC", "icon_hint": "gun"},
 	{"id": "ordnance_expert", "name_en": "Demolitionist", "name_vi": "Chuyên Gia Khí Tài", "desc_en": "+1 max throwable charge, +25% throwable DMG, and Workbench gadget crafts grant +1 bonus charge.", "desc_vi": "+1 lượt vật ném tối đa, +25% ST vật ném và chế tạo vật ném ở Bàn Chế Tạo tặng +1 lượt.", "price": 48, "tag": "TRAP", "icon_hint": "bomb"},
 	{"id": "blade_tempo", "name_en": "Blade Tempo", "name_vi": "Nhịp Đao Cận Chiến", "desc_en": "Consecutive melee hits (3.5s) stack up to 3x: +15% DMG & +8% swing speed per stack; every 3rd hit refunds +12 stamina.", "desc_vi": "Đòn cận chiến liên tiếp (3.5s) cộng dồn 3 tầng: +15% ST & +8% tốc đánh/tầng; mỗi đòn thứ 3 hồi +12 thể lực.", "price": 46, "tag": "CQC", "icon_hint": "blade"},
-	{"id": "concussive_doctrine", "name_en": "Shockwave Doctrine", "name_vi": "Học Thuyết Chấn Động", "desc_en": "+35% DMG vs knocked-down infected; Concussive weapons release a 90px shockwave (30% DMG) on hit.", "desc_vi": "+35% ST lên xác sống bị đánh ngã; vũ khí Chấn Động phát sóng xung kích 90px (30% ST) khi trúng đích.", "price": 48, "tag": "CQC", "icon_hint": "bomb"}
+	{"id": "concussive_doctrine", "name_en": "Shockwave Doctrine", "name_vi": "Học Thuyết Chấn Động", "desc_en": "+35% DMG vs knocked-down infected; Concussive weapons release a 90px shockwave (30% DMG) on hit.", "desc_vi": "+35% ST lên xác sống bị đánh ngã; vũ khí Chấn Động phát sóng xung kích 90px (30% ST) khi trúng đích.", "price": 48, "tag": "CQC", "icon_hint": "bomb"},
+	{"id": "thermal_optics", "name_en": "Thermal Optics", "name_vi": "Kính Nhiệt Chiến Thuật", "desc_en": "+15% Crit & +15% Gun/Melee DMG during any active Night Storm condition; halves panic spread.", "desc_vi": "+15% Chí mạng & +15% ST Súng/Cận chiến trong mọi thời tiết đêm; giảm nửa độ tản đạn hoảng loạn.", "price": 50, "tag": "OPS", "icon_hint": "gun"}
 ]
 
 const RUN_MUTATORS: Array[Dictionary] = [
@@ -1846,7 +1848,12 @@ func get_noise_multiplier() -> float:
 	var base_mult: float = clampf(1.0 - float(run_bonuses.get("noise_resist", 0.0)), 0.25, 1.0)
 	if not is_daily_outbreak and has_mutator("blackout_protocol"):
 		base_mult *= 1.35
+	if active_night_condition == "ash_squall":
+		base_mult *= 0.75
 	return base_mult
+
+func is_thermal_optics_active() -> bool:
+	return has_perk("thermal_optics") and not active_night_condition.is_empty() and active_night_condition != "clear_storm"
 
 func tick_noise(delta: float) -> void:
 	if noiseDecayPause > 0.0:
@@ -1985,7 +1992,7 @@ func roll_night_condition(wave_num: int, forced_id: String = "") -> String:
 	elif wave_num < 3:
 		next_cond = "clear_storm"
 	else:
-		var pool: Array[String] = ["blood_moon", "acid_rain", "dense_fog", "emp_storm", "clear_storm"]
+		var pool: Array[String] = ["blood_moon", "acid_rain", "dense_fog", "emp_storm", "ash_squall", "clear_storm"]
 		if is_daily_outbreak:
 			var idx: int = absi(run_seed + wave_num * 31) % 5
 			next_cond = pool[idx]

@@ -224,6 +224,8 @@ func get_panic_spread_bonus_deg(wid: String = "") -> float:
 		bonus *= 0.65
 	if is_overwatch_braced():
 		bonus *= 0.60
+	if GameData.has_perk("thermal_optics"):
+		bonus *= 0.50
 	return bonus
 
 func _update_panic(delta: float) -> void:
@@ -1610,7 +1612,9 @@ func _attack_selected_weapon() -> void:
 			stamina -= stamina_cost
 		var wdata: Dictionary = GameData.WEAPONS[wid_melee]
 		var stamina_mult: float = 0.45 if stamina <= 0.0 else 1.0
-		var cqc_dmg_mult: float = GameData.get_melee_damage_multiplier() * get_cqc_combo_damage_mult()
+		var ash_melee_mult: float = 1.20 if GameData.active_night_condition == "ash_squall" else 1.0
+		var thermal_melee_mult: float = 1.15 if GameData.is_thermal_optics_active() else 1.0
+		var cqc_dmg_mult: float = GameData.get_melee_damage_multiplier() * get_cqc_combo_damage_mult() * ash_melee_mult * thermal_melee_mult
 		_swing_melee(slot, wdata, global_position, _current_aim_direction(), float(GameData.run_bonuses.get("melee_mult", 1.0)) * stamina_mult * cqc_dmg_mult)
 		slot["durability"] = maxf(0.0, float(slot["durability"]) - (1.5 if wid_melee == "fire_axe" else 1.0))
 		melee_durability = float(slot["durability"])
@@ -1957,9 +1961,11 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 		dmg *= 1.15
 	if ghost_ambush_active:
 		dmg *= 1.35
+	if GameData.is_thermal_optics_active():
+		dmg *= 1.15
 	var pellets := int(wdata["pellets"]) + int(GameData.run_bonuses.get("extra_projectiles", 0))
 	var spread := deg_to_rad(float(wdata["spread_deg"]) + get_panic_spread_bonus_deg(wid)) * (0.60 if is_overwatch_braced() else 1.0)
-	var night_crit_bonus: float = 0.15 if (GameData.active_night_condition == "blood_moon" or (GameData.active_night_condition == "dense_fog" and is_stealthing())) else 0.0
+	var night_crit_bonus: float = (0.15 if (GameData.active_night_condition == "blood_moon" or (GameData.active_night_condition == "dense_fog" and is_stealthing())) else 0.0) + (0.15 if GameData.is_thermal_optics_active() else 0.0)
 	var crit_chance: float = maxf(0.02, float(GameData.run_bonuses.get("crit_chance", 0.05)) + float(wdata.get("crit_bonus", 0.0)) + (0.15 if modifier == "crit_boost" else 0.0) + (0.15 if ghost_ambush_active else 0.0) + night_crit_bonus - panic_level * 0.08)
 	var lifesteal: float = float(GameData.run_bonuses.get("lifesteal", 0.0)) + (0.06 if modifier == "vampiric" else 0.0)
 
@@ -2011,7 +2017,7 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 	var modifier: String = str(slot.get("modifier", ""))
 	var stealth_ambush: bool = is_stealth_ambush_active()
 	var ghost_ambush_active: bool = stealth_ambush and GameData.has_perk("ghost_ambush")
-	var night_crit_bonus: float = 0.15 if (GameData.active_night_condition == "blood_moon" or (GameData.active_night_condition == "dense_fog" and is_stealthing())) else 0.0
+	var night_crit_bonus: float = (0.15 if (GameData.active_night_condition == "blood_moon" or (GameData.active_night_condition == "dense_fog" and is_stealthing())) else 0.0) + (0.15 if GameData.is_thermal_optics_active() else 0.0)
 	var melee_crit_chance: float = clampf(float(GameData.run_bonuses.get("crit_chance", 0.05)) + 0.07 + night_crit_bonus + (0.15 if modifier == "crit_boost" else 0.0) + (0.15 if ghost_ambush_active else 0.0), 0.05, 0.95)
 	var lifesteal: float = float(GameData.run_bonuses.get("lifesteal", 0.0)) + (0.06 if modifier == "vampiric" else 0.0)
 	var pierce_lvl: int = 2 if modifier == "piercing" else 1

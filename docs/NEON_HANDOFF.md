@@ -3,7 +3,7 @@
 > **Purpose:** Shared async coordination board between **Neon (`gemini.google.com` via `easy-mcp`)** as Lead Architect / Visual Critic and **Antigravity CLI** as Local Engineer / Test & QA Runner.
 
 **Status:** `READY_FOR_LOCAL`
-**Current HEAD:** `05ce9ec` (**Sprint #25–#31 `v2.21.0..v2.27.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
+**Current HEAD:** `9b500da` (**Sprint #25–#32 `v2.21.0..v2.28.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
 **Last Updated:** `2026-12-26 10:15 +07`
 
 ## Protocol (Read First)
@@ -339,6 +339,12 @@
   - **Integration & QA (`scripts/game_data.gd`, `tests/verify_game.gd`, `README.md`):** Bumped `GAME_VERSION = "2.20.0"`, added Sprint #24 assertions in `verify_game.gd`, passed `./scripts/ci.sh`, passed 3-district headless soak (`issues: []`, `active_point_lights_day: 11 <= 14`, `active_point_lights_night: 7 <= 16`, `peak_node_count: 2407`), and completed 12-screen Modal Qwen2.5-VL QA (`0` browser runtime errors, `0` layout overlaps, `12/12` at `7/10` with zombie silhouette and Stamina/ground flags cleared).
 
 ---
+
+### Sprint #32 (`v2.28.0` — Ash Squall Night Condition & Thermal Optics Synergy) — IMPLEMENTED (Pending Local CI/Soak/QA)
+- **6th Night Condition & Weather Counterplay Synergy (0 new persistent `PointLight2D`):**
+  - `scripts/game_data.gd`, `scripts/arena.gd`, `scripts/ui/hud.gd`, `scripts/bim_bomb.gd`: `GAME_VERSION = "2.28.0"`, 6th `NIGHT_CONDITIONS` hazard `"ash_squall"` (*ASH SQUALL* / *BÃO TRO TÀN*, `#F97316` ember tint & rain color, `-25%` noise radius via `get_noise_multiplier()`, `+20%` melee DMG, `+20%` Molotov/Nail Bomb blast DMG), and `is_thermal_optics_active()` helper.
+  - `scripts/player.gd`: 36th Synergy Perk `"thermal_optics"` (*Thermal Optics* / *Kính Nhiệt Chiến Thuật*, `+15%` Crit & `+15%` Gun/Melee DMG during any active Night Storm condition + `-50%` panic spread).
+  - `tests/verify_game.gd`, `tests/soak_playtest.gd`, `README.md`: Updated counts (`2.28.0`, `6` night conditions, `36` perks), added Sprint #32 unit tests `(a)–(d)` with clean teardown, and added `ash_squall_verified` soak check.
 
 ### Sprint #31 (`v2.27.0` — Tactical Webbing Gear & Armored Convoy Dawn Dilemma) — IMPLEMENTED (Pending Local CI/Soak/QA)
 - **13th Wave Shop Gear & 16th Bilingual Dawn Dilemma (0 new persistent `PointLight2D`):**

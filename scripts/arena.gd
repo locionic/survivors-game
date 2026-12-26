@@ -2431,6 +2431,12 @@ func _announce_night_condition(cond_id: String) -> void:
 				Color("#A855F7"),
 				4.0
 			)
+		"ash_squall":
+			hud.show_event_banner(
+				GameData.t("ASH SQUALL — -25% NOISE & +20% MELEE/BLAST", "BÃO TRO TÀN — -25% TIẾNG ĐỘNG & +20% CẬN CHIẾN/NỔ"),
+				Color("#F97316"),
+				4.0
+			)
 
 func _begin_horde_phase() -> void:
 	if not GameData.is_run_active or phase != "scavenge":
@@ -2829,6 +2835,8 @@ func _process(delta: float) -> void:
 					target_mod = target_mod.lerp(Color(0.48, 0.58, 0.68), 0.32)
 				"emp_storm":
 					target_mod = target_mod.lerp(Color(0.38, 0.34, 0.66), 0.34)
+				"ash_squall":
+					target_mod = target_mod.lerp(Color(0.58, 0.36, 0.24), 0.34)
 		_canvas_modulate.color = _canvas_modulate.color.lerp(target_mod, clampf(1.5 * delta, 0.0, 1.0))
 	if is_instance_valid(_rain_particles):
 		var target_rain: Color = Color(0.74, 0.84, 0.98, 0.36) if _blackout_active else Color(0.72, 0.82, 0.96, 0.32 if (is_night or phase == "horde") else 0.20)
@@ -2842,6 +2850,8 @@ func _process(delta: float) -> void:
 					target_rain = Color(0.68, 0.82, 0.90, 0.34)
 				"emp_storm":
 					target_rain = Color(0.70, 0.50, 0.98, 0.38)
+				"ash_squall":
+					target_rain = Color(0.96, 0.56, 0.24, 0.36)
 		_rain_particles.color = _rain_particles.color.lerp(target_rain, clampf(2.0 * delta, 0.0, 1.0))
 
 	if GameData.selected_district == "quarantine_lab" and is_instance_valid(player) and player.hp > 0.0:

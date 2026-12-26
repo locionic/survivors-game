@@ -1885,7 +1885,8 @@ func update_night_condition(cond_id: String) -> void:
 		"blood_moon": {"name_en": "BLOOD MOON", "name_vi": "TRĂNG MÁU", "color": "#EF4444"},
 		"acid_rain": {"name_en": "ACID RAIN", "name_vi": "MƯA AXIT", "color": "#84CC16"},
 		"dense_fog": {"name_en": "CRYO FOG", "name_vi": "SƯƠNG MÙ ĐẶC", "color": "#94A3B8"},
-		"emp_storm": {"name_en": "ION STORM", "name_vi": "BÃO ION", "color": "#A855F7"}
+		"emp_storm": {"name_en": "ION STORM", "name_vi": "BÃO ION", "color": "#A855F7"},
+		"ash_squall": {"name_en": "ASH SQUALL", "name_vi": "BÃO TRO TÀN", "color": "#F97316"}
 	}
 	var cdata: Dictionary = {}
 	if GameData.has_method("get_night_condition_data"):

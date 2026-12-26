@@ -63,6 +63,7 @@ var _metrics: Dictionary = {
 	"iron_blade_verified": false,
 	"concussive_verified": false,
 	"tactical_rig_verified": false,
+	"ash_squall_verified": false,
 }
 var _can_capture: bool = false
 
@@ -1155,6 +1156,10 @@ func _ready() -> void:
 		if str(s31_item.get("id", "")) == "tactical_rig":
 			_metrics["tactical_rig_verified"] = true
 			break
+
+	# Sprint #32: verify ash_squall night condition & thermal_optics perk registry
+	if GameData.NIGHT_CONDITIONS.has("ash_squall") and not GameData.get_perk_data("thermal_optics").is_empty():
+		_metrics["ash_squall_verified"] = true
 
 	var report := {
 		"status": "PASS" if _issues.is_empty() else "WARN",

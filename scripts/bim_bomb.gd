@@ -167,7 +167,8 @@ func _detonate() -> void:
 	var eff_radius: float = blast_radius * (1.25 if (has_overcharge and (bim_type == "emp_mine" or bim_type == "nail_bomb")) else 1.0)
 	var cond_var: Variant = GameData.get("active_night_condition")
 	var is_emp_storm: bool = cond_var != null and str(cond_var) == "emp_storm"
-	var eff_damage: float = damage * (1.20 if (bim_type == "emp_mine" and is_emp_storm) else 1.0)
+	var is_ash_squall: bool = cond_var != null and str(cond_var) == "ash_squall"
+	var eff_damage: float = damage * (1.20 if ((bim_type == "emp_mine" and is_emp_storm) or ((bim_type == "molotov" or bim_type == "nail_bomb") and is_ash_squall)) else 1.0)
 	var kills_before: int = GameData.run_kills
 	var shatter_popups: int = 0
 	var emp_hits: int = 0

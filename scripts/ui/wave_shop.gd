@@ -313,7 +313,8 @@ func _build_craft_panel() -> void:
 		{"id": "antibiotic_pack", "label_en": "Antibiotic Pack — 2 Med + 1 Ration / 20 Scrap", "label_vi": "Bộ Kháng Sinh — 2 Y tế + 1 Lương thực / 20 Phế"},
 		{"id": "emp_mine", "label_en": "Proximity Arc Mine — 1 Part + 1 Powder / 24 Scrap", "label_vi": "Mìn Xung Điện — 1 Linh kiện + 1 Thuốc súng / 24 Phế"},
 		{"id": "reforge_mod", "label_en": "Reforge Weapon Mod — 1 Part / 18 Scrap", "label_vi": "Đổi Mod Vũ Khí — 1 Linh kiện / 18 Phế"},
-		{"id": "ammo_crate", "label_en": "Field Ammo Press — 1 Powder / 14 Scrap; crafts active gun ammo", "label_vi": "Ép Đạn Dã Chiến — 1 Thuốc súng / 14 Phế; đạn súng đang dùng"}
+		{"id": "ammo_crate", "label_en": "Field Ammo Press — 1 Powder / 14 Scrap; crafts active gun ammo", "label_vi": "Ép Đạn Dã Chiến — 1 Thuốc súng / 14 Phế; đạn súng đang dùng"},
+		{"id": "med_patch", "label_en": "Trauma Dressing — 1 Med Chem / 12 Scrap; +2 Bandages", "label_vi": "Băng Cầm Máu — 1 Y tế / 12 Phế; +2 Băng gạc"}
 	]:
 		var recipe_button := Button.new()
 		recipe_button.custom_minimum_size = Vector2(0, 34)
@@ -422,6 +423,18 @@ func _craft_recipe(recipe_id: String) -> void:
 					UITheme.CYAN,
 					15
 				)
+		"med_patch":
+			var crafted_bd: int = int(GameData.call("craft_bandage_pack")) if GameData.has_method("craft_bandage_pack") else 0
+			if crafted_bd <= 0:
+				SoundFX.play("deny")
+			else:
+				SoundFX.play("powerup")
+				FloatingText.spawn(
+					Vector2(480, 250),
+					GameData.t("+%d BANDAGES", "+%d BĂNG GẠC") % crafted_bd,
+					UITheme.EMERALD,
+					15
+				)
 	_refresh()
 	_refresh_craft()
 
@@ -447,7 +460,8 @@ func _refresh_craft() -> void:
 		GameData.t("Antibiotic Pack — 2 Med + 1 Ration / %d Scrap", "Bộ Kháng Sinh — 2 Y tế + 1 Lương thực / %d Phế") % _wb_cost(20),
 		GameData.t("Proximity Arc Mine — 1 Part + 1 Powder / %d Scrap", "Mìn Xung Điện — 1 Linh kiện + 1 Thuốc súng / %d Phế") % _wb_cost(24),
 		GameData.t("Reforge Weapon Mod — 1 Part / %d Scrap", "Đổi Mod Vũ Khí — 1 Linh kiện / %d Phế") % _wb_cost(18),
-		GameData.t("Field Ammo Press — 1 Powder / %d Scrap; crafts active gun ammo", "Ép Đạn Dã Chiến — 1 Thuốc súng / %d Phế; đạn súng đang dùng") % _wb_cost(14)
+		GameData.t("Field Ammo Press — 1 Powder / %d Scrap; crafts active gun ammo", "Ép Đạn Dã Chiến — 1 Thuốc súng / %d Phế; đạn súng đang dùng") % _wb_cost(14),
+		GameData.t("Trauma Dressing — 1 Med Chem / %d Scrap; +2 Bandages", "Băng Cầm Máu — 1 Y tế / %d Phế; +2 Băng gạc") % _wb_cost(12)
 	]
 	for i in range(mini(recipe_labels.size(), craft_recipe_btns.size())):
 		craft_recipe_btns[i].text = recipe_labels[i]
@@ -458,7 +472,7 @@ func _refresh_craft() -> void:
 		int(GameData.run_materials["gun_parts"]), int(GameData.run_materials["gunpowder"]),
 		int(GameData.run_materials["med_chemicals"]), int(GameData.run_materials["food_rations"]), GameData.run_gold
 	]
-	if craft_recipe_btns.size() < 10:
+	if craft_recipe_btns.size() < 11:
 		return
 	craft_recipe_btns[0].disabled = not GameData.can_craft_weapon() or mid_wave
 	craft_recipe_btns[1].disabled = not GameData.can_craft_gadget() or mid_wave
@@ -473,6 +487,8 @@ func _refresh_craft() -> void:
 	craft_recipe_btns[8].disabled = not can_reforge or mid_wave
 	var can_ammo: bool = GameData.has_method("can_craft_ammo_crate") and bool(GameData.call("can_craft_ammo_crate"))
 	craft_recipe_btns[9].disabled = not can_ammo or mid_wave
+	var can_bd: bool = GameData.has_method("can_craft_bandage_pack") and bool(GameData.call("can_craft_bandage_pack"))
+	craft_recipe_btns[10].disabled = not can_bd or mid_wave
 
 func open_scavenged_draft() -> void:
 	if not GameData.has_scavenged_draft():
@@ -725,7 +741,7 @@ func _gear_icon_path(item: Dictionary) -> String:
 			filename = "super_magnet.png"
 		"damage", "fire_rate", "crit", "tactical_rig":
 			filename = "icon_ammo_dmg.png"
-		"speed":
+		"speed", "kinetic_boots":
 			filename = "icon_boot.png"
 	return "res://assets/textures/" + filename
 

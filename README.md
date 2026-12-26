@@ -1,6 +1,6 @@
 # Z-Survivor: Outbreak
 
-Z-Survivor: Outbreak (`v2.31.0`) is a 960x540 tactical zombie survival game built with Godot 4.3. It combines scavenging, stealth, building defense, close-quarters survival combat, and Day/Night hordes across 3 quarantined districts.
+Z-Survivor: Outbreak (`v2.32.0`) is a 960x540 tactical zombie survival game built with Godot 4.3. It combines scavenging, stealth, building defense, close-quarters survival combat, and Day/Night hordes across 3 quarantined districts.
 
 ## Core Loop
 
@@ -50,7 +50,7 @@ Full **Mouse + Keyboard**, **Twin-Stick Gamepad / Controller**, and **Mobile Tou
 
 ## Tactical Crafting
 
-The Safehouse workbench offers **10 recipes** (including Molotovs, Nail Bombs, Firecracker Decoys, Cryo Canisters, Proximity Arc Mines, Barricade Kits, Suppressor Mods, Antibiotic Packs, **Field Ammo Press**, and **Weapon Mod Reforging** across all **8 traits** (including *Concussive*) using salvaged Gun Parts). Between runs, invest Meta Scrap across **12 permanent Safehouse Camp Upgrades** (including *Field Trauma Kit*, *Salvage Workbench*, *Field Ammo Press*, *CQC Conditioning*, and *Storm Insulation*).
+The Safehouse workbench offers **11 recipes** (including Molotovs, Nail Bombs, Firecracker Decoys, Cryo Canisters, Proximity Arc Mines, Barricade Kits, Suppressor Mods, Antibiotic Packs, **Field Ammo Press**, **Trauma Dressing**, and **Weapon Mod Reforging** across all **8 traits** (including *Concussive*) using salvaged Gun Parts). Between runs, invest Meta Scrap across **12 permanent Safehouse Camp Upgrades** (including *Field Trauma Kit*, *Salvage Workbench*, *Field Ammo Press*, *CQC Conditioning*, and *Storm Insulation*).
 
 ## Run Locally
 

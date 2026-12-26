@@ -67,6 +67,7 @@ var _metrics: Dictionary = {
 	"stormfront_verified": false,
 	"endless_25_verified": false,
 	"stun_baton_verified": false,
+	"bandage_pack_crafted": false,
 }
 var _can_capture: bool = false
 
@@ -1183,6 +1184,18 @@ func _ready() -> void:
 	# Sprint #35: verify stun_baton & breaker_strike registry
 	if GameData.WEAPONS.has("stun_baton") and not GameData.get_perk_data("breaker_strike").is_empty():
 		_metrics["stun_baton_verified"] = true
+
+	# Sprint #36: exercise craft_bandage_pack() with clean teardown
+	var soak_s36_gold: int = GameData.run_gold
+	var soak_s36_mats: Dictionary = GameData.run_materials.duplicate(true)
+	var soak_s36_bd: int = GameData.bandage_count
+	GameData.run_gold = maxi(GameData.run_gold, 25)
+	GameData.run_materials["med_chemicals"] = maxi(int(GameData.run_materials.get("med_chemicals", 0)), 2)
+	if GameData.has_method("craft_bandage_pack") and int(GameData.call("craft_bandage_pack")) == 2:
+		_metrics["bandage_pack_crafted"] = true
+	GameData.run_gold = soak_s36_gold
+	GameData.run_materials = soak_s36_mats
+	GameData.bandage_count = soak_s36_bd
 
 	var report := {
 		"status": "PASS" if _issues.is_empty() else "WARN",

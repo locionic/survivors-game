@@ -3,7 +3,7 @@
 > **Purpose:** Shared async coordination board between **Neon (`gemini.google.com` via `easy-mcp`)** as Lead Architect / Visual Critic and **Antigravity CLI** as Local Engineer / Test & QA Runner.
 
 **Status:** `READY_FOR_LOCAL`
-**Current HEAD:** `42bb439` (**Sprint #25–#35 `v2.21.0..v2.31.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
+**Current HEAD:** `6594e4c` (**Sprint #25–#36 `v2.21.0..v2.32.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
 **Last Updated:** `2026-12-26 10:15 +07`
 
 ## Protocol (Read First)
@@ -339,6 +339,11 @@
   - **Integration & QA (`scripts/game_data.gd`, `tests/verify_game.gd`, `README.md`):** Bumped `GAME_VERSION = "2.20.0"`, added Sprint #24 assertions in `verify_game.gd`, passed `./scripts/ci.sh`, passed 3-district headless soak (`issues: []`, `active_point_lights_day: 11 <= 14`, `active_point_lights_night: 7 <= 16`, `peak_node_count: 2407`), and completed 12-screen Modal Qwen2.5-VL QA (`0` browser runtime errors, `0` layout overlaps, `12/12` at `7/10` with zombie silhouette and Stamina/ground flags cleared).
 
 ---
+
+### Sprint #36 (`v2.32.0` — Trauma Dressing Workbench Recipe & Kinetic Stabilizers Gear) — IMPLEMENTED (Pending Local CI/Soak/QA)
+- **11th Workbench Recipe & 14th Wave Shop Gear (0 new persistent `PointLight2D`):**
+  - `scripts/game_data.gd`, `scripts/ui/wave_shop.gd`: `GAME_VERSION = "2.32.0"`, 11th Safehouse Workbench recipe `can_craft_bandage_pack()` / `craft_bandage_pack()` (*Trauma Dressing* / *Băng Cầm Máu*, `1 Med Chem + get_workbench_cost(12)` Scrap → `+2 Bandages`, wired to `craft_recipe_btns[10]`), and 14th `SHOP_ITEMS` entry `"kinetic_boots"` (*Kinetic Stabilizers* / *Giày Ổn Định Xung Lực*, `+12%` `speed_mult` & `+15%` `noise_resist`, mapped to `icon_boot.png`).
+  - `tests/verify_game.gd`, `tests/soak_playtest.gd`, `README.md`: Updated counts (`2.32.0`, `11` workbench recipes, `14` shop gear items), added Sprint #36 unit & `960×540` `craft_panel` EN/VI layout tests `(a)–(c)` with clean teardown, and added `bandage_pack_crafted` soak check.
 
 ### Sprint #35 (`v2.31.0` — Arc Baton Melee Weapon & Armor Breaker Synergy) — IMPLEMENTED (Pending Local CI/Soak/QA)
 - **16th Weapon & Elemental Anti-Armor CQC Synergy (0 new persistent `PointLight2D`):**

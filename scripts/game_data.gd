@@ -22,7 +22,7 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.31.0"
+const GAME_VERSION: String = "2.32.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -1334,7 +1334,8 @@ const SHOP_ITEMS: Array[Dictionary] = [
 	{"id": "adrenaline_shot", "name_en": "Stamina Injector", "name_vi": "Ống Tiêm Thể Lực", "desc_en": "+25 Max Stamina & +10% Move Speed", "desc_vi": "+25 Thể Lực Tối Đa & +10% Tốc Chạy", "price": 32, "stat": "stamina", "val": 25.0},
 	{"id": "armor_plate", "name_en": "Composite Plate", "name_vi": "Tấm Giáp Tổng Hợp", "desc_en": "+2 Armor & +15% Bleed Resist", "desc_vi": "+2 Giáp & +15% Kháng Chảy Máu", "price": 36, "stat": "composite_armor", "val": 2.0},
 	{"id": "hazmat_filter", "name_en": "Hazmat Filter", "name_vi": "Mặt Nạ Lọc Độc", "desc_en": "-25% Fever Gain & +15% Bleed Resist", "desc_vi": "-25% Tốc Độ Sốt & +15% Kháng Chảy Máu", "price": 34, "stat": "hazmat_filter", "val": 0.25},
-	{"id": "tactical_rig", "name_en": "Tactical Webbing", "name_vi": "Đai Chiến Thuật", "desc_en": "+18% Melee DMG & +15% Reload Speed", "desc_vi": "+18% ST Cận Chiến & +15% Tốc Nạp Đạn", "price": 36, "stat": "tactical_rig", "val": 0.18}
+	{"id": "tactical_rig", "name_en": "Tactical Webbing", "name_vi": "Đai Chiến Thuật", "desc_en": "+18% Melee DMG & +15% Reload Speed", "desc_vi": "+18% ST Cận Chiến & +15% Tốc Nạp Đạn", "price": 36, "stat": "tactical_rig", "val": 0.18},
+	{"id": "kinetic_boots", "name_en": "Kinetic Stabilizers", "name_vi": "Giày Ổn Định Xung Lực", "desc_en": "+12% Move Speed & -15% Noise Emission", "desc_vi": "+12% Tốc Chạy & -15% Tiếng Động", "price": 34, "stat": "kinetic_boots", "val": 0.12}
 ]
 
 const SYNERGY_PERKS: Array[Dictionary] = [
@@ -2640,6 +2641,19 @@ func craft_ammo_crate() -> Dictionary:
 	emit_signal("gold_updated", total_gold, run_gold)
 	return {"ammo_type": ammo_t, "amount": amt}
 
+func can_craft_bandage_pack() -> bool:
+	return run_gold >= get_workbench_cost(12) and has_craft_materials({"med_chemicals": 1})
+
+func craft_bandage_pack() -> int:
+	if not can_craft_bandage_pack():
+		return 0
+	consume_craft_materials({"med_chemicals": 1})
+	run_gold -= get_workbench_cost(12)
+	add_bandages(2)
+	emit_signal("gold_updated", total_gold, run_gold)
+	emit_signal("survival_resources_updated")
+	return 2
+
 func can_craft_stim() -> bool:
 	return run_gold >= get_workbench_cost(20) and has_craft_materials({"med_chemicals": 1, "food_rations": 1})
 
@@ -2777,6 +2791,9 @@ func _apply_stat_bonus(stat: String, val: float) -> void:
 		"tactical_rig":
 			run_bonuses["melee_mult"] = float(run_bonuses.get("melee_mult", 1.0)) + val
 			run_bonuses["reload_mult"] = float(run_bonuses.get("reload_mult", 1.0)) + 0.15
+		"kinetic_boots":
+			run_bonuses["speed_mult"] = float(run_bonuses.get("speed_mult", 1.0)) + val
+			run_bonuses["noise_resist"] = minf(0.75, float(run_bonuses.get("noise_resist", 0.0)) + 0.15)
 	emit_signal("stats_updated")
 
 func apply_gear_item(item: Dictionary) -> void:

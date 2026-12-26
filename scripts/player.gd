@@ -107,6 +107,9 @@ var _vault_surge_cd: float = 0.0
 var _vault_surge_timer: float = 0.0
 var _stealth_ambush_timer: float = 0.0
 var _overwatch_hold_t: float = 0.0
+var _cqc_combo_stacks: int = 0
+var _cqc_combo_hits: int = 0
+var _cqc_combo_timer: float = 0.0
 var _cryo_chill_timer: float = 0.0
 var _cryo_chill_last_emitted: float = -1.0
 var _panic_scan_t: float = 0.0
@@ -968,6 +971,11 @@ func _physics_process(delta: float) -> void:
 	_reactive_speed_timer = maxf(0.0, _reactive_speed_timer - delta)
 	_vault_surge_cd = maxf(0.0, _vault_surge_cd - delta)
 	_vault_surge_timer = maxf(0.0, _vault_surge_timer - delta)
+	if _cqc_combo_timer > 0.0:
+		_cqc_combo_timer = maxf(0.0, _cqc_combo_timer - delta)
+		if _cqc_combo_timer <= 0.0:
+			_cqc_combo_stacks = 0
+			_cqc_combo_hits = 0
 	if is_stealthing():
 		_stealth_ambush_timer = 1.5
 	else:
@@ -1296,6 +1304,22 @@ func is_stealth_ambush_active() -> bool:
 func is_overwatch_braced() -> bool:
 	return GameData.has_perk("overwatch_brace") and _overwatch_hold_t >= 0.55
 
+func get_cqc_combo_stacks() -> int:
+	if not GameData.has_perk("blade_tempo") or _cqc_combo_timer <= 0.0:
+		return 0
+	return _cqc_combo_stacks
+
+func get_cqc_combo_damage_mult() -> float:
+	return 1.0 + 0.15 * float(get_cqc_combo_stacks())
+
+func get_cqc_combo_speed_mult() -> float:
+	return 1.0 + 0.08 * float(get_cqc_combo_stacks())
+
+func reset_cqc_combo() -> void:
+	_cqc_combo_stacks = 0
+	_cqc_combo_hits = 0
+	_cqc_combo_timer = 0.0
+
 func trigger_vault_surge(landing_pos: Vector2) -> void:
 	if not GameData.has_perk("vault_surge") or _vault_surge_cd > 0.0:
 		return
@@ -1577,7 +1601,8 @@ func _attack_selected_weapon() -> void:
 		return
 	if bool(slot["is_melee"]):
 		var wid_melee: String = str(slot["id"])
-		var stamina_cost: float = 15.0 if wid_melee == "fire_axe" else (12.0 if wid_melee == "machete" else 8.0)
+		var base_stamina_cost: float = 15.0 if wid_melee == "fire_axe" else (12.0 if wid_melee == "machete" else 8.0)
+		var stamina_cost: float = base_stamina_cost * GameData.get_melee_stamina_multiplier()
 		if float(slot["durability"]) <= 0.0:
 			FloatingText.spawn(global_position + Vector2(0, -40), GameData.t("WEAPON BROKEN", "VŨ KHÍ HỎNG"), UITheme.CRIMSON, 14)
 			return
@@ -1585,10 +1610,12 @@ func _attack_selected_weapon() -> void:
 			stamina -= stamina_cost
 		var wdata: Dictionary = GameData.WEAPONS[wid_melee]
 		var stamina_mult: float = 0.45 if stamina <= 0.0 else 1.0
-		_swing_melee(slot, wdata, global_position, _current_aim_direction(), float(GameData.run_bonuses.get("melee_mult", 1.0)) * stamina_mult)
+		var cqc_dmg_mult: float = GameData.get_melee_damage_multiplier() * get_cqc_combo_damage_mult()
+		_swing_melee(slot, wdata, global_position, _current_aim_direction(), float(GameData.run_bonuses.get("melee_mult", 1.0)) * stamina_mult * cqc_dmg_mult)
 		slot["durability"] = maxf(0.0, float(slot["durability"]) - (1.5 if wid_melee == "fire_axe" else 1.0))
 		melee_durability = float(slot["durability"])
-		slot["cd"] = float(wdata["cooldown"]) / clampf(float(GameData.run_bonuses.get("fire_rate_mult", 1.0)), 0.75, 1.75)
+		var swing_rate_mult: float = clampf(float(GameData.run_bonuses.get("fire_rate_mult", 1.0)) * get_cqc_combo_speed_mult(), 0.75, 2.15)
+		slot["cd"] = float(wdata["cooldown"]) / swing_rate_mult
 		emit_signal("stamina_changed", stamina, max_stamina)
 		_emit_survival_state()
 		return
@@ -2042,10 +2069,12 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 					_spawn_chain_shock_arc(zombie.global_position, shock_target.global_position)
 					if bool(shock_target.get("is_dead")):
 						melee_killed = true
+						GameData.record_melee_kill()
 			if lifesteal > 0.0:
 				heal(dealt_dmg * lifesteal)
 			if zombie.get("is_dead"):
 				melee_killed = true
+				GameData.record_melee_kill()
 			var fever_knock := GameData.has_perk("fever_mutation") and GameData.fever_level >= 50.0
 			if not zombie.get("is_dead") and not target_prone and (is_axe or is_crit or fever_knock) and zombie.has_method("apply_knockdown"):
 				zombie.apply_knockdown(global_position, 2.2)
@@ -2060,6 +2089,14 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 						arena.add_camera_recoil(direction * (6.0 if is_crit else 3.5))
 					if arena.has_method("add_screen_shake") and is_crit:
 						arena.add_screen_shake(2.6)
+	if hit_zombie_count > 0 and GameData.has_perk("blade_tempo"):
+		_cqc_combo_stacks = mini(3, _cqc_combo_stacks + 1)
+		_cqc_combo_hits += 1
+		_cqc_combo_timer = 3.5
+		if _cqc_combo_hits % 3 == 0:
+			stamina = minf(max_stamina, stamina + 12.0)
+			emit_signal("stamina_changed", stamina, max_stamina)
+			FloatingText.spawn(global_position + Vector2(0.0, -48.0), GameData.t("TEMPO x3! +12 STA", "NHỊP ĐAO x3! +12 TL"), UITheme.CYAN, 14)
 	if melee_killed and GameData.has_perk("adrenaline_reload"):
 		refill_active_magazine(0.5)
 		trigger_adrenaline_surge(2.5)

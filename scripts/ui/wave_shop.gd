@@ -703,6 +703,8 @@ func _perk_icon_path(perk: Dictionary) -> String:
 			filename = "icon_boot.png"
 		"medkit":
 			filename = "medkit_food.png"
+		"blade":
+			filename = "melee_knife.png"
 		_:
 			filename = "bio_vial.png"
 	return "res://assets/textures/" + filename

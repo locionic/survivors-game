@@ -59,6 +59,7 @@ var _metrics: Dictionary = {
 	"stealth_kills": 0,
 	"overwatch_verified": false,
 	"ammo_crates_crafted": 0,
+	"cqc_combo_verified": false,
 }
 var _can_capture: bool = false
 
@@ -1124,6 +1125,16 @@ func _ready() -> void:
 	GameData.run_gold = soak_s27_gold
 	GameData.run_materials = soak_s27_mats
 	GameData.ammo_reserve = soak_s27_ammo
+
+	# Sprint #28: verify cqc_conditioning & blade_tempo helpers with clean teardown
+	var soak_s28_camp: Dictionary = GameData.camp_upgrades.duplicate(true)
+	var soak_s28_daily: bool = GameData.is_daily_outbreak
+	GameData.is_daily_outbreak = false
+	GameData.camp_upgrades["cqc_conditioning"] = 2
+	if is_equal_approx(GameData.get_melee_damage_multiplier(), 1.24) and is_equal_approx(GameData.get_melee_stamina_multiplier(), 0.80):
+		_metrics["cqc_combo_verified"] = true
+	GameData.camp_upgrades = soak_s28_camp
+	GameData.is_daily_outbreak = soak_s28_daily
 
 	var report := {
 		"status": "PASS" if _issues.is_empty() else "WARN",

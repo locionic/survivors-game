@@ -22,7 +22,7 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.23.0"
+const GAME_VERSION: String = "2.24.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -254,6 +254,16 @@ const SAFEHOUSE_UPGRADES: Array[Dictionary] = [
 		"max_rank": 3,
 		"base_cost": 35,
 		"cost_step": 25
+	},
+	{
+		"id": "cqc_conditioning",
+		"name_en": "CQC Conditioning",
+		"name_vi": "Huấn Luyện Cận Chiến",
+		"desc_en": "+12% melee DMG & -10% melee stamina cost per rank",
+		"desc_vi": "+12% ST cận chiến & -10% thể lực vung mỗi cấp",
+		"max_rank": 3,
+		"base_cost": 35,
+		"cost_step": 25
 	}
 ]
 
@@ -267,7 +277,8 @@ var camp_upgrades: Dictionary = {
 	"salvage_bench": 0,
 	"ammo_press": 0,
 	"field_clinic": 0,
-	"perimeter_wire": 0
+	"perimeter_wire": 0,
+	"cqc_conditioning": 0
 }
 
 # Active run state
@@ -881,7 +892,8 @@ const WAVE_BOUNTIES: Array[Dictionary] = [
 	{"id": "airdrop_raider", "event": "airdrop", "target": 1, "reward_run": 40, "reward_meta": 15, "title_en": "Crack 1 Supply Airdrop", "title_vi": "Mở 1 Thùng Tiếp Tế"},
 	{"id": "acid_dissolve", "event": "corrosive_kill", "target": 4, "reward_run": 40, "reward_meta": 15, "title_en": "Slay 4 Corroded infected", "title_vi": "Hạ 4 xác sống bị Ăn Mòn"},
 	{"id": "stomp_executioner", "event": "stomp_kill", "target": 3, "reward_run": 40, "reward_meta": 15, "title_en": "Stomp 3 downed infected", "title_vi": "Giẫm hạ 3 xác sống ngã"},
-	{"id": "silent_hunter", "event": "stealth_kill", "target": 5, "reward_run": 40, "reward_meta": 15, "title_en": "Eliminate 5 infected from stealth", "title_vi": "Hạ 5 xác sống từ trạng thái ẩn nấp"}
+	{"id": "silent_hunter", "event": "stealth_kill", "target": 5, "reward_run": 40, "reward_meta": 15, "title_en": "Eliminate 5 infected from stealth", "title_vi": "Hạ 5 xác sống từ trạng thái ẩn nấp"},
+	{"id": "melee_reaper", "event": "melee_kill", "target": 6, "reward_run": 40, "reward_meta": 15, "title_en": "Slay 6 infected with melee", "title_vi": "Hạ 6 xác sống bằng cận chiến"}
 ]
 
 const BIMS: Dictionary = {
@@ -1313,7 +1325,8 @@ const SYNERGY_PERKS: Array[Dictionary] = [
 	{"id": "ghost_ambush", "name_en": "Silent Takedown", "name_vi": "Hạ Sát Thầm Lặng", "desc_en": "Attacks while crouched or within 1.5s of stealth deal +35% DMG, +15% Crit, and emit 50% less noise.", "desc_vi": "Đòn đánh khi cúi hoặc trong 1.5s sau ẩn nấp gây +35% ST, +15% Chí mạng và giảm 50% tiếng ồn.", "price": 48, "tag": "STEALTH", "icon_hint": "gun"},
 	{"id": "headhunter_protocol", "name_en": "Apex Hunter", "name_vi": "Thợ Săn Đầu Đàn", "desc_en": "+25% DMG vs Elites & Bosses; slaying one heals +20 HP, +25 stamina & refills 50% active mag.", "desc_vi": "+25% ST lên Tinh Anh & Trùm; hạ gục hồi +20 Máu, +25 thể lực & nạp 50% băng đạn.", "price": 52, "tag": "APEX", "icon_hint": "gun"},
 	{"id": "overwatch_brace", "name_en": "Overwatch Brace", "name_vi": "Thế Đứng Bắn Tỉa", "desc_en": "Holding still for 0.55s cuts firearm spread by 40% and boosts fire rate by +20%.", "desc_vi": "Đứng vững 0.55s giảm 40% độ tản đạn súng và tăng +20% tốc độ bắn.", "price": 46, "tag": "BALLISTIC", "icon_hint": "gun"},
-	{"id": "ordnance_expert", "name_en": "Demolitionist", "name_vi": "Chuyên Gia Khí Tài", "desc_en": "+1 max throwable charge, +25% throwable DMG, and Workbench gadget crafts grant +1 bonus charge.", "desc_vi": "+1 lượt vật ném tối đa, +25% ST vật ném và chế tạo vật ném ở Bàn Chế Tạo tặng +1 lượt.", "price": 48, "tag": "TRAP", "icon_hint": "bomb"}
+	{"id": "ordnance_expert", "name_en": "Demolitionist", "name_vi": "Chuyên Gia Khí Tài", "desc_en": "+1 max throwable charge, +25% throwable DMG, and Workbench gadget crafts grant +1 bonus charge.", "desc_vi": "+1 lượt vật ném tối đa, +25% ST vật ném và chế tạo vật ném ở Bàn Chế Tạo tặng +1 lượt.", "price": 48, "tag": "TRAP", "icon_hint": "bomb"},
+	{"id": "blade_tempo", "name_en": "Blade Tempo", "name_vi": "Nhịp Đao Cận Chiến", "desc_en": "Consecutive melee hits (3.5s) stack up to 3x: +15% DMG & +8% swing speed per stack; every 3rd hit refunds +12 stamina.", "desc_vi": "Đòn cận chiến liên tiếp (3.5s) cộng dồn 3 tầng: +15% ST & +8% tốc đánh/tầng; mỗi đòn thứ 3 hồi +12 thể lực.", "price": 46, "tag": "CQC", "icon_hint": "blade"}
 ]
 
 const RUN_MUTATORS: Array[Dictionary] = [
@@ -2027,6 +2040,15 @@ func get_barricade_hp_multiplier() -> float:
 	var perk_mult: float = 1.5 if has_perk("steel_bracing") else 1.0
 	var camp_mult: float = 1.0 + 0.15 * float(get_active_safehouse_rank("perimeter_wire"))
 	return perk_mult * camp_mult
+
+func get_melee_damage_multiplier() -> float:
+	return 1.0 + 0.12 * float(get_active_safehouse_rank("cqc_conditioning"))
+
+func get_melee_stamina_multiplier() -> float:
+	return maxf(0.55, 1.0 - 0.10 * float(get_active_safehouse_rank("cqc_conditioning")))
+
+func record_melee_kill() -> void:
+	report_bounty_event("melee_kill", 1)
 
 func award_endless_milestone(wave_num: int) -> int:
 	if wave_num in _endless_milestones_awarded:

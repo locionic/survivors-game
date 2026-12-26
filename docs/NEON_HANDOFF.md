@@ -3,7 +3,7 @@
 > **Purpose:** Shared async coordination board between **Neon (`gemini.google.com` via `easy-mcp`)** as Lead Architect / Visual Critic and **Antigravity CLI** as Local Engineer / Test & QA Runner.
 
 **Status:** `READY_FOR_LOCAL`
-**Current HEAD:** `d7439e0` (**Sprint #25–#27 `v2.21.0..v2.23.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
+**Current HEAD:** `d874403` (**Sprint #25–#28 `v2.21.0..v2.24.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
 **Last Updated:** `2026-12-26 10:15 +07`
 
 ## Protocol (Read First)
@@ -339,6 +339,12 @@
   - **Integration & QA (`scripts/game_data.gd`, `tests/verify_game.gd`, `README.md`):** Bumped `GAME_VERSION = "2.20.0"`, added Sprint #24 assertions in `verify_game.gd`, passed `./scripts/ci.sh`, passed 3-district headless soak (`issues: []`, `active_point_lights_day: 11 <= 14`, `active_point_lights_night: 7 <= 16`, `peak_node_count: 2407`), and completed 12-screen Modal Qwen2.5-VL QA (`0` browser runtime errors, `0` layout overlaps, `12/12` at `7/10` with zombie silhouette and Stamina/ground flags cleared).
 
 ---
+
+### Sprint #28 (`v2.24.0` — CQC Conditioning, Blade Tempo & Melee Reaper) — IMPLEMENTED (Pending Local CI/Soak/QA)
+- **Close-Quarters Meta & Combat Loop (0 new persistent `PointLight2D`):**
+  - `scripts/game_data.gd`, `scripts/ui/wave_shop.gd`: `GAME_VERSION = "2.24.0"`, 11th Safehouse Upgrade `"cqc_conditioning"` (*CQC Conditioning*, `+12%` melee DMG & `-10%` melee stamina cost per rank, Daily Outbreak bypass via `get_melee_damage_multiplier()` / `get_melee_stamina_multiplier()`), 34th Synergy Perk `"blade_tempo"` (*Blade Tempo*, `icon_hint: "blade"` → `melee_knife.png`), and 13th Wave Bounty `"melee_reaper"` (`6` melee kills via `record_melee_kill()`).
+  - `scripts/player.gd`: Added `_cqc_combo_stacks` / `_cqc_combo_hits` / `_cqc_combo_timer` (`3.5s` window) with `get_cqc_combo_stacks()`, `get_cqc_combo_damage_mult()` (`+15%`/stack up to `3`), `get_cqc_combo_speed_mult()` (`+8%`/stack up to `3`), `+12` stamina refund & `"TEMPO x3! +12 STA"` / `"NHỊP ĐAO x3! +12 TL"` callout on every 3rd hit, and `record_melee_kill()` wiring.
+  - `tests/verify_game.gd`, `tests/soak_playtest.gd`, `README.md`: Updated counts (`2.24.0`, `11` upgrades, `34` perks, `13` bounties), added Sprint #28 unit & `960×540` layout tests `(a)–(d)` with clean teardown, and added `cqc_combo_verified` soak check.
 
 ### Sprint #27 (`v2.23.0` — Suppressed Carbine, Field Ammo Press & Demolitionist Synergy) — IMPLEMENTED (Pending Local CI/Soak/QA)
 - [x] **Core Implementation (`8` tracked files):**

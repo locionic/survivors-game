@@ -65,6 +65,7 @@ var _metrics: Dictionary = {
 	"tactical_rig_verified": false,
 	"ash_squall_verified": false,
 	"stormfront_verified": false,
+	"endless_25_verified": false,
 }
 var _can_capture: bool = false
 
@@ -1168,6 +1169,15 @@ func _ready() -> void:
 	if GameData.is_mutator_unlocked("stormfront_protocol"):
 		_metrics["stormfront_verified"] = true
 	GameData.total_storms_survived = soak_s33_storms
+
+	# Sprint #34: verify Wave 25 endless milestone payout with clean teardown
+	var soak_s34_meta: int = GameData.meta_scrap
+	var soak_s34_ms: Array = GameData._endless_milestones_awarded.duplicate()
+	GameData._endless_milestones_awarded.erase(25)
+	if GameData.award_endless_milestone(25) == 60:
+		_metrics["endless_25_verified"] = true
+	GameData.meta_scrap = soak_s34_meta
+	GameData._endless_milestones_awarded = soak_s34_ms
 
 	var report := {
 		"status": "PASS" if _issues.is_empty() else "WARN",

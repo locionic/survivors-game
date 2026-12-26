@@ -22,7 +22,7 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.29.0"
+const GAME_VERSION: String = "2.30.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -928,7 +928,8 @@ const WAVE_BOUNTIES: Array[Dictionary] = [
 	{"id": "acid_dissolve", "event": "corrosive_kill", "target": 4, "reward_run": 40, "reward_meta": 15, "title_en": "Slay 4 Corroded infected", "title_vi": "Hạ 4 xác sống bị Ăn Mòn"},
 	{"id": "stomp_executioner", "event": "stomp_kill", "target": 3, "reward_run": 40, "reward_meta": 15, "title_en": "Stomp 3 downed infected", "title_vi": "Giẫm hạ 3 xác sống ngã"},
 	{"id": "silent_hunter", "event": "stealth_kill", "target": 5, "reward_run": 40, "reward_meta": 15, "title_en": "Eliminate 5 infected from stealth", "title_vi": "Hạ 5 xác sống từ trạng thái ẩn nấp"},
-	{"id": "melee_reaper", "event": "melee_kill", "target": 6, "reward_run": 40, "reward_meta": 15, "title_en": "Slay 6 infected with melee", "title_vi": "Hạ 6 xác sống bằng cận chiến"}
+	{"id": "melee_reaper", "event": "melee_kill", "target": 6, "reward_run": 40, "reward_meta": 15, "title_en": "Slay 6 infected with melee", "title_vi": "Hạ 6 xác sống bằng cận chiến"},
+	{"id": "blast_specialist", "event": "blast_kill", "target": 5, "reward_run": 45, "reward_meta": 15, "title_en": "Slay 5 infected with throwables", "title_vi": "Hạ 5 xác sống bằng vật ném"}
 ]
 
 const BIMS: Dictionary = {
@@ -1406,7 +1407,8 @@ const FIELD_MEDALS: Array[Dictionary] = [
 	{"id": "stomp_master", "title_en": "Boot Executioner", "title_vi": "Đao Phủ Ủng Thép", "desc_en": "Stomp 15 downed infected across all runs.", "desc_vi": "Giẫm hạ 15 xác sống ngã qua các lượt chơi.", "reward": 45, "color": "#38BDF8"},
 	{"id": "phantom_ops", "title_en": "Shadow Operative", "title_vi": "Đặc Nhiệm Bóng Đêm", "desc_en": "Eliminate 25 infected from stealth across all runs.", "desc_vi": "Hạ 25 xác sống từ trạng thái ẩn nấp qua các lượt chơi.", "reward": 45, "color": "#38BDF8"},
 	{"id": "boss_veteran", "title_en": "Apex Vanquisher", "title_vi": "Chinh Phục Trùm Cuối", "desc_en": "Defeat 5 total Bosses across all runs.", "desc_vi": "Hạ gục tổng cộng 5 Trùm qua các lượt chơi.", "reward": 60, "color": "#FACC15"},
-	{"id": "blade_master", "title_en": "Close-Quarters Veteran", "title_vi": "Chiến Binh Cận Chiến", "desc_en": "Slay 30 infected with melee weapons across all runs.", "desc_vi": "Hạ 30 xác sống bằng vũ khí cận chiến qua các lượt chơi.", "reward": 45, "color": "#38BDF8"}
+	{"id": "blade_master", "title_en": "Close-Quarters Veteran", "title_vi": "Chiến Binh Cận Chiến", "desc_en": "Slay 30 infected with melee weapons across all runs.", "desc_vi": "Hạ 30 xác sống bằng vũ khí cận chiến qua các lượt chơi.", "reward": 45, "color": "#38BDF8"},
+	{"id": "endless_titan", "title_en": "Endless Titan", "title_vi": "Bất Tử Vô Tận", "desc_en": "Reach Wave 25 in Endless survival mode.", "desc_vi": "Đạt Đợt 25 ở chế độ Vô Tận.", "reward": 100, "color": "#F59E0B"}
 ]
 
 var _save_dirty: bool = false
@@ -1945,6 +1947,7 @@ func check_field_medals(victory: bool = false) -> Array[String]:
 		"cryo_hunter": int(zombie_kills_by_kind.get("cryo_boss", 0)) >= 1,
 		"dawn_survivor": victory,
 		"endless_legend": (endless_mode and current_wave >= 15) or best_wave >= 15,
+		"endless_titan": (endless_mode and current_wave >= 25) or best_wave >= 25,
 		"mutator_veteran": (not is_daily_outbreak) and (not active_mutators.is_empty()) and current_wave >= 5,
 		"bounty_hunter": total_bounties_completed >= 3,
 		"thermal_alchemist": total_thermal_shocks >= 5,
@@ -2123,6 +2126,11 @@ func record_melee_kill() -> void:
 	check_field_medals()
 	save_game()
 
+func record_blast_kill(amount: int = 1) -> void:
+	if amount <= 0:
+		return
+	report_bounty_event("blast_kill", amount)
+
 func award_endless_milestone(wave_num: int) -> int:
 	if wave_num in _endless_milestones_awarded:
 		return 0
@@ -2134,6 +2142,8 @@ func award_endless_milestone(wave_num: int) -> int:
 			reward = 25
 		20:
 			reward = 40
+		25:
+			reward = 60
 		_:
 			return 0
 	_endless_milestones_awarded.append(wave_num)

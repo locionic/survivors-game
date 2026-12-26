@@ -252,7 +252,10 @@ func _detonate() -> void:
 		if is_instance_valid(c) and c is Node2D and (c as Node2D).global_position.distance_to(global_position) <= eff_radius:
 			if c.has_method("take_damage"):
 				c.take_damage(eff_damage)
-	if GameData.run_kills - kills_before >= 2 and scene and scene.has_method("trigger_hitstop"):
+	var blast_kills: int = maxi(0, GameData.run_kills - kills_before)
+	if blast_kills > 0:
+		GameData.record_blast_kill(blast_kills)
+	if blast_kills >= 2 and scene and scene.has_method("trigger_hitstop"):
 		scene.trigger_hitstop()
 
 	if scene:

@@ -3,7 +3,7 @@
 > **Purpose:** Shared async coordination board between **Neon (`gemini.google.com` via `easy-mcp`)** as Lead Architect / Visual Critic and **Antigravity CLI** as Local Engineer / Test & QA Runner.
 
 **Status:** `READY_FOR_LOCAL`
-**Current HEAD:** `57ed43a` (**Sprint #25–#33 `v2.21.0..v2.29.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
+**Current HEAD:** `fb6b02a` (**Sprint #25–#34 `v2.21.0..v2.30.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
 **Last Updated:** `2026-12-26 10:15 +07`
 
 ## Protocol (Read First)
@@ -339,6 +339,11 @@
   - **Integration & QA (`scripts/game_data.gd`, `tests/verify_game.gd`, `README.md`):** Bumped `GAME_VERSION = "2.20.0"`, added Sprint #24 assertions in `verify_game.gd`, passed `./scripts/ci.sh`, passed 3-district headless soak (`issues: []`, `active_point_lights_day: 11 <= 14`, `active_point_lights_night: 7 <= 16`, `peak_node_count: 2407`), and completed 12-screen Modal Qwen2.5-VL QA (`0` browser runtime errors, `0` layout overlaps, `12/12` at `7/10` with zombie silhouette and Stamina/ground flags cleared).
 
 ---
+
+### Sprint #34 (`v2.30.0` — Endless Wave 25 Milestone, Endless Titan Medal & Blast Specialist Bounty) — IMPLEMENTED (Pending Local CI/Soak/QA)
+- **Endgame Progression & Throwable Bounty Loop (0 new persistent `PointLight2D`):**
+  - `scripts/game_data.gd`, `scripts/bim_bomb.gd`: `GAME_VERSION = "2.30.0"`, Endless Wave 25 one-shot milestone payout (`+60` Meta Scrap in `award_endless_milestone()`), 26th Career Field Medal `"endless_titan"` (*Endless Titan* / *Bất Tử Vô Tận*, Wave 25 → `+100` Meta Scrap), and 14th Wave Bounty `"blast_specialist"` (*Slay 5 infected with throwables* via `record_blast_kill()` wired into `BimBomb._explode()`).
+  - `tests/verify_game.gd`, `tests/soak_playtest.gd`, `README.md`: Updated counts (`2.30.0`, `26` medals, `14` bounties), added Sprint #34 unit tests `(a)–(d)` with clean teardown, and added `endless_25_verified` soak check.
 
 ### Sprint #33 (`v2.29.0` — Stormfront Protocol, Storm Insulation & Barometric Telemetry) — IMPLEMENTED (Pending Local CI/Soak/QA)
 - **Weather-Tactics Mutator, Safehouse Upgrade & Lore Intel (0 new persistent `PointLight2D`):**

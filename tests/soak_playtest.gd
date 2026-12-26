@@ -69,6 +69,7 @@ var _metrics: Dictionary = {
 	"stun_baton_verified": false,
 	"bandage_pack_crafted": false,
 	"combat_stim_verified": false,
+	"medic_protocol_verified": false,
 }
 var _can_capture: bool = false
 
@@ -1201,6 +1202,13 @@ func _ready() -> void:
 	# Sprint #37: verify combat_stim & log_blackbox registry
 	if not GameData.get_perk_data("combat_stim").is_empty() and GameData.INTEL_LOGS.any(func(e: Dictionary) -> bool: return str(e.get("id", "")) == "log_blackbox"):
 		_metrics["combat_stim_verified"] = true
+
+	# Sprint #38: verify medic_protocol mutator unlock gating with clean teardown
+	var soak_s38_bu: int = GameData.total_bandages_used
+	GameData.total_bandages_used = 10
+	if GameData.is_mutator_unlocked("medic_protocol"):
+		_metrics["medic_protocol_verified"] = true
+	GameData.total_bandages_used = soak_s38_bu
 
 	var report := {
 		"status": "PASS" if _issues.is_empty() else "WARN",

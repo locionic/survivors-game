@@ -22,7 +22,7 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.33.0"
+const GAME_VERSION: String = "2.34.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -60,6 +60,7 @@ var total_vehicles_detonated: int = 0
 var total_stomp_kills: int = 0
 var total_stealth_kills: int = 0
 var total_melee_kills: int = 0
+var total_bandages_used: int = 0
 var career_best_kill_streak: int = 0
 var quest_claimed: Dictionary = {
 	"vanguard_radio": false, "broadcast": false, "shelter": false,
@@ -1401,7 +1402,8 @@ const RUN_MUTATORS: Array[Dictionary] = [
 	{"id": "glass_cannon", "name_en": "Lethal Protocol", "name_vi": "Giao Thức Sát Thương", "desc_en": "Deal +35% all DMG & start with Crit Boost gun, but take +35% incoming DMG (+40% Meta Scrap).", "desc_vi": "Gây +35% mọi ST & súng khởi đầu Chí Mạng, nhưng nhận +35% ST (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or 10x kill streak", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc chuỗi hạ x10", "scrap_bonus": 0.40},
 	{"id": "blackout_protocol", "name_en": "Shadow Extraction", "name_vi": "Chiến Dịch Bóng Đêm", "desc_en": "Start with Silent Takedown & 2 Cryo Canisters, but loud actions emit +35% noise (+40% Meta Scrap).", "desc_vi": "Khởi đầu Hạ Sát Thầm Lặng & 2 Bình Băng, nhưng tiếng ồn tăng +35% (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or 10 stealth kills", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc 10 hạ gục ẩn nấp", "scrap_bonus": 0.40},
 	{"id": "iron_blade", "name_en": "Iron Blade Protocol", "name_vi": "Giao Thức Lưỡi Thép", "desc_en": "Start with Blade Tempo & Tier 2 Machete (+25% melee DMG), but starting reserve ammo is halved (+40% Meta Scrap).", "desc_vi": "Khởi đầu Nhịp Đao & Mã Tấu Cấp 2 (+25% ST cận chiến), nhưng đạn dự trữ khởi đầu giảm nửa (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 5 or 15 melee kills", "unlock_hint_vi": "Mở: Đạt Đợt 5 hoặc 15 hạ gục cận chiến", "scrap_bonus": 0.40},
-	{"id": "stormfront_protocol", "name_en": "Stormfront Protocol", "name_vi": "Giao Thức Bão Đêm", "desc_en": "Start with Thermal Optics & Wave 2+ rotates Ash Squall / Blood Moon, but zombies deal +15% DMG (+45% Meta Scrap).", "desc_vi": "Khởi đầu Kính Nhiệt & Đợt 2+ luân phiên Bão Tro Tàn / Trăng Máu, nhưng zombie đánh đau hơn +15% (+45% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or survive 3 storms", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc sống sót 3 cơn bão", "scrap_bonus": 0.45}
+	{"id": "stormfront_protocol", "name_en": "Stormfront Protocol", "name_vi": "Giao Thức Bão Đêm", "desc_en": "Start with Thermal Optics & Wave 2+ rotates Ash Squall / Blood Moon, but zombies deal +15% DMG (+45% Meta Scrap).", "desc_vi": "Khởi đầu Kính Nhiệt & Đợt 2+ luân phiên Bão Tro Tàn / Trăng Máu, nhưng zombie đánh đau hơn +15% (+45% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or survive 3 storms", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc sống sót 3 cơn bão", "scrap_bonus": 0.45},
+	{"id": "medic_protocol", "name_en": "Field Medic Protocol", "name_vi": "Giao Thức Quân Y", "desc_en": "Start with Combat Stimulant & +2 Bandages (+25% Healing), but -20 Max HP (+40% Meta Scrap).", "desc_vi": "Khởi đầu Huyết Thanh Chiến Đấu & +2 Băng gạc (+25% Hồi máu), nhưng -20 Máu tối đa (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 5 or use 10 bandages", "unlock_hint_vi": "Mở: Đạt Đợt 5 hoặc dùng 10 băng gạc", "scrap_bonus": 0.40}
 ]
 
 const FIELD_MEDALS: Array[Dictionary] = [
@@ -1430,7 +1432,8 @@ const FIELD_MEDALS: Array[Dictionary] = [
 	{"id": "phantom_ops", "title_en": "Shadow Operative", "title_vi": "Đặc Nhiệm Bóng Đêm", "desc_en": "Eliminate 25 infected from stealth across all runs.", "desc_vi": "Hạ 25 xác sống từ trạng thái ẩn nấp qua các lượt chơi.", "reward": 45, "color": "#38BDF8"},
 	{"id": "boss_veteran", "title_en": "Apex Vanquisher", "title_vi": "Chinh Phục Trùm Cuối", "desc_en": "Defeat 5 total Bosses across all runs.", "desc_vi": "Hạ gục tổng cộng 5 Trùm qua các lượt chơi.", "reward": 60, "color": "#FACC15"},
 	{"id": "blade_master", "title_en": "Close-Quarters Veteran", "title_vi": "Chiến Binh Cận Chiến", "desc_en": "Slay 30 infected with melee weapons across all runs.", "desc_vi": "Hạ 30 xác sống bằng vũ khí cận chiến qua các lượt chơi.", "reward": 45, "color": "#38BDF8"},
-	{"id": "endless_titan", "title_en": "Endless Titan", "title_vi": "Bất Tử Vô Tận", "desc_en": "Reach Wave 25 in Endless survival mode.", "desc_vi": "Đạt Đợt 25 ở chế độ Vô Tận.", "reward": 100, "color": "#F59E0B"}
+	{"id": "endless_titan", "title_en": "Endless Titan", "title_vi": "Bất Tử Vô Tận", "desc_en": "Reach Wave 25 in Endless survival mode.", "desc_vi": "Đạt Đợt 25 ở chế độ Vô Tận.", "reward": 100, "color": "#F59E0B"},
+	{"id": "field_surgeon", "title_en": "Battlefield Surgeon", "title_vi": "Bác Sĩ Chiến Trường", "desc_en": "Apply 20 Bandages in the field across all runs.", "desc_vi": "Dùng 20 Băng gạc trên chiến trường qua các lượt chơi.", "reward": 45, "color": "#22C55E"}
 ]
 
 var _save_dirty: bool = false
@@ -1799,6 +1802,11 @@ func start_new_run() -> void:
 				ammo_reserve[akey] = maxi(0, int(ammo_reserve.get(akey, 0)) / 2)
 		if has_mutator("stormfront_protocol"):
 			grant_perk("thermal_optics")
+		if has_mutator("medic_protocol"):
+			grant_perk("combat_stim")
+			bandage_count += 2
+			run_bonuses["heal_mult"] = float(run_bonuses.get("heal_mult", 1.0)) + 0.25
+			run_bonuses["max_hp_bonus"] = float(run_bonuses.get("max_hp_bonus", 0.0)) - 20.0
 	save_game()
 	emit_signal("run_started")
 	emit_signal("arsenal_updated", equipped_weapons)
@@ -1985,6 +1993,7 @@ func check_field_medals(victory: bool = false) -> Array[String]:
 		"stomp_master": total_stomp_kills >= 15,
 		"phantom_ops": total_stealth_kills >= 25,
 		"blade_master": total_melee_kills >= 30,
+		"field_surgeon": total_bandages_used >= 20,
 		"boss_veteran": (int(zombie_kills_by_kind.get("boss", 0)) + int(zombie_kills_by_kind.get("juggernaut_boss", 0)) + int(zombie_kills_by_kind.get("cryo_boss", 0)) + int(zombie_kills_by_kind.get("alpha", 0))) >= 5,
 	}
 	for entry in FIELD_MEDALS:
@@ -2304,6 +2313,9 @@ func consume_bandage() -> bool:
 	if bandage_count <= 0:
 		return false
 	bandage_count -= 1
+	total_bandages_used += 1
+	check_field_medals()
+	save_game()
 	emit_signal("survival_resources_updated")
 	return true
 
@@ -2898,6 +2910,8 @@ func is_mutator_unlocked(mut_id: String) -> bool:
 			return best_wave >= 5 or total_melee_kills >= 15
 		"stormfront_protocol":
 			return best_wave >= 6 or total_storms_survived >= 3
+		"medic_protocol":
+			return best_wave >= 5 or total_bandages_used >= 10
 		_:
 			return false
 
@@ -3049,6 +3063,7 @@ func save_game(force_now: bool = false) -> void:
 	cfg.set_value("meta", "total_stomp_kills", total_stomp_kills)
 	cfg.set_value("meta", "total_stealth_kills", total_stealth_kills)
 	cfg.set_value("meta", "total_melee_kills", total_melee_kills)
+	cfg.set_value("meta", "total_bandages_used", total_bandages_used)
 	cfg.set_value("meta", "career_best_kill_streak", career_best_kill_streak)
 	cfg.set_value("meta", "zombie_kills_by_kind", zombie_kills_by_kind)
 	cfg.set_value("meta", "selected_operator", selected_operator)
@@ -3104,6 +3119,7 @@ func save_game(force_now: bool = false) -> void:
 			"total_stomp_kills": total_stomp_kills,
 			"total_stealth_kills": total_stealth_kills,
 			"total_melee_kills": total_melee_kills,
+			"total_bandages_used": total_bandages_used,
 			"career_best_kill_streak": career_best_kill_streak,
 			"zombie_kills_by_kind": zombie_kills_by_kind,
 			"selected_operator": selected_operator,
@@ -3166,6 +3182,7 @@ func load_save() -> void:
 					total_stomp_kills = maxi(0, int(saved.get("total_stomp_kills", 0)))
 					total_stealth_kills = maxi(0, int(saved.get("total_stealth_kills", 0)))
 					total_melee_kills = maxi(0, int(saved.get("total_melee_kills", 0)))
+					total_bandages_used = maxi(0, int(saved.get("total_bandages_used", 0)))
 					career_best_kill_streak = maxi(0, int(saved.get("career_best_kill_streak", 0)))
 					var saved_zk: Variant = saved.get("zombie_kills_by_kind", {})
 					if saved_zk is Dictionary:
@@ -3252,6 +3269,7 @@ func load_save() -> void:
 	total_stomp_kills = maxi(0, int(cfg.get_value("meta", "total_stomp_kills", 0)))
 	total_stealth_kills = maxi(0, int(cfg.get_value("meta", "total_stealth_kills", 0)))
 	total_melee_kills = maxi(0, int(cfg.get_value("meta", "total_melee_kills", 0)))
+	total_bandages_used = maxi(0, int(cfg.get_value("meta", "total_bandages_used", 0)))
 	career_best_kill_streak = maxi(0, int(cfg.get_value("meta", "career_best_kill_streak", 0)))
 	var saved_zk_cfg: Variant = cfg.get_value("meta", "zombie_kills_by_kind", {})
 	if saved_zk_cfg is Dictionary:

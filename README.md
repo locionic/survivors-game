@@ -1,6 +1,6 @@
 # Z-Survivor: Outbreak
 
-Z-Survivor: Outbreak (`v2.33.0`) is a 960x540 tactical zombie survival game built with Godot 4.3. It combines scavenging, stealth, building defense, close-quarters survival combat, and Day/Night hordes across 3 quarantined districts.
+Z-Survivor: Outbreak (`v2.34.0`) is a 960x540 tactical zombie survival game built with Godot 4.3. It combines scavenging, stealth, building defense, close-quarters survival combat, and Day/Night hordes across 3 quarantined districts.
 
 ## Core Loop
 
@@ -17,7 +17,7 @@ Z-Survivor: Outbreak (`v2.33.0`) is a 960x540 tactical zombie survival game buil
 - **Dawn Dilemmas & 38 Synergy Perks:** rotating bilingual Dawn Dilemmas plus **38 rule-breaking Synergy Perks** (*Combat Stimulant*, *Armor Breaker*, *Thermal Optics*, *Shockwave Doctrine*, *Blade Tempo*, *Demolitionist*, *Apex Hunter*, *Overwatch Brace*, *Parkour Breach*, *Silent Takedown*, *Reactive Plating*, *Deadeye Focus*, *Steel Bracing*, *Scrap Scavenger*, *Ricochet Rounds*, *Dragon's Breath*, *Seismic Boot*, *Tesla Alarm*, *Volatile Blood*, *Spiked Planks*, and more) offered in the Wave Shop and Supply Drafts.
 - **Destructible Vehicles, Kill Streaks & Boss Kill-Cam:** Damaging cars sets off alarms, leaks burning gas, and detonates vehicles in chain-reaction blasts; ejecting brass/shotgun shell casings, `3/5/8/12+` multi-kill streak callouts, and boss slow-mo execution cams punch up every fight.
 - **Special Threats & 4 Elite Affixes:** Breachers smash doors and barricades, Screamers telegraph and emit noise spikes that pull nearby hordes, Juggernauts charge and slam doors, and glowing **Elite Infected** spawn with **4 tactical affixes** (*Berserker*, *Cryo Shell*, *Volatile*, *Siphoner*).
-- **Daily Seed, Top-50 Leaderboard, 11 Run Mutators, 12 Bounties & 26 Career Field Medals:** Run deterministic daily outbreaks with a global + local Top-50 Daily Leaderboard and custom callsigns, toggle **9 unlockable Run Mutators** (*Shadow Extraction*, *Lethal Protocol*, *Caustic Front*, *Mutant Strain*, *Volatile Streets*, *Overdrive Horde*, etc.) in the Lobby for bonus Meta Scrap, complete **12 rotating Wave Bounties** (including *Stomp Executioner* & *Silent Hunter*), track **14 Intel Logs** and **26 Career Field Medals** (including *Shadow Operative* & *Apex Vanquisher*) in the 5-tab Codex, and download a `640×360` visual Outbreak Report PNG card after every run.
+- **Daily Seed, Top-50 Leaderboard, 12 Run Mutators, 12 Bounties & 27 Career Field Medals:** Run deterministic daily outbreaks with a global + local Top-50 Daily Leaderboard and custom callsigns, toggle **9 unlockable Run Mutators** (*Shadow Extraction*, *Lethal Protocol*, *Caustic Front*, *Mutant Strain*, *Volatile Streets*, *Overdrive Horde*, etc.) in the Lobby for bonus Meta Scrap, complete **12 rotating Wave Bounties** (including *Stomp Executioner* & *Silent Hunter*), track **14 Intel Logs** and **27 Career Field Medals** (including *Shadow Operative* & *Apex Vanquisher*) in the 5-tab Codex, and download a `640×360` visual Outbreak Report PNG card after every run.
 
 ## Playable Cast & Art/Audio Pipeline
 

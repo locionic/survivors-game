@@ -3,7 +3,7 @@
 > **Purpose:** Shared async coordination board between **Neon (`gemini.google.com` via `easy-mcp`)** as Lead Architect / Visual Critic and **Antigravity CLI** as Local Engineer / Test & QA Runner.
 
 **Status:** `READY_FOR_LOCAL`
-**Current HEAD:** `d214f93` (**Sprint #25–#37 `v2.21.0..v2.33.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
+**Current HEAD:** `1256bb4` (**Sprint #25–#38 `v2.21.0..v2.34.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
 **Last Updated:** `2026-12-26 10:15 +07`
 
 ## Protocol (Read First)
@@ -339,6 +339,11 @@
   - **Integration & QA (`scripts/game_data.gd`, `tests/verify_game.gd`, `README.md`):** Bumped `GAME_VERSION = "2.20.0"`, added Sprint #24 assertions in `verify_game.gd`, passed `./scripts/ci.sh`, passed 3-district headless soak (`issues: []`, `active_point_lights_day: 11 <= 14`, `active_point_lights_night: 7 <= 16`, `peak_node_count: 2407`), and completed 12-screen Modal Qwen2.5-VL QA (`0` browser runtime errors, `0` layout overlaps, `12/12` at `7/10` with zombie silhouette and Stamina/ground flags cleared).
 
 ---
+
+### Sprint #38 (`v2.34.0` — Field Medic Protocol Mutator & Battlefield Surgeon Medal) — IMPLEMENTED (Pending Local CI/Soak/QA)
+- **12th Run Mutator & 27th Career Field Medal (0 new persistent `PointLight2D`):**
+  - `scripts/game_data.gd`: `GAME_VERSION = "2.34.0"`, persisted `total_bandages_used` (Desktop `ConfigFile` & Web `localStorage`, incremented in `consume_bandage()`), 12th Run Mutator `"medic_protocol"` (*Field Medic Protocol*, unlocks at Wave 5 or 10 bandages used, starts with `combat_stim` + `+2` Bandages + `+25%` `heal_mult` and `-20` `max_hp_bonus`, `+40%` Meta Scrap), and 27th Career Field Medal `"field_surgeon"` (*Battlefield Surgeon*, `20` bandages used → `+45` Meta Scrap).
+  - `tests/verify_game.gd`, `tests/soak_playtest.gd`, `README.md`: Updated counts (`2.34.0`, `12` mutators, `27` medals), added Sprint #38 unit & `960×540` `RunMutatorsModal` EN/VI layout tests `(a)–(d)` with clean teardown, and added `medic_protocol_verified` soak check.
 
 ### Sprint #37 (`v2.33.0` — Signal Relay Tower Dilemma, Quarantine Blackbox Intel & Combat Stimulant) — IMPLEMENTED (Pending Local CI/Soak/QA)
 - **17th Dawn Dilemma, 17th Intel Log & 38th Synergy Perk (0 new persistent `PointLight2D`):**

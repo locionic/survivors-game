@@ -176,6 +176,17 @@ const DILEMMAS: Array[Dictionary] = [
 		"a_vi": "Đấu Lưới Điện (+35 TIẾNG ĐỘNG -> +2 BÌNH ĐẠN BĂNG, +10 MÁU TỐI ĐA)",
 		"b_en": "Bypass Safely (+20 SCRAP)",
 		"b_vi": "Ngắt Mạch An Toàn (+20 PHẾ LIỆU)"
+	},
+	{
+		"id": "armored_convoy",
+		"title_en": "DAWN — ARMORED CONVOY",
+		"title_vi": "BÌNH MINH — ĐOÀN XE BỌC THÉP",
+		"body_en": "An overturned National Guard MRAP sits half-buried in barricades. Blowing the jammed hatch yields military ordnance, but the blast will echo down the avenue.",
+		"body_vi": "Một xe bọc thép Vệ Binh bị lật giữa đống chướng ngại. Phá khóa nắp xe sẽ lấy được khí tài quân sự, nhưng tiếng nổ sẽ vang khắp đại lộ.",
+		"a_en": "Breach Hatch (+30 NOISE -> +2 GUN PARTS, +1 GUNPOWDER, +20 SCRAP)",
+		"a_vi": "Phá Nắp Xe (+30 TIẾNG ĐỘNG -> +2 LINH KIỆN, +1 THUỐC SÚNG, +20 PHẾ LIỆU)",
+		"b_en": "Strip Med Pouch (+2 BANDAGES, +1 ANTIBIOTICS)",
+		"b_vi": "Lấy Túi Quân Y (+2 BĂNG GẠC, +1 KHÁNG SINH)"
 	}
 ]
 
@@ -499,6 +510,12 @@ func _choose(take_risk: bool) -> void:
 				GameData.run_bonuses["max_hp_bonus"] = float(GameData.run_bonuses.get("max_hp_bonus", 0.0)) + 10.0
 				GameData.emit_signal("stats_updated")
 				GameData.emit_signal("survival_resources_updated")
+			"armored_convoy":
+				GameData.add_noise(30.0)
+				GameData.add_craft_material("gun_parts", 2)
+				GameData.add_craft_material("gunpowder", 1)
+				GameData.add_gold(20)
+				GameData.emit_signal("survival_resources_updated")
 	else:
 		match dilemma_id:
 			"wounded_newcomer":
@@ -536,6 +553,10 @@ func _choose(take_risk: bool) -> void:
 				GameData.emit_signal("survival_resources_updated")
 			"substation_surge":
 				GameData.add_gold(20)
+			"armored_convoy":
+				GameData.add_bandages(2)
+				GameData.add_antibiotics(1)
+				GameData.emit_signal("survival_resources_updated")
 	SoundFX.play("click")
 	visible = false
 	get_tree().paused = false

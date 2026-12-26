@@ -723,7 +723,7 @@ func _gear_icon_path(item: Dictionary) -> String:
 			filename = "medkit_food.png"
 		"magnet":
 			filename = "super_magnet.png"
-		"damage", "fire_rate", "crit":
+		"damage", "fire_rate", "crit", "tactical_rig":
 			filename = "icon_ammo_dmg.png"
 		"speed":
 			filename = "icon_boot.png"

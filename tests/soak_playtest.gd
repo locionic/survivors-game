@@ -62,6 +62,7 @@ var _metrics: Dictionary = {
 	"cqc_combo_verified": false,
 	"iron_blade_verified": false,
 	"concussive_verified": false,
+	"tactical_rig_verified": false,
 }
 var _can_capture: bool = false
 
@@ -1148,6 +1149,12 @@ func _ready() -> void:
 	# Sprint #30: verify concussive weapon modifier & concussive_doctrine perk registry
 	if ("concussive" in GameData.WEAPON_MODIFIERS) and not GameData.get_perk_data("concussive_doctrine").is_empty():
 		_metrics["concussive_verified"] = true
+
+	# Sprint #31: verify tactical_rig shop gear registry
+	for s31_item: Dictionary in GameData.SHOP_ITEMS:
+		if str(s31_item.get("id", "")) == "tactical_rig":
+			_metrics["tactical_rig_verified"] = true
+			break
 
 	var report := {
 		"status": "PASS" if _issues.is_empty() else "WARN",

@@ -22,12 +22,12 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.25.0"
+const GAME_VERSION: String = "2.26.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
 const MAX_WAVES: int = 10
-const WEAPON_MODIFIERS: Array[String] = ["incendiary", "piercing", "chain_shock", "crit_boost", "cryo_tipped", "vampiric", "corrosive"]
+const WEAPON_MODIFIERS: Array[String] = ["incendiary", "piercing", "chain_shock", "crit_boost", "cryo_tipped", "vampiric", "corrosive", "concussive"]
 
 var locale: String = "en" # "en" default, "vi" optional
 var bgm_volume: float = 0.80
@@ -1338,7 +1338,8 @@ const SYNERGY_PERKS: Array[Dictionary] = [
 	{"id": "headhunter_protocol", "name_en": "Apex Hunter", "name_vi": "Thợ Săn Đầu Đàn", "desc_en": "+25% DMG vs Elites & Bosses; slaying one heals +20 HP, +25 stamina & refills 50% active mag.", "desc_vi": "+25% ST lên Tinh Anh & Trùm; hạ gục hồi +20 Máu, +25 thể lực & nạp 50% băng đạn.", "price": 52, "tag": "APEX", "icon_hint": "gun"},
 	{"id": "overwatch_brace", "name_en": "Overwatch Brace", "name_vi": "Thế Đứng Bắn Tỉa", "desc_en": "Holding still for 0.55s cuts firearm spread by 40% and boosts fire rate by +20%.", "desc_vi": "Đứng vững 0.55s giảm 40% độ tản đạn súng và tăng +20% tốc độ bắn.", "price": 46, "tag": "BALLISTIC", "icon_hint": "gun"},
 	{"id": "ordnance_expert", "name_en": "Demolitionist", "name_vi": "Chuyên Gia Khí Tài", "desc_en": "+1 max throwable charge, +25% throwable DMG, and Workbench gadget crafts grant +1 bonus charge.", "desc_vi": "+1 lượt vật ném tối đa, +25% ST vật ném và chế tạo vật ném ở Bàn Chế Tạo tặng +1 lượt.", "price": 48, "tag": "TRAP", "icon_hint": "bomb"},
-	{"id": "blade_tempo", "name_en": "Blade Tempo", "name_vi": "Nhịp Đao Cận Chiến", "desc_en": "Consecutive melee hits (3.5s) stack up to 3x: +15% DMG & +8% swing speed per stack; every 3rd hit refunds +12 stamina.", "desc_vi": "Đòn cận chiến liên tiếp (3.5s) cộng dồn 3 tầng: +15% ST & +8% tốc đánh/tầng; mỗi đòn thứ 3 hồi +12 thể lực.", "price": 46, "tag": "CQC", "icon_hint": "blade"}
+	{"id": "blade_tempo", "name_en": "Blade Tempo", "name_vi": "Nhịp Đao Cận Chiến", "desc_en": "Consecutive melee hits (3.5s) stack up to 3x: +15% DMG & +8% swing speed per stack; every 3rd hit refunds +12 stamina.", "desc_vi": "Đòn cận chiến liên tiếp (3.5s) cộng dồn 3 tầng: +15% ST & +8% tốc đánh/tầng; mỗi đòn thứ 3 hồi +12 thể lực.", "price": 46, "tag": "CQC", "icon_hint": "blade"},
+	{"id": "concussive_doctrine", "name_en": "Shockwave Doctrine", "name_vi": "Học Thuyết Chấn Động", "desc_en": "+35% DMG vs knocked-down infected; Concussive weapons release a 90px shockwave (30% DMG) on hit.", "desc_vi": "+35% ST lên xác sống bị đánh ngã; vũ khí Chấn Động phát sóng xung kích 90px (30% ST) khi trúng đích.", "price": 48, "tag": "CQC", "icon_hint": "bomb"}
 ]
 
 const RUN_MUTATORS: Array[Dictionary] = [

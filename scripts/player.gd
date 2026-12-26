@@ -1986,13 +1986,16 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 		b.chain_shock = modifier == "chain_shock"
 		b.explosion_radius = float(wdata["explosion_radius"])
 		b.lifesteal = lifesteal
-		b.knockback_force = 260.0 if wid == "shotgun" or wid == "sawed_off" else 140.0
+		b.knockback_force = (260.0 if wid == "shotgun" or wid == "sawed_off" else 140.0) * (1.55 if modifier == "concussive" else 1.0)
 		if modifier == "cryo_tipped":
 			b.set("is_cryo", true)
 			b.bullet_color = Color("#38BDF8")
 		elif modifier == "corrosive":
 			b.set("is_corrosive", true)
 			b.bullet_color = Color("#84CC16")
+		elif modifier == "concussive":
+			b.set("is_concussive", true)
+			b.bullet_color = Color("#F59E0B")
 		else:
 			b.bullet_color = wdata["bullet_color"]
 		b.global_position = barrel_tip
@@ -2034,9 +2037,10 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 		if offset.length() > radius or absf(wrapf(offset.angle() - direction.angle(), -PI, PI)) > half_arc:
 			continue
 		var target_prone: bool = bool(zombie.get("is_knocked_down"))
-		var damage: float = float(wdata["damage"]) * tier_mult * damage_mult * float(GameData.run_bonuses.get("damage_mult", 1.0)) * GameData.get_fever_damage_mult() * (1.45 if target_prone else 1.0) * (1.35 if ghost_ambush_active else 1.0)
+		var prone_doctrine_mult: float = 1.35 if (target_prone and GameData.has_perk("concussive_doctrine")) else 1.0
+		var damage: float = float(wdata["damage"]) * tier_mult * damage_mult * float(GameData.run_bonuses.get("damage_mult", 1.0)) * GameData.get_fever_damage_mult() * (1.45 if target_prone else 1.0) * prone_doctrine_mult * (1.35 if ghost_ambush_active else 1.0)
 		var is_crit: bool = randf() < melee_crit_chance
-		var kb_force: float = 20.0 if target_prone else (340.0 if is_axe else (220.0 if wid_str == "machete" else 100.0))
+		var kb_force: float = (20.0 if target_prone else (340.0 if is_axe else (220.0 if wid_str == "machete" else 100.0))) * (1.50 if modifier == "concussive" else 1.0)
 		if zombie.has_method("take_damage"):
 			hit_zombie_count += 1
 			if is_crit:
@@ -2049,6 +2053,18 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 				zombie.apply_burn(3.0, 6.0)
 			if modifier == "corrosive" and not bool(zombie.get("is_dead")) and zombie.has_method("apply_corrosive"):
 				zombie.apply_corrosive(4.0, 7.0)
+			if modifier == "concussive":
+				if not bool(zombie.get("is_dead")) and not target_prone and zombie.has_method("apply_knockdown"):
+					zombie.apply_knockdown(global_position, 1.8)
+				if GameData.has_perk("concussive_doctrine"):
+					for sw_node in get_tree().get_nodes_in_group("zombies"):
+						if sw_node == zombie or not is_instance_valid(sw_node) or bool(sw_node.get("is_dead")):
+							continue
+						if sw_node.global_position.distance_squared_to(zombie.global_position) <= 90.0 * 90.0 and sw_node.has_method("take_damage"):
+							sw_node.take_damage(dealt_dmg * 0.30, zombie.global_position, false, 160.0, 1, false)
+							if bool(sw_node.get("is_dead")):
+								melee_killed = true
+								GameData.record_melee_kill()
 			if modifier == "chain_shock":
 				var shock_target: Node2D = null
 				var best_shock_d: float = 130.0

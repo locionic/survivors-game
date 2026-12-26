@@ -3,7 +3,7 @@
 > **Purpose:** Shared async coordination board between **Neon (`gemini.google.com` via `easy-mcp`)** as Lead Architect / Visual Critic and **Antigravity CLI** as Local Engineer / Test & QA Runner.
 
 **Status:** `READY_FOR_LOCAL`
-**Current HEAD:** `ea19b75` (**Sprint #25–#29 `v2.21.0..v2.25.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
+**Current HEAD:** `d83b7e6` (**Sprint #25–#30 `v2.21.0..v2.26.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
 **Last Updated:** `2026-12-26 10:15 +07`
 
 ## Protocol (Read First)
@@ -339,6 +339,12 @@
   - **Integration & QA (`scripts/game_data.gd`, `tests/verify_game.gd`, `README.md`):** Bumped `GAME_VERSION = "2.20.0"`, added Sprint #24 assertions in `verify_game.gd`, passed `./scripts/ci.sh`, passed 3-district headless soak (`issues: []`, `active_point_lights_day: 11 <= 14`, `active_point_lights_night: 7 <= 16`, `peak_node_count: 2407`), and completed 12-screen Modal Qwen2.5-VL QA (`0` browser runtime errors, `0` layout overlaps, `12/12` at `7/10` with zombie silhouette and Stamina/ground flags cleared).
 
 ---
+
+### Sprint #30 (`v2.26.0` — Concussive Weapon Modifier & Shockwave Doctrine) — IMPLEMENTED (Pending Local CI/Soak/QA)
+- **8th Weapon Modifier Trait & Knockdown Shockwave Synergy (0 new persistent `PointLight2D`):**
+  - `scripts/game_data.gd`, `scripts/ui/wave_shop.gd`: `GAME_VERSION = "2.26.0"`, 8th `WEAPON_MODIFIERS` trait `"concussive"` (*Concussive* / *Chấn Động* in `WaveShop.MODIFIER_LABELS`), and 35th Synergy Perk `"concussive_doctrine"` (*Shockwave Doctrine*, `+35%` DMG vs knocked-down infected & `90px` `30%` DMG shockwave on Concussive hits).
+  - `scripts/bullet.gd`, `scripts/player.gd`: Concussive firearms boost knockback `1.55x`, tint `#F59E0B`, and knock down non-boss targets (`1.4s`); Concussive melee boosts knockback `1.50x` and knocks down non-boss targets (`1.8s`); both apply `+35%` prone bonus DMG and trigger a `90px` `30%` DMG shockwave pulse (`160` knockback) under `concussive_doctrine`.
+  - `tests/verify_game.gd`, `tests/soak_playtest.gd`, `README.md`: Updated counts (`2.26.0`, `8` weapon modifiers, `35` perks), added Sprint #30 unit tests `(a)–(d)` with clean teardown, and added `concussive_verified` soak check.
 
 ### Sprint #29 (`v2.25.0` — Iron Blade Protocol, CQC Veteran Medal & Melee Doctrine Intel) — IMPLEMENTED (Pending Local CI/Soak/QA)
 - **Close-Quarters Mutator, Career Medal & Lore Progression (0 new persistent `PointLight2D`):**

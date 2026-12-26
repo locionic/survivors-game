@@ -61,6 +61,7 @@ var _metrics: Dictionary = {
 	"ammo_crates_crafted": 0,
 	"cqc_combo_verified": false,
 	"iron_blade_verified": false,
+	"concussive_verified": false,
 }
 var _can_capture: bool = false
 
@@ -1143,6 +1144,10 @@ func _ready() -> void:
 	if GameData.is_mutator_unlocked("iron_blade"):
 		_metrics["iron_blade_verified"] = true
 	GameData.total_melee_kills = soak_s29_mk
+
+	# Sprint #30: verify concussive weapon modifier & concussive_doctrine perk registry
+	if ("concussive" in GameData.WEAPON_MODIFIERS) and not GameData.get_perk_data("concussive_doctrine").is_empty():
+		_metrics["concussive_verified"] = true
 
 	var report := {
 		"status": "PASS" if _issues.is_empty() else "WARN",

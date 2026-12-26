@@ -20,6 +20,7 @@ var is_flare: bool = false
 var is_sawblade: bool = false
 var is_cryo: bool = false
 var is_corrosive: bool = false
+var is_concussive: bool = false
 var max_range: float = 500.0
 var bounces_left: int = 0
 var _hit_ids: Dictionary = {}
@@ -333,7 +334,10 @@ func _on_body_entered(body: Node2D) -> void:
 			_explode()
 			queue_free()
 			return
-		body.take_damage(damage, global_position, is_crit, knockback_force, pierce, explosion_radius > 0.0, is_stealth_shot)
+		var hit_dmg: float = damage
+		if bool(body.get("is_knocked_down")) and GameData.has_perk("concussive_doctrine"):
+			hit_dmg *= 1.35
+		body.take_damage(hit_dmg, global_position, is_crit, knockback_force, pierce, explosion_radius > 0.0, is_stealth_shot)
 		if not is_flame:
 			SoundFX.play("hit", 0.10, -4.5 if is_crit else -6.5, 1.14 if is_crit else 1.0)
 		if is_flame and body.has_method("apply_burn"):
@@ -344,6 +348,11 @@ func _on_body_entered(body: Node2D) -> void:
 			body.apply_emp_slow(1.6)
 		if is_corrosive and body.has_method("apply_corrosive"):
 			body.apply_corrosive(4.0, 7.0)
+		if is_concussive:
+			if not bool(body.get("is_dead")) and not bool(body.get("is_knocked_down")) and body.has_method("apply_knockdown"):
+				body.apply_knockdown(global_position, 1.4)
+			if GameData.has_perk("concussive_doctrine"):
+				_concussive_shockwave(body, hit_dmg)
 		var arena_z: Node = get_tree().current_scene
 		if arena_z:
 			if arena_z.has_method("spawn_impact_sparks"):
@@ -375,6 +384,14 @@ func _chain_to_nearby(primary: Node2D) -> void:
 			continue
 		if zombie.global_position.distance_squared_to(primary.global_position) <= 150.0 * 150.0 and zombie.has_method("take_damage"):
 			zombie.take_damage(damage * 0.4 * shock_mult, primary.global_position, false, 30.0, pierce, false)
+
+func _concussive_shockwave(primary: Node2D, base_dmg: float) -> void:
+	is_concussive = false
+	for zombie in get_tree().get_nodes_in_group("zombies"):
+		if zombie == primary or not is_instance_valid(zombie) or bool(zombie.get("is_dead")):
+			continue
+		if zombie.global_position.distance_squared_to(primary.global_position) <= 90.0 * 90.0 and zombie.has_method("take_damage"):
+			zombie.take_damage(base_dmg * 0.30, primary.global_position, false, 160.0, 1, false)
 
 func _consume_pierce() -> void:
 	pierce -= 1

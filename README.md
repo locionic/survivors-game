@@ -1,6 +1,6 @@
 # Z-Survivor: Outbreak
 
-Z-Survivor: Outbreak (`v2.25.0`) is a 960x540 tactical zombie survival game built with Godot 4.3. It combines scavenging, stealth, building defense, close-quarters survival combat, and Day/Night hordes across 3 quarantined districts.
+Z-Survivor: Outbreak (`v2.26.0`) is a 960x540 tactical zombie survival game built with Godot 4.3. It combines scavenging, stealth, building defense, close-quarters survival combat, and Day/Night hordes across 3 quarantined districts.
 
 ## Core Loop
 
@@ -14,7 +14,7 @@ Z-Survivor: Outbreak (`v2.25.0`) is a 960x540 tactical zombie survival game buil
 - **Safehouse Backup Generator & 11 Permanent Camp Upgrades:** start and refuel (`F` / `X`, 10 scrap) the Safehouse diesel generator to keep floodlights burning through Grid Blackouts, cut panic, heal HP/stamina, and auto-repair the Safehouse door—at the cost of diesel hum noise that draws nearby zombies—and invest Meta Scrap across **11 Safehouse Camp Upgrades** (including *Auxiliary Battery*, *Salvage Workbench*, *Field Ammo Press*, *Field Trauma Kit*, *Barbed Perimeter*, and *CQC Conditioning*).
 - **Extraction:** endure 10 waves, defeat boss threats, and hold the central LZ as the animated Vanguard Extraction Chopper descends through rotor wash—or choose Endless Mode to continue Wave 11+.
 - **3 Playable Districts & 5 Night Weather Events:** **Sector 7 — Suburbs** (*Apex Bio-Titan*), **Sector 9 — Industrial Yard** (tighter alleys, heavier horde pressure, *Juggernaut* boss), and **Sector 12 — Flooded Cryo Lab** (cryo/sludge hazards, *Cryo-Stalker* boss), paired with **5 dynamic Night Weather events** (*Blood Moon*, *Acid Rain*, *Cryo Fog*, *Ion Storm*, and Clear).
-- **Dawn Dilemmas & 34 Synergy Perks:** rotating bilingual Dawn Dilemmas plus **34 rule-breaking Synergy Perks** (*Blade Tempo*, *Demolitionist*, *Apex Hunter*, *Overwatch Brace*, *Parkour Breach*, *Silent Takedown*, *Reactive Plating*, *Deadeye Focus*, *Steel Bracing*, *Scrap Scavenger*, *Ricochet Rounds*, *Dragon's Breath*, *Seismic Boot*, *Tesla Alarm*, *Volatile Blood*, *Spiked Planks*, and more) offered in the Wave Shop and Supply Drafts.
+- **Dawn Dilemmas & 35 Synergy Perks:** rotating bilingual Dawn Dilemmas plus **35 rule-breaking Synergy Perks** (*Shockwave Doctrine*, *Blade Tempo*, *Demolitionist*, *Apex Hunter*, *Overwatch Brace*, *Parkour Breach*, *Silent Takedown*, *Reactive Plating*, *Deadeye Focus*, *Steel Bracing*, *Scrap Scavenger*, *Ricochet Rounds*, *Dragon's Breath*, *Seismic Boot*, *Tesla Alarm*, *Volatile Blood*, *Spiked Planks*, and more) offered in the Wave Shop and Supply Drafts.
 - **Destructible Vehicles, Kill Streaks & Boss Kill-Cam:** Damaging cars sets off alarms, leaks burning gas, and detonates vehicles in chain-reaction blasts; ejecting brass/shotgun shell casings, `3/5/8/12+` multi-kill streak callouts, and boss slow-mo execution cams punch up every fight.
 - **Special Threats & 4 Elite Affixes:** Breachers smash doors and barricades, Screamers telegraph and emit noise spikes that pull nearby hordes, Juggernauts charge and slam doors, and glowing **Elite Infected** spawn with **4 tactical affixes** (*Berserker*, *Cryo Shell*, *Volatile*, *Siphoner*).
 - **Daily Seed, Top-50 Leaderboard, 10 Run Mutators, 12 Bounties & 25 Career Field Medals:** Run deterministic daily outbreaks with a global + local Top-50 Daily Leaderboard and custom callsigns, toggle **9 unlockable Run Mutators** (*Shadow Extraction*, *Lethal Protocol*, *Caustic Front*, *Mutant Strain*, *Volatile Streets*, *Overdrive Horde*, etc.) in the Lobby for bonus Meta Scrap, complete **12 rotating Wave Bounties** (including *Stomp Executioner* & *Silent Hunter*), track **14 Intel Logs** and **25 Career Field Medals** (including *Shadow Operative* & *Apex Vanquisher*) in the 5-tab Codex, and download a `640×360` visual Outbreak Report PNG card after every run.
@@ -50,7 +50,7 @@ Full **Mouse + Keyboard**, **Twin-Stick Gamepad / Controller**, and **Mobile Tou
 
 ## Tactical Crafting
 
-The Safehouse workbench offers **10 recipes** (including Molotovs, Nail Bombs, Firecracker Decoys, Cryo Canisters, Proximity Arc Mines, Barricade Kits, Suppressor Mods, Antibiotic Packs, **Field Ammo Press**, and **Weapon Mod Reforging** across all **7 traits** using salvaged Gun Parts). Between runs, invest Meta Scrap across **11 permanent Safehouse Camp Upgrades** (including *Field Trauma Kit*, *Salvage Workbench*, *Field Ammo Press*, and *CQC Conditioning*).
+The Safehouse workbench offers **10 recipes** (including Molotovs, Nail Bombs, Firecracker Decoys, Cryo Canisters, Proximity Arc Mines, Barricade Kits, Suppressor Mods, Antibiotic Packs, **Field Ammo Press**, and **Weapon Mod Reforging** across all **8 traits** (including *Concussive*) using salvaged Gun Parts). Between runs, invest Meta Scrap across **11 permanent Safehouse Camp Upgrades** (including *Field Trauma Kit*, *Salvage Workbench*, *Field Ammo Press*, and *CQC Conditioning*).
 
 ## Run Locally
 

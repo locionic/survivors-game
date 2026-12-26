@@ -51,7 +51,8 @@ const MODIFIER_LABELS: Dictionary = {
 	"crit_boost": ["CRIT BOOST", "CHÍ MẠNG"],
 	"cryo_tipped": ["Cryo-Tipped", "Đầu Đạn Băng"],
 	"vampiric": ["Vampiric", "Hút Huyết"],
-	"corrosive": ["Corrosive", "Ăn Mòn"]
+	"corrosive": ["Corrosive", "Ăn Mòn"],
+	"concussive": ["Concussive", "Chấn Động"]
 }
 
 var offers: Array[Dictionary] = []

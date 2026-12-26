@@ -1,6 +1,6 @@
 # Z-Survivor: Outbreak
 
-Z-Survivor: Outbreak (`v2.20.0`) is a 960x540 tactical zombie survival game built with Godot 4.3. It combines scavenging, stealth, building defense, close-quarters survival combat, and Day/Night hordes across 3 quarantined districts.
+Z-Survivor: Outbreak (`v2.21.0`) is a 960x540 tactical zombie survival game built with Godot 4.3. It combines scavenging, stealth, building defense, close-quarters survival combat, and Day/Night hordes across 3 quarantined districts.
 
 ## Core Loop
 
@@ -11,13 +11,13 @@ Z-Survivor: Outbreak (`v2.20.0`) is a 960x540 tactical zombie survival game buil
 - **Breakable & Vaultable Windows:** buildings feature interactive West/East windows that can be opened, shattered, cleared of glass, vaulted through (`F`), or boarded up (`Hold B`); non-boss zombies climb through open/broken windows and tumble prone inside.
 - **Fog of War:** flashlight cones, proximity light, burning barrels, building shadows, and window sightlines control visibility.
 - **Stealth & Noise:** crouching, controlled movement, gunfire, glass shatters, car alarms, and barricades affect how quickly hordes arrive.
-- **Safehouse Backup Generator & 9 Permanent Camp Upgrades:** start and refuel (`F` / `X`, 10 scrap) the Safehouse diesel generator to keep floodlights burning through Grid Blackouts, cut panic, heal HP/stamina, and auto-repair the Safehouse door—at the cost of diesel hum noise that draws nearby zombies—and invest Meta Scrap across **9 Safehouse Camp Upgrades** (including *Auxiliary Battery*, *Salvage Workbench*, *Field Ammo Press*, and *Field Trauma Kit*).
+- **Safehouse Backup Generator & 10 Permanent Camp Upgrades:** start and refuel (`F` / `X`, 10 scrap) the Safehouse diesel generator to keep floodlights burning through Grid Blackouts, cut panic, heal HP/stamina, and auto-repair the Safehouse door—at the cost of diesel hum noise that draws nearby zombies—and invest Meta Scrap across **10 Safehouse Camp Upgrades** (including *Auxiliary Battery*, *Salvage Workbench*, *Field Ammo Press*, *Field Trauma Kit*, and *Barbed Perimeter*).
 - **Extraction:** endure 10 waves, defeat boss threats, and hold the central LZ as the animated Vanguard Extraction Chopper descends through rotor wash—or choose Endless Mode to continue Wave 11+.
 - **3 Playable Districts & 5 Night Weather Events:** **Sector 7 — Suburbs** (*Apex Bio-Titan*), **Sector 9 — Industrial Yard** (tighter alleys, heavier horde pressure, *Juggernaut* boss), and **Sector 12 — Flooded Cryo Lab** (cryo/sludge hazards, *Cryo-Stalker* boss), paired with **5 dynamic Night Weather events** (*Blood Moon*, *Acid Rain*, *Cryo Fog*, *Ion Storm*, and Clear).
-- **Dawn Dilemmas & 28 Synergy Perks:** rotating bilingual Dawn Dilemmas plus **28 rule-breaking Synergy Perks** (*Reactive Plating*, *Deadeye Focus*, *Steel Bracing*, *Scrap Scavenger*, *Ricochet Rounds*, *Dragon's Breath*, *Seismic Boot*, *Tesla Alarm*, *Volatile Blood*, *Spiked Planks*, and more) offered in the Wave Shop and Supply Drafts.
+- **Dawn Dilemmas & 30 Synergy Perks:** rotating bilingual Dawn Dilemmas plus **30 rule-breaking Synergy Perks** (*Parkour Breach*, *Silent Takedown*, *Reactive Plating*, *Deadeye Focus*, *Steel Bracing*, *Scrap Scavenger*, *Ricochet Rounds*, *Dragon's Breath*, *Seismic Boot*, *Tesla Alarm*, *Volatile Blood*, *Spiked Planks*, and more) offered in the Wave Shop and Supply Drafts.
 - **Destructible Vehicles, Kill Streaks & Boss Kill-Cam:** Damaging cars sets off alarms, leaks burning gas, and detonates vehicles in chain-reaction blasts; ejecting brass/shotgun shell casings, `3/5/8/12+` multi-kill streak callouts, and boss slow-mo execution cams punch up every fight.
 - **Special Threats & 4 Elite Affixes:** Breachers smash doors and barricades, Screamers telegraph and emit noise spikes that pull nearby hordes, Juggernauts charge and slam doors, and glowing **Elite Infected** spawn with **4 tactical affixes** (*Berserker*, *Cryo Shell*, *Volatile*, *Siphoner*).
-- **Daily Seed, Top-50 Leaderboard, 8 Run Mutators, 11 Bounties & 22 Career Field Medals:** Run deterministic daily outbreaks with a global + local Top-50 Daily Leaderboard and custom callsigns, toggle **8 unlockable Run Mutators** (*Lethal Protocol*, *Caustic Front*, *Mutant Strain*, *Volatile Streets*, *Overdrive Horde*, etc.) in the Lobby for bonus Meta Scrap, complete **11 rotating Wave Bounties** (including *Stomp Executioner*), track **13 Intel Logs** and **22 Career Field Medals** (including *Boot Executioner*) in the 5-tab Codex, and download a `640×360` visual Outbreak Report PNG card after every run.
+- **Daily Seed, Top-50 Leaderboard, 8 Run Mutators, 12 Bounties & 23 Career Field Medals:** Run deterministic daily outbreaks with a global + local Top-50 Daily Leaderboard and custom callsigns, toggle **8 unlockable Run Mutators** (*Lethal Protocol*, *Caustic Front*, *Mutant Strain*, *Volatile Streets*, *Overdrive Horde*, etc.) in the Lobby for bonus Meta Scrap, complete **12 rotating Wave Bounties** (including *Stomp Executioner* & *Silent Hunter*), track **13 Intel Logs** and **23 Career Field Medals** (including *Boot Executioner* & *Shadow Operative*) in the 5-tab Codex, and download a `640×360` visual Outbreak Report PNG card after every run.
 
 ## Playable Cast & Art/Audio Pipeline
 
@@ -50,7 +50,7 @@ Full **Mouse + Keyboard**, **Twin-Stick Gamepad / Controller**, and **Mobile Tou
 
 ## Tactical Crafting
 
-The Safehouse workbench offers **9 recipes** (including Molotovs, Nail Bombs, Firecracker Decoys, Cryo Canisters, Proximity Arc Mines, Barricade Kits, Suppressor Mods, Antibiotic Packs, and **Weapon Mod Reforging** across all **7 traits** using salvaged Gun Parts). Between runs, invest Meta Scrap across **9 permanent Safehouse Camp Upgrades** (including *Field Trauma Kit*, *Salvage Workbench*, and *Field Ammo Press*).
+The Safehouse workbench offers **9 recipes** (including Molotovs, Nail Bombs, Firecracker Decoys, Cryo Canisters, Proximity Arc Mines, Barricade Kits, Suppressor Mods, Antibiotic Packs, and **Weapon Mod Reforging** across all **7 traits** using salvaged Gun Parts). Between runs, invest Meta Scrap across **10 permanent Safehouse Camp Upgrades** (including *Field Trauma Kit*, *Salvage Workbench*, and *Field Ammo Press*).
 
 ## Run Locally
 

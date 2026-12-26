@@ -103,6 +103,9 @@ var _trauma_plate_ready: bool = true
 var _triage_buff_timer: float = 0.0
 var _reactive_cd: float = 0.0
 var _reactive_speed_timer: float = 0.0
+var _vault_surge_cd: float = 0.0
+var _vault_surge_timer: float = 0.0
+var _stealth_ambush_timer: float = 0.0
 var _cryo_chill_timer: float = 0.0
 var _cryo_chill_last_emitted: float = -1.0
 var _panic_scan_t: float = 0.0
@@ -960,6 +963,12 @@ func _physics_process(delta: float) -> void:
 	_salvage_surge_timer = maxf(0.0, _salvage_surge_timer - delta)
 	_reactive_cd = maxf(0.0, _reactive_cd - delta)
 	_reactive_speed_timer = maxf(0.0, _reactive_speed_timer - delta)
+	_vault_surge_cd = maxf(0.0, _vault_surge_cd - delta)
+	_vault_surge_timer = maxf(0.0, _vault_surge_timer - delta)
+	if is_stealthing():
+		_stealth_ambush_timer = 1.5
+	else:
+		_stealth_ambush_timer = maxf(0.0, _stealth_ambush_timer - delta)
 	_vamp_stomp_cd = maxf(0.0, _vamp_stomp_cd - delta)
 	_triage_buff_timer = maxf(0.0, _triage_buff_timer - delta)
 	var prev_chill := _cryo_chill_timer
@@ -1033,7 +1042,7 @@ func _physics_process(delta: float) -> void:
 		var blackout_host: Node = cur_scene if (is_instance_valid(cur_scene) and cur_scene.get("_blackout_active") != null) else (get_parent().get_parent() if is_instance_valid(get_parent()) else null)
 		if is_instance_valid(blackout_host) and blackout_host.get("_blackout_active") == true:
 			blackout_slow = 0.90
-	var spd: float = base_speed * float(GameData.run_bonuses.get("speed_mult", 1.0)) * GameData.get_fever_speed_mult() * (1.25 if _adrenaline_timer > 0.0 else 1.0) * (1.15 if _salvage_surge_timer > 0.0 else 1.0) * (1.20 if _triage_buff_timer > 0.0 else 1.0) * (1.15 if _reactive_speed_timer > 0.0 else 1.0) * (0.74 if _cryo_chill_timer > 0.0 else 1.0) * blackout_slow
+	var spd: float = base_speed * float(GameData.run_bonuses.get("speed_mult", 1.0)) * GameData.get_fever_speed_mult() * (1.25 if _adrenaline_timer > 0.0 else 1.0) * (1.15 if _salvage_surge_timer > 0.0 else 1.0) * (1.20 if _triage_buff_timer > 0.0 else 1.0) * (1.15 if _reactive_speed_timer > 0.0 else 1.0) * (1.30 if _vault_surge_timer > 0.0 else 1.0) * (0.74 if _cryo_chill_timer > 0.0 else 1.0) * blackout_slow
 	if grab_count > 0:
 		spd *= pow(0.55, mini(grab_count, 3))
 	elif sprinting:
@@ -1273,6 +1282,28 @@ func set_god_mode(enabled: bool) -> void:
 func is_stealthing() -> bool:
 	## Returns true while crouched/stealth-moving and not searching a container.
 	return is_crouching and not is_searching
+
+func is_stealth_ambush_active() -> bool:
+	return is_stealthing() or _stealth_ambush_timer > 0.0
+
+func trigger_vault_surge(landing_pos: Vector2) -> void:
+	if not GameData.has_perk("vault_surge") or _vault_surge_cd > 0.0:
+		return
+	_vault_surge_cd = 3.0
+	_vault_surge_timer = 2.0
+	invuln_timer = maxf(invuln_timer, 0.5)
+	var v_tree: SceneTree = get_tree()
+	if v_tree:
+		for z_node in v_tree.get_nodes_in_group("zombies"):
+			if not is_instance_valid(z_node) or bool(z_node.get("is_dead")):
+				continue
+			var zb: Node2D = z_node as Node2D
+			if is_instance_valid(zb) and zb.global_position.distance_to(landing_pos) <= 80.0:
+				if not bool(zb.get("is_boss")) and zb.has_method("apply_knockdown"):
+					zb.apply_knockdown(landing_pos, 1.5)
+	_spawn_shockwave_ring(landing_pos, 80.0, Color("#38BDF8"))
+	SoundFX.play("shove", 0.08, -3.5, 1.15)
+	FloatingText.spawn(landing_pos + Vector2(0.0, -32.0), GameData.t("PARKOUR BREACH!", "VƯỢT RÀO XUNG KÍCH!"), Color("#38BDF8"), 12)
 
 func set_crouching(active: bool) -> void:
 	## Toggles crouched stealth stance and syncs the HUD stealth indicator.
@@ -1852,9 +1883,11 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 			gun_noise_radius = 480.0
 		_:
 			gun_noise_radius = noise_val * 24.0
+	var stealth_ambush: bool = is_stealth_ambush_active()
+	var ghost_ambush_active: bool = stealth_ambush and GameData.has_perk("ghost_ambush")
 	var arena := get_tree().current_scene
 	if gun_noise_radius > 0.0:
-		gun_noise_radius *= GameData.get_noise_multiplier()
+		gun_noise_radius *= GameData.get_noise_multiplier() * (0.50 if ghost_ambush_active else 1.0)
 		if arena and arena.has_method("emit_noise"):
 			arena.emit_noise(global_position, gun_noise_radius, 3)
 		_spawn_noise_ring(76.0, Color(1.0, 0.56, 0.24, 0.45), 0.34)
@@ -1880,10 +1913,12 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 		dmg *= float(GameData.run_bonuses.get("fire_damage_mult", 1.0))
 	if GameData.has_perk("bastion_pulse") and is_in_powered_safehouse():
 		dmg *= 1.15
+	if ghost_ambush_active:
+		dmg *= 1.35
 	var pellets := int(wdata["pellets"]) + int(GameData.run_bonuses.get("extra_projectiles", 0))
 	var spread := deg_to_rad(float(wdata["spread_deg"]) + get_panic_spread_bonus_deg(wid))
 	var night_crit_bonus: float = 0.15 if (GameData.active_night_condition == "blood_moon" or (GameData.active_night_condition == "dense_fog" and is_stealthing())) else 0.0
-	var crit_chance: float = maxf(0.02, float(GameData.run_bonuses.get("crit_chance", 0.05)) + float(wdata.get("crit_bonus", 0.0)) + (0.15 if modifier == "crit_boost" else 0.0) + night_crit_bonus - panic_level * 0.08)
+	var crit_chance: float = maxf(0.02, float(GameData.run_bonuses.get("crit_chance", 0.05)) + float(wdata.get("crit_bonus", 0.0)) + (0.15 if modifier == "crit_boost" else 0.0) + (0.15 if ghost_ambush_active else 0.0) + night_crit_bonus - panic_level * 0.08)
 	var lifesteal: float = float(GameData.run_bonuses.get("lifesteal", 0.0)) + (0.06 if modifier == "vampiric" else 0.0)
 
 	for p_idx in range(pellets):
@@ -1900,6 +1935,7 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 		b.damage = dmg * (1.75 if is_crit else 1.0)
 		b.pierce = int(wdata["pierce"]) + (2 if modifier == "piercing" else 0)
 		b.is_crit = is_crit
+		b.is_stealth_shot = stealth_ambush
 		b.is_flame = wid == "flamer" or modifier == "incendiary"
 		b.is_incendiary = GameData.has_perk("incendiary_rounds")
 		b.is_flare = bool(wdata.get("is_flare", false))
@@ -1928,8 +1964,10 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 	var is_axe: bool = wid_str == "fire_axe"
 	var tier_mult: float = pow(1.35, float(maxi(1, int(slot.get("tier", 1))) - 1))
 	var modifier: String = str(slot.get("modifier", ""))
+	var stealth_ambush: bool = is_stealth_ambush_active()
+	var ghost_ambush_active: bool = stealth_ambush and GameData.has_perk("ghost_ambush")
 	var night_crit_bonus: float = 0.15 if (GameData.active_night_condition == "blood_moon" or (GameData.active_night_condition == "dense_fog" and is_stealthing())) else 0.0
-	var melee_crit_chance: float = clampf(float(GameData.run_bonuses.get("crit_chance", 0.05)) + 0.07 + night_crit_bonus + (0.15 if modifier == "crit_boost" else 0.0), 0.05, 0.85)
+	var melee_crit_chance: float = clampf(float(GameData.run_bonuses.get("crit_chance", 0.05)) + 0.07 + night_crit_bonus + (0.15 if modifier == "crit_boost" else 0.0) + (0.15 if ghost_ambush_active else 0.0), 0.05, 0.95)
 	var lifesteal: float = float(GameData.run_bonuses.get("lifesteal", 0.0)) + (0.06 if modifier == "vampiric" else 0.0)
 	var pierce_lvl: int = 2 if modifier == "piercing" else 1
 	_lunge_offset = direction * 6.5
@@ -1938,7 +1976,7 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 	if arena and arena.has_method("emit_noise"):
 		var melee_noise_r: float = 130.0 if is_axe else (95.0 if wid_str == "machete" else (55.0 if wid_str == "knife" else 75.0))
 		var melee_noise_p: int = 2 if is_axe else 1
-		arena.emit_noise(global_position, melee_noise_r * GameData.get_noise_multiplier(), melee_noise_p)
+		arena.emit_noise(global_position, melee_noise_r * GameData.get_noise_multiplier() * (0.50 if ghost_ambush_active else 1.0), melee_noise_p)
 	if arena and arena.has_method("add_screen_shake") and is_axe:
 		arena.add_screen_shake(2.0)
 	_play_melee_swing_anim()
@@ -1954,7 +1992,7 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 		if offset.length() > radius or absf(wrapf(offset.angle() - direction.angle(), -PI, PI)) > half_arc:
 			continue
 		var target_prone: bool = bool(zombie.get("is_knocked_down"))
-		var damage: float = float(wdata["damage"]) * tier_mult * damage_mult * float(GameData.run_bonuses.get("damage_mult", 1.0)) * GameData.get_fever_damage_mult() * (1.45 if target_prone else 1.0)
+		var damage: float = float(wdata["damage"]) * tier_mult * damage_mult * float(GameData.run_bonuses.get("damage_mult", 1.0)) * GameData.get_fever_damage_mult() * (1.45 if target_prone else 1.0) * (1.35 if ghost_ambush_active else 1.0)
 		var is_crit: bool = randf() < melee_crit_chance
 		var kb_force: float = 20.0 if target_prone else (340.0 if is_axe else (220.0 if wid_str == "machete" else 100.0))
 		if zombie.has_method("take_damage"):
@@ -1962,7 +2000,7 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 			if is_crit:
 				hit_crit = true
 			var dealt_dmg: float = damage * (1.5 if is_crit else 1.0)
-			zombie.take_damage(dealt_dmg, global_position, is_crit, kb_force, pierce_lvl, false)
+			zombie.take_damage(dealt_dmg, global_position, is_crit, kb_force, pierce_lvl, false, stealth_ambush)
 			if modifier == "cryo_tipped" and not bool(zombie.get("is_dead")) and str(zombie.get("kind")) != "cryo_boss" and zombie.has_method("apply_emp_slow"):
 				zombie.apply_emp_slow(1.6)
 			if modifier == "incendiary" and not bool(zombie.get("is_dead")) and zombie.has_method("apply_burn"):

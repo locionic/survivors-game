@@ -120,6 +120,7 @@ var emp_slow_timer: float = 0.0
 var _corpse_chain_depth: int = 0
 var _killed_by_explosive: bool = false
 var _killed_by_crit: bool = false
+var _killed_by_stealth: bool = false
 static var _wildfire_spreading: bool = false
 static var _detonating_corpse: bool = false
 static var _cryo_bursting: bool = false
@@ -1682,7 +1683,7 @@ func take_stomp_damage(amount: float, from_pos: Vector2, is_crit: bool = false) 
 		_squash_scale = Vector2(1.24, 0.72)
 		knockdown_t = maxf(knockdown_t, 0.90)
 
-func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool = false, knockback_force: float = 140.0, pierce_level: int = 1, is_explosive: bool = false) -> void:
+func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool = false, knockback_force: float = 140.0, pierce_level: int = 1, is_explosive: bool = false, is_stealth: bool = false) -> void:
 	if is_dead:
 		return
 	if kind == "cryo_boss":
@@ -1743,6 +1744,7 @@ func take_damage(amount: float, from_pos: Vector2 = Vector2.ZERO, is_crit: bool 
 		SoundFX.play("zombie_hurt", 0.12, -9.0)
 	_killed_by_explosive = is_explosive
 	_killed_by_crit = is_crit
+	_killed_by_stealth = is_stealth
 	if hp <= 0.0:
 		_die()
 
@@ -1832,6 +1834,10 @@ func _die() -> void:
 		if is_instance_valid(p_node) and p_node.has_method("refund_active_mag_round"):
 			p_node.call("refund_active_mag_round")
 		FloatingText.spawn(global_position + Vector2(0.0, -28.0), "+1 AMMO", Color("#FACC15"), 11)
+	if _killed_by_stealth:
+		GameData.record_stealth_kill()
+		if GameData.has_perk("ghost_ambush"):
+			FloatingText.spawn(global_position + Vector2(0.0, -30.0), GameData.t("AMBUSH!", "ÁM SÁT!"), Color("#38BDF8"), 11)
 	_boss_charge_windup = 0.0
 	_boss_charge_t = 0.0
 	if is_instance_valid(_boss_charge_line):

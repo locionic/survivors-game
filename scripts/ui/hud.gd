@@ -2318,7 +2318,8 @@ func update_noise(rating: float, stealth_active: bool = false) -> void:
 	var pct: int = int(round(clamped))
 	var tier: int = 2 if clamped >= 75.0 else (1 if clamped >= 35.0 else 0)
 	var input_mode: String = _current_input_mode()
-	var noise_key: String = "%s|%s|%d|%d|%d" % [GameData.locale, input_mode, pct, tier, 1 if stealth_active else 0]
+	var ambush_flag: int = 1 if GameData.has_perk("ghost_ambush") else 0
+	var noise_key: String = "%s|%s|%d|%d|%d|%d" % [GameData.locale, input_mode, pct, tier, 1 if stealth_active else 0, ambush_flag]
 	if noise_key == _last_noise_key:
 		if tier == 2:
 			var pulse_col: Color = UITheme.CRIMSON
@@ -2342,7 +2343,10 @@ func update_noise(rating: float, stealth_active: bool = false) -> void:
 	if is_instance_valid(stealth_badge_lbl):
 		stealth_badge_lbl.visible = stealth_active
 		var crouch_k: String = "L3" if input_mode == "gamepad" else "C"
-		stealth_badge_lbl.text = GameData.t("[%s] STEALTH • LOW NOISE" % crouch_k, "[%s] LÉN LÚT • ÍT ỒN" % crouch_k)
+		if GameData.has_perk("ghost_ambush"):
+			stealth_badge_lbl.text = GameData.t("[%s] AMBUSH • +35%% DMG" % crouch_k, "[%s] ÁM SÁT • +35%% ST" % crouch_k)
+		else:
+			stealth_badge_lbl.text = GameData.t("[%s] STEALTH • LOW NOISE" % crouch_k, "[%s] LÉN LÚT • ÍT ỒN" % crouch_k)
 
 func pulse_noise_meter(strength: float = 1.0) -> void:
 	if not is_instance_valid(_noise_hb):

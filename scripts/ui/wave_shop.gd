@@ -38,6 +38,8 @@ const PERK_TAG_VI: Dictionary = {
 	"SURVIVAL": "SINH TỒN",
 	"ACID": "AXIT",
 	"KINETIC": "XUNG LỰC",
+	"PARKOUR": "VƯỢT RÀO",
+	"STEALTH": "ẨN NẤP",
 	"PERK": "KỸ NĂNG"
 }
 

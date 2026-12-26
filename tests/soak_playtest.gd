@@ -56,6 +56,7 @@ var _metrics: Dictionary = {
 	"career_best_kill_streak": 0,
 	"barricades_repaired": 0,
 	"stomp_kills": 0,
+	"stealth_kills": 0,
 }
 var _can_capture: bool = false
 
@@ -1081,6 +1082,22 @@ func _ready() -> void:
 	GameData.total_stomp_kills = soak_s23_stomp_pre
 	GameData.meta_scrap = soak_s23_meta_pre
 	GameData.unlocked_medals = soak_s23_medals_pre
+	GameData.save_game()
+
+	# Sprint #25: exercise record_stealth_kill() & trigger_vault_surge() with clean teardown
+	var soak_s25_stealth_pre: int = GameData.total_stealth_kills
+	var soak_s25_meta_pre: int = GameData.meta_scrap
+	var soak_s25_medals_pre: Array[String] = GameData.unlocked_medals.duplicate()
+	GameData.record_stealth_kill()
+	if GameData.total_stealth_kills == soak_s25_stealth_pre + 1:
+		_metrics["stealth_kills"] = int(_metrics["stealth_kills"]) + 1
+	else:
+		_add_issue("high", "stealth", "record_stealth_kill() did not increment total_stealth_kills")
+	if is_instance_valid(arena.player) and arena.player.has_method("trigger_vault_surge"):
+		arena.player.call("trigger_vault_surge", arena.player.global_position)
+	GameData.total_stealth_kills = soak_s25_stealth_pre
+	GameData.meta_scrap = soak_s25_meta_pre
+	GameData.unlocked_medals = soak_s25_medals_pre
 	GameData.save_game()
 
 	var report := {

@@ -8,6 +8,7 @@ var speed: float = 640.0
 var damage: float = 20.0
 var pierce: int = 1
 var is_crit: bool = false
+var is_stealth_shot: bool = false
 var explosion_radius: float = 0.0
 var lifesteal: float = 0.0
 var knockback_force: float = 140.0
@@ -332,7 +333,7 @@ func _on_body_entered(body: Node2D) -> void:
 			_explode()
 			queue_free()
 			return
-		body.take_damage(damage, global_position, is_crit, knockback_force, pierce, explosion_radius > 0.0)
+		body.take_damage(damage, global_position, is_crit, knockback_force, pierce, explosion_radius > 0.0, is_stealth_shot)
 		if not is_flame:
 			SoundFX.play("hit", 0.10, -4.5 if is_crit else -6.5, 1.14 if is_crit else 1.0)
 		if is_flame and body.has_method("apply_burn"):

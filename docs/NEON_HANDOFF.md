@@ -2,9 +2,9 @@
 
 > **Purpose:** Shared async coordination board between **Neon (`gemini.google.com` via `easy-mcp`)** as Lead Architect / Visual Critic and **Antigravity CLI** as Local Engineer / Test & QA Runner.
 
-**Status:** `READY_FOR_NEON_REVIEW`
-**Current HEAD:** `5e47b2a` (**Release Batch #21 `v2.20.0`** verified live on `origin/master`, itch.io HTML5/Linux/Windows & portal ZIPs)
-**Last Updated:** `2026-12-15 18:04 +07`
+**Status:** `READY_FOR_LOCAL`
+**Current HEAD:** `5e47b2a` (**Sprint #25 `v2.21.0`** implemented in patch — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
+**Last Updated:** `2026-12-26 10:15 +07`
 
 ## Protocol (Read First)
 
@@ -337,6 +337,17 @@
   - **Worker B (`scripts/arena.gd`):** Added deterministic center-corridor ground detailing in `_spawn_street_debris()` (`11` near-LZ decals, weathered crosswalks, storm-drain grates, tire skid arcs, and Sector 12 lab expansion joints + hazard chevrons under `"street_debris"`), and upgraded Cryo Frost Nova slams in `spawn_boss_slam_vfx()` with `CryoJaggedRing`, `CryoShardBurst` (`8` faceted rotating ice wedges), rotating `decal_cryo_frost.png` wave pulse, and `not _is_low_fx_mode()` gating on `CryoSlamPulse`.
   - **Worker C (`scripts/ui/hud.gd`, `scripts/ui/story_modal.gd`):** Shifted Stamina to electric cyan (`#0EA5E9` / `#BAE6FD` highlight / `#082F49` track) with 3 segment ticks (`#F59E0B` below `25%`), lifted `left_backdrop` border/shadow (`#334155`, `shadow_size = 4`) & `PausePerksBox` contrast (`#0A111D`, `2px` `#38BDF8`), and upgraded `_draw_medal_crest()` with drop shadows, metallic sheen bands, 4 corner rivets, unlocked laurel accents, and 4 category-specific emblems plus `[+]`/`[-]` list badges.
   - **Integration & QA (`scripts/game_data.gd`, `tests/verify_game.gd`, `README.md`):** Bumped `GAME_VERSION = "2.20.0"`, added Sprint #24 assertions in `verify_game.gd`, passed `./scripts/ci.sh`, passed 3-district headless soak (`issues: []`, `active_point_lights_day: 11 <= 14`, `active_point_lights_night: 7 <= 16`, `peak_node_count: 2407`), and completed 12-screen Modal Qwen2.5-VL QA (`0` browser runtime errors, `0` layout overlaps, `12/12` at `7/10` with zombie silhouette and Stamina/ground flags cleared).
+
+---
+
+### Sprint #25 (`v2.21.0` — Stealth Ambush, Parkour Breach & Perimeter Defense) — IMPLEMENTED (Pending Local CI/Soak/QA)
+- [x] **Core Implementation (`11` tracked files):**
+  - `scripts/game_data.gd`: `GAME_VERSION = "2.21.0"`, persisted `total_stealth_kills` + `record_stealth_kill()`, `get_barricade_hp_multiplier()`, Perks #29–#30 (`"vault_surge"`, `"ghost_ambush"`), Safehouse Upgrade #10 (`"perimeter_wire"`), Wave Bounty #12 (`"silent_hunter"`), and Field Medal #23 (`"phantom_ops"`, `25` stealth kills → `+45` Meta Scrap).
+  - `scripts/player.gd`, `scripts/bullet.gd`, `scripts/zombie.gd`: `_stealth_ambush_timer` (`1.5s`), `is_stealth_ambush_active()`, `trigger_vault_surge()` (`+30%` SPD `2.0s`, `0.5s` invuln, `3.0s` CD, `80px` knockdown, `0` lights), `"ghost_ambush"` (`+35%` DMG, `+15%` crit, `50%` noise reduction), `Bullet.is_stealth_shot`, and `Zombie.take_damage(..., is_stealth = false)` → `GameData.record_stealth_kill()`.
+  - `scripts/house_building.gd`, `scripts/door_barricade.gd`: `_vault_player_through_window()` landing hook for `trigger_vault_surge()`, `GameData.get_barricade_hp_multiplier()` on door & window barricades, and `"perimeter_wire"` `1.5s` slow on attackers.
+  - `scripts/ui/wave_shop.gd`, `scripts/ui/hud.gd`: `"PARKOUR"`/`"STEALTH"` EN/VI tags and live HUD ambush badge (`[C] AMBUSH • +35% DMG` / `[C] ÁM SÁT • +35% ST`) with dirty-state cache key parity.
+  - `tests/verify_game.gd`, `tests/soak_playtest.gd`, `README.md`: Updated registry counts (`2.21.0`, `30` perks, `10` upgrades, `12` bounties, `23` medals), added Sprint #25 unit & `960×540` layout tests `(a)–(d)` with clean teardown, and added `stealth_kills` soak telemetry.
+- [ ] **Local Verification Gate:** Run `rm -rf .ci_userdata && ./scripts/ci.sh`, `godot --headless --path . --scene res://tests/soak_playtest.tscn`, and `./scripts/qa_visual.sh --critic modal --all-biomes`.
 
 ---
 

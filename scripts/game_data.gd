@@ -22,7 +22,7 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.20.0"
+const GAME_VERSION: String = "2.21.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -58,6 +58,7 @@ var total_airdrops_opened: int = 0
 var total_corrosive_kills: int = 0
 var total_vehicles_detonated: int = 0
 var total_stomp_kills: int = 0
+var total_stealth_kills: int = 0
 var career_best_kill_streak: int = 0
 var quest_claimed: Dictionary = {
 	"vanguard_radio": false, "broadcast": false, "shelter": false,
@@ -243,6 +244,16 @@ const SAFEHOUSE_UPGRADES: Array[Dictionary] = [
 		"max_rank": 3,
 		"base_cost": 35,
 		"cost_step": 25
+	},
+	{
+		"id": "perimeter_wire",
+		"name_en": "Barbed Perimeter",
+		"name_vi": "Hàng Rào Kẽm Gai",
+		"desc_en": "+15% barricade Max HP per rank & slows attackers (1.5s)",
+		"desc_vi": "+15% Máu hàng rào mỗi cấp & làm chậm zombie đập cửa (1.5s)",
+		"max_rank": 3,
+		"base_cost": 35,
+		"cost_step": 25
 	}
 ]
 
@@ -255,7 +266,8 @@ var camp_upgrades: Dictionary = {
 	"field_generator": 0,
 	"salvage_bench": 0,
 	"ammo_press": 0,
-	"field_clinic": 0
+	"field_clinic": 0,
+	"perimeter_wire": 0
 }
 
 # Active run state
@@ -857,7 +869,8 @@ const WAVE_BOUNTIES: Array[Dictionary] = [
 	{"id": "scrap_smith", "event": "reforge", "target": 1, "reward_run": 35, "reward_meta": 15, "title_en": "Forge or Reforge 1 weapon", "title_vi": "Rèn hoặc Đổi mod 1 vũ khí"},
 	{"id": "airdrop_raider", "event": "airdrop", "target": 1, "reward_run": 40, "reward_meta": 15, "title_en": "Crack 1 Supply Airdrop", "title_vi": "Mở 1 Thùng Tiếp Tế"},
 	{"id": "acid_dissolve", "event": "corrosive_kill", "target": 4, "reward_run": 40, "reward_meta": 15, "title_en": "Slay 4 Corroded infected", "title_vi": "Hạ 4 xác sống bị Ăn Mòn"},
-	{"id": "stomp_executioner", "event": "stomp_kill", "target": 3, "reward_run": 40, "reward_meta": 15, "title_en": "Stomp 3 downed infected", "title_vi": "Giẫm hạ 3 xác sống ngã"}
+	{"id": "stomp_executioner", "event": "stomp_kill", "target": 3, "reward_run": 40, "reward_meta": 15, "title_en": "Stomp 3 downed infected", "title_vi": "Giẫm hạ 3 xác sống ngã"},
+	{"id": "silent_hunter", "event": "stealth_kill", "target": 5, "reward_run": 40, "reward_meta": 15, "title_en": "Eliminate 5 infected from stealth", "title_vi": "Hạ 5 xác sống từ trạng thái ẩn nấp"}
 ]
 
 const BIMS: Dictionary = {
@@ -1261,7 +1274,9 @@ const SYNERGY_PERKS: Array[Dictionary] = [
 	{"id": "steel_bracing", "name_en": "Steel Bracing", "name_vi": "Thanh Giằng Thép", "desc_en": "Door & window barricades gain +50% Max HP and auto-repair +8 HP/s while you are inside.", "desc_vi": "Hàng rào cửa & cửa sổ +50% Máu tối đa và tự sửa +8 Máu/s khi bạn ở trong nhà.", "price": 46, "tag": "DEFENSE", "icon_hint": "shield"},
 	{"id": "shrapnel_magnet", "name_en": "Scrap Scavenger", "name_vi": "Thu Hút Phế Liệu", "desc_en": "+35% pickup magnet radius; explosive kills drop +6 bonus Scrap.", "desc_vi": "+35% bán kính hút đồ; hạ mục tiêu bằng nổ tặng thêm +6 Phế Liệu.", "price": 44, "tag": "LOOT", "icon_hint": "magnet"},
 	{"id": "reactive_plating", "name_en": "Reactive Plating", "name_vi": "Giáp Phản Xung", "desc_en": "Taking a hit blasts a 110px shockwave (24 armor-piercing DMG + knockdown, 3.5s CD) and +15% SPD for 1.8s.", "desc_vi": "Khi trúng đòn phát xung 110px (24 ST xuyên giáp + đánh ngã, hồi 3.5s) và +15% Tốc trong 1.8s.", "price": 48, "tag": "DEFENSE", "icon_hint": "shield"},
-	{"id": "deadeye_focus", "name_en": "Deadeye Focus", "name_vi": "Xạ Thủ Tập Trung", "desc_en": "+12% Crit Chance, +20% bullet speed, and critical kills refund +1 round into your active magazine.", "desc_vi": "+12% Chí mạng, +20% tốc độ đạn, và hạ gục chí mạng hoàn +1 viên vào băng đạn đang dùng.", "price": 48, "tag": "BALLISTIC", "icon_hint": "gun"}
+	{"id": "deadeye_focus", "name_en": "Deadeye Focus", "name_vi": "Xạ Thủ Tập Trung", "desc_en": "+12% Crit Chance, +20% bullet speed, and critical kills refund +1 round into your active magazine.", "desc_vi": "+12% Chí mạng, +20% tốc độ đạn, và hạ gục chí mạng hoàn +1 viên vào băng đạn đang dùng.", "price": 48, "tag": "BALLISTIC", "icon_hint": "gun"},
+	{"id": "vault_surge", "name_en": "Parkour Breach", "name_vi": "Vượt Rào Xung Kích", "desc_en": "Vaulting a window grants +30% SPD (2s), 0.5s graze invuln (3s CD), and knocks down zombies within 80px.", "desc_vi": "Trèo cửa sổ tăng +30% Tốc (2s), 0.5s miễn thương (hồi 3s) và đánh ngã zombie trong 80px.", "price": 46, "tag": "PARKOUR", "icon_hint": "boot"},
+	{"id": "ghost_ambush", "name_en": "Silent Takedown", "name_vi": "Hạ Sát Thầm Lặng", "desc_en": "Attacks while crouched or within 1.5s of stealth deal +35% DMG, +15% Crit, and emit 50% less noise.", "desc_vi": "Đòn đánh khi cúi hoặc trong 1.5s sau ẩn nấp gây +35% ST, +15% Chí mạng và giảm 50% tiếng ồn.", "price": 48, "tag": "STEALTH", "icon_hint": "gun"}
 ]
 
 const RUN_MUTATORS: Array[Dictionary] = [
@@ -1297,7 +1312,8 @@ const FIELD_MEDALS: Array[Dictionary] = [
 	{"id": "acid_alchemist", "title_en": "Acid Alchemist", "title_vi": "Nhà Giả Kim Axit", "desc_en": "Eliminate 15 Corroded infected across all runs.", "desc_vi": "Hạ 15 xác sống bị Ăn Mòn qua các lượt chơi.", "reward": 45, "color": "#84CC16"},
 	{"id": "apex_conqueror", "title_en": "Quarantine Conqueror", "title_vi": "Chinh Phục Cách Ly", "desc_en": "Defeat all 3 District Apex Bosses (Bio-Titan, Juggernaut & Cryo-Stalker) across your career.", "desc_vi": "Hạ gục cả 3 Trùm Cuối Khu (Bio-Titan, Juggernaut & Cryo-Stalker) trong sự nghiệp.", "reward": 75, "color": "#FACC15"},
 	{"id": "demolition_expert", "title_en": "Street Demolitionist", "title_vi": "Chuyên Gia Phá Nổ", "desc_en": "Detonate 3 vehicles across all runs.", "desc_vi": "Cho nổ 3 xe hơi qua các lượt chơi.", "reward": 45, "color": "#F97316"},
-	{"id": "stomp_master", "title_en": "Boot Executioner", "title_vi": "Đao Phủ Ủng Thép", "desc_en": "Stomp 15 downed infected across all runs.", "desc_vi": "Giẫm hạ 15 xác sống ngã qua các lượt chơi.", "reward": 45, "color": "#38BDF8"}
+	{"id": "stomp_master", "title_en": "Boot Executioner", "title_vi": "Đao Phủ Ủng Thép", "desc_en": "Stomp 15 downed infected across all runs.", "desc_vi": "Giẫm hạ 15 xác sống ngã qua các lượt chơi.", "reward": 45, "color": "#38BDF8"},
+	{"id": "phantom_ops", "title_en": "Shadow Operative", "title_vi": "Đặc Nhiệm Bóng Đêm", "desc_en": "Eliminate 25 infected from stealth across all runs.", "desc_vi": "Hạ 25 xác sống từ trạng thái ẩn nấp qua các lượt chơi.", "reward": 45, "color": "#38BDF8"}
 ]
 
 var _save_dirty: bool = false
@@ -1819,6 +1835,7 @@ func check_field_medals(victory: bool = false) -> Array[String]:
 		"apex_conqueror": int(zombie_kills_by_kind.get("boss", 0)) >= 1 and int(zombie_kills_by_kind.get("juggernaut_boss", 0)) >= 1 and int(zombie_kills_by_kind.get("cryo_boss", 0)) >= 1,
 		"demolition_expert": total_vehicles_detonated >= 3,
 		"stomp_master": total_stomp_kills >= 15,
+		"phantom_ops": total_stealth_kills >= 25,
 	}
 	for entry in FIELD_MEDALS:
 		var mid := str(entry["id"])
@@ -1951,6 +1968,17 @@ func record_stomp_kill() -> void:
 	report_bounty_event("stomp_kill", 1)
 	check_field_medals()
 	save_game()
+
+func record_stealth_kill() -> void:
+	total_stealth_kills += 1
+	report_bounty_event("stealth_kill", 1)
+	check_field_medals()
+	save_game()
+
+func get_barricade_hp_multiplier() -> float:
+	var perk_mult: float = 1.5 if has_perk("steel_bracing") else 1.0
+	var camp_mult: float = 1.0 + 0.15 * float(get_active_safehouse_rank("perimeter_wire"))
+	return perk_mult * camp_mult
 
 func award_endless_milestone(wave_num: int) -> int:
 	if wave_num in _endless_milestones_awarded:
@@ -2784,6 +2812,7 @@ func save_game(force_now: bool = false) -> void:
 	cfg.set_value("meta", "total_corrosive_kills", total_corrosive_kills)
 	cfg.set_value("meta", "total_vehicles_detonated", total_vehicles_detonated)
 	cfg.set_value("meta", "total_stomp_kills", total_stomp_kills)
+	cfg.set_value("meta", "total_stealth_kills", total_stealth_kills)
 	cfg.set_value("meta", "career_best_kill_streak", career_best_kill_streak)
 	cfg.set_value("meta", "zombie_kills_by_kind", zombie_kills_by_kind)
 	cfg.set_value("meta", "selected_operator", selected_operator)
@@ -2837,6 +2866,7 @@ func save_game(force_now: bool = false) -> void:
 			"total_corrosive_kills": total_corrosive_kills,
 			"total_vehicles_detonated": total_vehicles_detonated,
 			"total_stomp_kills": total_stomp_kills,
+			"total_stealth_kills": total_stealth_kills,
 			"career_best_kill_streak": career_best_kill_streak,
 			"zombie_kills_by_kind": zombie_kills_by_kind,
 			"selected_operator": selected_operator,
@@ -2897,6 +2927,7 @@ func load_save() -> void:
 					total_corrosive_kills = maxi(0, int(saved.get("total_corrosive_kills", 0)))
 					total_vehicles_detonated = maxi(0, int(saved.get("total_vehicles_detonated", 0)))
 					total_stomp_kills = maxi(0, int(saved.get("total_stomp_kills", 0)))
+					total_stealth_kills = maxi(0, int(saved.get("total_stealth_kills", 0)))
 					career_best_kill_streak = maxi(0, int(saved.get("career_best_kill_streak", 0)))
 					var saved_zk: Variant = saved.get("zombie_kills_by_kind", {})
 					if saved_zk is Dictionary:
@@ -2981,6 +3012,7 @@ func load_save() -> void:
 	total_corrosive_kills = maxi(0, int(cfg.get_value("meta", "total_corrosive_kills", 0)))
 	total_vehicles_detonated = maxi(0, int(cfg.get_value("meta", "total_vehicles_detonated", 0)))
 	total_stomp_kills = maxi(0, int(cfg.get_value("meta", "total_stomp_kills", 0)))
+	total_stealth_kills = maxi(0, int(cfg.get_value("meta", "total_stealth_kills", 0)))
 	career_best_kill_streak = maxi(0, int(cfg.get_value("meta", "career_best_kill_streak", 0)))
 	var saved_zk_cfg: Variant = cfg.get_value("meta", "zombie_kills_by_kind", {})
 	if saved_zk_cfg is Dictionary:

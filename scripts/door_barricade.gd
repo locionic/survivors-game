@@ -132,12 +132,15 @@ func take_damage(amount: float, attacker: Node = null) -> void:
 	if hp <= 0.0:
 		return
 	hp -= amount
-	if is_instance_valid(attacker) and GameData.has_perk("barricade_thorns") and not bool(attacker.get("is_dead")):
-		if attacker.has_method("apply_bleed"):
-			attacker.apply_bleed(4.0, 8.0)
-		if attacker.has_method("take_damage"):
-			attacker.take_damage(36.0, global_position, false, 60.0, 2, false)
-		FloatingText.spawn(global_position + Vector2(0, -24), GameData.t("THORNS!", "GAI NHỌN!"), UITheme.AMBER, 12)
+	if is_instance_valid(attacker) and not bool(attacker.get("is_dead")):
+		if GameData.get_active_safehouse_rank("perimeter_wire") > 0 and attacker.has_method("apply_emp_slow"):
+			attacker.apply_emp_slow(1.5)
+		if GameData.has_perk("barricade_thorns"):
+			if attacker.has_method("apply_bleed"):
+				attacker.apply_bleed(4.0, 8.0)
+			if attacker.has_method("take_damage"):
+				attacker.take_damage(36.0, global_position, false, 60.0, 2, false)
+			FloatingText.spawn(global_position + Vector2(0, -24), GameData.t("THORNS!", "GAI NHỌN!"), UITheme.AMBER, 12)
 	if is_instance_valid(_hp_bar):
 		_hp_bar.value = maxf(0.0, hp)
 		_hp_bar.visible = true

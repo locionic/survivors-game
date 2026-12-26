@@ -1499,6 +1499,8 @@ func _vault_player_through_window(player: Node2D, win: Dictionary) -> void:
 			player.set_meta("window_vaulting", false)
 			if is_instance_valid(win_body) and player is PhysicsBody2D:
 				player.remove_collision_exception_with(win_body)
+			if player.has_method("trigger_vault_surge"):
+				player.call("trigger_vault_surge", dest_pt)
 	)
 
 	if str(win["state"]) == "broken" and randf() < 0.25:
@@ -1527,7 +1529,7 @@ func barricade_window(idx: int, consume_resources: bool = true) -> bool:
 
 	var barricade := BARRICADE_SCRIPT.new() as StaticBody2D
 	if barricade.has_method("configure"):
-		var win_hp: float = WINDOW_BARRICADE_HP * (1.5 if GameData.has_perk("steel_bracing") else 1.0)
+		var win_hp: float = WINDOW_BARRICADE_HP * GameData.get_barricade_hp_multiplier()
 		barricade.configure(win_hp, true, float(win["win_h"]))
 	barricade.position = win["local_pos"]
 	add_child(barricade)
@@ -1558,11 +1560,14 @@ func damage_window(idx: int, amount: float, from_pos: Vector2 = Vector2.ZERO, at
 		return
 	if str(win["state"]) != "closed":
 		return
-	if is_instance_valid(attacker) and GameData.has_perk("barricade_thorns") and not bool(attacker.get("is_dead")):
-		if attacker.has_method("apply_bleed"):
-			attacker.apply_bleed(4.0, 8.0)
-		if attacker.has_method("take_damage"):
-			attacker.take_damage(36.0, to_global(win["local_pos"]), false, 60.0, 2, false)
+	if is_instance_valid(attacker) and not bool(attacker.get("is_dead")):
+		if GameData.get_active_safehouse_rank("perimeter_wire") > 0 and attacker.has_method("apply_emp_slow"):
+			attacker.apply_emp_slow(1.5)
+		if GameData.has_perk("barricade_thorns"):
+			if attacker.has_method("apply_bleed"):
+				attacker.apply_bleed(4.0, 8.0)
+			if attacker.has_method("take_damage"):
+				attacker.take_damage(36.0, to_global(win["local_pos"]), false, 60.0, 2, false)
 	win["hp"] = float(win["hp"]) - amount
 	if float(win["hp"]) <= 0.0:
 		win["hp"] = 0.0
@@ -1776,8 +1781,9 @@ func _process(delta: float) -> void:
 					player.set_searching(true)
 				if _barricade_build_progress >= 1.0 and GameData.consume_barricade_resources():
 					_barricade = BARRICADE_SCRIPT.new() as StaticBody2D
-					if GameData.has_perk("steel_bracing") and _barricade.has_method("configure"):
-						_barricade.configure(180.0, false, 68.0)
+					var door_bar_hp: float = 120.0 * GameData.get_barricade_hp_multiplier()
+					if not is_equal_approx(door_bar_hp, 120.0) and _barricade.has_method("configure"):
+						_barricade.configure(door_bar_hp, false, 68.0)
 					_barricade.position = Vector2(0.0, house_size.y * 0.5 - 8.0)
 					add_child(_barricade)
 					GameData.record_barricade_built()
@@ -1972,12 +1978,15 @@ func take_door_damage(amount: float, attacker: Node = null) -> void:
 		return
 	if door_open:
 		return
-	if is_instance_valid(attacker) and GameData.has_perk("barricade_thorns") and not bool(attacker.get("is_dead")):
-		if attacker.has_method("apply_bleed"):
-			attacker.apply_bleed(4.0, 8.0)
-		if attacker.has_method("take_damage"):
-			attacker.take_damage(36.0, get_door_center(), false, 60.0, 2, false)
-		FloatingText.spawn(get_door_center() + Vector2(0, -24), GameData.t("THORNS!", "GAI NHỌN!"), UITheme.AMBER, 12)
+	if is_instance_valid(attacker) and not bool(attacker.get("is_dead")):
+		if GameData.get_active_safehouse_rank("perimeter_wire") > 0 and attacker.has_method("apply_emp_slow"):
+			attacker.apply_emp_slow(1.5)
+		if GameData.has_perk("barricade_thorns"):
+			if attacker.has_method("apply_bleed"):
+				attacker.apply_bleed(4.0, 8.0)
+			if attacker.has_method("take_damage"):
+				attacker.take_damage(36.0, get_door_center(), false, 60.0, 2, false)
+			FloatingText.spawn(get_door_center() + Vector2(0, -24), GameData.t("THORNS!", "GAI NHỌN!"), UITheme.AMBER, 12)
 	door_hp -= amount
 	SoundFX.play("zombie_hit", 0.12, -5.0)
 	if is_instance_valid(_door_leaf):

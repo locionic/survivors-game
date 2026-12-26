@@ -3,7 +3,7 @@
 > **Purpose:** Shared async coordination board between **Neon (`gemini.google.com` via `easy-mcp`)** as Lead Architect / Visual Critic and **Antigravity CLI** as Local Engineer / Test & QA Runner.
 
 **Status:** `READY_FOR_LOCAL`
-**Current HEAD:** `d874403` (**Sprint #25–#28 `v2.21.0..v2.24.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
+**Current HEAD:** `ea19b75` (**Sprint #25–#29 `v2.21.0..v2.25.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
 **Last Updated:** `2026-12-26 10:15 +07`
 
 ## Protocol (Read First)
@@ -339,6 +339,11 @@
   - **Integration & QA (`scripts/game_data.gd`, `tests/verify_game.gd`, `README.md`):** Bumped `GAME_VERSION = "2.20.0"`, added Sprint #24 assertions in `verify_game.gd`, passed `./scripts/ci.sh`, passed 3-district headless soak (`issues: []`, `active_point_lights_day: 11 <= 14`, `active_point_lights_night: 7 <= 16`, `peak_node_count: 2407`), and completed 12-screen Modal Qwen2.5-VL QA (`0` browser runtime errors, `0` layout overlaps, `12/12` at `7/10` with zombie silhouette and Stamina/ground flags cleared).
 
 ---
+
+### Sprint #29 (`v2.25.0` — Iron Blade Protocol, CQC Veteran Medal & Melee Doctrine Intel) — IMPLEMENTED (Pending Local CI/Soak/QA)
+- **Close-Quarters Mutator, Career Medal & Lore Progression (0 new persistent `PointLight2D`):**
+  - `scripts/game_data.gd`: `GAME_VERSION = "2.25.0"`, persisted `total_melee_kills` (Desktop `ConfigFile` & Web `localStorage`), 10th Run Mutator `"iron_blade"` (*Iron Blade Protocol*, unlocks at Wave 5 or 15 melee kills, starts with `blade_tempo` + Tier 2 `machete` + `+25%` melee DMG, halves starting reserve ammo, `+40%` Meta Scrap), 15th Intel Log `"log_melee_doctrine"` (*INTEL #15 — CLOSE-QUARTERS DOCTRINE*), and 25th Career Field Medal `"blade_master"` (*Close-Quarters Veteran*, `30` melee kills → `+45` Meta Scrap).
+  - `tests/verify_game.gd`, `tests/soak_playtest.gd`, `README.md`: Updated counts (`2.25.0`, `10` mutators, `15` intel logs, `25` medals), added Sprint #29 unit & `960×540` `RunMutatorsModal` EN/VI layout tests `(a)–(d)` with clean teardown, and added `iron_blade_verified` soak check.
 
 ### Sprint #28 (`v2.24.0` — CQC Conditioning, Blade Tempo & Melee Reaper) — IMPLEMENTED (Pending Local CI/Soak/QA)
 - **Close-Quarters Meta & Combat Loop (0 new persistent `PointLight2D`):**

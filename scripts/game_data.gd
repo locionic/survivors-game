@@ -22,7 +22,7 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.24.0"
+const GAME_VERSION: String = "2.25.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -59,6 +59,7 @@ var total_corrosive_kills: int = 0
 var total_vehicles_detonated: int = 0
 var total_stomp_kills: int = 0
 var total_stealth_kills: int = 0
+var total_melee_kills: int = 0
 var career_best_kill_streak: int = 0
 var quest_claimed: Dictionary = {
 	"vanguard_radio": false, "broadcast": false, "shelter": false,
@@ -717,6 +718,17 @@ const INTEL_LOGS: Array[Dictionary] = [
 		"body_en": "Crouching cuts footstep noise and primes Silent Takedown ambushes for 1.5s after breaking cover. Pair low-profile movement with window vaults to outflank night packs without pulling the entire block.",
 		"body_vi": "Cúi người giảm tiếng bước chân và kích hoạt đòn Hạ Sát Thầm Lặng trong 1.5s sau khi rời ẩn nấp. Kết hợp di chuyển êm ái với trèo cửa sổ để đánh bọc hậu bầy đêm mà không kéo cả khu phố."
 	},
+	{
+		"id": "log_melee_doctrine",
+		"district": "sector_7",
+		"speaker": "VANGUARD-01",
+		"hint_en": "Eliminate an infected with a melee weapon",
+		"hint_vi": "Hạ gục một xác sống bằng vũ khí cận chiến",
+		"title_en": "INTEL #15 — CLOSE-QUARTERS DOCTRINE",
+		"title_vi": "TÌNH BÁO #15 — HỌC THUYẾT CẬN CHIẾN",
+		"body_en": "When magazines run dry at midnight, cold steel keeps the perimeter quiet. Chain consecutive swings under Blade Tempo to accelerate strikes and recover stamina on every third connect, and invest in CQC Conditioning between runs.",
+		"body_vi": "Khi hết đạn giữa đêm, vũ khí lạnh giúp giữ hàng rào yên tĩnh. Đánh liên tiếp với Nhịp Đao để tăng tốc vung và hồi thể lực ở mỗi đòn thứ 3, kết hợp nâng cấp Huấn Luyện Cận Chiến tại Trại."
+	},
 ]
 
 const BESTIARY_DATA: Array[Dictionary] = [
@@ -1338,7 +1350,8 @@ const RUN_MUTATORS: Array[Dictionary] = [
 	{"id": "iron_man", "name_en": "Zero-Margin Protocol", "name_vi": "Giao Thức Khắc Nghiệt", "desc_en": "No Second Wind revive & -20% healing; start with Arc Mine & +35 Scrap (+45% Meta Scrap).", "desc_vi": "Không hồi sinh Second Wind & -20% hồi máu; khởi đầu Mìn Điện & +35 Phế (+45% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 8 or slay 3 Elites", "unlock_hint_vi": "Mở: Đạt Đợt 8 hoặc hạ 3 Tinh Anh", "scrap_bonus": 0.45},
 	{"id": "caustic_front", "name_en": "Caustic Front", "name_vi": "Mặt Trận Axit", "desc_en": "Storms (Acid Rain / Ion Storm) lock from Wave 2+; start with Corrosive gun (+45% Meta Scrap).", "desc_vi": "Bão Axit / Ion cố định từ Đợt 2+; súng khởi đầu Ăn Mòn (+45% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 7 or crack 2 Airdrops", "unlock_hint_vi": "Mở: Đạt Đợt 7 hoặc mở 2 Thùng Tiếp Tế", "scrap_bonus": 0.45},
 	{"id": "glass_cannon", "name_en": "Lethal Protocol", "name_vi": "Giao Thức Sát Thương", "desc_en": "Deal +35% all DMG & start with Crit Boost gun, but take +35% incoming DMG (+40% Meta Scrap).", "desc_vi": "Gây +35% mọi ST & súng khởi đầu Chí Mạng, nhưng nhận +35% ST (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or 10x kill streak", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc chuỗi hạ x10", "scrap_bonus": 0.40},
-	{"id": "blackout_protocol", "name_en": "Shadow Extraction", "name_vi": "Chiến Dịch Bóng Đêm", "desc_en": "Start with Silent Takedown & 2 Cryo Canisters, but loud actions emit +35% noise (+40% Meta Scrap).", "desc_vi": "Khởi đầu Hạ Sát Thầm Lặng & 2 Bình Băng, nhưng tiếng ồn tăng +35% (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or 10 stealth kills", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc 10 hạ gục ẩn nấp", "scrap_bonus": 0.40}
+	{"id": "blackout_protocol", "name_en": "Shadow Extraction", "name_vi": "Chiến Dịch Bóng Đêm", "desc_en": "Start with Silent Takedown & 2 Cryo Canisters, but loud actions emit +35% noise (+40% Meta Scrap).", "desc_vi": "Khởi đầu Hạ Sát Thầm Lặng & 2 Bình Băng, nhưng tiếng ồn tăng +35% (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or 10 stealth kills", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc 10 hạ gục ẩn nấp", "scrap_bonus": 0.40},
+	{"id": "iron_blade", "name_en": "Iron Blade Protocol", "name_vi": "Giao Thức Lưỡi Thép", "desc_en": "Start with Blade Tempo & Tier 2 Machete (+25% melee DMG), but starting reserve ammo is halved (+40% Meta Scrap).", "desc_vi": "Khởi đầu Nhịp Đao & Mã Tấu Cấp 2 (+25% ST cận chiến), nhưng đạn dự trữ khởi đầu giảm nửa (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 5 or 15 melee kills", "unlock_hint_vi": "Mở: Đạt Đợt 5 hoặc 15 hạ gục cận chiến", "scrap_bonus": 0.40}
 ]
 
 const FIELD_MEDALS: Array[Dictionary] = [
@@ -1365,7 +1378,8 @@ const FIELD_MEDALS: Array[Dictionary] = [
 	{"id": "demolition_expert", "title_en": "Street Demolitionist", "title_vi": "Chuyên Gia Phá Nổ", "desc_en": "Detonate 3 vehicles across all runs.", "desc_vi": "Cho nổ 3 xe hơi qua các lượt chơi.", "reward": 45, "color": "#F97316"},
 	{"id": "stomp_master", "title_en": "Boot Executioner", "title_vi": "Đao Phủ Ủng Thép", "desc_en": "Stomp 15 downed infected across all runs.", "desc_vi": "Giẫm hạ 15 xác sống ngã qua các lượt chơi.", "reward": 45, "color": "#38BDF8"},
 	{"id": "phantom_ops", "title_en": "Shadow Operative", "title_vi": "Đặc Nhiệm Bóng Đêm", "desc_en": "Eliminate 25 infected from stealth across all runs.", "desc_vi": "Hạ 25 xác sống từ trạng thái ẩn nấp qua các lượt chơi.", "reward": 45, "color": "#38BDF8"},
-	{"id": "boss_veteran", "title_en": "Apex Vanquisher", "title_vi": "Chinh Phục Trùm Cuối", "desc_en": "Defeat 5 total Bosses across all runs.", "desc_vi": "Hạ gục tổng cộng 5 Trùm qua các lượt chơi.", "reward": 60, "color": "#FACC15"}
+	{"id": "boss_veteran", "title_en": "Apex Vanquisher", "title_vi": "Chinh Phục Trùm Cuối", "desc_en": "Defeat 5 total Bosses across all runs.", "desc_vi": "Hạ gục tổng cộng 5 Trùm qua các lượt chơi.", "reward": 60, "color": "#FACC15"},
+	{"id": "blade_master", "title_en": "Close-Quarters Veteran", "title_vi": "Chiến Binh Cận Chiến", "desc_en": "Slay 30 infected with melee weapons across all runs.", "desc_vi": "Hạ 30 xác sống bằng vũ khí cận chiến qua các lượt chơi.", "reward": 45, "color": "#38BDF8"}
 ]
 
 var _save_dirty: bool = false
@@ -1721,6 +1735,17 @@ func start_new_run() -> void:
 			grant_perk("ghost_ambush")
 			equipped_bim = "cryo_grenade"
 			bim_charges = maxi(bim_charges, 2)
+		if has_mutator("iron_blade"):
+			grant_perk("blade_tempo")
+			run_bonuses["melee_mult"] = float(run_bonuses.get("melee_mult", 1.0)) * 1.25
+			if equipped_weapons.size() > 0:
+				var slot0_mod: String = str(equipped_weapons[0].get("modifier", ""))
+				equipped_weapons[0] = {"id": "machete", "tier": 2}
+				if not slot0_mod.is_empty():
+					equipped_weapons[0]["modifier"] = slot0_mod
+			for ak: Variant in ammo_reserve.keys():
+				var akey: String = str(ak)
+				ammo_reserve[akey] = maxi(0, int(ammo_reserve.get(akey, 0)) / 2)
 	save_game()
 	emit_signal("run_started")
 	emit_signal("arsenal_updated", equipped_weapons)
@@ -1895,6 +1920,7 @@ func check_field_medals(victory: bool = false) -> Array[String]:
 		"demolition_expert": total_vehicles_detonated >= 3,
 		"stomp_master": total_stomp_kills >= 15,
 		"phantom_ops": total_stealth_kills >= 25,
+		"blade_master": total_melee_kills >= 30,
 		"boss_veteran": (int(zombie_kills_by_kind.get("boss", 0)) + int(zombie_kills_by_kind.get("juggernaut_boss", 0)) + int(zombie_kills_by_kind.get("cryo_boss", 0)) + int(zombie_kills_by_kind.get("alpha", 0))) >= 5,
 	}
 	for entry in FIELD_MEDALS:
@@ -2048,7 +2074,11 @@ func get_melee_stamina_multiplier() -> float:
 	return maxf(0.55, 1.0 - 0.10 * float(get_active_safehouse_rank("cqc_conditioning")))
 
 func record_melee_kill() -> void:
+	total_melee_kills += 1
 	report_bounty_event("melee_kill", 1)
+	unlock_intel_log("log_melee_doctrine")
+	check_field_medals()
+	save_game()
 
 func award_endless_milestone(wave_num: int) -> int:
 	if wave_num in _endless_milestones_awarded:
@@ -2770,6 +2800,8 @@ func is_mutator_unlocked(mut_id: String) -> bool:
 			return best_wave >= 6 or best_kill_streak >= 10 or career_best_kill_streak >= 10
 		"blackout_protocol":
 			return best_wave >= 6 or total_stealth_kills >= 10
+		"iron_blade":
+			return best_wave >= 5 or total_melee_kills >= 15
 		_:
 			return false
 
@@ -2920,6 +2952,7 @@ func save_game(force_now: bool = false) -> void:
 	cfg.set_value("meta", "total_vehicles_detonated", total_vehicles_detonated)
 	cfg.set_value("meta", "total_stomp_kills", total_stomp_kills)
 	cfg.set_value("meta", "total_stealth_kills", total_stealth_kills)
+	cfg.set_value("meta", "total_melee_kills", total_melee_kills)
 	cfg.set_value("meta", "career_best_kill_streak", career_best_kill_streak)
 	cfg.set_value("meta", "zombie_kills_by_kind", zombie_kills_by_kind)
 	cfg.set_value("meta", "selected_operator", selected_operator)
@@ -2974,6 +3007,7 @@ func save_game(force_now: bool = false) -> void:
 			"total_vehicles_detonated": total_vehicles_detonated,
 			"total_stomp_kills": total_stomp_kills,
 			"total_stealth_kills": total_stealth_kills,
+			"total_melee_kills": total_melee_kills,
 			"career_best_kill_streak": career_best_kill_streak,
 			"zombie_kills_by_kind": zombie_kills_by_kind,
 			"selected_operator": selected_operator,
@@ -3035,6 +3069,7 @@ func load_save() -> void:
 					total_vehicles_detonated = maxi(0, int(saved.get("total_vehicles_detonated", 0)))
 					total_stomp_kills = maxi(0, int(saved.get("total_stomp_kills", 0)))
 					total_stealth_kills = maxi(0, int(saved.get("total_stealth_kills", 0)))
+					total_melee_kills = maxi(0, int(saved.get("total_melee_kills", 0)))
 					career_best_kill_streak = maxi(0, int(saved.get("career_best_kill_streak", 0)))
 					var saved_zk: Variant = saved.get("zombie_kills_by_kind", {})
 					if saved_zk is Dictionary:
@@ -3120,6 +3155,7 @@ func load_save() -> void:
 	total_vehicles_detonated = maxi(0, int(cfg.get_value("meta", "total_vehicles_detonated", 0)))
 	total_stomp_kills = maxi(0, int(cfg.get_value("meta", "total_stomp_kills", 0)))
 	total_stealth_kills = maxi(0, int(cfg.get_value("meta", "total_stealth_kills", 0)))
+	total_melee_kills = maxi(0, int(cfg.get_value("meta", "total_melee_kills", 0)))
 	career_best_kill_streak = maxi(0, int(cfg.get_value("meta", "career_best_kill_streak", 0)))
 	var saved_zk_cfg: Variant = cfg.get_value("meta", "zombie_kills_by_kind", {})
 	if saved_zk_cfg is Dictionary:

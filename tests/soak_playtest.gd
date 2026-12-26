@@ -60,6 +60,7 @@ var _metrics: Dictionary = {
 	"overwatch_verified": false,
 	"ammo_crates_crafted": 0,
 	"cqc_combo_verified": false,
+	"iron_blade_verified": false,
 }
 var _can_capture: bool = false
 
@@ -1135,6 +1136,13 @@ func _ready() -> void:
 		_metrics["cqc_combo_verified"] = true
 	GameData.camp_upgrades = soak_s28_camp
 	GameData.is_daily_outbreak = soak_s28_daily
+
+	# Sprint #29: verify iron_blade mutator unlock gating with clean teardown
+	var soak_s29_mk: int = GameData.total_melee_kills
+	GameData.total_melee_kills = 15
+	if GameData.is_mutator_unlocked("iron_blade"):
+		_metrics["iron_blade_verified"] = true
+	GameData.total_melee_kills = soak_s29_mk
 
 	var report := {
 		"status": "PASS" if _issues.is_empty() else "WARN",

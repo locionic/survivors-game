@@ -22,7 +22,7 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.28.0"
+const GAME_VERSION: String = "2.29.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -265,6 +265,16 @@ const SAFEHOUSE_UPGRADES: Array[Dictionary] = [
 		"max_rank": 3,
 		"base_cost": 35,
 		"cost_step": 25
+	},
+	{
+		"id": "weather_rig",
+		"name_en": "Storm Insulation",
+		"name_vi": "Giáp Chống Bão",
+		"desc_en": "-8% incoming DMG during active Night Storms per rank",
+		"desc_vi": "-8% sát thương nhận vào khi có thời tiết đêm mỗi cấp",
+		"max_rank": 3,
+		"base_cost": 35,
+		"cost_step": 25
 	}
 ]
 
@@ -279,7 +289,8 @@ var camp_upgrades: Dictionary = {
 	"ammo_press": 0,
 	"field_clinic": 0,
 	"perimeter_wire": 0,
-	"cqc_conditioning": 0
+	"cqc_conditioning": 0,
+	"weather_rig": 0
 }
 
 # Active run state
@@ -728,6 +739,17 @@ const INTEL_LOGS: Array[Dictionary] = [
 		"title_vi": "TÌNH BÁO #15 — HỌC THUYẾT CẬN CHIẾN",
 		"body_en": "When magazines run dry at midnight, cold steel keeps the perimeter quiet. Chain consecutive swings under Blade Tempo to accelerate strikes and recover stamina on every third connect, and invest in CQC Conditioning between runs.",
 		"body_vi": "Khi hết đạn giữa đêm, vũ khí lạnh giúp giữ hàng rào yên tĩnh. Đánh liên tiếp với Nhịp Đao để tăng tốc vung và hồi thể lực ở mỗi đòn thứ 3, kết hợp nâng cấp Huấn Luyện Cận Chiến tại Trại."
+	},
+	{
+		"id": "log_ash_squall",
+		"district": "industrial_yard",
+		"speaker": "VANGUARD-01",
+		"hint_en": "Encounter an Ash Squall night condition",
+		"hint_vi": "Gặp thời tiết đêm Bão Tro Tàn",
+		"title_en": "INTEL #16 — BAROMETRIC TELEMETRY",
+		"title_vi": "TÌNH BÁO #16 — ĐO ĐẠC KHÍ ÁP",
+		"body_en": "Ash Squall gusts smother sound by 25% while superheating Molotovs, Nail Bombs, and close-quarters strikes (+20% DMG). Pair Thermal Optics with Storm Insulation to turn severe weather into a tactical advantage.",
+		"body_vi": "Gió Bão Tro Tàn giảm 25% bán kính tiếng động đồng thời khuếch đại Bom Xăng, Bom Đinh và đòn cận chiến (+20% ST). Kết hợp Kính Nhiệt với Giáp Chống Bão để biến thời tiết khắc nghiệt thành lợi thế."
 	},
 ]
 
@@ -1355,7 +1377,8 @@ const RUN_MUTATORS: Array[Dictionary] = [
 	{"id": "caustic_front", "name_en": "Caustic Front", "name_vi": "Mặt Trận Axit", "desc_en": "Storms (Acid Rain / Ion Storm) lock from Wave 2+; start with Corrosive gun (+45% Meta Scrap).", "desc_vi": "Bão Axit / Ion cố định từ Đợt 2+; súng khởi đầu Ăn Mòn (+45% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 7 or crack 2 Airdrops", "unlock_hint_vi": "Mở: Đạt Đợt 7 hoặc mở 2 Thùng Tiếp Tế", "scrap_bonus": 0.45},
 	{"id": "glass_cannon", "name_en": "Lethal Protocol", "name_vi": "Giao Thức Sát Thương", "desc_en": "Deal +35% all DMG & start with Crit Boost gun, but take +35% incoming DMG (+40% Meta Scrap).", "desc_vi": "Gây +35% mọi ST & súng khởi đầu Chí Mạng, nhưng nhận +35% ST (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or 10x kill streak", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc chuỗi hạ x10", "scrap_bonus": 0.40},
 	{"id": "blackout_protocol", "name_en": "Shadow Extraction", "name_vi": "Chiến Dịch Bóng Đêm", "desc_en": "Start with Silent Takedown & 2 Cryo Canisters, but loud actions emit +35% noise (+40% Meta Scrap).", "desc_vi": "Khởi đầu Hạ Sát Thầm Lặng & 2 Bình Băng, nhưng tiếng ồn tăng +35% (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or 10 stealth kills", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc 10 hạ gục ẩn nấp", "scrap_bonus": 0.40},
-	{"id": "iron_blade", "name_en": "Iron Blade Protocol", "name_vi": "Giao Thức Lưỡi Thép", "desc_en": "Start with Blade Tempo & Tier 2 Machete (+25% melee DMG), but starting reserve ammo is halved (+40% Meta Scrap).", "desc_vi": "Khởi đầu Nhịp Đao & Mã Tấu Cấp 2 (+25% ST cận chiến), nhưng đạn dự trữ khởi đầu giảm nửa (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 5 or 15 melee kills", "unlock_hint_vi": "Mở: Đạt Đợt 5 hoặc 15 hạ gục cận chiến", "scrap_bonus": 0.40}
+	{"id": "iron_blade", "name_en": "Iron Blade Protocol", "name_vi": "Giao Thức Lưỡi Thép", "desc_en": "Start with Blade Tempo & Tier 2 Machete (+25% melee DMG), but starting reserve ammo is halved (+40% Meta Scrap).", "desc_vi": "Khởi đầu Nhịp Đao & Mã Tấu Cấp 2 (+25% ST cận chiến), nhưng đạn dự trữ khởi đầu giảm nửa (+40% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 5 or 15 melee kills", "unlock_hint_vi": "Mở: Đạt Đợt 5 hoặc 15 hạ gục cận chiến", "scrap_bonus": 0.40},
+	{"id": "stormfront_protocol", "name_en": "Stormfront Protocol", "name_vi": "Giao Thức Bão Đêm", "desc_en": "Start with Thermal Optics & Wave 2+ rotates Ash Squall / Blood Moon, but zombies deal +15% DMG (+45% Meta Scrap).", "desc_vi": "Khởi đầu Kính Nhiệt & Đợt 2+ luân phiên Bão Tro Tàn / Trăng Máu, nhưng zombie đánh đau hơn +15% (+45% Phế Trại).", "unlock_hint_en": "Unlock: Reach Wave 6 or survive 3 storms", "unlock_hint_vi": "Mở: Đạt Đợt 6 hoặc sống sót 3 cơn bão", "scrap_bonus": 0.45}
 ]
 
 const FIELD_MEDALS: Array[Dictionary] = [
@@ -1750,6 +1773,8 @@ func start_new_run() -> void:
 			for ak: Variant in ammo_reserve.keys():
 				var akey: String = str(ak)
 				ammo_reserve[akey] = maxi(0, int(ammo_reserve.get(akey, 0)) / 2)
+		if has_mutator("stormfront_protocol"):
+			grant_perk("thermal_optics")
 	save_game()
 	emit_signal("run_started")
 	emit_signal("arsenal_updated", equipped_weapons)
@@ -1854,6 +1879,11 @@ func get_noise_multiplier() -> float:
 
 func is_thermal_optics_active() -> bool:
 	return has_perk("thermal_optics") and not active_night_condition.is_empty() and active_night_condition != "clear_storm"
+
+func get_storm_damage_taken_multiplier() -> float:
+	if active_night_condition.is_empty() or active_night_condition == "clear_storm":
+		return 1.0
+	return maxf(0.70, 1.0 - 0.08 * float(get_active_safehouse_rank("weather_rig")))
 
 func tick_noise(delta: float) -> void:
 	if noiseDecayPause > 0.0:
@@ -1989,6 +2019,8 @@ func roll_night_condition(wave_num: int, forced_id: String = "") -> String:
 		next_cond = forced_id
 	elif not is_daily_outbreak and has_mutator("caustic_front") and wave_num >= 2:
 		next_cond = "acid_rain" if (wave_num % 2 == 0) else "emp_storm"
+	elif not is_daily_outbreak and has_mutator("stormfront_protocol") and wave_num >= 2:
+		next_cond = "ash_squall" if (wave_num % 2 == 0) else "blood_moon"
 	elif wave_num < 3:
 		next_cond = "clear_storm"
 	else:
@@ -2001,6 +2033,8 @@ func roll_night_condition(wave_num: int, forced_id: String = "") -> String:
 	active_night_condition = next_cond
 	if active_night_condition != "clear_storm":
 		unlock_intel_log("log_weather")
+	if active_night_condition == "ash_squall":
+		unlock_intel_log("log_ash_squall")
 	night_condition_changed.emit(active_night_condition)
 	return active_night_condition
 
@@ -2814,6 +2848,8 @@ func is_mutator_unlocked(mut_id: String) -> bool:
 			return best_wave >= 6 or total_stealth_kills >= 10
 		"iron_blade":
 			return best_wave >= 5 or total_melee_kills >= 15
+		"stormfront_protocol":
+			return best_wave >= 6 or total_storms_survived >= 3
 		_:
 			return false
 

@@ -64,6 +64,7 @@ var _metrics: Dictionary = {
 	"concussive_verified": false,
 	"tactical_rig_verified": false,
 	"ash_squall_verified": false,
+	"stormfront_verified": false,
 }
 var _can_capture: bool = false
 
@@ -1160,6 +1161,13 @@ func _ready() -> void:
 	# Sprint #32: verify ash_squall night condition & thermal_optics perk registry
 	if GameData.NIGHT_CONDITIONS.has("ash_squall") and not GameData.get_perk_data("thermal_optics").is_empty():
 		_metrics["ash_squall_verified"] = true
+
+	# Sprint #33: verify stormfront_protocol & weather_rig registry
+	var soak_s33_storms: int = GameData.total_storms_survived
+	GameData.total_storms_survived = 3
+	if GameData.is_mutator_unlocked("stormfront_protocol"):
+		_metrics["stormfront_verified"] = true
+	GameData.total_storms_survived = soak_s33_storms
 
 	var report := {
 		"status": "PASS" if _issues.is_empty() else "WARN",

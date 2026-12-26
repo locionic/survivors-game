@@ -2623,6 +2623,9 @@ func take_damage(amount: float, can_bleed: bool = true) -> void:
 		incoming *= 1.20
 	if not GameData.is_daily_outbreak and GameData.has_mutator("glass_cannon"):
 		incoming *= 1.35
+	if not GameData.is_daily_outbreak and GameData.has_mutator("stormfront_protocol"):
+		incoming *= 1.15
+	incoming *= GameData.get_storm_damage_taken_multiplier()
 	if GameData.has_perk("fever_mutation") and GameData.fever_level >= 75.0:
 		incoming *= 1.15
 	if _triage_buff_timer > 0.0:

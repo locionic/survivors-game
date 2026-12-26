@@ -187,6 +187,17 @@ const DILEMMAS: Array[Dictionary] = [
 		"a_vi": "Phá Nắp Xe (+30 TIẾNG ĐỘNG -> +2 LINH KIỆN, +1 THUỐC SÚNG, +20 PHẾ LIỆU)",
 		"b_en": "Strip Med Pouch (+2 BANDAGES, +1 ANTIBIOTICS)",
 		"b_vi": "Lấy Túi Quân Y (+2 BĂNG GẠC, +1 KHÁNG SINH)"
+	},
+	{
+		"id": "signal_tower",
+		"title_en": "DAWN — SIGNAL RELAY TOWER",
+		"title_vi": "BÌNH MINH — THÁP PHÁT TÍN HIỆU",
+		"body_en": "An automated quarantine relay is broadcasting an encrypted blackbox ping from the rooftop. Decoding the beacon reveals evacuation telemetry, but the power draw will trip nearby sirens.",
+		"body_vi": "Trạm phát cách ly đang phát tín hiệu hộp đen mã hóa trên mái nhà. Giải mã tín hiệu sẽ mở dữ liệu tình báo và thưởng lớn, nhưng dòng điện sẽ kích hoạt còi gần đó.",
+		"a_en": "Decode Blackbox (+25 NOISE -> +35 SCRAP, +1 MED CHEM, INTEL)",
+		"a_vi": "Giải Mã Hộp Đen (+25 TIẾNG ĐỘNG -> +35 PHẾ, +1 Y TẾ, TÌNH BÁO)",
+		"b_en": "Salvage Battery (+15 SCRAP, +1 BANDAGE)",
+		"b_vi": "Tháo Pin Dự Phòng (+15 PHẾ, +1 BĂNG GẠC)"
 	}
 ]
 
@@ -516,6 +527,12 @@ func _choose(take_risk: bool) -> void:
 				GameData.add_craft_material("gunpowder", 1)
 				GameData.add_gold(20)
 				GameData.emit_signal("survival_resources_updated")
+			"signal_tower":
+				GameData.add_noise(25.0)
+				GameData.add_gold(35)
+				GameData.add_craft_material("med_chemicals", 1)
+				GameData.unlock_intel_log("log_blackbox")
+				GameData.emit_signal("survival_resources_updated")
 	else:
 		match dilemma_id:
 			"wounded_newcomer":
@@ -556,6 +573,10 @@ func _choose(take_risk: bool) -> void:
 			"armored_convoy":
 				GameData.add_bandages(2)
 				GameData.add_antibiotics(1)
+				GameData.emit_signal("survival_resources_updated")
+			"signal_tower":
+				GameData.add_gold(15)
+				GameData.add_bandages(1)
 				GameData.emit_signal("survival_resources_updated")
 	SoundFX.play("click")
 	visible = false

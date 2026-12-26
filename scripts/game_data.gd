@@ -22,7 +22,7 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.32.0"
+const GAME_VERSION: String = "2.33.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -751,6 +751,17 @@ const INTEL_LOGS: Array[Dictionary] = [
 		"body_en": "Ash Squall gusts smother sound by 25% while superheating Molotovs, Nail Bombs, and close-quarters strikes (+20% DMG). Pair Thermal Optics with Storm Insulation to turn severe weather into a tactical advantage.",
 		"body_vi": "Gió Bão Tro Tàn giảm 25% bán kính tiếng động đồng thời khuếch đại Bom Xăng, Bom Đinh và đòn cận chiến (+20% ST). Kết hợp Kính Nhiệt với Giáp Chống Bão để biến thời tiết khắc nghiệt thành lợi thế."
 	},
+	{
+		"id": "log_blackbox",
+		"district": "quarantine_lab",
+		"speaker": "DR. VANCE",
+		"hint_en": "Decode the Signal Relay Tower at dawn",
+		"hint_vi": "Giải mã Tháp Phát Tín Hiệu lúc bình minh",
+		"title_en": "INTEL #17 — QUARANTINE BLACKBOX",
+		"title_vi": "TÌNH BÁO #17 — HỘP ĐEN CÁCH LY",
+		"body_en": "Final relay log before containment failed: the Cryo-Stalker adapts to prolonged gunfire but falters against staggered thermal shocks and EMP disruption. Keep Trauma Dressings and Combat Stimulants ready for extended midnight holds.",
+		"body_vi": "Nhật ký cuối trước khi phong tỏa sụp đổ: Cryo-Stalker thích nghi với hỏa lực kéo dài nhưng suy yếu trước sốc nhiệt và xung EMP. Luôn giữ Băng Cầm Máu và Huyết Thanh Chiến Đấu sẵn sàng cho các đợt trụ đêm."
+	},
 ]
 
 const BESTIARY_DATA: Array[Dictionary] = [
@@ -875,7 +886,7 @@ func record_dawn_choice(dilemma_id: String, take_risk: bool) -> void:
 				dawn_choices_compassion += 1
 			else:
 				dawn_choices_pragmatic += 1
-		"burned_bus", "alarm_test", "police_armory", "generator_repair", "reactor_coolant", "freight_crane", "substation_surge", "armored_convoy":
+		"burned_bus", "alarm_test", "police_armory", "generator_repair", "reactor_coolant", "freight_crane", "substation_surge", "armored_convoy", "signal_tower":
 			if take_risk:
 				dawn_choices_pragmatic += 1
 			else:
@@ -1375,7 +1386,8 @@ const SYNERGY_PERKS: Array[Dictionary] = [
 	{"id": "blade_tempo", "name_en": "Blade Tempo", "name_vi": "Nhịp Đao Cận Chiến", "desc_en": "Consecutive melee hits (3.5s) stack up to 3x: +15% DMG & +8% swing speed per stack; every 3rd hit refunds +12 stamina.", "desc_vi": "Đòn cận chiến liên tiếp (3.5s) cộng dồn 3 tầng: +15% ST & +8% tốc đánh/tầng; mỗi đòn thứ 3 hồi +12 thể lực.", "price": 46, "tag": "CQC", "icon_hint": "blade"},
 	{"id": "concussive_doctrine", "name_en": "Shockwave Doctrine", "name_vi": "Học Thuyết Chấn Động", "desc_en": "+35% DMG vs knocked-down infected; Concussive weapons release a 90px shockwave (30% DMG) on hit.", "desc_vi": "+35% ST lên xác sống bị đánh ngã; vũ khí Chấn Động phát sóng xung kích 90px (30% ST) khi trúng đích.", "price": 48, "tag": "CQC", "icon_hint": "bomb"},
 	{"id": "thermal_optics", "name_en": "Thermal Optics", "name_vi": "Kính Nhiệt Chiến Thuật", "desc_en": "+15% Crit & +15% Gun/Melee DMG during any active Night Storm condition; halves panic spread.", "desc_vi": "+15% Chí mạng & +15% ST Súng/Cận chiến trong mọi thời tiết đêm; giảm nửa độ tản đạn hoảng loạn.", "price": 50, "tag": "OPS", "icon_hint": "gun"},
-	{"id": "breaker_strike", "name_en": "Armor Breaker", "name_vi": "Phá Giáp Cận Chiến", "desc_en": "Melee swings gain +2 pierce, +30% DMG vs armored/elite/boss targets, and +20% DMG vs EMP-slowed infected.", "desc_vi": "Đòn cận chiến +2 xuyên giáp, +30% ST lên quái giáp/tinh anh/trùm và +20% ST lên quái bị chậm EMP.", "price": 50, "tag": "CQC", "icon_hint": "blade"}
+	{"id": "breaker_strike", "name_en": "Armor Breaker", "name_vi": "Phá Giáp Cận Chiến", "desc_en": "Melee swings gain +2 pierce, +30% DMG vs armored/elite/boss targets, and +20% DMG vs EMP-slowed infected.", "desc_vi": "Đòn cận chiến +2 xuyên giáp, +30% ST lên quái giáp/tinh anh/trùm và +20% ST lên quái bị chậm EMP.", "price": 50, "tag": "CQC", "icon_hint": "blade"},
+	{"id": "combat_stim", "name_en": "Combat Stimulant", "name_vi": "Huyết Thanh Chiến Đấu", "desc_en": "Using a Bandage also restores +35 Stamina, clears 40% Panic, and refills 35% of your active firearm magazine.", "desc_vi": "Dùng Băng Gạc hồi thêm +35 Thể lực, giảm 40% Hoảng loạn và nạp lại 35% băng đạn súng đang dùng.", "price": 46, "tag": "MEDIC", "icon_hint": "medkit"}
 ]
 
 const RUN_MUTATORS: Array[Dictionary] = [

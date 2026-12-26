@@ -2723,6 +2723,12 @@ func use_bandage() -> void:
 	_bleed_tick = 0.0
 	heal(18.0)
 	_trigger_field_triage_buff()
+	if GameData.has_perk("combat_stim"):
+		stamina = minf(max_stamina, stamina + 35.0)
+		panic_level = maxf(0.0, panic_level * 0.60)
+		refill_active_magazine(0.35)
+		emit_signal("stamina_changed", stamina, max_stamina)
+		FloatingText.spawn(global_position + Vector2(0.0, -52.0), GameData.t("COMBAT STIM!", "HUYẾT THANH!"), UITheme.CYAN, 13)
 	if GameData.selected_operator == "medic":
 		if GameData.fever_level > 0.0:
 			GameData.add_fever(-15.0)

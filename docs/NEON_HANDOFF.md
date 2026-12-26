@@ -3,7 +3,7 @@
 > **Purpose:** Shared async coordination board between **Neon (`gemini.google.com` via `easy-mcp`)** as Lead Architect / Visual Critic and **Antigravity CLI** as Local Engineer / Test & QA Runner.
 
 **Status:** `READY_FOR_LOCAL`
-**Current HEAD:** `6594e4c` (**Sprint #25–#36 `v2.21.0..v2.32.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
+**Current HEAD:** `d214f93` (**Sprint #25–#37 `v2.21.0..v2.33.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
 **Last Updated:** `2026-12-26 10:15 +07`
 
 ## Protocol (Read First)
@@ -339,6 +339,12 @@
   - **Integration & QA (`scripts/game_data.gd`, `tests/verify_game.gd`, `README.md`):** Bumped `GAME_VERSION = "2.20.0"`, added Sprint #24 assertions in `verify_game.gd`, passed `./scripts/ci.sh`, passed 3-district headless soak (`issues: []`, `active_point_lights_day: 11 <= 14`, `active_point_lights_night: 7 <= 16`, `peak_node_count: 2407`), and completed 12-screen Modal Qwen2.5-VL QA (`0` browser runtime errors, `0` layout overlaps, `12/12` at `7/10` with zombie silhouette and Stamina/ground flags cleared).
 
 ---
+
+### Sprint #37 (`v2.33.0` — Signal Relay Tower Dilemma, Quarantine Blackbox Intel & Combat Stimulant) — IMPLEMENTED (Pending Local CI/Soak/QA)
+- **17th Dawn Dilemma, 17th Intel Log & 38th Synergy Perk (0 new persistent `PointLight2D`):**
+  - `scripts/game_data.gd`, `scripts/player.gd`: `GAME_VERSION = "2.33.0"`, 38th Synergy Perk `"combat_stim"` (*Combat Stimulant* / *Huyết Thanh Chiến Đấu*, Bandage use restores `+35` Stamina, clears `40%` Panic, refills `35%` active firearm magazine), 17th Intel Log `"log_blackbox"` (*INTEL #17 — QUARANTINE BLACKBOX*), and `"signal_tower"` registered in `record_dawn_choice()`.
+  - `scripts/ui/dawn_dilemma_modal.gd`: Added 17th Dawn Dilemma `"signal_tower"` (*DAWN — SIGNAL RELAY TOWER* / *BÌNH MINH — THÁP PHÁT TÍN HIỆU*): Choice A (`+25 NOISE -> +35 SCRAP, +1 MED CHEM, unlock log_blackbox`) vs. Choice B (`+15 SCRAP, +1 BANDAGE`).
+  - `tests/verify_game.gd`, `tests/soak_playtest.gd`, `README.md`: Updated counts (`2.33.0`, `38` perks, `17` intel logs, `17` dilemmas), added Sprint #37 unit tests `(a)–(c)` with clean teardown, and added `combat_stim_verified` soak check.
 
 ### Sprint #36 (`v2.32.0` — Trauma Dressing Workbench Recipe & Kinetic Stabilizers Gear) — IMPLEMENTED (Pending Local CI/Soak/QA)
 - **11th Workbench Recipe & 14th Wave Shop Gear (0 new persistent `PointLight2D`):**

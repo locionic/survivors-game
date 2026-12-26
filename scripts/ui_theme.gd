@@ -53,7 +53,8 @@ const ICON_CROP_RECTS: Dictionary = {
 	"res://assets/textures/melee_baton.png": Rect2(2, 2, 59, 60),
 	"res://assets/textures/melee_knife.png": Rect2(4, 2, 56, 60),
 	"res://assets/textures/molotov.png": Rect2(9, 1, 45, 62),
-	"res://assets/textures/riot_shield.png": Rect2(4, 2, 25, 46)
+	"res://assets/textures/riot_shield.png": Rect2(4, 2, 25, 46),
+	"res://assets/textures/tactical_gun.png": Rect2(2, 2, 26, 12)
 }
 
 static func bim_icon_path(bim_id: String) -> String:

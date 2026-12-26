@@ -2102,7 +2102,7 @@ func _ready() -> void:
 	var saved_v18_streak: int = GameData.best_kill_streak
 	var saved_v18_fever: float = GameData.fever_level
 
-	assert(GameData.SYNERGY_PERKS.size() == 32, "Must define all 24 rule-breaking SYNERGY_PERKS")
+	assert(GameData.SYNERGY_PERKS.size() == 33, "Must define all 24 rule-breaking SYNERGY_PERKS")
 	var perk_ids_seen: Dictionary = {}
 	for p in GameData.SYNERGY_PERKS:
 		var pid: String = str(p.get("id", ""))
@@ -2614,7 +2614,7 @@ func _ready() -> void:
 	arena._rebuild_district_layout()
 
 	# Sprint #7 + #8 (v2.4.0+): Cryo HUD/minimap, Gamepad parity, Field Medals + Codex tab, Pause Active Perks, CB-01..CB-10
-	assert(GameData.GAME_VERSION == "2.22.0", "GAME_VERSION must be bumped to 2.17.0")
+	assert(GameData.GAME_VERSION == "2.23.0", "GAME_VERSION must be bumped to 2.17.0")
 	var saved_s7_loc: String = GameData.locale
 	var saved_s7_dist: String = GameData.selected_district
 	GameData.locale = "en"
@@ -3140,7 +3140,7 @@ func _ready() -> void:
 	arena.hud.hide_end_screen()
 
 	# Sprint #9 (v2.5.0+) T1: Cryo Canister, Thermal Shock, Craft Fit & Cyan HUD Slot
-	assert(GameData.GAME_VERSION == "2.22.0" and GameData.BIMS.has("cryo_grenade"), "v2.17.0 must bump GAME_VERSION and register cryo_grenade in BIMS")
+	assert(GameData.GAME_VERSION == "2.23.0" and GameData.BIMS.has("cryo_grenade"), "v2.17.0 must bump GAME_VERSION and register cryo_grenade in BIMS")
 	GameData.run_materials["med_chemicals"] = int(GameData.run_materials.get("med_chemicals", 0)) + 2
 	GameData.run_materials["gunpowder"] = int(GameData.run_materials.get("gunpowder", 0)) + 2
 	GameData.run_gold += 60
@@ -3192,7 +3192,7 @@ func _ready() -> void:
 		arena.wave_shop.open_shop()
 		arena.wave_shop.open_craft_panel()
 		await get_tree().process_frame
-		assert(arena.wave_shop.craft_recipe_btns.size() == 9, "Safehouse crafting must expose 9 recipes including Cryo Canister, Arc Mine and Reforge Mod")
+		assert(arena.wave_shop.craft_recipe_btns.size() == 10, "Safehouse crafting must expose 9 recipes including Cryo Canister, Arc Mine and Reforge Mod")
 		assert(arena.wave_shop.craft_panel.get_global_rect().end.y <= 540.0, "7-recipe craft_panel must stay inside 960x540 in %s (end.y=%.1f)" % [check_loc, arena.wave_shop.craft_panel.get_global_rect().end.y])
 		arena.wave_shop.craft_panel.visible = false
 		arena.wave_shop.visible = false
@@ -3251,8 +3251,8 @@ func _ready() -> void:
 	GameData.locale = "en"
 
 	# Sprint #10 (v2.6.0+): Mastery Passives, Dynamic Wave Bounties, Cryo Resonance & Tactical Salvage, Explosive Parity, Sector 9 Dilemmas & Layout Bounds
-	assert(GameData.GAME_VERSION == "2.22.0", "Sprint #10+: GAME_VERSION must be 2.17.0")
-	assert(GameData.SYNERGY_PERKS.size() == 32, "Sprint #10+: SYNERGY_PERKS must define 24 perks")
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #10+: GAME_VERSION must be 2.17.0")
+	assert(GameData.SYNERGY_PERKS.size() == 33, "Sprint #10+: SYNERGY_PERKS must define 24 perks")
 	assert(not GameData.get_perk_data("cryo_shatter").is_empty() and not GameData.get_perk_data("scavenger_surge").is_empty(), "Sprint #10: cryo_shatter and scavenger_surge must exist in SYNERGY_PERKS")
 
 	# (a) Operator Mastery Rank II & Rank IV passives (active in normal runs, skipped in Daily Outbreak)
@@ -3534,7 +3534,7 @@ func _ready() -> void:
 	GameData.roll_wave_bounty(1)
 
 	# Sprint #11 (v2.7.0+): Dynamic Night Weather Events, Career Field Medals, Cryo/Vampiric Modifiers & Layout Bounds
-	assert(GameData.GAME_VERSION == "2.22.0", "Sprint #11+: GAME_VERSION must be 2.17.0")
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #11+: GAME_VERSION must be 2.17.0")
 	assert(GameData.FIELD_MEDALS.size() == 24, "Sprint #11+: FIELD_MEDALS must define 20 career medals")
 	assert(GameData.NIGHT_CONDITIONS.size() == 5, "Sprint #11+: NIGHT_CONDITIONS must define 5 weather conditions")
 
@@ -3827,7 +3827,7 @@ func _ready() -> void:
 	GameData.equipped_weapons = s11_saved_weapons
 
 	# Sprint #12 (v2.8.0+): Elite Variants, 6th Safehouse Upgrade, Run Mutators, Wave Bounties, Full Melee Modifier Parity & Daytime Weather Guard
-	assert(GameData.GAME_VERSION == "2.22.0", "Sprint #12+: GAME_VERSION must be 2.17.0")
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #12+: GAME_VERSION must be 2.17.0")
 	assert(GameData.SAFEHOUSE_UPGRADES.size() == 10, "Sprint #12+: SAFEHOUSE_UPGRADES must define 8 upgrades")
 	assert(GameData.RUN_MUTATORS.size() == 9, "Sprint #12+: RUN_MUTATORS must define 8 mutators")
 	assert(GameData.WAVE_BOUNTIES.size() == 12, "Sprint #12+: WAVE_BOUNTIES must define 10 contracts")
@@ -4115,8 +4115,8 @@ func _ready() -> void:
 	GameData.selected_district = s12_saved_dist
 
 	# Sprint #13 (v2.9.0+): Elite Affixes & Radar Tracking, Synergy Perks, 11 Shop Gear, Career Medals, 10 Intel Logs & Post-Run Telemetry
-	assert(GameData.GAME_VERSION == "2.22.0", "Sprint #13+: GAME_VERSION must be 2.17.0")
-	assert(GameData.SYNERGY_PERKS.size() == 32, "Sprint #13+: SYNERGY_PERKS must define 24 perks")
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #13+: GAME_VERSION must be 2.17.0")
+	assert(GameData.SYNERGY_PERKS.size() == 33, "Sprint #13+: SYNERGY_PERKS must define 24 perks")
 	assert(GameData.SHOP_ITEMS.size() == 12, "Sprint #13+: SHOP_ITEMS must define 12 gear items")
 	assert(GameData.FIELD_MEDALS.size() == 24, "Sprint #13+: FIELD_MEDALS must define 20 career medals")
 	assert(GameData.INTEL_LOGS.size() == 14, "Sprint #13+: INTEL_LOGS must define 12 intel logs")
@@ -4404,7 +4404,7 @@ func _ready() -> void:
 	GameData.ammo_reserve = s13_saved_reserve
 
 	# Sprint #14 (v2.10.0+): 60 FPS WebGL Optimization — Perf Settings, Daytime Fog Shutdown, Light Culling, Zero-Light Elite Aura & HUD Dirty Guards
-	assert(GameData.GAME_VERSION == "2.22.0", "Sprint #14+: GAME_VERSION must be 2.17.0")
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #14+: GAME_VERSION must be 2.17.0")
 	var s14_saved_low_fx: bool = GameData.low_fx_mode
 	var s14_saved_fps: bool = GameData.show_fps_counter
 	var s14_saved_tod: float = GameData.time_of_day
@@ -4569,7 +4569,7 @@ func _ready() -> void:
 	GameData.locale_changed.emit(s14_saved_loc)
 
 	# Sprint #15 (v2.11.0+): Proximity Arc Mine (5th Throwable), Trap Bounty/Medal, Endless Overdrive Milestones & Workbench
-	assert(GameData.GAME_VERSION == "2.22.0", "Sprint #15+: GAME_VERSION must be 2.17.0")
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #15+: GAME_VERSION must be 2.17.0")
 	assert(GameData.BIMS.size() == 5 and GameData.BIMS.has("emp_mine"), "Sprint #15: BIMS must define 5 throwables including emp_mine")
 	assert(GameData.WAVE_BOUNTIES.size() == 12, "Sprint #15+: WAVE_BOUNTIES must define 10 contracts")
 	assert(GameData.FIELD_MEDALS.size() == 24, "Sprint #15+: FIELD_MEDALS must define 20 career medals")
@@ -4696,7 +4696,7 @@ func _ready() -> void:
 		arena.wave_shop.open_shop()
 		arena.wave_shop.open_craft_panel()
 		await get_tree().process_frame
-		assert(arena.wave_shop.craft_recipe_btns.size() == 9, "Sprint #15+ (d): Workbench craft panel must list 9 recipes in %s" % s15_loc)
+		assert(arena.wave_shop.craft_recipe_btns.size() == 10, "Sprint #15+ (d): Workbench craft panel must list 9 recipes in %s" % s15_loc)
 		assert(arena.wave_shop.craft_panel.get_global_rect().end.y <= 536.0, "Sprint #15+ (d): 9-recipe craft_panel.end.y must stay <= 536.0 in %s (got %.1f)" % [s15_loc, arena.wave_shop.craft_panel.get_global_rect().end.y])
 		arena.wave_shop.craft_panel.visible = false
 		arena.wave_shop.visible = false
@@ -4731,9 +4731,9 @@ func _ready() -> void:
 	GameData.locale_changed.emit(s15_saved_loc)
 
 	# Sprint #16 (v2.12.0+): Ion Storm Weather, Overclocked Mines & Combat Triage Perks, Zero-Margin Protocol Mutator & Storm Veteran Medal
-	assert(GameData.GAME_VERSION == "2.22.0", "Sprint #16+: GAME_VERSION must be 2.17.0")
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #16+: GAME_VERSION must be 2.17.0")
 	assert(GameData.NIGHT_CONDITIONS.size() == 5 and GameData.NIGHT_CONDITIONS.has("emp_storm"), "Sprint #16: NIGHT_CONDITIONS must define 5 conditions including emp_storm")
-	assert(GameData.SYNERGY_PERKS.size() == 32, "Sprint #16+: SYNERGY_PERKS must define 24 perks")
+	assert(GameData.SYNERGY_PERKS.size() == 33, "Sprint #16+: SYNERGY_PERKS must define 24 perks")
 	assert(not GameData.get_perk_data("arc_overcharge").is_empty() and not GameData.get_perk_data("field_triage").is_empty(), "Sprint #16: arc_overcharge and field_triage must exist in SYNERGY_PERKS")
 	assert(GameData.RUN_MUTATORS.size() == 9, "Sprint #16+: RUN_MUTATORS must define 8 mutators")
 	assert(GameData.FIELD_MEDALS.size() == 24, "Sprint #16+: FIELD_MEDALS must define 20 career medals")
@@ -5034,7 +5034,7 @@ func _ready() -> void:
 	GameData.locale_changed.emit(s16_saved_loc)
 
 	# Sprint #17 (v2.13.0): 4th Elite Affix (Siphoner), Weapon Mod Reforging, Specialist Wave Dispatches, 8th Bounty & 17th Medal
-	assert(GameData.GAME_VERSION == "2.22.0", "Sprint #17+: GAME_VERSION must be 2.17.0")
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #17+: GAME_VERSION must be 2.17.0")
 	assert(GameData.WAVE_BOUNTIES.size() == 12, "Sprint #17+: WAVE_BOUNTIES must define 10 contracts")
 	assert(GameData.FIELD_MEDALS.size() == 24, "Sprint #17+: FIELD_MEDALS must define 20 career medals")
 	assert(GameData.WEAPON_MODIFIERS.size() == 7, "Sprint #17+: WEAPON_MODIFIERS must define 7 weapon modifiers")
@@ -5201,7 +5201,7 @@ func _ready() -> void:
 		arena.wave_shop.open_shop()
 		arena.wave_shop.open_craft_panel()
 		await get_tree().process_frame
-		assert(arena.wave_shop.craft_recipe_btns.size() == 9, "Sprint #17 (d): Workbench craft panel must list 9 recipes in %s (got %d)" % [s17_loc, arena.wave_shop.craft_recipe_btns.size()])
+		assert(arena.wave_shop.craft_recipe_btns.size() == 10, "Sprint #17 (d): Workbench craft panel must list 9 recipes in %s (got %d)" % [s17_loc, arena.wave_shop.craft_recipe_btns.size()])
 		assert(arena.wave_shop.craft_panel.get_global_rect().end.y <= 536.0, "Sprint #17 (d): 9-recipe craft_panel.end.y must stay <= 536.0 in %s (got %.1f)" % [s17_loc, arena.wave_shop.craft_panel.get_global_rect().end.y])
 		arena.wave_shop.craft_panel.visible = false
 		arena.wave_shop.visible = false
@@ -5242,9 +5242,9 @@ func _ready() -> void:
 	GameData.locale_changed.emit(s17_saved_loc)
 
 	# Sprint #18 (v2.14.0): Corrosive Warfare, Airdrop Mastery & Visual QA Polish
-	assert(GameData.GAME_VERSION == "2.22.0", "Sprint #18+: GAME_VERSION must be 2.17.0")
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #18+: GAME_VERSION must be 2.17.0")
 	assert(GameData.WEAPON_MODIFIERS.size() == 7 and ("corrosive" in GameData.WEAPON_MODIFIERS), "Sprint #18: WEAPON_MODIFIERS must define 7 modifiers including corrosive")
-	assert(GameData.SYNERGY_PERKS.size() == 32 and not GameData.get_perk_data("acid_flask").is_empty() and not GameData.get_perk_data("airdrop_beacon").is_empty(), "Sprint #18+: SYNERGY_PERKS must define 24 perks including acid_flask and airdrop_beacon")
+	assert(GameData.SYNERGY_PERKS.size() == 33 and not GameData.get_perk_data("acid_flask").is_empty() and not GameData.get_perk_data("airdrop_beacon").is_empty(), "Sprint #18+: SYNERGY_PERKS must define 24 perks including acid_flask and airdrop_beacon")
 	assert(GameData.WAVE_BOUNTIES.size() == 12, "Sprint #18+: WAVE_BOUNTIES must define 10 contracts")
 	assert(GameData.INTEL_LOGS.size() == 14, "Sprint #18+: INTEL_LOGS must define 12 intel logs")
 	assert(GameData.FIELD_MEDALS.size() == 24, "Sprint #18+: FIELD_MEDALS must define 20 career medals")
@@ -5488,7 +5488,7 @@ func _ready() -> void:
 	GameData.locale_changed.emit(s18_saved_loc)
 
 	# Sprint #19 (v2.15.0): Caustic Front, Salvage Meta & QA Contrast Pass
-	assert(GameData.GAME_VERSION == "2.22.0", "Sprint #19+: GAME_VERSION must be 2.17.0")
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #19+: GAME_VERSION must be 2.17.0")
 	assert(GameData.SAFEHOUSE_UPGRADES.size() == 10, "Sprint #19+: SAFEHOUSE_UPGRADES must define 8 upgrades")
 	assert(GameData.RUN_MUTATORS.size() == 9, "Sprint #19+: RUN_MUTATORS must define 8 mutators")
 	assert(GameData.SHOP_ITEMS.size() == 12, "Sprint #19: SHOP_ITEMS must define 12 gear items")
@@ -5705,9 +5705,9 @@ func _ready() -> void:
 	GameData.locale_changed.emit(s19_saved_loc)
 
 	# Sprint #20 (v2.16.0): Milestone 20 — Pinnacle Rank V Mastery, Kinetic Defense, Field Ammo Press & 20th Field Medal
-	assert(GameData.GAME_VERSION == "2.22.0", "Sprint #20+: GAME_VERSION must be 2.17.0")
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #20+: GAME_VERSION must be 2.17.0")
 	assert(GameData.SAFEHOUSE_UPGRADES.size() == 10, "Sprint #20: SAFEHOUSE_UPGRADES must define 8 upgrades")
-	assert(GameData.SYNERGY_PERKS.size() == 32 and not GameData.get_perk_data("kinetic_shove").is_empty() and not GameData.get_perk_data("bastion_pulse").is_empty(), "Sprint #20+: SYNERGY_PERKS must define 24 perks including kinetic_shove and bastion_pulse")
+	assert(GameData.SYNERGY_PERKS.size() == 33 and not GameData.get_perk_data("kinetic_shove").is_empty() and not GameData.get_perk_data("bastion_pulse").is_empty(), "Sprint #20+: SYNERGY_PERKS must define 24 perks including kinetic_shove and bastion_pulse")
 	assert(GameData.FIELD_MEDALS.size() == 24, "Sprint #20: FIELD_MEDALS must define 20 career medals")
 
 	var s20_saved_op: String = GameData.selected_operator
@@ -5973,8 +5973,8 @@ func _ready() -> void:
 	GameData.locale_changed.emit(s20_saved_loc)
 
 	# Sprint #21 (v2.17.0): High-Octane Momentum, Vehicle Rigging, Salvage Overhaul & Lethal Protocol
-	assert(GameData.GAME_VERSION == "2.22.0", "Sprint #21: GAME_VERSION must be 2.17.0")
-	assert(GameData.SYNERGY_PERKS.size() == 32 and not GameData.get_perk_data("momentum_rush").is_empty() and not GameData.get_perk_data("hotwire_rig").is_empty(), "Sprint #21: SYNERGY_PERKS must define 24 perks including momentum_rush and hotwire_rig")
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #21: GAME_VERSION must be 2.17.0")
+	assert(GameData.SYNERGY_PERKS.size() == 33 and not GameData.get_perk_data("momentum_rush").is_empty() and not GameData.get_perk_data("hotwire_rig").is_empty(), "Sprint #21: SYNERGY_PERKS must define 24 perks including momentum_rush and hotwire_rig")
 	assert(GameData.RUN_MUTATORS.size() == 9, "Sprint #21: RUN_MUTATORS must define 8 mutators")
 
 	var s21_saved_vehicles: int = GameData.total_vehicles_detonated
@@ -6199,8 +6199,8 @@ func _ready() -> void:
 	GameData.locale_changed.emit(s21_saved_loc)
 
 	# Sprint #22 (v2.18.0): Fortified Barricades, Career Streak Persistence & Demolition Mastery
-	assert(GameData.GAME_VERSION == "2.22.0", "Sprint #22: GAME_VERSION must be 2.18.0")
-	assert(GameData.SYNERGY_PERKS.size() == 32 and not GameData.get_perk_data("steel_bracing").is_empty() and not GameData.get_perk_data("shrapnel_magnet").is_empty(), "Sprint #22: SYNERGY_PERKS must define 26 perks including steel_bracing and shrapnel_magnet")
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #22: GAME_VERSION must be 2.18.0")
+	assert(GameData.SYNERGY_PERKS.size() == 33 and not GameData.get_perk_data("steel_bracing").is_empty() and not GameData.get_perk_data("shrapnel_magnet").is_empty(), "Sprint #22: SYNERGY_PERKS must define 26 perks including steel_bracing and shrapnel_magnet")
 	assert(GameData.INTEL_LOGS.size() == 14 and GameData.INTEL_LOGS.any(func(entry: Dictionary) -> bool: return str(entry.get("id", "")) == "log_vehicles"), "Sprint #22: INTEL_LOGS must define 13 logs including log_vehicles")
 	assert(GameData.FIELD_MEDALS.size() == 24, "Sprint #22: FIELD_MEDALS must define 21 medals")
 
@@ -6399,8 +6399,8 @@ func _ready() -> void:
 	GameData.save_game()
 
 	# Sprint #23 (v2.19.0): Tactical Counter-Strike, Specialist Field Doctrine & Armory Contrast
-	assert(GameData.GAME_VERSION == "2.22.0", "Sprint #23: GAME_VERSION must be 2.19.0")
-	assert(GameData.SYNERGY_PERKS.size() == 32 and not GameData.get_perk_data("reactive_plating").is_empty() and not GameData.get_perk_data("deadeye_focus").is_empty(), "Sprint #23: SYNERGY_PERKS must define 28 perks including reactive_plating and deadeye_focus")
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #23: GAME_VERSION must be 2.19.0")
+	assert(GameData.SYNERGY_PERKS.size() == 33 and not GameData.get_perk_data("reactive_plating").is_empty() and not GameData.get_perk_data("deadeye_focus").is_empty(), "Sprint #23: SYNERGY_PERKS must define 28 perks including reactive_plating and deadeye_focus")
 	assert(GameData.SAFEHOUSE_UPGRADES.size() == 10 and GameData.SAFEHOUSE_UPGRADES.any(func(entry: Dictionary) -> bool: return str(entry.get("id", "")) == "field_clinic"), "Sprint #23: SAFEHOUSE_UPGRADES must define 9 upgrades including field_clinic")
 	assert(GameData.WAVE_BOUNTIES.size() == 12 and GameData.WAVE_BOUNTIES.any(func(entry: Dictionary) -> bool: return str(entry.get("id", "")) == "stomp_executioner"), "Sprint #23: WAVE_BOUNTIES must define 11 bounties including stomp_executioner")
 	assert(GameData.FIELD_MEDALS.size() == 24 and GameData.FIELD_MEDALS.any(func(entry: Dictionary) -> bool: return str(entry.get("id", "")) == "stomp_master"), "Sprint #23: FIELD_MEDALS must define 22 medals including stomp_master")
@@ -6613,7 +6613,7 @@ func _ready() -> void:
 	GameData.save_game()
 
 	# Sprint #24 (v2.20.0): Visual Cohesion & Silhouette Contrast
-	assert(GameData.GAME_VERSION == "2.22.0", "Sprint #24: GAME_VERSION must be 2.20.0")
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #24: GAME_VERSION must be 2.20.0")
 	var s24_z: Zombie = arena.ZOMBIE_SCENE.instantiate() as Zombie
 	s24_z.global_position = Vector2(-4400.0, -4400.0)
 	arena.world_layer.add_child(s24_z)
@@ -6627,8 +6627,8 @@ func _ready() -> void:
 	assert(s24_stam_fill != null and s24_stam_fill.bg_color.is_equal_approx(Color("#0EA5E9")), "Sprint #24: Stamina bar must use distinct #0EA5E9 cyan fill above 25%")
 
 	# Sprint #25 (v2.21.0): Stealth Ambush, Parkour Breach & Perimeter Defense
-	assert(GameData.GAME_VERSION == "2.22.0", "Sprint #25: GAME_VERSION must be 2.21.0")
-	assert(GameData.SYNERGY_PERKS.size() == 32 and not GameData.get_perk_data("vault_surge").is_empty() and not GameData.get_perk_data("ghost_ambush").is_empty(), "Sprint #25: SYNERGY_PERKS must define 30 perks including vault_surge and ghost_ambush")
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #25: GAME_VERSION must be 2.21.0")
+	assert(GameData.SYNERGY_PERKS.size() == 33 and not GameData.get_perk_data("vault_surge").is_empty() and not GameData.get_perk_data("ghost_ambush").is_empty(), "Sprint #25: SYNERGY_PERKS must define 30 perks including vault_surge and ghost_ambush")
 	assert(GameData.SAFEHOUSE_UPGRADES.size() == 10 and GameData.SAFEHOUSE_UPGRADES.any(func(entry: Dictionary) -> bool: return str(entry.get("id", "")) == "perimeter_wire"), "Sprint #25: SAFEHOUSE_UPGRADES must define 10 upgrades including perimeter_wire")
 	assert(GameData.WAVE_BOUNTIES.size() == 12 and GameData.WAVE_BOUNTIES.any(func(entry: Dictionary) -> bool: return str(entry.get("id", "")) == "silent_hunter"), "Sprint #25: WAVE_BOUNTIES must define 12 bounties including silent_hunter")
 	assert(GameData.FIELD_MEDALS.size() == 24 and GameData.FIELD_MEDALS.any(func(entry: Dictionary) -> bool: return str(entry.get("id", "")) == "phantom_ops"), "Sprint #25: FIELD_MEDALS must define 23 medals including phantom_ops")
@@ -6711,8 +6711,8 @@ func _ready() -> void:
 	GameData.save_game()
 
 	# Sprint #26 (v2.22.0): Apex Execution, Overwatch Brace & Shadow Extraction
-	assert(GameData.GAME_VERSION == "2.22.0", "Sprint #26: GAME_VERSION must be 2.22.0")
-	assert(GameData.SYNERGY_PERKS.size() == 32 and not GameData.get_perk_data("headhunter_protocol").is_empty() and not GameData.get_perk_data("overwatch_brace").is_empty(), "Sprint #26: SYNERGY_PERKS must define 32 perks including headhunter_protocol and overwatch_brace")
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #26: GAME_VERSION must be 2.22.0")
+	assert(GameData.SYNERGY_PERKS.size() == 33 and not GameData.get_perk_data("headhunter_protocol").is_empty() and not GameData.get_perk_data("overwatch_brace").is_empty(), "Sprint #26: SYNERGY_PERKS must define 32 perks including headhunter_protocol and overwatch_brace")
 	assert(GameData.RUN_MUTATORS.size() == 9 and GameData.RUN_MUTATORS.any(func(entry: Dictionary) -> bool: return str(entry.get("id", "")) == "blackout_protocol"), "Sprint #26: RUN_MUTATORS must define 9 mutators including blackout_protocol")
 	assert(GameData.INTEL_LOGS.size() == 14 and GameData.INTEL_LOGS.any(func(entry: Dictionary) -> bool: return str(entry.get("id", "")) == "log_stealth"), "Sprint #26: INTEL_LOGS must define 14 logs including log_stealth")
 	assert(GameData.FIELD_MEDALS.size() == 24 and GameData.FIELD_MEDALS.any(func(entry: Dictionary) -> bool: return str(entry.get("id", "")) == "boss_veteran"), "Sprint #26: FIELD_MEDALS must define 24 medals including boss_veteran")
@@ -6785,6 +6785,70 @@ func _ready() -> void:
 	GameData.meta_scrap = s26_saved_meta
 	GameData.locale = s26_saved_loc
 	GameData.locale_changed.emit(s26_saved_loc)
+	GameData.save_game()
+
+	# Sprint #27 (v2.23.0): Suppressed Carbine, Field Ammo Press Recipe & Demolitionist Synergy
+	assert(GameData.GAME_VERSION == "2.23.0", "Sprint #27: GAME_VERSION must be 2.23.0")
+	assert(GameData.WEAPONS.size() == 15 and GameData.WEAPONS.has("carbine"), "Sprint #27: WEAPONS must define 15 weapons including carbine")
+	assert(GameData.ammo_type_for_weapon("carbine") == "rifle", "Sprint #27: carbine must map to rifle ammo pool")
+	assert(GameData.SYNERGY_PERKS.size() == 33 and not GameData.get_perk_data("ordnance_expert").is_empty(), "Sprint #27: SYNERGY_PERKS must define 33 perks including ordnance_expert")
+	assert(UITheme.ICON_CROP_RECTS.has("res://assets/textures/tactical_gun.png"), "Sprint #27: UITheme must precompute crop rect for tactical_gun.png")
+	var s27_saved_perks: Array[String] = GameData.active_perks.duplicate()
+	var s27_saved_eq: Array = GameData.equipped_weapons.duplicate(true)
+	var s27_saved_ammo: Dictionary = GameData.ammo_reserve.duplicate(true)
+	var s27_saved_mats: Dictionary = GameData.run_materials.duplicate(true)
+	var s27_saved_gold: int = GameData.run_gold
+	var s27_saved_bim: String = GameData.equipped_bim
+	var s27_saved_bim_ch: int = GameData.bim_charges
+	var s27_saved_bim_max: int = GameData.bim_max_charges
+	var s27_saved_throw_mult: float = float(GameData.run_bonuses.get("throwable_mult", 1.0))
+	var s27_saved_loc: String = GameData.locale
+	# (a) Suppressed Carbine equips cleanly with long_gun stance and rifle ammo
+	GameData.equipped_weapons = [{"id": "baton", "tier": 1}, {"id": "carbine", "tier": 1}]
+	arena.player._rebuild_weapon_rig(GameData.equipped_weapons)
+	assert(arena.player._split_stance_for_weapon("carbine", false) == "long_gun", "Sprint #27 (a): carbine must use long_gun stance")
+	# (b) Field Ammo Press crafts +10 rifle ammo for equipped carbine
+	GameData.run_gold = 50
+	GameData.run_materials["gunpowder"] = 3
+	var s27_rifle_pre: int = int(GameData.ammo_reserve.get("rifle", 0))
+	assert(GameData.can_craft_ammo_crate(), "Sprint #27 (b): can_craft_ammo_crate() must be true with 1 gunpowder and >=14 scrap")
+	var s27_ammo_res: Dictionary = GameData.craft_ammo_crate()
+	assert(str(s27_ammo_res.get("ammo_type", "")) == "rifle" and int(s27_ammo_res.get("amount", 0)) == 10 and int(GameData.ammo_reserve.get("rifle", 0)) == s27_rifle_pre + 10, "Sprint #27 (b): craft_ammo_crate() must grant +10 rifle ammo for carbine")
+	# (c) ordnance_expert grants +1 max charge, +0.25 throwable_mult, and up to 3 charges on Workbench cryo/emp craft
+	var s27_max_pre: int = GameData.bim_max_charges
+	GameData.grant_perk("ordnance_expert")
+	assert(GameData.bim_max_charges == s27_max_pre + 1 and is_equal_approx(float(GameData.run_bonuses.get("throwable_mult", 1.0)), s27_saved_throw_mult + 0.25), "Sprint #27 (c): ordnance_expert must add +1 max charge and +0.25 throwable_mult")
+	GameData.bim_max_charges = 3
+	GameData.bim_charges = 0
+	GameData.equipped_bim = "molotov"
+	GameData.run_materials["gun_parts"] = 2
+	GameData.run_materials["gunpowder"] = 2
+	GameData.run_gold = 60
+	assert(GameData.craft_emp_mine() and GameData.bim_charges == 3, "Sprint #27 (c): craft_emp_mine() with ordnance_expert must grant 3 charges when max >= 3 (got %d)" % GameData.bim_charges)
+	# (d) 10-recipe Workbench craft_panel fits cleanly inside 960x540 in EN & VI
+	for s27_loc in ["en", "vi"]:
+		GameData.locale = s27_loc
+		GameData.locale_changed.emit(s27_loc)
+		arena.wave_shop.open_shop(false)
+		arena.wave_shop._open_craft()
+		await get_tree().process_frame
+		var s27_cp_rect: Rect2 = arena.wave_shop.craft_panel.get_global_rect()
+		assert(arena.wave_shop.craft_recipe_btns.size() == 10 and s27_cp_rect.position.y >= 0.0 and s27_cp_rect.end.y <= 536.0, "Sprint #27 (d): 10-recipe craft_panel must fit inside 960x540 in %s (rect=%s)" % [s27_loc, str(s27_cp_rect)])
+		arena.wave_shop._close_craft()
+		arena.wave_shop.close_shop()
+	# Sprint #27 teardown
+	GameData.active_perks = s27_saved_perks
+	GameData.equipped_weapons = s27_saved_eq
+	arena.player._rebuild_weapon_rig(GameData.equipped_weapons)
+	GameData.ammo_reserve = s27_saved_ammo
+	GameData.run_materials = s27_saved_mats
+	GameData.run_gold = s27_saved_gold
+	GameData.equipped_bim = s27_saved_bim
+	GameData.bim_charges = s27_saved_bim_ch
+	GameData.bim_max_charges = s27_saved_bim_max
+	GameData.run_bonuses["throwable_mult"] = s27_saved_throw_mult
+	GameData.locale = s27_saved_loc
+	GameData.locale_changed.emit(s27_saved_loc)
 	GameData.save_game()
 
 	# Melee sprite rig + HUD hotbar + Shop icon polish verification

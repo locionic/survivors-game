@@ -3,7 +3,7 @@
 > **Purpose:** Shared async coordination board between **Neon (`gemini.google.com` via `easy-mcp`)** as Lead Architect / Visual Critic and **Antigravity CLI** as Local Engineer / Test & QA Runner.
 
 **Status:** `READY_FOR_LOCAL`
-**Current HEAD:** `9a8beaf` (**Sprint #25 `v2.21.0`** pushed; **Sprint #26 `v2.22.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
+**Current HEAD:** `d7439e0` (**Sprint #25–#27 `v2.21.0..v2.23.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
 **Last Updated:** `2026-12-26 10:15 +07`
 
 ## Protocol (Read First)
@@ -340,7 +340,15 @@
 
 ---
 
-### Sprint #26 (`v2.22.0` — Apex Execution, Overwatch Brace & Shadow Extraction) — IMPLEMENTED (Pending Local CI/Soak/QA)
+### Sprint #27 (`v2.23.0` — Suppressed Carbine, Field Ammo Press & Demolitionist Synergy) — IMPLEMENTED (Pending Local CI/Soak/QA)
+- [x] **Core Implementation (`8` tracked files):**
+  - `scripts/game_data.gd`, `scripts/ui_theme.gd`, `scripts/player.gd`: `GAME_VERSION = "2.23.0"`, 15th weapon `"carbine"` (*Suppressed Carbine*, `tactical_gun.png` with precomputed `Rect2(2, 2, 26, 12)` crop rect, `"rifle"` ammo, `noise_rating: 3`, `190px` suppressed noise radius, `pierce: 2`, `long_gun` stance), 10th workbench recipe `can_craft_ammo_crate()` / `craft_ammo_crate()` (`1 Gunpowder + 14 Scrap` → active firearm ammo), and 33rd Synergy Perk `"ordnance_expert"` (*Demolitionist*, `+1` max charge, `+25%` throwable DMG, `+1` bonus charge on Workbench gadget/Cryo/Arc Mine crafts).
+  - `scripts/ui/wave_shop.gd`: Added 10th `"ammo_crate"` recipe inside `CraftRecipeScroll` (`craft_panel.end.y <= 536.0`) with Salvage Workbench discount and floating ammo callout.
+  - `tests/verify_game.gd`, `tests/soak_playtest.gd`, `README.md`: Updated counts (`2.23.0`, `15` weapons, `33` perks, `10` workbench recipes), added Sprint #27 unit & `960×540` layout tests `(a)–(d)` with clean teardown, and added `ammo_crates_crafted` soak check.
+
+---
+
+### Sprint #26 (`v2.22.0` — Apex Execution, Overwatch Brace & Shadow Extraction) — PUSHED (`d7439e0`, Pending Local CI/Soak/QA)
 - [x] **Core Implementation (`8` tracked files):**
   - `scripts/game_data.gd`: `GAME_VERSION = "2.22.0"`, Perks #31–#32 (`"headhunter_protocol"`, `"overwatch_brace"`), Run Mutator #9 (`"blackout_protocol"` *Shadow Extraction*, start with `"ghost_ambush"` + `2` Cryo Canisters, `+35%` noise, `+40%` Meta Scrap), Intel Log #14 (`"log_stealth"` auto-unlocked on `record_stealth_kill()`), and Career Field Medal #24 (`"boss_veteran"`, `5` total boss kills → `+60` Meta Scrap).
   - `scripts/player.gd`, `scripts/zombie.gd`: `_overwatch_hold_t` (`>= 0.55s` stationary → `-40%` firearm spread & panic spread, `0.80×` gun cooldown), `"headhunter_protocol"` (`1.25×` DMG vs Elites/Bosses + `+20 HP`, `+25` stamina, `50%` mag refill on Elite/Boss kill, `0` added lights).

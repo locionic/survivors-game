@@ -688,7 +688,7 @@ func _weapon_target_length(weapon_id: String) -> float:
 		return 26.0
 	if weapon_id in ["smg", "sawed_off", "machete"]:
 		return 32.0
-	if weapon_id in ["shotgun", "rifle", "crossbow", "flamer", "rpg", "sawblade", "fire_axe"]:
+	if weapon_id in ["shotgun", "rifle", "carbine", "crossbow", "flamer", "rpg", "sawblade", "fire_axe"]:
 		return 38.0
 	return 32.0
 
@@ -1877,6 +1877,8 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 			fire_pitch = 1.12
 		"flare_gun":
 			fire_pitch = 1.24
+		"carbine":
+			fire_pitch = 1.28
 	if noise_val > 0.0:
 		GameData.add_noise(noise_val)
 		SoundFX.play(wdata["sfx"], 0.10, -7.0, fire_pitch)
@@ -1892,6 +1894,8 @@ func _fire_gun(slot: Dictionary, wdata: Dictionary, muzzle_pos: Vector2, dir: Ve
 			gun_noise_radius = 540.0
 		"pistol", "flamer":
 			gun_noise_radius = 480.0
+		"carbine":
+			gun_noise_radius = 190.0
 		_:
 			gun_noise_radius = noise_val * 24.0
 	var stealth_ambush: bool = is_stealth_ambush_active()

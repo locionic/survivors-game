@@ -22,7 +22,7 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.22.0"
+const GAME_VERSION: String = "2.23.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -1046,6 +1046,29 @@ const WEAPONS: Dictionary = {
 		"bullet_color": Color("#F97316"),
 		"sfx": "shotgun"
 	},
+	"carbine": {
+		"id": "carbine",
+		"name_en": "Suppressed Carbine",
+		"name_vi": "Carbine Giảm Thanh",
+		"desc_en": "Suppressed tactical carbine with tight grouping, piercing rounds, and minimal noise.",
+		"desc_vi": "Súng trường giảm thanh độ chính xác cao, đạn xuyên và cực ít tiếng ồn.",
+		"texture": "res://assets/textures/tactical_gun.png",
+		"price": 48,
+		"damage": 28.0,
+		"noise_rating": 3,
+		"cooldown": 0.28,
+		"mag_size": 16,
+		"reload_time": 1.15,
+		"range": 460.0,
+		"pellets": 1,
+		"spread_deg": 2.5,
+		"speed": 740.0,
+		"pierce": 2,
+		"explosion_radius": 0.0,
+		"bullet_color": Color("#38BDF8"),
+		"sfx": "smg_shot",
+		"crit_bonus": 0.12
+	},
 	"rifle": {
 		"id": "rifle",
 		"name_en": "Hunting Rifle",
@@ -1289,7 +1312,8 @@ const SYNERGY_PERKS: Array[Dictionary] = [
 	{"id": "vault_surge", "name_en": "Parkour Breach", "name_vi": "Vượt Rào Xung Kích", "desc_en": "Vaulting a window grants +30% SPD (2s), 0.5s graze invuln (3s CD), and knocks down zombies within 80px.", "desc_vi": "Trèo cửa sổ tăng +30% Tốc (2s), 0.5s miễn thương (hồi 3s) và đánh ngã zombie trong 80px.", "price": 46, "tag": "PARKOUR", "icon_hint": "boot"},
 	{"id": "ghost_ambush", "name_en": "Silent Takedown", "name_vi": "Hạ Sát Thầm Lặng", "desc_en": "Attacks while crouched or within 1.5s of stealth deal +35% DMG, +15% Crit, and emit 50% less noise.", "desc_vi": "Đòn đánh khi cúi hoặc trong 1.5s sau ẩn nấp gây +35% ST, +15% Chí mạng và giảm 50% tiếng ồn.", "price": 48, "tag": "STEALTH", "icon_hint": "gun"},
 	{"id": "headhunter_protocol", "name_en": "Apex Hunter", "name_vi": "Thợ Săn Đầu Đàn", "desc_en": "+25% DMG vs Elites & Bosses; slaying one heals +20 HP, +25 stamina & refills 50% active mag.", "desc_vi": "+25% ST lên Tinh Anh & Trùm; hạ gục hồi +20 Máu, +25 thể lực & nạp 50% băng đạn.", "price": 52, "tag": "APEX", "icon_hint": "gun"},
-	{"id": "overwatch_brace", "name_en": "Overwatch Brace", "name_vi": "Thế Đứng Bắn Tỉa", "desc_en": "Holding still for 0.55s cuts firearm spread by 40% and boosts fire rate by +20%.", "desc_vi": "Đứng vững 0.55s giảm 40% độ tản đạn súng và tăng +20% tốc độ bắn.", "price": 46, "tag": "BALLISTIC", "icon_hint": "gun"}
+	{"id": "overwatch_brace", "name_en": "Overwatch Brace", "name_vi": "Thế Đứng Bắn Tỉa", "desc_en": "Holding still for 0.55s cuts firearm spread by 40% and boosts fire rate by +20%.", "desc_vi": "Đứng vững 0.55s giảm 40% độ tản đạn súng và tăng +20% tốc độ bắn.", "price": 46, "tag": "BALLISTIC", "icon_hint": "gun"},
+	{"id": "ordnance_expert", "name_en": "Demolitionist", "name_vi": "Chuyên Gia Khí Tài", "desc_en": "+1 max throwable charge, +25% throwable DMG, and Workbench gadget crafts grant +1 bonus charge.", "desc_vi": "+1 lượt vật ném tối đa, +25% ST vật ném và chế tạo vật ném ở Bàn Chế Tạo tặng +1 lượt.", "price": 48, "tag": "TRAP", "icon_hint": "bomb"}
 ]
 
 const RUN_MUTATORS: Array[Dictionary] = [
@@ -2107,7 +2131,7 @@ func ammo_type_for_weapon(weapon_id: String) -> String:
 			return "9mm"
 		"shotgun", "sawed_off", "flare_gun", "flamer":
 			return "shells"
-		"rifle":
+		"rifle", "carbine":
 			return "rifle"
 		"crossbow", "sawblade":
 			return "bolts"
@@ -2427,7 +2451,7 @@ func craft_gadget() -> bool:
 	var gadgets: Array[String] = ["molotov", "nail_bomb", "firecracker", "cryo_grenade", "emp_mine"]
 	equipped_bim = gadgets[randi() % gadgets.size()]
 	bim_max_charges += 1
-	bim_charges = mini(bim_max_charges, bim_charges + 2)
+	bim_charges = mini(bim_max_charges, bim_charges + (3 if has_perk("ordnance_expert") else 2))
 	consume_craft_materials({"gunpowder": 2})
 	run_gold -= get_workbench_cost(25)
 	emit_signal("gold_updated", total_gold, run_gold)
@@ -2444,11 +2468,12 @@ func craft_cryo_canister() -> bool:
 	run_gold -= get_workbench_cost(20)
 	var already_cryo: bool = (equipped_bim == "cryo_grenade")
 	equipped_bim = "cryo_grenade"
-	var charge_cap: int = clampi(bim_max_charges, 1, 2)
+	var max_craft_cap: int = 3 if has_perk("ordnance_expert") else 2
+	var charge_cap: int = clampi(bim_max_charges, 1, max_craft_cap)
 	if already_cryo:
-		bim_charges = mini(charge_cap, bim_charges + 1)
+		bim_charges = mini(charge_cap, bim_charges + (2 if has_perk("ordnance_expert") else 1))
 	else:
-		bim_charges = mini(charge_cap, mini(bim_max_charges, 2))
+		bim_charges = mini(charge_cap, mini(bim_max_charges, max_craft_cap))
 	emit_signal("bim_updated", equipped_bim, bim_charges, bim_max_charges)
 	emit_signal("gold_updated", total_gold, run_gold)
 	return true
@@ -2463,14 +2488,43 @@ func craft_emp_mine() -> bool:
 	run_gold -= get_workbench_cost(24)
 	var already_emp: bool = (equipped_bim == "emp_mine")
 	equipped_bim = "emp_mine"
-	var charge_cap: int = clampi(bim_max_charges, 1, 2)
+	var max_craft_cap: int = 3 if has_perk("ordnance_expert") else 2
+	var charge_cap: int = clampi(bim_max_charges, 1, max_craft_cap)
 	if already_emp:
-		bim_charges = mini(charge_cap, bim_charges + 1)
+		bim_charges = mini(charge_cap, bim_charges + (2 if has_perk("ordnance_expert") else 1))
 	else:
-		bim_charges = mini(charge_cap, mini(bim_max_charges, 2))
+		bim_charges = mini(charge_cap, mini(bim_max_charges, max_craft_cap))
 	emit_signal("bim_updated", equipped_bim, bim_charges, bim_max_charges)
 	emit_signal("gold_updated", total_gold, run_gold)
 	return true
+
+func can_craft_ammo_crate() -> bool:
+	return run_gold >= get_workbench_cost(14) and has_craft_materials({"gunpowder": 1})
+
+func craft_ammo_crate() -> Dictionary:
+	if not can_craft_ammo_crate():
+		return {}
+	consume_craft_materials({"gunpowder": 1})
+	run_gold -= get_workbench_cost(14)
+	var ammo_t: String = "9mm"
+	if equipped_weapons.size() > 1:
+		var gun_id: String = str(equipped_weapons[1].get("id", ""))
+		var resolved: String = ammo_type_for_weapon(gun_id)
+		if not resolved.is_empty():
+			ammo_t = resolved
+	var amt: int = 18
+	match ammo_t:
+		"shells":
+			amt = 8
+		"rifle":
+			amt = 10
+		"bolts":
+			amt = 6
+		"heavy":
+			amt = 2
+	add_ammo(ammo_t, amt)
+	emit_signal("gold_updated", total_gold, run_gold)
+	return {"ammo_type": ammo_t, "amount": amt}
 
 func can_craft_stim() -> bool:
 	return run_gold >= get_workbench_cost(20) and has_craft_materials({"med_chemicals": 1, "food_rations": 1})
@@ -2637,6 +2691,11 @@ func grant_perk(perk_id: String) -> bool:
 		run_bonuses["magnet_mult"] = float(run_bonuses.get("magnet_mult", 1.0)) + 0.35
 	elif perk_id == "deadeye_focus":
 		run_bonuses["crit_chance"] = minf(0.85, float(run_bonuses.get("crit_chance", 0.05)) + 0.12)
+	elif perk_id == "ordnance_expert":
+		bim_max_charges += 1
+		bim_charges = mini(bim_max_charges, bim_charges + 1)
+		run_bonuses["throwable_mult"] = float(run_bonuses.get("throwable_mult", 1.0)) + 0.25
+		emit_signal("bim_updated", equipped_bim, bim_charges, bim_max_charges)
 	emit_signal("stats_updated")
 	return true
 

@@ -58,6 +58,7 @@ var _metrics: Dictionary = {
 	"stomp_kills": 0,
 	"stealth_kills": 0,
 	"overwatch_verified": false,
+	"ammo_crates_crafted": 0,
 }
 var _can_capture: bool = false
 
@@ -1109,6 +1110,20 @@ func _ready() -> void:
 		_metrics["overwatch_verified"] = bool(arena.player.call("is_overwatch_braced"))
 		arena.player._overwatch_hold_t = 0.0
 	GameData.active_perks = soak_s26_perks_pre
+
+	# Sprint #27: exercise craft_ammo_crate() with clean teardown
+	var soak_s27_gold: int = GameData.run_gold
+	var soak_s27_mats: Dictionary = GameData.run_materials.duplicate(true)
+	var soak_s27_ammo: Dictionary = GameData.ammo_reserve.duplicate(true)
+	GameData.run_gold = maxi(GameData.run_gold, 30)
+	GameData.run_materials["gunpowder"] = maxi(int(GameData.run_materials.get("gunpowder", 0)), 2)
+	if GameData.has_method("craft_ammo_crate"):
+		var s27_res: Variant = GameData.call("craft_ammo_crate")
+		if s27_res is Dictionary and not (s27_res as Dictionary).is_empty():
+			_metrics["ammo_crates_crafted"] = int(_metrics["ammo_crates_crafted"]) + 1
+	GameData.run_gold = soak_s27_gold
+	GameData.run_materials = soak_s27_mats
+	GameData.ammo_reserve = soak_s27_ammo
 
 	var report := {
 		"status": "PASS" if _issues.is_empty() else "WARN",

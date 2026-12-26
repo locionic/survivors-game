@@ -311,7 +311,8 @@ func _build_craft_panel() -> void:
 		{"id": "suppressor_mod", "label_en": "Suppressor Mod — 1 Powder / 10 Scrap; -30 Noise", "label_vi": "Nòng Giảm Thanh — 1 Thuốc súng / 10 Phế; -30 Tiếng động"},
 		{"id": "antibiotic_pack", "label_en": "Antibiotic Pack — 2 Med + 1 Ration / 20 Scrap", "label_vi": "Bộ Kháng Sinh — 2 Y tế + 1 Lương thực / 20 Phế"},
 		{"id": "emp_mine", "label_en": "Proximity Arc Mine — 1 Part + 1 Powder / 24 Scrap", "label_vi": "Mìn Xung Điện — 1 Linh kiện + 1 Thuốc súng / 24 Phế"},
-		{"id": "reforge_mod", "label_en": "Reforge Weapon Mod — 1 Part / 18 Scrap", "label_vi": "Đổi Mod Vũ Khí — 1 Linh kiện / 18 Phế"}
+		{"id": "reforge_mod", "label_en": "Reforge Weapon Mod — 1 Part / 18 Scrap", "label_vi": "Đổi Mod Vũ Khí — 1 Linh kiện / 18 Phế"},
+		{"id": "ammo_crate", "label_en": "Field Ammo Press — 1 Powder / 14 Scrap; crafts active gun ammo", "label_vi": "Ép Đạn Dã Chiến — 1 Thuốc súng / 14 Phế; đạn súng đang dùng"}
 	]:
 		var recipe_button := Button.new()
 		recipe_button.custom_minimum_size = Vector2(0, 34)
@@ -404,6 +405,22 @@ func _craft_recipe(recipe_id: String) -> void:
 					UITheme.AMBER,
 					16
 				)
+		"ammo_crate":
+			var ammo_res: Dictionary = {}
+			if GameData.has_method("craft_ammo_crate"):
+				var a_res_v: Variant = GameData.call("craft_ammo_crate")
+				if a_res_v is Dictionary:
+					ammo_res = a_res_v as Dictionary
+			if ammo_res.is_empty():
+				SoundFX.play("deny")
+			else:
+				SoundFX.play("powerup")
+				FloatingText.spawn(
+					Vector2(480, 250),
+					GameData.t("+%d %s AMMO", "+%d ĐẠN %s") % [int(ammo_res.get("amount", 0)), str(ammo_res.get("ammo_type", "9mm")).to_upper()],
+					UITheme.CYAN,
+					15
+				)
 	_refresh()
 	_refresh_craft()
 
@@ -428,7 +445,8 @@ func _refresh_craft() -> void:
 		GameData.t("Suppressor Mod — 1 Powder / %d Scrap; -30 Noise", "Nòng Giảm Thanh — 1 Thuốc súng / %d Phế; -30 Tiếng động") % _wb_cost(10),
 		GameData.t("Antibiotic Pack — 2 Med + 1 Ration / %d Scrap", "Bộ Kháng Sinh — 2 Y tế + 1 Lương thực / %d Phế") % _wb_cost(20),
 		GameData.t("Proximity Arc Mine — 1 Part + 1 Powder / %d Scrap", "Mìn Xung Điện — 1 Linh kiện + 1 Thuốc súng / %d Phế") % _wb_cost(24),
-		GameData.t("Reforge Weapon Mod — 1 Part / %d Scrap", "Đổi Mod Vũ Khí — 1 Linh kiện / %d Phế") % _wb_cost(18)
+		GameData.t("Reforge Weapon Mod — 1 Part / %d Scrap", "Đổi Mod Vũ Khí — 1 Linh kiện / %d Phế") % _wb_cost(18),
+		GameData.t("Field Ammo Press — 1 Powder / %d Scrap; crafts active gun ammo", "Ép Đạn Dã Chiến — 1 Thuốc súng / %d Phế; đạn súng đang dùng") % _wb_cost(14)
 	]
 	for i in range(mini(recipe_labels.size(), craft_recipe_btns.size())):
 		craft_recipe_btns[i].text = recipe_labels[i]
@@ -439,7 +457,7 @@ func _refresh_craft() -> void:
 		int(GameData.run_materials["gun_parts"]), int(GameData.run_materials["gunpowder"]),
 		int(GameData.run_materials["med_chemicals"]), int(GameData.run_materials["food_rations"]), GameData.run_gold
 	]
-	if craft_recipe_btns.size() < 9:
+	if craft_recipe_btns.size() < 10:
 		return
 	craft_recipe_btns[0].disabled = not GameData.can_craft_weapon() or mid_wave
 	craft_recipe_btns[1].disabled = not GameData.can_craft_gadget() or mid_wave
@@ -452,6 +470,8 @@ func _refresh_craft() -> void:
 	craft_recipe_btns[7].disabled = not can_emp or mid_wave
 	var can_reforge: bool = GameData.has_method("can_reforge_weapon") and bool(GameData.call("can_reforge_weapon"))
 	craft_recipe_btns[8].disabled = not can_reforge or mid_wave
+	var can_ammo: bool = GameData.has_method("can_craft_ammo_crate") and bool(GameData.call("can_craft_ammo_crate"))
+	craft_recipe_btns[9].disabled = not can_ammo or mid_wave
 
 func open_scavenged_draft() -> void:
 	if not GameData.has_scavenged_draft():

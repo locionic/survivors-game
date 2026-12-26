@@ -427,7 +427,7 @@ func is_split_rig_active() -> bool:
 	return _split_rig_active
 
 func _split_stance_for_weapon(weapon_id: String, is_melee: bool) -> String:
-	if is_melee or weapon_id in ["knife", "baton", "machete", "fire_axe"]:
+	if is_melee or weapon_id in ["knife", "baton", "stun_baton", "machete", "fire_axe"]:
 		return "melee"
 	if weapon_id in ["pistol", "flare_gun"]:
 		return "pistol"
@@ -2020,7 +2020,7 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 	var night_crit_bonus: float = (0.15 if (GameData.active_night_condition == "blood_moon" or (GameData.active_night_condition == "dense_fog" and is_stealthing())) else 0.0) + (0.15 if GameData.is_thermal_optics_active() else 0.0)
 	var melee_crit_chance: float = clampf(float(GameData.run_bonuses.get("crit_chance", 0.05)) + 0.07 + night_crit_bonus + (0.15 if modifier == "crit_boost" else 0.0) + (0.15 if ghost_ambush_active else 0.0), 0.05, 0.95)
 	var lifesteal: float = float(GameData.run_bonuses.get("lifesteal", 0.0)) + (0.06 if modifier == "vampiric" else 0.0)
-	var pierce_lvl: int = 2 if modifier == "piercing" else 1
+	var pierce_lvl: int = (2 if modifier == "piercing" else 1) + (2 if GameData.has_perk("breaker_strike") else 0)
 	_lunge_offset = direction * 6.5
 	_squash_scale = Vector2(1.08, 0.92)
 	var arena: Node = get_tree().current_scene
@@ -2044,7 +2044,14 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 			continue
 		var target_prone: bool = bool(zombie.get("is_knocked_down"))
 		var prone_doctrine_mult: float = 1.35 if (target_prone and GameData.has_perk("concussive_doctrine")) else 1.0
-		var damage: float = float(wdata["damage"]) * tier_mult * damage_mult * float(GameData.run_bonuses.get("damage_mult", 1.0)) * GameData.get_fever_damage_mult() * (1.45 if target_prone else 1.0) * prone_doctrine_mult * (1.35 if ghost_ambush_active else 1.0)
+		var breaker_mult: float = 1.0
+		if GameData.has_perk("breaker_strike"):
+			var z_kind: String = str(zombie.get("kind"))
+			if bool(zombie.get("is_elite")) or bool(zombie.get("is_boss")) or z_kind == "breacher":
+				breaker_mult *= 1.30
+			if float(zombie.get("emp_slow_timer")) > 0.0:
+				breaker_mult *= 1.20
+		var damage: float = float(wdata["damage"]) * tier_mult * damage_mult * float(GameData.run_bonuses.get("damage_mult", 1.0)) * GameData.get_fever_damage_mult() * (1.45 if target_prone else 1.0) * prone_doctrine_mult * breaker_mult * (1.35 if ghost_ambush_active else 1.0)
 		var is_crit: bool = randf() < melee_crit_chance
 		var kb_force: float = (20.0 if target_prone else (340.0 if is_axe else (220.0 if wid_str == "machete" else 100.0))) * (1.50 if modifier == "concussive" else 1.0)
 		if zombie.has_method("take_damage"):
@@ -2053,8 +2060,8 @@ func _swing_melee(slot: Dictionary, wdata: Dictionary, _muzzle_pos: Vector2, dir
 				hit_crit = true
 			var dealt_dmg: float = damage * (1.5 if is_crit else 1.0)
 			zombie.take_damage(dealt_dmg, global_position, is_crit, kb_force, pierce_lvl, false, stealth_ambush)
-			if modifier == "cryo_tipped" and not bool(zombie.get("is_dead")) and str(zombie.get("kind")) != "cryo_boss" and zombie.has_method("apply_emp_slow"):
-				zombie.apply_emp_slow(1.6)
+			if (modifier == "cryo_tipped" or wid_str == "stun_baton") and not bool(zombie.get("is_dead")) and str(zombie.get("kind")) != "cryo_boss" and zombie.has_method("apply_emp_slow"):
+				zombie.apply_emp_slow(1.6 if modifier == "cryo_tipped" else 1.4)
 			if modifier == "incendiary" and not bool(zombie.get("is_dead")) and zombie.has_method("apply_burn"):
 				zombie.apply_burn(3.0, 6.0)
 			if modifier == "corrosive" and not bool(zombie.get("is_dead")) and zombie.has_method("apply_corrosive"):

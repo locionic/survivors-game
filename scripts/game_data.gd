@@ -22,7 +22,7 @@ signal bounty_completed(bounty: Dictionary, reward_run: int, reward_meta: int)
 signal night_condition_changed(cond_id: String)
 signal perf_settings_changed()
 
-const GAME_VERSION: String = "2.30.0"
+const GAME_VERSION: String = "2.31.0"
 const SAVE_PATH: String = "user://z_survivor_save.cfg"
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 4
@@ -1303,6 +1303,14 @@ const WEAPONS: Dictionary = {
 		"range": 92.0, "melee_arc": 105.0, "speed": 0.0, "pellets": 1, "spread_deg": 0.0,
 		"pierce": 1, "explosion_radius": 0.0, "bullet_color": Color("#F59E0B"), "sfx": "hit"
 	},
+	"stun_baton": {
+		"id": "stun_baton", "name_en": "Arc Baton", "name_vi": "Gậy Xung Điện",
+		"desc_en": "Electrified tactical baton that applies 1.4s EMP slow on hit.", "desc_vi": "Gậy chiến thuật xung điện làm chậm EMP 1.4s khi đánh trúng.",
+		"texture": "res://assets/textures/melee_baton.png", "price": 46, "mode": "melee",
+		"damage": 26.0, "noise_rating": 1, "cooldown": 0.48, "mag_size": 999, "reload_time": 0.1,
+		"range": 76.0, "melee_arc": 85.0, "speed": 0.0, "pellets": 1, "spread_deg": 0.0,
+		"pierce": 1, "explosion_radius": 0.0, "bullet_color": Color("#38BDF8"), "sfx": "hit"
+	},
 	"crossbow": {
 		"id": "crossbow", "name_en": "Hunting Crossbow", "name_vi": "Nỏ Săn",
 		"desc_en": "Silent piercing bolt with high critical damage.", "desc_vi": "Nỏ im lặng, xuyên phá và chí mạng cao.",
@@ -1365,7 +1373,8 @@ const SYNERGY_PERKS: Array[Dictionary] = [
 	{"id": "ordnance_expert", "name_en": "Demolitionist", "name_vi": "Chuyên Gia Khí Tài", "desc_en": "+1 max throwable charge, +25% throwable DMG, and Workbench gadget crafts grant +1 bonus charge.", "desc_vi": "+1 lượt vật ném tối đa, +25% ST vật ném và chế tạo vật ném ở Bàn Chế Tạo tặng +1 lượt.", "price": 48, "tag": "TRAP", "icon_hint": "bomb"},
 	{"id": "blade_tempo", "name_en": "Blade Tempo", "name_vi": "Nhịp Đao Cận Chiến", "desc_en": "Consecutive melee hits (3.5s) stack up to 3x: +15% DMG & +8% swing speed per stack; every 3rd hit refunds +12 stamina.", "desc_vi": "Đòn cận chiến liên tiếp (3.5s) cộng dồn 3 tầng: +15% ST & +8% tốc đánh/tầng; mỗi đòn thứ 3 hồi +12 thể lực.", "price": 46, "tag": "CQC", "icon_hint": "blade"},
 	{"id": "concussive_doctrine", "name_en": "Shockwave Doctrine", "name_vi": "Học Thuyết Chấn Động", "desc_en": "+35% DMG vs knocked-down infected; Concussive weapons release a 90px shockwave (30% DMG) on hit.", "desc_vi": "+35% ST lên xác sống bị đánh ngã; vũ khí Chấn Động phát sóng xung kích 90px (30% ST) khi trúng đích.", "price": 48, "tag": "CQC", "icon_hint": "bomb"},
-	{"id": "thermal_optics", "name_en": "Thermal Optics", "name_vi": "Kính Nhiệt Chiến Thuật", "desc_en": "+15% Crit & +15% Gun/Melee DMG during any active Night Storm condition; halves panic spread.", "desc_vi": "+15% Chí mạng & +15% ST Súng/Cận chiến trong mọi thời tiết đêm; giảm nửa độ tản đạn hoảng loạn.", "price": 50, "tag": "OPS", "icon_hint": "gun"}
+	{"id": "thermal_optics", "name_en": "Thermal Optics", "name_vi": "Kính Nhiệt Chiến Thuật", "desc_en": "+15% Crit & +15% Gun/Melee DMG during any active Night Storm condition; halves panic spread.", "desc_vi": "+15% Chí mạng & +15% ST Súng/Cận chiến trong mọi thời tiết đêm; giảm nửa độ tản đạn hoảng loạn.", "price": 50, "tag": "OPS", "icon_hint": "gun"},
+	{"id": "breaker_strike", "name_en": "Armor Breaker", "name_vi": "Phá Giáp Cận Chiến", "desc_en": "Melee swings gain +2 pierce, +30% DMG vs armored/elite/boss targets, and +20% DMG vs EMP-slowed infected.", "desc_vi": "Đòn cận chiến +2 xuyên giáp, +30% ST lên quái giáp/tinh anh/trùm và +20% ST lên quái bị chậm EMP.", "price": 50, "tag": "CQC", "icon_hint": "blade"}
 ]
 
 const RUN_MUTATORS: Array[Dictionary] = [

@@ -3,7 +3,7 @@
 > **Purpose:** Shared async coordination board between **Neon (`gemini.google.com` via `easy-mcp`)** as Lead Architect / Visual Critic and **Antigravity CLI** as Local Engineer / Test & QA Runner.
 
 **Status:** `READY_FOR_LOCAL`
-**Current HEAD:** `fb6b02a` (**Sprint #25–#34 `v2.21.0..v2.30.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
+**Current HEAD:** `42bb439` (**Sprint #25–#35 `v2.21.0..v2.31.0`** implemented & pushed — ready for local `./scripts/ci.sh`, soak playtest, and visual QA)
 **Last Updated:** `2026-12-26 10:15 +07`
 
 ## Protocol (Read First)
@@ -339,6 +339,11 @@
   - **Integration & QA (`scripts/game_data.gd`, `tests/verify_game.gd`, `README.md`):** Bumped `GAME_VERSION = "2.20.0"`, added Sprint #24 assertions in `verify_game.gd`, passed `./scripts/ci.sh`, passed 3-district headless soak (`issues: []`, `active_point_lights_day: 11 <= 14`, `active_point_lights_night: 7 <= 16`, `peak_node_count: 2407`), and completed 12-screen Modal Qwen2.5-VL QA (`0` browser runtime errors, `0` layout overlaps, `12/12` at `7/10` with zombie silhouette and Stamina/ground flags cleared).
 
 ---
+
+### Sprint #35 (`v2.31.0` — Arc Baton Melee Weapon & Armor Breaker Synergy) — IMPLEMENTED (Pending Local CI/Soak/QA)
+- **16th Weapon & Elemental Anti-Armor CQC Synergy (0 new persistent `PointLight2D`):**
+  - `scripts/game_data.gd`, `scripts/player.gd`: `GAME_VERSION = "2.31.0"`, 16th weapon `"stun_baton"` (*Arc Baton* / *Gậy Xung Điện*, `melee_baton.png`, `26` DMG, `0.48s` CD, `76px` reach, `85°` arc, `#38BDF8` slash arc, inherent `1.4s` EMP slow on hit), and 37th Synergy Perk `"breaker_strike"` (*Armor Breaker* / *Phá Giáp Cận Chiến*, `+2` melee pierce, `+30%` DMG vs Breacher/Elite/Boss, `+20%` DMG vs EMP-slowed infected).
+  - `tests/verify_game.gd`, `tests/soak_playtest.gd`, `README.md`: Updated counts (`2.31.0`, `16` weapons, `37` perks), added Sprint #35 unit tests `(a)–(c)` with clean teardown, and added `stun_baton_verified` soak check.
 
 ### Sprint #34 (`v2.30.0` — Endless Wave 25 Milestone, Endless Titan Medal & Blast Specialist Bounty) — IMPLEMENTED (Pending Local CI/Soak/QA)
 - **Endgame Progression & Throwable Bounty Loop (0 new persistent `PointLight2D`):**

@@ -66,6 +66,7 @@ var _metrics: Dictionary = {
 	"ash_squall_verified": false,
 	"stormfront_verified": false,
 	"endless_25_verified": false,
+	"stun_baton_verified": false,
 }
 var _can_capture: bool = false
 
@@ -1178,6 +1179,10 @@ func _ready() -> void:
 		_metrics["endless_25_verified"] = true
 	GameData.meta_scrap = soak_s34_meta
 	GameData._endless_milestones_awarded = soak_s34_ms
+
+	# Sprint #35: verify stun_baton & breaker_strike registry
+	if GameData.WEAPONS.has("stun_baton") and not GameData.get_perk_data("breaker_strike").is_empty():
+		_metrics["stun_baton_verified"] = true
 
 	var report := {
 		"status": "PASS" if _issues.is_empty() else "WARN",
